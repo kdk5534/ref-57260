@@ -243,13 +243,18 @@ export function createBezel(outerRadius: number, innerRadius: number, thickness:
   return new THREE.Mesh(geo, mat);
 }
 
-/** 사파이어 글라스 (살짝 돔형) */
+/** 사파이어 글라스 (살짝 돔형). 림이 z=0 평면, 돔이 +Z 방향, 림 반지름 = radius */
 export function createSapphire(radius: number, mat: THREE.Material): THREE.Mesh {
-  const geo = new THREE.SphereGeometry(radius * 2.2, 48, 12, 0, Math.PI * 2, 0, 0.16 * Math.PI);
-  geo.scale(1, 0.35, 1);
+  const height = radius * 0.12;
+  const pts: THREE.Vector2[] = [];
+  const steps = 16;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    // 림(radius, 0)에서 정점(0, height)으로 가는 타원 단면
+    pts.push(new THREE.Vector2(radius * Math.cos((t * Math.PI) / 2), height * Math.sin((t * Math.PI) / 2)));
+  }
+  const geo = new THREE.LatheGeometry(pts, 64);
   geo.rotateX(Math.PI / 2);
-  const scale = radius / (radius * 2.2 * Math.sin(0.16 * Math.PI));
-  geo.scale(scale, scale, scale);
   return new THREE.Mesh(geo, mat);
 }
 
