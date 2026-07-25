@@ -1,0 +1,316 @@
+// 뒷면 다이얼 — 별자리 차트, 항성시/시간방정식, 일출일몰, 그레고리력 아치, ISO 8601, 투르비용 개구부
+import * as THREE from 'three';
+import { WatchMaterials } from '../scene/materials';
+import { AppState } from '../appState';
+import { createHand, valueToAngleDeg, HandStyle } from '../geometry/hands';
+import {
+  localSiderealTime, equationOfTime, sunTimes, solarLongitude, seasonInfo,
+} from '../core/astronomy';
+import { gregorianInfo } from '../core/gregorian';
+import { zonedParts } from '../core/timezone';
+import { BRIGHT_STARS, CONSTELLATION_LINES } from '../core/stars';
+import {
+  createDialCanvas, createDiscGeometry, makeTexture, drawTicks, drawCircle,
+  drawText, polarMM, remapDiskUV, DialCanvas,
+} from './dialTextures';
+import { DialHandle } from './frontDial';
+
+const HALF = 44;
+const CANVAS_PX = 2048;
+const STAR_PX = 1536;
+
+// 서울 위도 기준 지평선(적위 경계). 이보다 낮은 적위의 별은 절대 뜨지 않는다.
+const OWNER_LAT_DEG = 37.5665;
+const HORIZON_DEC = -(90 - OWNER_LAT_DEG);
+const STAR_R = 16;
+const STAR_DEC_SPAN = 90 - HORIZON_DEC;
+// J2000 평균 황도경사각(deg). 태양 적경/적위를 근사하는 용도로만 쓴다(장식용 투영, core 미변경).
+const OBLIQUITY_DEG = 23.439;
+
+// 주의: 스펙 원안 좌표는 별자리 원판(구멍)·투르비용 개구부(구멍)·그레고리력 아치가 서로 겹쳐
+// 홀 삼각분할이 깨지거나 텍스트가 개구부 안(빈 공간)에 찍힌다. 겹치지 않도록 자리를 옮겼다
+// (근거는 context-notes.md 5단계 절 참고).
+const SIDEREAL_C = { x: -23, y: 15, r: 6 };
+const EOT_C = { x: 23, y: 15, r: 6 };
+const SUNRISE_C = { x: -28, y: -6, r: 7 };
+const SUNSET_C = { x: 28, y: -6, r: 7 };
+const TOURBILLON_HOLE = { x: 0, y: -19, r: 13 };
+const STAR_WINDOW = { x: 0, y: 11, r: 16 };
+
+const ZODIAC_SYMBOLS = ['♈', '♉', '♊', '♋', '♌', '♍', '♎', '♏', '♐', '♑', '♒', '♓'];
+const SEASON_LABELS_KO = ['봄', '여름', '가을', '겨울'];
+
+function pivotHand(
+  parent: THREE.Object3D, cx: number, cy: number, z: number,
+  style: HandStyle, length: number, material: THREE.Material, width?: number,
+): THREE.Mesh {
+  const pivot = new THREE.Group();
+  pivot.position.set(cx, cy, z);
+  const hand = createHand({ style, length, width }, material);
+  pivot.add(hand);
+  parent.add(pivot);
+  return hand;
+}
+
+function setHandAngle(hand: THREE.Mesh, deg: number): void {
+  hand.rotation.z = -THREE.MathUtils.degToRad(deg);
+}
+
+function pad2(n: number): string {
+  return n < 10 ? `0${Math.floor(n)}` : `${Math.floor(n)}`;
+}
+
+function fmtHM(hourDecimal: number): string {
+  const h = Math.floor(hourDecimal);
+  const m = Math.round((hourDecimal - h) * 60);
+  return `${pad2(h)}:${pad2(m === 60 ? 0 : m)}`;
+}
+
+function fmtLength(hours: number): string {
+  const h = Math.floor(hours);
+  const m = Math.round((hours - h) * 60);
+  return `${h}h${pad2(m)}m`;
+}
+
+/** 지정 시간대 벽시계 기준 시(소수)로 변환한다. */
+function zonedHourDecimal(date: Date, timeZone: string): number {
+  const p = zonedParts(date, timeZone);
+  return p.hour + p.minute / 60 + p.second / 3600;
+}
+
+/** 태양 황경으로부터 근사 적경(시간)·적위(도)를 구한다. 장식용 별자리 투영 전용. */
+function solarRaDec(lambdaDeg: number): { raHours: number; decDeg: number } {
+  const eps = (OBLIQUITY_DEG * Math.PI) / 180;
+  const lam = (lambdaDeg * Math.PI) / 180;
+  const dec = Math.asin(Math.sin(eps) * Math.sin(lam));
+  const ra = Math.atan2(Math.cos(eps) * Math.sin(lam), Math.cos(lam));
+  let raHours = (ra * 180) / Math.PI / 15;
+  if (raHours < 0) raHours += 24;
+  return { raHours, decDeg: (dec * 180) / Math.PI };
+}
+
+function starProject(raHours: number, decDeg: number): [number, number] {
+  const angle = raHours * 15;
+  const r = (STAR_R * (90 - decDeg)) / STAR_DEC_SPAN;
+  return polarMM(0, 0, r, angle);
+}
+
+/** 별자리 원판(회전 디스크) 캔버스를 한 번만 그린다. 정적이라 재드로우가 필요 없다. */
+function drawStarDisc(c: DialCanvas): void {
+  const ctx = c.ctx;
+  ctx.clearRect(0, 0, c.sizePx, c.sizePx);
+  ctx.fillStyle = '#0c1230';
+  ctx.beginPath();
+  ctx.arc(c.sizePx / 2, c.sizePx / 2, (STAR_R / c.halfMM) * (c.sizePx / 2), 0, Math.PI * 2);
+  ctx.fill();
+  drawCircle(c, 0, 0, STAR_R, { color: '#c9a227', lineWidth: 0.35 });
+
+  // 지평선(서울 위도) 기준원.
+  drawCircle(c, 0, 0, STAR_R, { color: '#5a6a9a', lineWidth: 0.2, dash: [0.6, 0.6] });
+
+  // 황도 12궁 링.
+  for (let i = 0; i < 12; i += 1) {
+    const angle = i * 30 + 15;
+    const [x, y] = polarMM(0, 0, STAR_R * 0.88, angle);
+    drawText(c, x, y, ZODIAC_SYMBOLS[i], { font: `${Math.round(c.sizePx * 0.028)}px sans-serif`, color: '#d8b84a' });
+  }
+  // 4계절 라벨.
+  const seasonAngles = [45, 135, 225, 315];
+  seasonAngles.forEach((a, i) => {
+    const [x, y] = polarMM(0, 0, STAR_R * 0.65, a);
+    drawText(c, x, y, SEASON_LABELS_KO[i], { font: `${Math.round(c.sizePx * 0.02)}px sans-serif`, color: '#8a97c9' });
+  });
+  // 분점/지점 경계 눈금.
+  drawTicks(c, 0, 0, STAR_R, STAR_R - 1.1, 0, 270, 3, true, { color: '#c9a227', lineWidth: 0.3 });
+
+  // 별자리 연결선.
+  ctx.strokeStyle = 'rgba(120,150,220,0.55)';
+  ctx.lineWidth = c.sizePx * 0.0008;
+  for (const [a, b] of CONSTELLATION_LINES) {
+    const sa = BRIGHT_STARS[a];
+    const sb = BRIGHT_STARS[b];
+    if (sa.decDeg < HORIZON_DEC && sb.decDeg < HORIZON_DEC) continue;
+    const [xa, ya] = starProject(sa.raHours, sa.decDeg);
+    const [xb, yb] = starProject(sb.raHours, sb.decDeg);
+    const [pxa, pya] = [(xa + c.halfMM) / (2 * c.halfMM) * c.sizePx, (c.halfMM - ya) / (2 * c.halfMM) * c.sizePx];
+    const [pxb, pyb] = [(xb + c.halfMM) / (2 * c.halfMM) * c.sizePx, (c.halfMM - yb) / (2 * c.halfMM) * c.sizePx];
+    ctx.beginPath();
+    ctx.moveTo(pxa, pya);
+    ctx.lineTo(pxb, pyb);
+    ctx.stroke();
+  }
+  // 별.
+  for (const star of BRIGHT_STARS) {
+    if (star.decDeg < HORIZON_DEC) continue;
+    const [x, y] = starProject(star.raHours, star.decDeg);
+    const rr = Math.max(0.18, 1.5 - star.magnitude * 0.28);
+    const [px, py] = [(x + c.halfMM) / (2 * c.halfMM) * c.sizePx, (c.halfMM - y) / (2 * c.halfMM) * c.sizePx];
+    ctx.beginPath();
+    ctx.arc(px, py, (rr / (2 * c.halfMM)) * c.sizePx, 0, Math.PI * 2);
+    ctx.fillStyle = '#f2f4ff';
+    ctx.fill();
+  }
+}
+
+export function createBackDial(mats: WatchMaterials, app: AppState): DialHandle {
+  const outer = new THREE.Group();
+  outer.name = 'backDial';
+  outer.rotation.y = Math.PI; // 캔버스는 정상 방향으로 그리고, 메시를 뒤집어 배치한다.
+
+  const group = new THREE.Group();
+  outer.add(group);
+
+  // ── 1. 다이얼 원판 ─────────────────────────────────────────────────
+  const mainCanvas = createDialCanvas(CANVAS_PX, HALF);
+  const diskGeo = createDiscGeometry(40, 0.7, [TOURBILLON_HOLE, STAR_WINDOW], HALF);
+  const dialTexture = makeTexture(mainCanvas);
+  const dialMat = new THREE.MeshStandardMaterial({ map: dialTexture, color: 0xffffff, metalness: 0.25, roughness: 0.45 });
+  const dialMesh = new THREE.Mesh(diskGeo, dialMat);
+  group.add(dialMesh);
+
+  // ── 2. 별자리 회전 디스크 (정적 텍스처, 회전만 매 프레임) ─────────────
+  const starCanvas = createDialCanvas(STAR_PX, STAR_R);
+  drawStarDisc(starCanvas);
+  const starTexture = makeTexture(starCanvas);
+  const starGeo = new THREE.CircleGeometry(STAR_R, 96);
+  remapDiskUV(starGeo, STAR_R);
+  const starMat = new THREE.MeshStandardMaterial({ map: starTexture, metalness: 0.1, roughness: 0.5 });
+  const starDisc = new THREE.Mesh(starGeo, starMat);
+  starDisc.position.set(STAR_WINDOW.x, STAR_WINDOW.y, -0.05);
+  group.add(starDisc);
+
+  // [55] 태양 핸드 — 별자리 디스크의 자식으로 두어 자연히 함께 회전한다.
+  const sunDot = new THREE.Mesh(new THREE.SphereGeometry(0.55, 16, 12), mats.gold);
+  sunDot.position.z = 0.3;
+  starDisc.add(sunDot);
+
+  // ── 3. 바늘 ────────────────────────────────────────────────────────
+  const gold = mats.gold;
+  const blued = mats.bluedSteel;
+  const siderealHourHand = pivotHand(group, SIDEREAL_C.x, SIDEREAL_C.y, 0.9, 'baton', 2.9, gold);
+  const siderealMinuteHand = pivotHand(group, SIDEREAL_C.x, SIDEREAL_C.y, 1.0, 'needle', 4.3, gold);
+  const eotHand = pivotHand(group, EOT_C.x, EOT_C.y, 0.9, 'needle', 4.3, gold);
+  const sunriseHand = pivotHand(group, SUNRISE_C.x, SUNRISE_C.y, 0.9, 'needle', 5.2, gold);
+  const sunsetHand = pivotHand(group, SUNSET_C.x, SUNSET_C.y, 0.9, 'needle', 5.2, gold);
+  const gregorianHand = pivotHand(group, 0, 0, 1.1, 'retrograde', 36, blued, 1.2);
+
+  let lastKey = '';
+
+  function redraw(): void {
+    const c = mainCanvas;
+    const ctx = c.ctx;
+    ctx.clearRect(0, 0, c.sizePx, c.sizePx);
+    ctx.fillStyle = '#141a33';
+    ctx.fillRect(0, 0, c.sizePx, c.sizePx);
+    drawCircle(c, 0, 0, 40, { color: '#c9a227', lineWidth: 0.3 });
+
+    // [39][40] 항성시.
+    drawCircle(c, SIDEREAL_C.x, SIDEREAL_C.y, SIDEREAL_C.r, { color: '#c9a227', lineWidth: 0.25 });
+    drawTicks(c, SIDEREAL_C.x, SIDEREAL_C.y, SIDEREAL_C.r - 0.5, SIDEREAL_C.r - 1.5, 0, 345, 23, true, { color: '#8a97c9', lineWidth: 0.16, majorEvery: 6, majorLineWidth: 0.35 });
+    drawText(c, SIDEREAL_C.x, SIDEREAL_C.y - SIDEREAL_C.r - 1.5, 'TEMPS SIDÉRAL', { font: `${Math.round(c.sizePx * 0.0068)}px sans-serif`, color: '#8a97c9' });
+
+    // [41] 시간방정식.
+    drawCircle(c, EOT_C.x, EOT_C.y, EOT_C.r, { color: '#c9a227', lineWidth: 0.25 });
+    drawTicks(c, EOT_C.x, EOT_C.y, EOT_C.r - 0.5, EOT_C.r - 1.5, -60, 60, 8, true, { color: '#8a97c9', lineWidth: 0.16, majorEvery: 4, majorLineWidth: 0.35 });
+    drawText(c, EOT_C.x - 3.6, EOT_C.y - EOT_C.r + 1.4, '-16', { font: `${Math.round(c.sizePx * 0.0068)}px sans-serif`, color: '#8a97c9' });
+    drawText(c, EOT_C.x + 3.6, EOT_C.y - EOT_C.r + 1.4, '+16', { font: `${Math.round(c.sizePx * 0.0068)}px sans-serif`, color: '#8a97c9' });
+    drawText(c, EOT_C.x, EOT_C.y - EOT_C.r - 1.5, 'ÉQUATION DU TEMPS', { font: `${Math.round(c.sizePx * 0.0068)}px sans-serif`, color: '#8a97c9' });
+
+    // [42-45] 일출일몰.
+    const st = sunTimes(app.engine.now, app.ownerCity.latitudeDeg, app.ownerCity.longitudeDeg);
+    drawCircle(c, SUNRISE_C.x, SUNRISE_C.y, SUNRISE_C.r, { color: '#c9a227', lineWidth: 0.25 });
+    drawTicks(c, SUNRISE_C.x, SUNRISE_C.y, SUNRISE_C.r - 0.5, SUNRISE_C.r - 1.5, 0, 330, 11, true, { color: '#8a97c9', lineWidth: 0.16 });
+    drawText(c, SUNRISE_C.x, SUNRISE_C.y + SUNRISE_C.r + 1.6, 'LEVER', { font: `${Math.round(c.sizePx * 0.0068)}px sans-serif`, color: '#8a97c9' });
+    drawText(c, SUNRISE_C.x, SUNRISE_C.y - SUNRISE_C.r - 1.6, st.sunrise ? fmtHM(zonedHourDecimal(st.sunrise, app.ownerCity.timeZone)) : '--:--', { font: `${Math.round(c.sizePx * 0.0075)}px sans-serif`, color: '#d8b84a' });
+
+    drawCircle(c, SUNSET_C.x, SUNSET_C.y, SUNSET_C.r, { color: '#c9a227', lineWidth: 0.25 });
+    drawTicks(c, SUNSET_C.x, SUNSET_C.y, SUNSET_C.r - 0.5, SUNSET_C.r - 1.5, 0, 330, 11, true, { color: '#8a97c9', lineWidth: 0.16 });
+    drawText(c, SUNSET_C.x, SUNSET_C.y + SUNSET_C.r + 1.6, 'COUCHER', { font: `${Math.round(c.sizePx * 0.0068)}px sans-serif`, color: '#8a97c9' });
+    drawText(c, SUNSET_C.x, SUNSET_C.y - SUNSET_C.r - 1.6, st.sunset ? fmtHM(zonedHourDecimal(st.sunset, app.ownerCity.timeZone)) : '--:--', { font: `${Math.round(c.sizePx * 0.0075)}px sans-serif`, color: '#d8b84a' });
+
+    drawText(c, SUNRISE_C.x, SUNRISE_C.y - SUNRISE_C.r - 4.4, `낮 ${fmtLength(st.dayLengthHours)}`, { font: `${Math.round(c.sizePx * 0.0068)}px sans-serif`, color: '#c9d0f0' });
+    drawText(c, SUNSET_C.x, SUNSET_C.y - SUNSET_C.r - 4.4, `밤 ${fmtLength(st.nightLengthHours)}`, { font: `${Math.round(c.sizePx * 0.0068)}px sans-serif`, color: '#c9d0f0' });
+
+    // [46-49] 그레고리력 아치. 창 3개는 별자리 원판(반지름 16, 중심 0,11)과 겹치지 않게 반지름 32 자리에 둔다.
+    const g = gregorianInfo(app.engine.now, app.ownerCity.timeZone);
+    drawTicks(c, 0, 0, 38, 36, 270, 450, g.daysInMonth - 1, true, { color: '#c9a227', lineWidth: 0.16, majorEvery: 5, majorLineWidth: 0.4 });
+    drawText(c, 0, 39.8, `${g.day}`, { font: `${Math.round(c.sizePx * 0.011)}px sans-serif`, color: '#d8b84a' });
+    const [wdX, wdY] = polarMM(0, 0, 32, -22);
+    const [moX, moY] = polarMM(0, 0, 32, 0);
+    const [lcX, lcY] = polarMM(0, 0, 32, 22);
+    drawCircle(c, wdX, wdY, 2.6, { color: '#c9a227', lineWidth: 0.22 });
+    drawText(c, wdX, wdY, g.dayOfWeekKo, { font: `${Math.round(c.sizePx * 0.009)}px sans-serif`, color: '#f2f4ff' });
+    drawCircle(c, moX, moY, 2.6, { color: '#c9a227', lineWidth: 0.22 });
+    drawText(c, moX, moY, `${g.month}월`, { font: `${Math.round(c.sizePx * 0.008)}px sans-serif`, color: '#f2f4ff' });
+    drawCircle(c, lcX, lcY, 2.6, { color: '#c9a227', lineWidth: 0.22 });
+    for (let i = 1; i <= 4; i += 1) {
+      const a = -130 + i * 20;
+      const [x, y] = polarMM(lcX, lcY, 1.5, a);
+      drawText(c, x, y, `${i}`, {
+        font: `${Math.round(c.sizePx * (i === g.leapCycleYear ? 0.0075 : 0.0055))}px sans-serif`,
+        color: i === g.leapCycleYear ? '#d8b84a' : '#6a75a0',
+      });
+    }
+
+    // [50][51] ISO 8601.
+    drawText(c, -30, -24, `W${pad2(g.isoWeek)}`, { font: `${Math.round(c.sizePx * 0.0085)}px sans-serif`, color: '#c9d0f0' });
+    drawText(c, 30, -24, `d${g.dayOfWeek}`, { font: `${Math.round(c.sizePx * 0.0085)}px sans-serif`, color: '#c9d0f0' });
+
+    // [54] 다음 분점/지점 날짜 (황도·계절 기호 자체는 별자리 원판에 그려 함께 회전한다).
+    const season = seasonInfo(app.engine.now);
+    const nextEventParts = zonedParts(season.nextEventDate, app.ownerCity.timeZone);
+    drawText(c, -27, 26, `다음${season.nextEvent === 'equinox' ? '분점' : '지점'} ${nextEventParts.month}/${nextEventParts.day}`, { font: `${Math.round(c.sizePx * 0.0062)}px sans-serif`, color: '#8a97c9' });
+
+    // [56] 연도 창.
+    drawCircle(c, 0, -36, 3.5, { color: '#c9a227', lineWidth: 0.3 });
+    drawText(c, 0, -36, `${g.year}`, { font: `${Math.round(c.sizePx * 0.008)}px sans-serif`, color: '#f2f4ff' });
+
+    // [57] 투르비용 개구부 60초 링.
+    drawTicks(c, TOURBILLON_HOLE.x, TOURBILLON_HOLE.y, TOURBILLON_HOLE.r + 1.4, TOURBILLON_HOLE.r + 0.3, 0, 354, 59, true, { color: '#c9a227', lineWidth: 0.14, majorEvery: 5, majorLineWidth: 0.32 });
+    drawCircle(c, TOURBILLON_HOLE.x, TOURBILLON_HOLE.y, TOURBILLON_HOLE.r, { color: '#c9a227', lineWidth: 0.3 });
+
+    dialTexture.needsUpdate = true;
+  }
+
+  redraw();
+
+  function update(appState: AppState, _dt: number): void {
+    const now = appState.engine.now;
+
+    const lst = localSiderealTime(now, appState.ownerCity.longitudeDeg);
+    setHandAngle(siderealHourHand, valueToAngleDeg(lst, 0, 24, 0, 360));
+    setHandAngle(siderealMinuteHand, valueToAngleDeg((lst % 1) * 60, 0, 60, 0, 360));
+
+    const eot = equationOfTime(now);
+    setHandAngle(eotHand, valueToAngleDeg(eot, -16, 16, -60, 60));
+
+    const st = sunTimes(now, appState.ownerCity.latitudeDeg, appState.ownerCity.longitudeDeg);
+    if (st.sunrise) {
+      setHandAngle(sunriseHand, valueToAngleDeg(zonedHourDecimal(st.sunrise, appState.ownerCity.timeZone), 0, 24, 0, 360));
+    }
+    if (st.sunset) {
+      setHandAngle(sunsetHand, valueToAngleDeg(zonedHourDecimal(st.sunset, appState.ownerCity.timeZone), 0, 24, 0, 360));
+    }
+
+    const g = gregorianInfo(now, appState.ownerCity.timeZone);
+    setHandAngle(gregorianHand, valueToAngleDeg(g.day, 1, g.daysInMonth, 270, 450));
+
+    // 별자리 디스크 회전 — 매 프레임(저렴), 재드로우 없음.
+    starDisc.rotation.z = -THREE.MathUtils.degToRad(lst * 15);
+
+    // 태양 핸드 위치 — 디스크 로컬 좌표, 매 프레임 갱신(저렴).
+    const lambda = solarLongitude(now);
+    const { raHours, decDeg } = solarRaDec(lambda);
+    const [sx, sy] = starProject(raHours, decDeg);
+    sunDot.position.x = sx;
+    sunDot.position.y = sy;
+
+    const key = `${g.year}-${g.month}-${g.day}`;
+    if (key !== lastKey) {
+      lastKey = key;
+      redraw();
+    }
+  }
+
+  return { group: outer, update };
+}

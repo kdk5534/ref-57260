@@ -35,10 +35,12 @@
 - [x] 브라우저 렌더 확인 (콘솔 에러 없음, 드로우콜 약 153)
 
 ## 5단계: 다이얼 (sonnet 위임)
-- [ ] dials/dialTextures.ts — CanvasTexture 문자판
-- [ ] dials/frontDial.ts — 앞면 (레귤레이터/히브리력/크로노/모드표시)
-- [ ] dials/backDial.ts — 뒷면 (별자리/그레고리력/ISO/일출일몰/투르비용 개구부)
-- [ ] 57개 표시 전부 코어 엔진 값 바인딩
+- [x] dials/dialTextures.ts — CanvasTexture 문자판
+- [x] dials/frontDial.ts — 앞면 (레귤레이터/히브리력/크로노/모드표시)
+- [x] dials/backDial.ts — 뒷면 (별자리/그레고리력/ISO/일출일몰/투르비용 개구부)
+- [x] appState.ts 신설 + main.ts 배선 (AppState, 다이얼 2개, onFrame 갱신)
+- [x] 57개 표시 전부 코어 엔진 값 바인딩
+- [x] tsc/build/vitest(111) 통과, Chrome MCP 스크린샷 검증(콘솔 에러 0)
 
 ## 6단계: 인터랙션/UI (sonnet 위임)
 - [ ] interaction/viewModes.ts — 뷰 프리셋, X-ray, 분해 뷰

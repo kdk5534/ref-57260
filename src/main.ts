@@ -11,16 +11,22 @@ if (location.search.includes('showcase')) {
   const { createMaterials } = await import('./scene/materials');
   const { createMovement } = await import('./movement/assembly');
   const { MovementKinematics } = await import('./movement/kinematics');
-  const { TimeEngine } = await import('./core/timeEngine');
-  const { Chronograph } = await import('./core/chronograph');
+  const { createAppState } = await import('./appState');
+  const { createFrontDial } = await import('./dials/frontDial');
+  const { createBackDial } = await import('./dials/backDial');
 
   const mats = createMaterials();
   const movement = createMovement(mats);
   const kinematics = new MovementKinematics(movement);
-  const engine = new TimeEngine();
-  const chronograph = new Chronograph();
+  const app = createAppState();
+  const { engine, chrono: chronograph } = app;
 
-  handle.scene.add(movement.group, movement.caseGroup);
+  const frontDial = createFrontDial(mats, app);
+  const backDial = createBackDial(mats, app);
+  frontDial.group.position.z = 17;
+  backDial.group.position.z = -17;
+
+  handle.scene.add(movement.group, movement.caseGroup, frontDial.group, backDial.group);
 
   // 시계 전체(케이스 직경 98)가 들어오는 정면 45° 지점.
   handle.camera.position.set(95, 75, 130);
@@ -40,10 +46,14 @@ if (location.search.includes('showcase')) {
       elapsedSeconds: elapsed,
       dtSeconds: dt,
     });
+    frontDial.update(app, dt);
+    backDial.update(app, dt);
   });
 
   // 6단계 UI가 붙기 전까지 콘솔에서 조작할 수 있게 전역으로 노출한다.
-  (window as unknown as Record<string, unknown>).__watch = { engine, chronograph, movement, kinematics };
+  (window as unknown as Record<string, unknown>).__watch = {
+    engine, chronograph, movement, kinematics, app, frontDial, backDial,
+  };
 }
 
 handle.start();
