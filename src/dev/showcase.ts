@@ -1,0 +1,124 @@
+// 지오메트리 라이브러리 검증용 부품 쇼케이스 씬 (?showcase 로 진입)
+import * as THREE from 'three';
+import { SceneHandle } from '../scene/scene';
+import { createMaterials } from '../scene/materials';
+import { createGearGeometry, gearInfo } from '../geometry/involuteGear';
+import { createBarrel } from '../geometry/mainspring';
+import { createTourbillon } from '../geometry/tourbillon';
+import { createEscapement } from '../geometry/escapement';
+import {
+  createJewel, createScrewGeometry, createBridgeGeometry, createHammer,
+  createGongs, createColumnWheel, createCrown, createCaseBand, createBezel,
+  createSapphire, createBow,
+} from '../geometry/parts';
+import { createHand } from '../geometry/hands';
+
+export function buildShowcase(handle: SceneHandle): void {
+  const { scene } = handle;
+  const mats = createMaterials();
+
+  // 1) 맞물린 기어 쌍 (기어비 3:1 회전 검증)
+  const gA = { module: 1.2, teeth: 36, thickness: 2.4, boreRadius: 2, spokes: 5 };
+  const gB = { module: 1.2, teeth: 12, thickness: 3, boreRadius: 1.2, spokes: 0 };
+  const gearA = new THREE.Mesh(createGearGeometry(gA), mats.gold);
+  const gearB = new THREE.Mesh(createGearGeometry(gB), mats.steel);
+  const dist = gearInfo(gA).pitchRadius + gearInfo(gB).pitchRadius;
+  gearA.position.set(-60, 30, 0);
+  gearB.position.set(-60 + dist, 30, 0);
+  // 이빨 맞물림 초기 위상: 작은 기어를 반 피치 돌림
+  gearB.rotation.z = Math.PI / gB.teeth;
+  scene.add(gearA, gearB);
+
+  // 2) 태엽 배럴 (감김 레벨 왕복 애니메이션)
+  const barrel = createBarrel({
+    outerRadius: 14, height: 7,
+    material: mats.gold, springMaterial: mats.springSteel, drumMaterial: mats.drumGlass,
+  });
+  barrel.group.position.set(-20, 30, 0);
+  scene.add(barrel.group);
+
+  // 3) 3축 투르비용
+  const tourbillon = createTourbillon({
+    outerRadius: 12,
+    materials: { steel: mats.steel, gold: mats.gold, bluedSteel: mats.bluedSteel, ruby: mats.ruby, cage: mats.steel },
+  });
+  tourbillon.group.position.set(20, 30, 0);
+  scene.add(tourbillon.group);
+
+  // 4) 탈진기 단독
+  const esc = createEscapement({
+    balanceRadius: 6, sphericalHairspring: false,
+    materials: { steel: mats.steel, gold: mats.gold, bluedSteel: mats.bluedSteel, ruby: mats.ruby },
+  });
+  esc.group.position.set(60, 36, 0);
+  scene.add(esc.group);
+
+  // 5) 브릿지 + 보석 + 나사
+  const bridge = new THREE.Mesh(createBridgeGeometry({
+    outline: [[-14, -4], [-6, -7], [4, -6], [13, -3], [15, 3], [7, 6], [-4, 7], [-13, 4]],
+    holes: [{ x: -9, y: 0, r: 1.6 }, { x: 8, y: 1, r: 1.6 }],
+    thickness: 2,
+  }), mats.brassPlate);
+  bridge.position.set(-60, -5, 0);
+  const jewel1 = createJewel(1.3, mats);
+  jewel1.position.set(-69, -5, 1.2);
+  const jewel2 = createJewel(1.3, mats);
+  jewel2.position.set(-52, -4, 1.2);
+  const screw = new THREE.Mesh(createScrewGeometry(1, 2.5), mats.steel);
+  screw.position.set(-60, -1, 1.4);
+  scene.add(bridge, jewel1, jewel2, screw);
+
+  // 6) 해머 5개 + 공 5개
+  const gongs = createGongs(5, 16, mats.steel);
+  gongs.group.position.set(-15, -10, 0);
+  scene.add(gongs.group);
+  for (let i = 0; i < 5; i++) {
+    const hammer = createHammer(6, mats);
+    hammer.position.set(-22 + i * 3.5, -10, 1.5);
+    hammer.rotation.z = -0.5;
+    scene.add(hammer);
+  }
+
+  // 7) 컬럼 휠 + 크라운
+  const colWheel = createColumnWheel(4, 8, mats.steel);
+  colWheel.position.set(15, -10, 0);
+  const crown = createCrown(5, 6, mats.whiteGold);
+  crown.position.set(30, -10, 0);
+  scene.add(colWheel, crown);
+
+  // 8) 바늘 5종
+  const styles = ['leaf', 'baton', 'needle', 'arrow', 'retrograde'] as const;
+  styles.forEach((style, i) => {
+    const hand = createHand({ style, length: 12 }, mats.bluedSteel);
+    hand.position.set(45 + i * 8, -14, 0);
+    scene.add(hand);
+  });
+
+  // 9) 케이스: 밴드 + 베젤 + 사파이어 + 보우
+  const caseGroup = new THREE.Group();
+  caseGroup.add(createCaseBand(20, 10, mats.whiteGold));
+  const bez = createBezel(20, 17, 2, mats.whiteGold);
+  bez.position.z = 6;
+  const sap = createSapphire(17, mats.glass);
+  sap.position.z = 7;
+  const bow = createBow(6, 1, mats.whiteGold);
+  bow.position.y = 24;
+  caseGroup.add(bez, sap, bow);
+  caseGroup.position.set(60, -14, 0);
+  caseGroup.scale.setScalar(0.8);
+  scene.add(caseGroup);
+
+  // 애니메이션
+  handle.onFrame((dt, elapsed) => {
+    void dt;
+    gearA.rotation.z = elapsed * 0.5;
+    gearB.rotation.z = Math.PI / gB.teeth + Math.PI - (elapsed * 0.5) * (gA.teeth / gB.teeth);
+    barrel.mainspring.setWindLevel(0.5 + 0.5 * Math.sin(elapsed * 0.6));
+    barrel.ratchet.rotation.z = elapsed * 0.3;
+    tourbillon.update(elapsed, true);
+    esc.update(elapsed, true);
+    colWheel.rotation.z = Math.floor(elapsed) * (Math.PI / 8);
+  });
+
+  handle.camera.position.set(0, 10, 130);
+}

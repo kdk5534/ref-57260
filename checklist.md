@@ -4,8 +4,8 @@
 - [x] package.json / tsconfig / vite 설정
 - [x] index.html + main.ts + scene.ts (기본 씬)
 - [x] checklist.md / context-notes.md
-- [ ] npm install + dev 서버 렌더 확인
-- [ ] git init + 첫 커밋
+- [x] npm install + dev 서버 렌더 확인
+- [x] git init + 첫 커밋
 
 ## 2단계: 코어 엔진 (opus 위임)
 - [ ] core/timeEngine.ts — 시간 상태, 배속, 파워리저브 모델
@@ -18,11 +18,14 @@
 - [ ] vitest 테스트 통과
 
 ## 3단계: 지오메트리 (fable 직접)
-- [ ] geometry/involuteGear.ts — 인벌류트 치형 기어
-- [ ] geometry/mainspring.ts — 감김도 파라메트릭 태엽
-- [ ] geometry/tourbillon.ts — 3축 아미러리 케이지 + 구면 헤어스프링
-- [ ] geometry/escapement.ts — 스위스 레버 탈진기
-- [ ] geometry/parts.ts — 배럴/브릿지/보석/나사/해머/공/컬럼휠/바늘
+- [x] geometry/involuteGear.ts — 인벌류트 치형 기어
+- [x] geometry/mainspring.ts — 감김도 파라메트릭 태엽
+- [x] geometry/tourbillon.ts — 3축 아미러리 케이지 + 구면 헤어스프링
+- [x] geometry/escapement.ts — 스위스 레버 탈진기
+- [x] geometry/parts.ts — 배럴/브릿지/보석/나사/해머/공/컬럼휠/바늘
+- [x] geometry/hands.ts — 바늘 5종 스타일
+- [x] scene/materials.ts — 공용 PBR 재질 + RoomEnvironment 환경 조명
+- [x] dev/showcase.ts — 부품 쇼케이스 검증 씬 (?showcase)
 
 ## 4단계: 무브먼트 조립 (opus 위임)
 - [ ] movement/assembly.ts — 부품 배치·조립 + 분해 뷰 메타데이터

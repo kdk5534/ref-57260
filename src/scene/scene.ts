@@ -1,6 +1,7 @@
 // 렌더러/카메라/조명/OrbitControls를 구성하고 렌더 루프를 제공하는 씬 모듈
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 export interface SceneHandle {
   scene: THREE.Scene;
@@ -30,6 +31,11 @@ export function createScene(container: HTMLElement): SceneHandle {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.1;
   container.appendChild(renderer.domElement);
+
+  // 금속 PBR 재질을 위한 환경 조명 (스튜디오 룸 환경)
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.9;
 
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
