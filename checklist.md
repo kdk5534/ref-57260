@@ -8,14 +8,15 @@
 - [x] git init + 첫 커밋
 
 ## 2단계: 코어 엔진 (opus 위임)
-- [ ] core/timeEngine.ts — 시간 상태, 배속, 파워리저브 모델
-- [ ] core/astronomy.ts — 항성시, 시간 방정식, 태양 황경, 일출/일몰, 월령
-- [ ] core/gregorian.ts — 퍼페추얼 캘린더, ISO 8601
-- [ ] core/hebrew.ts — Intl 히브리력 + 골든 넘버/윤달
-- [ ] core/striking.ts — 소네리/리피터/알람 상태 머신
-- [ ] core/chronograph.ts — 더블 역행 라트라팡트 상태 머신
-- [ ] core/cities.ts, core/stars.ts — 데이터 테이블
-- [ ] vitest 테스트 통과
+- [x] core/timezone.ts — IANA 시간대 벽시계 변환 헬퍼 (추가 모듈)
+- [x] core/timeEngine.ts — 시간 상태, 배속, 파워리저브 모델
+- [x] core/astronomy.ts — 항성시, 시간 방정식, 태양 황경, 일출/일몰, 월령
+- [x] core/gregorian.ts — 퍼페추얼 캘린더, ISO 8601
+- [x] core/hebrew.ts — Intl 히브리력 + 골든 넘버/윤달
+- [x] core/striking.ts — 소네리/리피터/알람 상태 머신
+- [x] core/chronograph.ts — 더블 역행 라트라팡트 상태 머신
+- [x] core/cities.ts, core/stars.ts — 데이터 테이블
+- [x] vitest 테스트 통과 (7파일 111케이스)
 
 ## 3단계: 지오메트리 (fable 직접)
 - [x] geometry/involuteGear.ts — 인벌류트 치형 기어
