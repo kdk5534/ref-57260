@@ -1,0 +1,52 @@
+# Ref. 57260 3D 시계 — 진행 체크리스트
+
+## 1단계: 스캐폴드
+- [x] package.json / tsconfig / vite 설정
+- [x] index.html + main.ts + scene.ts (기본 씬)
+- [x] checklist.md / context-notes.md
+- [ ] npm install + dev 서버 렌더 확인
+- [ ] git init + 첫 커밋
+
+## 2단계: 코어 엔진 (opus 위임)
+- [ ] core/timeEngine.ts — 시간 상태, 배속, 파워리저브 모델
+- [ ] core/astronomy.ts — 항성시, 시간 방정식, 태양 황경, 일출/일몰, 월령
+- [ ] core/gregorian.ts — 퍼페추얼 캘린더, ISO 8601
+- [ ] core/hebrew.ts — Intl 히브리력 + 골든 넘버/윤달
+- [ ] core/striking.ts — 소네리/리피터/알람 상태 머신
+- [ ] core/chronograph.ts — 더블 역행 라트라팡트 상태 머신
+- [ ] core/cities.ts, core/stars.ts — 데이터 테이블
+- [ ] vitest 테스트 통과
+
+## 3단계: 지오메트리 (fable 직접)
+- [ ] geometry/involuteGear.ts — 인벌류트 치형 기어
+- [ ] geometry/mainspring.ts — 감김도 파라메트릭 태엽
+- [ ] geometry/tourbillon.ts — 3축 아미러리 케이지 + 구면 헤어스프링
+- [ ] geometry/escapement.ts — 스위스 레버 탈진기
+- [ ] geometry/parts.ts — 배럴/브릿지/보석/나사/해머/공/컬럼휠/바늘
+
+## 4단계: 무브먼트 조립 (opus 위임)
+- [ ] movement/assembly.ts — 부품 배치·조립 + 분해 뷰 메타데이터
+- [ ] movement/kinematics.ts — 기어비 체인, 캘린더 휠, 해머 구동
+
+## 5단계: 다이얼 (sonnet 위임)
+- [ ] dials/dialTextures.ts — CanvasTexture 문자판
+- [ ] dials/frontDial.ts — 앞면 (레귤레이터/히브리력/크로노/모드표시)
+- [ ] dials/backDial.ts — 뒷면 (별자리/그레고리력/ISO/일출일몰/투르비용 개구부)
+- [ ] 57개 표시 전부 코어 엔진 값 바인딩
+
+## 6단계: 인터랙션/UI (sonnet 위임)
+- [ ] interaction/viewModes.ts — 뷰 프리셋, X-ray, 분해 뷰
+- [ ] interaction/picking.ts — 부품 선택 + 한국어 라벨
+- [ ] interaction/crown.ts — 와인딩/세팅 (태엽 조임 연동)
+- [ ] ui/panel.ts — 한국어 컨트롤 패널
+
+## 7단계: 오디오 (sonnet 위임)
+- [ ] audio/westminster.ts — 5음 공 합성 + 해머 동기화
+- [ ] 그랑/쁘띠 소네리, 미닛 리피터, 알람 사운드
+
+## 8단계: 폴리시 + 최종 검증
+- [ ] 재질/조명 품질
+- [ ] 성능 (InstancedMesh, 60fps 목표)
+- [ ] README.md
+- [ ] 57개 표시 전수 대조
+- [ ] 최종 빌드 + 브라우저 스크린샷 검증

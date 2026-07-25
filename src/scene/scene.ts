@@ -1,0 +1,77 @@
+// 렌더러/카메라/조명/OrbitControls를 구성하고 렌더 루프를 제공하는 씬 모듈
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+
+export interface SceneHandle {
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  renderer: THREE.WebGLRenderer;
+  controls: OrbitControls;
+  /** 매 프레임 호출되는 콜백 등록 (dt: 초, elapsed: 초) */
+  onFrame(cb: (dt: number, elapsed: number) => void): void;
+  start(): void;
+}
+
+export function createScene(container: HTMLElement): SceneHandle {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0a0a0f);
+
+  const camera = new THREE.PerspectiveCamera(
+    45,
+    container.clientWidth / container.clientHeight,
+    0.1,
+    2000,
+  );
+  camera.position.set(0, 60, 160);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(container.clientWidth, container.clientHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.1;
+  container.appendChild(renderer.domElement);
+
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.minDistance = 5;
+  controls.maxDistance = 600;
+
+  // 조명: 키/필/림 3점 + 은은한 환경광
+  const key = new THREE.DirectionalLight(0xffffff, 2.2);
+  key.position.set(80, 120, 100);
+  const fill = new THREE.DirectionalLight(0xbfd4ff, 0.8);
+  fill.position.set(-100, 40, -60);
+  const rim = new THREE.DirectionalLight(0xfff2d9, 1.0);
+  rim.position.set(0, -80, -120);
+  const ambient = new THREE.AmbientLight(0x404050, 1.2);
+  scene.add(key, fill, rim, ambient);
+
+  window.addEventListener('resize', () => {
+    camera.aspect = container.clientWidth / container.clientHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(container.clientWidth, container.clientHeight);
+  });
+
+  const frameCallbacks: Array<(dt: number, elapsed: number) => void> = [];
+  const clock = new THREE.Clock();
+
+  return {
+    scene,
+    camera,
+    renderer,
+    controls,
+    onFrame(cb) {
+      frameCallbacks.push(cb);
+    },
+    start() {
+      renderer.setAnimationLoop(() => {
+        const dt = clock.getDelta();
+        const elapsed = clock.elapsedTime;
+        for (const cb of frameCallbacks) cb(dt, elapsed);
+        controls.update();
+        renderer.render(scene, camera);
+      });
+    },
+  };
+}
