@@ -22,7 +22,8 @@ const PRESETS: Record<ViewPreset, PresetDef> = {
   back: { camera: new THREE.Vector3(0, 0, -170), target: new THREE.Vector3(0, 0, 0) },
   side: { camera: new THREE.Vector3(170, 30, 0), target: new THREE.Vector3(0, 0, 0) },
   movement: { camera: new THREE.Vector3(0, -10, 95), target: new THREE.Vector3(0, 0, 0), dialOpacity: 0.15 },
-  tourbillon: { camera: new THREE.Vector3(0, -25, 60), target: new THREE.Vector3(0, -19, 0) },
+  // 투르비용 개구부는 뒷면에 있으므로 뒤에서 접근한다.
+  tourbillon: { camera: new THREE.Vector3(0, -24, -62), target: new THREE.Vector3(0, -19, 0) },
 };
 
 function easeInOutCubic(t: number): number {

@@ -29,13 +29,13 @@ export function createScene(container: HTMLElement): SceneHandle {
   renderer.setSize(container.clientWidth, container.clientHeight);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.1;
+  renderer.toneMappingExposure = 0.95;
   container.appendChild(renderer.domElement);
 
   // 금속 PBR 재질을 위한 환경 조명 (스튜디오 룸 환경)
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.9;
+  scene.environmentIntensity = 0.75;
 
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
