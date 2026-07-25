@@ -143,7 +143,7 @@ function drawStarDisc(c: DialCanvas): void {
   for (const star of BRIGHT_STARS) {
     if (star.decDeg < HORIZON_DEC) continue;
     const [x, y] = starProject(star.raHours, star.decDeg);
-    const rr = Math.max(0.18, 1.5 - star.magnitude * 0.28);
+    const rr = Math.max(0.09, 0.5 - star.magnitude * 0.1);
     const [px, py] = [(x + c.halfMM) / (2 * c.halfMM) * c.sizePx, (c.halfMM - y) / (2 * c.halfMM) * c.sizePx];
     ctx.beginPath();
     ctx.arc(px, py, (rr / (2 * c.halfMM)) * c.sizePx, 0, Math.PI * 2);
