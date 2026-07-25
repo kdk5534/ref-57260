@@ -29,8 +29,10 @@
 - [x] dev/showcase.ts — 부품 쇼케이스 검증 씬 (?showcase)
 
 ## 4단계: 무브먼트 조립 (opus 위임)
-- [ ] movement/assembly.ts — 부품 배치·조립 + 분해 뷰 메타데이터
-- [ ] movement/kinematics.ts — 기어비 체인, 캘린더 휠, 해머 구동
+- [x] movement/assembly.ts — 부품 배치·조립 + 분해 뷰 메타데이터 (parts 41개)
+- [x] movement/kinematics.ts — 기어비 체인, 캘린더 휠, 해머 구동
+- [x] main.ts 기본 진입 = 조립된 시계 + window.__watch 디버그 노출
+- [x] 브라우저 렌더 확인 (콘솔 에러 없음, 드로우콜 약 153)
 
 ## 5단계: 다이얼 (sonnet 위임)
 - [ ] dials/dialTextures.ts — CanvasTexture 문자판

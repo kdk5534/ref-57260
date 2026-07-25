@@ -1,0 +1,496 @@
+// 무브먼트 부품을 실제 치수·맞물림 조건에 맞춰 배치하고 분해 뷰 메타데이터를 제공하는 조립 모듈.
+import * as THREE from 'three';
+import { WatchMaterials } from '../scene/materials';
+import { createGearGeometry } from '../geometry/involuteGear';
+import { createBarrel, BarrelAssembly } from '../geometry/mainspring';
+import { createTourbillon, TourbillonHandle } from '../geometry/tourbillon';
+import {
+  createJewel, createScrewGeometry, createBridgeGeometry, createMainPlateGeometry,
+  createHammer, createGongs, createColumnWheel, createCrown, createCaseBand,
+  createBezel, createSapphire, createBow,
+} from '../geometry/parts';
+
+export interface PartEntry {
+  id: string;
+  object: THREE.Object3D;
+  /** 부품 한국어 이름. */
+  nameKo: string;
+  /** 1~2문장 한국어 설명 (부품 라벨 UI용). */
+  description: string;
+  /** 분해 뷰에서 이동할 방향/거리 (mm). 원래 위치 기준 상대값. */
+  explodeOffset: THREE.Vector3;
+}
+
+/** 기어 트레인 한 마디. 구동원과의 관계로 회전각을 유도하는 데 필요한 정보를 담는다. */
+export interface TrainGear {
+  id: string;
+  mesh: THREE.Mesh;
+  /** 잇수. */
+  teeth: number;
+  /** 구동 기어 id. null이면 시각에서 직접 각도를 구하는 기준 기어. */
+  driverId: string | null;
+  /** 구동 기어와 동축(같은 축에 압입)인지. 동축이면 회전각이 같다. */
+  coaxial: boolean;
+  /** 구동 기어 중심 → 이 기어 중심의 방향각(rad). 동축이면 무시한다. */
+  theta: number;
+}
+
+export interface MovementHandle {
+  /** 무브먼트 전체 (케이스 제외). */
+  group: THREE.Group;
+  /** 케이스(밴드/베젤/사파이어 앞뒤/보우/크라운). */
+  caseGroup: THREE.Group;
+  /** 분해/라벨 대상 전 부품. */
+  parts: PartEntry[];
+  tourbillon: TourbillonHandle;
+  /** 5개, 공 옆에 부챗살로 배치. 인덱스가 곧 공 번호다. */
+  hammers: THREE.Group[];
+  gongs: THREE.Mesh[];
+  /** 트윈 배럴 2개. */
+  movementBarrels: BarrelAssembly[];
+  strikingBarrel: BarrelAssembly;
+  alarmBarrel: BarrelAssembly;
+  /** 크로노그래프 컬럼 휠 3개. */
+  columnWheels: THREE.Group[];
+  crown: THREE.Group;
+  /** 문페이즈 디스크 (달 돔 2개가 180°로 붙은 회전 원판). */
+  moonDisc: THREE.Group;
+  calendarWheels: {
+    dateWheel: THREE.Object3D;
+    dayWheel: THREE.Object3D;
+    monthWheel: THREE.Object3D;
+    hebrewWheel: THREE.Object3D;
+  };
+  /** 기어 트레인 정의 (배열 순서 = 구동 전파 순서). */
+  train: TrainGear[];
+}
+
+/** 트레인 공통 모듈 (mm). 잇수 × M / 2 = 피치 반지름. */
+const M = 0.9;
+
+/** 무브먼트 반지름 (mm). */
+const MOVEMENT_R = 36;
+
+// ── 주요 부품 중심 좌표 (XY, mm). 축간거리는 피치 반지름 합과 정확히 일치한다. ──
+const P_CENTER = new THREE.Vector2(0, 0);
+const P_THIRD = new THREE.Vector2(16.2, 0);
+const P_FOURTH = new THREE.Vector2(13.99, -15.6);
+const P_TOURBILLON = new THREE.Vector2(0, -19);
+const P_BARREL_A = new THREE.Vector2(-12.4, 10.4);
+const P_BARREL_B = new THREE.Vector2(12.4, 10.4);
+
+function angleBetween(from: THREE.Vector2, to: THREE.Vector2): number {
+  return Math.atan2(to.y - from.y, to.x - from.x);
+}
+
+function makeGear(
+  teeth: number,
+  thickness: number,
+  mat: THREE.Material,
+  opts: { module?: number; spokes?: number; bore?: number } = {},
+): THREE.Mesh {
+  const geo = createGearGeometry({
+    module: opts.module ?? M,
+    teeth,
+    thickness,
+    boreRadius: opts.bore ?? 0,
+    spokes: opts.spokes ?? 0,
+  });
+  return new THREE.Mesh(geo, mat);
+}
+
+interface ScrewPlacement { x: number; y: number; z: number; back?: boolean }
+interface JewelPlacement { x: number; y: number; z: number; r: number }
+
+export function createMovement(mats: WatchMaterials): MovementHandle {
+  const group = new THREE.Group();
+  const caseGroup = new THREE.Group();
+  const parts: PartEntry[] = [];
+  const screws: ScrewPlacement[] = [];
+  const jewels: JewelPlacement[] = [];
+
+  const add = (
+    id: string, object: THREE.Object3D, nameKo: string, description: string,
+    ex: [number, number, number],
+  ): void => {
+    parts.push({ id, object, nameKo, description, explodeOffset: new THREE.Vector3(...ex) });
+  };
+
+  // ── 1. 메인 플레이트 2장 ──────────────────────────────────────────────
+  // 컷아웃 원들은 서로 겹치지 않게 잡았다 (ExtrudeGeometry의 hole 삼각분할이 겹침을 허용하지 않는다).
+  const frontCutouts = [
+    { x: 0, y: 0, r: 15 }, { x: 0, y: 25, r: 9 },
+    { x: -24, y: 14, r: 7 }, { x: 24, y: 14, r: 7 },
+    { x: -22, y: -14, r: 9 }, { x: 22, y: -14, r: 9 },
+    { x: 0, y: -25, r: 8 },
+  ];
+  const backCutouts = [
+    { x: 0, y: -19, r: 13 }, { x: 0, y: 8, r: 13 },
+    { x: -24, y: 13, r: 7 }, { x: 24, y: 13, r: 7 },
+    { x: -25, y: -8, r: 7 }, { x: 25, y: -8, r: 7 },
+    { x: 0, y: 28, r: 6.5 },
+  ];
+  const frontPlate = new THREE.Mesh(createMainPlateGeometry(MOVEMENT_R, 1.6, frontCutouts), mats.brassPlate);
+  frontPlate.position.z = 14;
+  const backPlate = new THREE.Mesh(createMainPlateGeometry(MOVEMENT_R, 1.6, backCutouts), mats.brassPlate);
+  backPlate.position.z = -14;
+  group.add(frontPlate, backPlate);
+  add('frontPlate', frontPlate, '앞 메인 플레이트',
+    '무브먼트 앞쪽 지지 플레이트다. 기어와 배럴이 보이도록 스켈레톤 컷아웃을 크게 냈다.', [0, 0, 26]);
+  add('backPlate', backPlate, '뒤 메인 플레이트',
+    '무브먼트 뒤쪽 지지 플레이트다. 아래쪽 큰 개구부로 3축 투르비용이 노출된다.', [0, 0, -26]);
+
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + 0.2;
+    screws.push({ x: 34 * Math.cos(a), y: 34 * Math.sin(a), z: 14.9 });
+    screws.push({ x: 34 * Math.cos(a + 0.4), y: 34 * Math.sin(a + 0.4), z: -14.9, back: true });
+  }
+
+  // ── 2. 트윈 무브먼트 배럴 + 타격/알람 배럴 ────────────────────────────
+  const makeBarrel = (
+    outerRadius: number, height: number, pos: THREE.Vector2, z: number, coils: number,
+  ): BarrelAssembly => {
+    const b = createBarrel({
+      outerRadius, height, coils,
+      material: mats.gold, springMaterial: mats.springSteel, drumMaterial: mats.drumGlass,
+    });
+    b.group.position.set(pos.x, pos.y, z);
+    group.add(b.group);
+    return b;
+  };
+
+  const barrelA = makeBarrel(11, 6, P_BARREL_A, 4, 11);
+  const barrelB = makeBarrel(11, 6, P_BARREL_B, 4, 11);
+  const strikingBarrel = makeBarrel(9, 5, new THREE.Vector2(-24, -10), -7, 10);
+  const alarmBarrel = makeBarrel(7, 4, new THREE.Vector2(25, -8), -7, 9);
+
+  add('barrelA', barrelA.group, '무브먼트 배럴 1',
+    '트윈 배럴 중 왼쪽. 반투명 드럼 안에서 태엽이 감기고 풀리는 모습이 그대로 보인다. 만충 60시간이다.', [-12, 10, 16]);
+  add('barrelB', barrelB.group, '무브먼트 배럴 2',
+    '트윈 배럴 중 오른쪽. 두 배럴이 병렬로 센터 피니언을 밀어 토크를 고르게 공급한다.', [12, 10, 16]);
+  add('strikingBarrel', strikingBarrel.group, '타격 배럴',
+    '소네리·리피터 타격 트레인 전용 배럴이다. 만충 30시간 분량의 차임 동력을 담는다.', [-22, -9, -18]);
+  add('alarmBarrel', alarmBarrel.group, '알람 배럴',
+    '알람 트레인 전용 배럴이다. 만충 24시간 분량으로 세 배럴 중 가장 작다.', [22, -7, -18]);
+
+  // ── 3. 기어 트레인 ────────────────────────────────────────────────────
+  // 감속비: 센터(30) → 3번 피니언(6) ×5 → 3번 휠(28) → 4번 피니언(7) ×4
+  //         → 4번 휠(24) → 투르비용 피니언(8) ×3.  총 60배 = 1시간/회전 → 1분/회전.
+  const train: TrainGear[] = [];
+
+  const centerWheel = makeGear(30, 1.6, mats.gold, { spokes: 5, bore: 1.6 });
+  centerWheel.position.set(P_CENTER.x, P_CENTER.y, -1);
+  const centerPinion = makeGear(10, 8, mats.steel, { bore: 0.9 });
+  centerPinion.position.set(P_CENTER.x, P_CENTER.y, 0.3);
+
+  const thirdPinion = makeGear(6, 3, mats.steel);
+  thirdPinion.position.set(P_THIRD.x, P_THIRD.y, -1);
+  const thirdWheel = makeGear(28, 1.6, mats.gold, { spokes: 4, bore: 1.4 });
+  thirdWheel.position.set(P_THIRD.x, P_THIRD.y, -4.2);
+
+  const fourthPinion = makeGear(7, 3, mats.steel);
+  fourthPinion.position.set(P_FOURTH.x, P_FOURTH.y, -4.2);
+  const fourthWheel = makeGear(24, 1.6, mats.gold, { spokes: 6, bore: 1.4 });
+  fourthWheel.position.set(P_FOURTH.x, P_FOURTH.y, -7.4);
+
+  // 투르비용 구동 피니언은 케이지 아래까지 내려가는 긴 피니언이다.
+  const tourbillonPinion = makeGear(8, 7, mats.steel);
+  tourbillonPinion.position.set(P_TOURBILLON.x, P_TOURBILLON.y, -10);
+
+  const barrelWheelA = makeGear(26, 1.4, mats.gold, { spokes: 6, bore: 2 });
+  barrelWheelA.position.set(P_BARREL_A.x, P_BARREL_A.y, 0.6);
+  const barrelWheelB = makeGear(26, 1.4, mats.gold, { spokes: 6, bore: 2 });
+  barrelWheelB.position.set(P_BARREL_B.x, P_BARREL_B.y, 0.6);
+
+  group.add(centerWheel, centerPinion, thirdPinion, thirdWheel, fourthPinion, fourthWheel,
+    tourbillonPinion, barrelWheelA, barrelWheelB);
+
+  train.push(
+    { id: 'centerWheel', mesh: centerWheel, teeth: 30, driverId: null, coaxial: false, theta: 0 },
+    { id: 'centerPinion', mesh: centerPinion, teeth: 10, driverId: 'centerWheel', coaxial: true, theta: 0 },
+    { id: 'barrelWheelA', mesh: barrelWheelA, teeth: 26, driverId: 'centerPinion', coaxial: false, theta: angleBetween(P_CENTER, P_BARREL_A) },
+    { id: 'barrelWheelB', mesh: barrelWheelB, teeth: 26, driverId: 'centerPinion', coaxial: false, theta: angleBetween(P_CENTER, P_BARREL_B) },
+    { id: 'thirdPinion', mesh: thirdPinion, teeth: 6, driverId: 'centerWheel', coaxial: false, theta: angleBetween(P_CENTER, P_THIRD) },
+    { id: 'thirdWheel', mesh: thirdWheel, teeth: 28, driverId: 'thirdPinion', coaxial: true, theta: 0 },
+    { id: 'fourthPinion', mesh: fourthPinion, teeth: 7, driverId: 'thirdWheel', coaxial: false, theta: angleBetween(P_THIRD, P_FOURTH) },
+    { id: 'fourthWheel', mesh: fourthWheel, teeth: 24, driverId: 'fourthPinion', coaxial: true, theta: 0 },
+    { id: 'tourbillonPinion', mesh: tourbillonPinion, teeth: 8, driverId: 'fourthWheel', coaxial: false, theta: angleBetween(P_FOURTH, P_TOURBILLON) },
+  );
+
+  add('centerWheel', centerWheel, '센터 휠',
+    '1시간에 정확히 한 바퀴 도는 기준 기어다. 트윈 배럴의 토크를 받아 트레인 전체의 시간 기준이 된다.', [0, 0, 8]);
+  add('centerPinion', centerPinion, '센터 피니언',
+    '센터 휠과 동축인 10날 피니언이다. 두 배럴 대기어와 동시에 맞물린다.', [0, -3, 10]);
+  add('barrelWheelA', barrelWheelA, '배럴 대기어 1',
+    '왼쪽 배럴 바닥의 26날 대기어다. 센터 피니언을 밀어 트레인에 동력을 넘긴다.', [-14, 12, 10]);
+  add('barrelWheelB', barrelWheelB, '배럴 대기어 2',
+    '오른쪽 배럴 바닥의 26날 대기어다. 배럴은 약 2.6시간에 한 바퀴 돈다.', [14, 12, 10]);
+  add('thirdPinion', thirdPinion, '3번 피니언',
+    '센터 휠에 맞물리는 6날 피니언이다. 여기서 5배로 증속된다.', [17, 2, 8]);
+  add('thirdWheel', thirdWheel, '3번 휠',
+    '3번 피니언과 동축인 28날 휠이다. 시간당 5회전하며 4번 피니언을 구동한다.', [19, 2, -8]);
+  add('fourthPinion', fourthPinion, '4번 피니언',
+    '3번 휠에 맞물리는 7날 피니언이다. 다시 4배 증속된다.', [14, -17, 8]);
+  add('fourthWheel', fourthWheel, '4번 휠',
+    '4번 피니언과 동축인 24날 휠이다. 시간당 20회전하며 투르비용 피니언으로 이어진다.', [16, -19, -8]);
+  add('tourbillonPinion', tourbillonPinion, '투르비용 피니언',
+    '트레인 마지막 8날 피니언이다. 정확히 1분에 한 바퀴 돌아 투르비용 케이지를 구동한다.', [0, -22, -12]);
+
+  jewels.push(
+    { x: 0, y: 0, z: 5, r: 1.4 }, { x: 0, y: 0, z: -9.4, r: 1.4 },
+    { x: P_THIRD.x, y: P_THIRD.y, z: 0.8, r: 1.2 }, { x: P_THIRD.x, y: P_THIRD.y, z: -9.4, r: 1.2 },
+    { x: P_FOURTH.x, y: P_FOURTH.y, z: -2.4, r: 1.2 }, { x: P_FOURTH.x, y: P_FOURTH.y, z: -9.4, r: 1.2 },
+    { x: P_BARREL_A.x, y: P_BARREL_A.y, z: -0.6, r: 1.6 }, { x: P_BARREL_B.x, y: P_BARREL_B.y, z: -0.6, r: 1.6 },
+    { x: -24, y: -10, z: -3.4, r: 1.5 }, { x: 25, y: -8, z: -3.4, r: 1.3 },
+    { x: 0, y: -19, z: -12.6, r: 1.8 },
+    { x: -14, y: 24, z: -5.6, r: 1.1 }, { x: 0, y: 30, z: -5.6, r: 1.1 }, { x: 14, y: 24, z: -5.6, r: 1.1 },
+    { x: 0, y: 10, z: 11.9, r: 1.1 }, { x: -15, y: 6, z: 11.9, r: 1.1 }, { x: 15, y: 6, z: 11.9, r: 1.1 },
+  );
+
+  // ── 4. 브릿지 5개 ─────────────────────────────────────────────────────
+  interface BridgeDef {
+    id: string; nameKo: string; description: string; z: number; thickness: number;
+    outline: Array<[number, number]>; holes?: Array<{ x: number; y: number; r: number }>;
+    explode: [number, number, number];
+  }
+  const bridgeDefs: BridgeDef[] = [
+    {
+      id: 'barrelBridge', nameKo: '배럴 브릿지',
+      description: '트윈 배럴의 아버 상단을 눌러 잡는 브릿지다. 곡선 외곽과 앙글라주 베벨로 마감했다.',
+      z: 9, thickness: 1.6, explode: [0, 8, 20],
+      outline: [[-27, 6], [-25, 17], [-16, 25], [0, 28], [16, 25], [25, 17], [27, 6], [20, 1], [8, -2], [-8, -2], [-20, 1]],
+      holes: [{ x: P_BARREL_A.x, y: P_BARREL_A.y, r: 1.9 }, { x: P_BARREL_B.x, y: P_BARREL_B.y, r: 1.9 }],
+    },
+    {
+      id: 'trainBridge', nameKo: '트레인 브릿지',
+      description: '센터·3번·4번 휠의 뒤쪽 피벗을 한 번에 잡는 브릿지다. 보석 3개가 박혀 있다.',
+      z: -9.5, thickness: 1.6, explode: [8, -6, -20],
+      outline: [[-8, 6], [6, 9], [18, 7], [24, -2], [22, -14], [14, -22], [2, -24], [-5, -16], [-7, -4]],
+      holes: [{ x: 0, y: 0, r: 2.2 }, { x: P_THIRD.x, y: P_THIRD.y, r: 1.7 }, { x: P_FOURTH.x, y: P_FOURTH.y, r: 1.7 }],
+    },
+    {
+      id: 'tourbillonCock', nameKo: '투르비용 브릿지',
+      description: '3축 투르비용 케이지를 앞쪽에서 눌러 잡는 코크다. 뒷면 시야를 막지 않도록 앞쪽에 두었다.',
+      z: 12.5, thickness: 1.2, explode: [0, -10, 22],
+      outline: [[-17, -10], [-9, -15], [0, -17], [9, -15], [17, -10], [15, -14], [8, -19], [0, -21], [-8, -19], [-15, -14]],
+    },
+    {
+      id: 'strikingBridge', nameKo: '타격 브릿지',
+      description: '타격 배럴과 소네리 랙 레버를 덮는 브릿지다. 공으로 이어지는 타격 트레인의 기점이다.',
+      z: -3.5, thickness: 1.4, explode: [-14, -6, -14],
+      outline: [[-33, -3], [-26, -1], [-17, -5], [-14, -13], [-19, -20], [-28, -21], [-33, -13]],
+      holes: [{ x: -24, y: -10, r: 1.7 }],
+    },
+    {
+      id: 'chronoBridge', nameKo: '크로노그래프 브릿지',
+      description: '컬럼 휠 3개와 라트라팡트 레버를 잡는 브릿지다. 더블 역행 크로노그래프의 조작을 분배한다.',
+      z: -5.5, thickness: 1.4, explode: [0, 12, -14],
+      outline: [[-20, 20], [-11, 28], [0, 32], [11, 28], [20, 20], [15, 17], [6, 24], [0, 26], [-6, 24], [-15, 17]],
+      holes: [{ x: -14, y: 24, r: 1.3 }, { x: 0, y: 30, r: 1.3 }, { x: 14, y: 24, r: 1.3 }],
+    },
+  ];
+  for (const def of bridgeDefs) {
+    const mesh = new THREE.Mesh(
+      createBridgeGeometry({ outline: def.outline, holes: def.holes, thickness: def.thickness }),
+      mats.brassPlate,
+    );
+    mesh.position.z = def.z;
+    group.add(mesh);
+    add(def.id, mesh, def.nameKo, def.description, def.explode);
+    // 브릿지 고정 나사: 외곽 점 중 몇 개 위에 얹는다.
+    const front = def.z > 0;
+    for (let i = 0; i < def.outline.length; i += 3) {
+      const [ox, oy] = def.outline[i];
+      screws.push({
+        x: ox * 0.9, y: oy * 0.9,
+        z: def.z + (front ? def.thickness / 2 + 0.1 : -def.thickness / 2 - 0.1),
+        back: !front,
+      });
+    }
+  }
+
+  // ── 5. 캘린더 휠 4개 + 문페이즈 디스크 ────────────────────────────────
+  const CAL_Z = 11;
+  const dateWheel = makeGear(56, 1.2, mats.silverDial, { bore: 21 });
+  dateWheel.position.set(0, 0, 12.5);
+  const dayWheel = makeGear(14, 1.2, mats.gold, { module: 1.0, spokes: 3, bore: 1.1 });
+  dayWheel.position.set(0, 10, CAL_Z);
+  const monthWheel = makeGear(12, 1.2, mats.gold, { module: 1.1, spokes: 3, bore: 1.1 });
+  monthWheel.position.set(-15, 6, CAL_Z);
+  const hebrewWheel = makeGear(15, 1.2, mats.gold, { module: 1.0, spokes: 5, bore: 1.1 });
+  hebrewWheel.position.set(15, 6, CAL_Z);
+  group.add(dateWheel, dayWheel, monthWheel, hebrewWheel);
+
+  add('dateWheel', dateWheel, '날짜 휠',
+    '다이얼 바로 뒤에서 도는 링 기어다. 하루에 31분의 1바퀴씩 전진해 날짜 표시를 돌린다.', [0, 0, 34]);
+  add('dayWheel', dayWheel, '요일 휠',
+    '7일에 한 바퀴 도는 요일 휠이다. 모션 웍스에서 감속된 회전을 받는다.', [-6, 14, 32]);
+  add('monthWheel', monthWheel, '월 휠',
+    '12개월에 한 바퀴 도는 퍼페추얼 캘린더 월 휠이다. 윤년 4년 캠과 함께 작동한다.', [-20, 8, 32]);
+  add('hebrewWheel', hebrewWheel, '히브리 캘린더 휠',
+    '유대력 월 길이(29/30일)에 맞춰 도는 휠이다. Ref. 57260의 히브리 만세력 표시를 구동한다.', [20, 8, 32]);
+
+  const moonDisc = new THREE.Group();
+  const moonPlate = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 1, 48), mats.bluedSteel);
+  moonPlate.rotation.x = Math.PI / 2;
+  moonDisc.add(moonPlate);
+  for (const sign of [1, -1]) {
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(2.4, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), mats.gold);
+    dome.rotation.x = Math.PI / 2;
+    dome.position.set(0, sign * 4.4, 0.5);
+    moonDisc.add(dome);
+  }
+  moonDisc.position.set(0, 25, CAL_Z);
+  group.add(moonDisc);
+  add('moonDisc', moonDisc, '문페이즈 디스크',
+    '달 두 개가 180°로 붙은 회전 원판이다. 삭망월 29.53일에 반 바퀴를 돌아 한 주기를 만든다.', [0, 12, 34]);
+
+  // ── 6. 투르비용 ───────────────────────────────────────────────────────
+  const tourbillon = createTourbillon({
+    outerRadius: 11,
+    materials: {
+      steel: mats.steel, gold: mats.gold, bluedSteel: mats.bluedSteel,
+      ruby: mats.ruby, cage: mats.steel,
+    },
+  });
+  tourbillon.group.position.set(P_TOURBILLON.x, P_TOURBILLON.y, 0);
+  group.add(tourbillon.group);
+  add('tourbillon', tourbillon.group, '3축 투르비용',
+    '아미러리 구면 케이지 3중 구조다. 내부 60초·중간 120초·외부 300초 주기로 돌며 구면 헤어스프링 탈진기를 품는다.',
+    [0, -24, -20]);
+
+  // ── 7. 차임 공 5개 + 해머 5개 ─────────────────────────────────────────
+  const gongSet = createGongs(5, 33, mats.steel);
+  gongSet.group.position.z = -12;
+  group.add(gongSet.group);
+  add('gongs', gongSet.group, '차임 공 5개',
+    '무브먼트 둘레를 도는 원형 공 5개다. 웨스트민스터 차임의 5음을 낸다.', [0, 0, -32]);
+
+  const hammers: THREE.Group[] = [];
+  const hammerRoot = new THREE.Group();
+  for (let i = 0; i < 5; i++) {
+    const deg = 18 + i * 9;
+    const a = (deg * Math.PI) / 180;
+    const mount = new THREE.Group();
+    mount.position.set(21 * Math.cos(a), 21 * Math.sin(a), -11);
+    mount.rotation.z = a - Math.PI / 2;
+    const hammer = createHammer(9, { steel: mats.steel, gold: mats.gold });
+    mount.add(hammer);
+    hammerRoot.add(mount);
+    hammers.push(hammer);
+  }
+  group.add(hammerRoot);
+  add('hammers', hammerRoot, '해머 5개',
+    '공을 때리는 해머 세트다. 부챗살로 배치되어 각자 담당 공을 타격한다.', [6, 4, -28]);
+
+  // ── 8. 컬럼 휠 3개 ────────────────────────────────────────────────────
+  const columnPositions: Array<[number, number]> = [[-14, 24], [0, 30], [14, 24]];
+  const columnNames = ['시작/정지 컬럼 휠', '스플릿 컬럼 휠', '귀령 컬럼 휠'];
+  const columnDescs = [
+    '크로노그래프 시작·정지를 분배하는 6열 컬럼 휠이다. 조작할 때마다 한 칸(30°)씩 전진한다.',
+    '라트라팡트(스플릿) 바늘 고정·해제를 담당하는 컬럼 휠이다.',
+    '크로노그래프 귀령(리셋)을 담당하는 컬럼 휠이다. 시간기록계까지 한 번에 0으로 되돌린다.',
+  ];
+  const columnWheels: THREE.Group[] = [];
+  columnPositions.forEach(([x, y], i) => {
+    const cw = createColumnWheel(3.5, 6, mats.bluedSteel);
+    cw.position.set(x, y, -8.5);
+    group.add(cw);
+    columnWheels.push(cw);
+    add(`columnWheel${i}`, cw, columnNames[i], columnDescs[i], [x * 0.4, y * 0.4, -24]);
+  });
+
+  // ── 9. 나사·보석 인스턴스 ─────────────────────────────────────────────
+  const screwGeo = createScrewGeometry(0.95, 2.4);
+  const screwMesh = new THREE.InstancedMesh(screwGeo, mats.steel, screws.length);
+  const tmp = new THREE.Object3D();
+  screws.forEach((s, i) => {
+    tmp.position.set(s.x, s.y, s.z);
+    tmp.rotation.set(s.back ? Math.PI : 0, 0, (i * 1.7) % Math.PI);
+    tmp.scale.setScalar(1);
+    tmp.updateMatrix();
+    screwMesh.setMatrixAt(i, tmp.matrix);
+  });
+  screwMesh.instanceMatrix.needsUpdate = true;
+  group.add(screwMesh);
+  add('screws', screwMesh, '고정 나사 세트',
+    `플레이트와 브릿지를 고정하는 일자 홈 나사 ${screws.length}개다. 인스턴싱으로 한 번에 그린다.`,
+    [0, 0, 30]);
+
+  const jewelProto = createJewel(1, { ruby: mats.ruby, gold: mats.gold });
+  const stoneGeo = (jewelProto.children[0] as THREE.Mesh).geometry.clone().rotateX(Math.PI / 2);
+  const chatonGeo = (jewelProto.children[1] as THREE.Mesh).geometry.clone();
+  const jewelStones = new THREE.InstancedMesh(stoneGeo, mats.ruby, jewels.length);
+  const jewelChatons = new THREE.InstancedMesh(chatonGeo, mats.gold, jewels.length);
+  jewels.forEach((j, i) => {
+    tmp.position.set(j.x, j.y, j.z);
+    tmp.rotation.set(0, 0, 0);
+    tmp.scale.setScalar(j.r);
+    tmp.updateMatrix();
+    jewelStones.setMatrixAt(i, tmp.matrix);
+    jewelChatons.setMatrixAt(i, tmp.matrix);
+  });
+  jewelStones.instanceMatrix.needsUpdate = true;
+  jewelChatons.instanceMatrix.needsUpdate = true;
+  const jewelGroup = new THREE.Group();
+  jewelGroup.add(jewelStones, jewelChatons);
+  group.add(jewelGroup);
+  add('jewels', jewelGroup, '루비 보석 베어링 세트',
+    `기어 피벗을 받치는 루비 보석 ${jewels.length}개다. 골드 샤통 링에 물려 있다.`, [0, 0, 22]);
+
+  // ── 10. 케이스 ────────────────────────────────────────────────────────
+  const band = createCaseBand(49, 30, mats.whiteGold);
+  caseGroup.add(band);
+  add('caseBand', band, '케이스 밴드',
+    '직경 98mm 화이트골드 회중시계 케이스 밴드다. 무브먼트 전체를 감싼다.', [0, 0, -46]);
+
+  const frontBezel = createBezel(49, 40, 4, mats.whiteGold);
+  frontBezel.position.z = 17;
+  const backBezel = createBezel(49, 40, 4, mats.whiteGold);
+  backBezel.position.z = -17;
+  caseGroup.add(frontBezel, backBezel);
+  add('frontBezel', frontBezel, '앞 베젤', '앞면 사파이어 글라스를 물어 잡는 베젤 링이다.', [0, 0, 54]);
+  add('backBezel', backBezel, '뒤 베젤', '뒷면 사파이어 글라스를 물어 잡는 베젤 링이다.', [0, 0, -74]);
+
+  const frontSapphire = createSapphire(40, mats.glass);
+  frontSapphire.position.z = 19.5;
+  frontSapphire.renderOrder = 10;
+  const backSapphire = createSapphire(40, mats.glass);
+  backSapphire.position.z = -19.5;
+  backSapphire.rotation.x = Math.PI;
+  backSapphire.renderOrder = 10;
+  caseGroup.add(frontSapphire, backSapphire);
+  add('frontSapphire', frontSapphire, '앞 사파이어 글라스',
+    '앞면 다이얼을 덮는 돔형 사파이어 글라스다.', [0, 0, 72]);
+  add('backSapphire', backSapphire, '뒤 사파이어 글라스',
+    '뒷면 다이얼과 투르비용 개구부를 덮는 돔형 사파이어 글라스다.', [0, 0, -92]);
+
+  const pendant = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 6.5, 8, 24), mats.whiteGold);
+  pendant.position.y = 51;
+  const crown = createCrown(6, 8, mats.whiteGold);
+  crown.position.y = 52;
+  const bow = createBow(9, 1.8, mats.whiteGold);
+  bow.position.y = 58;
+  caseGroup.add(pendant, crown, bow);
+  add('pendant', pendant, '펜던트', '크라운과 케이스를 잇는 목 부분이다.', [0, 10, 0]);
+  add('crown', crown, '와인딩 크라운',
+    '12시 방향 크라운이다. 감기 위치에서 세 배럴을 감고, 당기면 시각 세팅으로 바뀐다.', [0, 26, 0]);
+  add('bow', bow, '보우', '체인을 거는 고리다. 12시 방향 크라운 위에 붙는다.', [0, 34, 0]);
+
+  return {
+    group,
+    caseGroup,
+    parts,
+    tourbillon,
+    hammers,
+    gongs: gongSet.gongs,
+    movementBarrels: [barrelA, barrelB],
+    strikingBarrel,
+    alarmBarrel,
+    columnWheels,
+    crown,
+    moonDisc,
+    calendarWheels: { dateWheel, dayWheel, monthWheel, hebrewWheel },
+    train,
+  };
+}
