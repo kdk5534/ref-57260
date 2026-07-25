@@ -17,6 +17,8 @@ export interface DialHandle {
   group: THREE.Group;
   /** 매 프레임 호출. 값이 바뀐 때만 캔버스를 다시 그린다. */
   update(app: AppState, dtSeconds: number): void;
+  /** 도시 변경 등 재드로우 키에 반영되지 않는 상태 변경 후 강제로 캔버스를 다시 그린다. */
+  forceRedraw(): void;
 }
 
 const HALF = 44; // 캔버스 절반 폭(mm), 다이얼 반지름 40보다 여유
@@ -328,7 +330,7 @@ export function createFrontDial(mats: WatchMaterials, app: AppState): DialHandle
     ringMesh.rotation.z = -THREE.MathUtils.degToRad(ringDeg);
   }
 
-  return { group, update };
+  return { group, update, forceRedraw: redraw };
 }
 
 /**

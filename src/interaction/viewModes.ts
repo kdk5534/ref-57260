@@ -1,0 +1,173 @@
+// 카메라 프리셋 이동, 케이스/다이얼 투명도(X-ray), 분해 뷰를 담당하는 뷰 컨트롤러 모듈
+import * as THREE from 'three';
+import { SceneHandle } from '../scene/scene';
+import { MovementHandle, PartEntry } from '../movement/assembly';
+import { DialHandle } from '../dials/frontDial';
+
+export type ViewPreset = 'front' | 'back' | 'side' | 'movement' | 'tourbillon';
+
+interface PresetDef {
+  camera: THREE.Vector3;
+  target: THREE.Vector3;
+  /** 지정 시 프리셋 진입과 함께 다이얼 투명도를 자동으로 이 값으로 맞춘다(예: 무브먼트 뷰). */
+  dialOpacity?: number;
+}
+
+/** 카메라 이동 이징 시간(초). */
+const TRANSITION_SECONDS = 0.8;
+
+// 시계 반지름 49(케이스 직경 98)를 감안한 프리셋 카메라.
+const PRESETS: Record<ViewPreset, PresetDef> = {
+  front: { camera: new THREE.Vector3(0, 0, 170), target: new THREE.Vector3(0, 0, 0) },
+  back: { camera: new THREE.Vector3(0, 0, -170), target: new THREE.Vector3(0, 0, 0) },
+  side: { camera: new THREE.Vector3(170, 30, 0), target: new THREE.Vector3(0, 0, 0) },
+  movement: { camera: new THREE.Vector3(0, -10, 95), target: new THREE.Vector3(0, 0, 0), dialOpacity: 0.15 },
+  tourbillon: { camera: new THREE.Vector3(0, -25, 60), target: new THREE.Vector3(0, -19, 0) },
+};
+
+function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+}
+
+type Drawable = THREE.Mesh | THREE.Points | THREE.Line;
+
+function isDrawable(obj: THREE.Object3D): obj is Drawable {
+  const a = obj as unknown as { isMesh?: boolean; isPoints?: boolean; isLine?: boolean };
+  return !!(a.isMesh || a.isPoints || a.isLine);
+}
+
+/**
+ * 대상 그룹 하나의 투명도 상태를 관리한다.
+ * 원본 재질은 보존하고, opacity<1일 때만 클론 재질로 교체한다(원본 공유 재질 오염 방지).
+ * 클론은 재사용 캐시하고 opacity 값만 갱신한다.
+ */
+class OpacityFader {
+  private readonly meshes: Drawable[] = [];
+  private readonly originals = new Map<Drawable, THREE.Material | THREE.Material[]>();
+  private readonly clones = new Map<Drawable, THREE.Material | THREE.Material[]>();
+
+  constructor(root: THREE.Object3D) {
+    root.traverse((o) => {
+      if (isDrawable(o)) this.meshes.push(o);
+    });
+  }
+
+  apply(opacity: number): void {
+    const clamped = THREE.MathUtils.clamp(opacity, 0, 1);
+    for (const obj of this.meshes) {
+      const current = obj.material;
+      if (!current) continue;
+      if (!this.originals.has(obj)) this.originals.set(obj, current);
+      const orig = this.originals.get(obj)!;
+
+      if (clamped >= 0.999) {
+        obj.material = orig;
+        continue;
+      }
+
+      let clone = this.clones.get(obj);
+      if (!clone) {
+        clone = Array.isArray(orig) ? orig.map((m) => m.clone()) : orig.clone();
+        this.clones.set(obj, clone);
+      }
+      const arr = Array.isArray(clone) ? clone : [clone];
+      for (const m of arr) {
+        m.transparent = true;
+        m.opacity = clamped;
+        m.depthWrite = false;
+      }
+      obj.material = clone;
+    }
+  }
+}
+
+/** 무브먼트 부품 분해 뷰. 시작 시 원래 위치를 저장하고 explodeOffset 방향으로 lerp한다. */
+class ExplodeController {
+  private readonly originalPositions = new Map<THREE.Object3D, THREE.Vector3>();
+
+  constructor(private readonly parts: PartEntry[]) {
+    for (const p of parts) this.originalPositions.set(p.object, p.object.position.clone());
+  }
+
+  apply(t: number): void {
+    const e = easeInOutCubic(THREE.MathUtils.clamp(t, 0, 1));
+    for (const p of this.parts) {
+      const orig = this.originalPositions.get(p.object);
+      if (!orig) continue;
+      p.object.position.set(
+        orig.x + p.explodeOffset.x * e,
+        orig.y + p.explodeOffset.y * e,
+        orig.z + p.explodeOffset.z * e,
+      );
+    }
+  }
+}
+
+export class ViewController {
+  private readonly handle: SceneHandle;
+  private readonly caseFader: OpacityFader;
+  private readonly dialFaderFront: OpacityFader;
+  private readonly dialFaderBack: OpacityFader;
+  private readonly explodeCtrl: ExplodeController;
+
+  private readonly animFromCam = new THREE.Vector3();
+  private readonly animToCam = new THREE.Vector3();
+  private readonly animFromTarget = new THREE.Vector3();
+  private readonly animToTarget = new THREE.Vector3();
+  /** 1이면 애니메이션 유휴 상태. */
+  private animT = 1;
+
+  private currentCaseOpacity = 1;
+  private currentDialOpacity = 1;
+
+  constructor(handle: SceneHandle, movement: MovementHandle, dials: { front: DialHandle; back: DialHandle }) {
+    this.handle = handle;
+    this.caseFader = new OpacityFader(movement.caseGroup);
+    this.dialFaderFront = new OpacityFader(dials.front.group);
+    this.dialFaderBack = new OpacityFader(dials.back.group);
+    this.explodeCtrl = new ExplodeController(movement.parts);
+  }
+
+  /** 마지막으로 지정한 케이스 투명도(0~1). UI 슬라이더 동기화용. */
+  get caseOpacity(): number {
+    return this.currentCaseOpacity;
+  }
+
+  /** 마지막으로 지정한 다이얼 투명도(0~1). UI 슬라이더 동기화용. */
+  get dialOpacity(): number {
+    return this.currentDialOpacity;
+  }
+
+  goTo(preset: ViewPreset): void {
+    const def = PRESETS[preset];
+    this.animFromCam.copy(this.handle.camera.position);
+    this.animFromTarget.copy(this.handle.controls.target);
+    this.animToCam.copy(def.camera);
+    this.animToTarget.copy(def.target);
+    this.animT = 0;
+    if (def.dialOpacity !== undefined) this.setDialOpacity(def.dialOpacity);
+  }
+
+  setCaseOpacity(v: number): void {
+    this.currentCaseOpacity = THREE.MathUtils.clamp(v, 0, 1);
+    this.caseFader.apply(this.currentCaseOpacity);
+  }
+
+  setDialOpacity(v: number): void {
+    this.currentDialOpacity = THREE.MathUtils.clamp(v, 0, 1);
+    this.dialFaderFront.apply(this.currentDialOpacity);
+    this.dialFaderBack.apply(this.currentDialOpacity);
+  }
+
+  setExplode(t: number): void {
+    this.explodeCtrl.apply(t);
+  }
+
+  update(dt: number): void {
+    if (this.animT >= 1) return;
+    this.animT = Math.min(1, this.animT + dt / TRANSITION_SECONDS);
+    const e = easeInOutCubic(this.animT);
+    this.handle.camera.position.lerpVectors(this.animFromCam, this.animToCam, e);
+    this.handle.controls.target.lerpVectors(this.animFromTarget, this.animToTarget, e);
+  }
+}

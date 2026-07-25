@@ -312,5 +312,5 @@ export function createBackDial(mats: WatchMaterials, app: AppState): DialHandle 
     }
   }
 
-  return { group: outer, update };
+  return { group: outer, update, forceRedraw: redraw };
 }

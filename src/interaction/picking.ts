@@ -1,0 +1,200 @@
+// 부품 호버 하이라이트와 클릭 시 한국어 툴팁을 담당하는 부품 피킹 모듈
+import * as THREE from 'three';
+import { SceneHandle } from '../scene/scene';
+import { MovementHandle, PartEntry } from '../movement/assembly';
+
+/** pointermove 레이캐스트 스로틀 간격(ms). */
+const HOVER_THROTTLE_MS = 50;
+const HOVER_EMISSIVE = new THREE.Color(0x334455);
+const TOOLTIP_STYLE_ID = 'rc-tooltip-style';
+
+type Drawable = THREE.Mesh | THREE.Points | THREE.Line;
+
+function isDrawable(obj: THREE.Object3D): obj is Drawable {
+  const a = obj as unknown as { isMesh?: boolean; isPoints?: boolean; isLine?: boolean };
+  return !!(a.isMesh || a.isPoints || a.isLine);
+}
+
+function hasEmissive(m: THREE.Material): m is THREE.MeshStandardMaterial {
+  return 'emissive' in m;
+}
+
+function injectTooltipStyleOnce(): void {
+  if (document.getElementById(TOOLTIP_STYLE_ID)) return;
+  const style = document.createElement('style');
+  style.id = TOOLTIP_STYLE_ID;
+  style.textContent = `
+    .rc-tooltip {
+      position: fixed;
+      background: #0e1018f0;
+      color: #e8e6df;
+      border: 1px solid #c9a227;
+      border-radius: 8px;
+      padding: 8px 10px;
+      max-width: 240px;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      font-size: 12px;
+      line-height: 1.4;
+      z-index: 2000;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.5);
+      pointer-events: none;
+    }
+    .rc-tooltip-title { color: #c9a227; font-weight: 600; margin-bottom: 4px; font-size: 13px; }
+    .rc-tooltip-desc { color: #c7c9d4; }
+  `;
+  document.head.appendChild(style);
+}
+
+/**
+ * 부품 피킹.
+ * pointermove는 좌표만 기록하고, update()가 매 프레임 호출될 때 50ms 스로틀로 실제 레이캐스트를 수행한다.
+ */
+export class PartPicker {
+  enabled = true;
+
+  private readonly handle: SceneHandle;
+  private readonly container: HTMLElement;
+
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly ndc = new THREE.Vector2();
+  private readonly pickables: THREE.Object3D[];
+  private readonly objectToPart = new Map<THREE.Object3D, PartEntry>();
+
+  private hoveredPart: PartEntry | null = null;
+  private readonly hoverOriginal = new Map<Drawable, THREE.Material | THREE.Material[]>();
+
+  private pendingClientX = 0;
+  private pendingClientY = 0;
+  private hoverDirty = false;
+  private lastRaycastAt = 0;
+
+  private readonly tooltip: HTMLDivElement;
+
+  constructor(handle: SceneHandle, movement: MovementHandle, container: HTMLElement) {
+    this.handle = handle;
+    this.container = container;
+
+    // traverse 결과를 한 번만 캐시한다(부품별 소속 오브젝트 조회용).
+    this.pickables = movement.parts.map((p) => p.object);
+    for (const part of movement.parts) {
+      part.object.traverse((o) => this.objectToPart.set(o, part));
+    }
+
+    injectTooltipStyleOnce();
+    this.tooltip = document.createElement('div');
+    this.tooltip.className = 'rc-tooltip';
+    this.tooltip.style.display = 'none';
+    document.body.appendChild(this.tooltip);
+
+    container.addEventListener('pointermove', this.onPointerMove);
+    container.addEventListener('pointerleave', this.onPointerLeave);
+    container.addEventListener('click', this.onClick);
+    document.addEventListener('pointerdown', this.onOutsidePointerDown, true);
+  }
+
+  private onPointerMove = (ev: PointerEvent): void => {
+    if (!this.enabled) return;
+    this.pendingClientX = ev.clientX;
+    this.pendingClientY = ev.clientY;
+    this.hoverDirty = true;
+  };
+
+  private onPointerLeave = (): void => {
+    this.hoverDirty = false;
+    this.setHighlight(null);
+  };
+
+  private onOutsidePointerDown = (ev: Event): void => {
+    if (this.tooltip.contains(ev.target as Node)) return;
+    this.hideTooltip();
+  };
+
+  private onClick = (ev: MouseEvent): void => {
+    if (!this.enabled) return;
+    const part = this.raycastAt(ev.clientX, ev.clientY);
+    if (part) this.showTooltip(part, ev.clientX, ev.clientY);
+    else this.hideTooltip();
+  };
+
+  private raycastAt(clientX: number, clientY: number): PartEntry | null {
+    const rect = this.container.getBoundingClientRect();
+    this.ndc.set(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    this.raycaster.setFromCamera(this.ndc, this.handle.camera);
+    const hits = this.raycaster.intersectObjects(this.pickables, true);
+    if (hits.length === 0) return null;
+    return this.objectToPart.get(hits[0].object) ?? null;
+  }
+
+  private setHighlight(part: PartEntry | null): void {
+    if (this.hoveredPart === part) return;
+
+    if (this.hoveredPart) {
+      this.hoveredPart.object.traverse((o) => {
+        if (!isDrawable(o)) return;
+        const orig = this.hoverOriginal.get(o);
+        if (orig) o.material = orig;
+      });
+      this.hoverOriginal.clear();
+    }
+
+    this.hoveredPart = part;
+
+    if (part) {
+      part.object.traverse((o) => {
+        if (!isDrawable(o) || !o.material) return;
+        this.hoverOriginal.set(o, o.material);
+        const tint = (m: THREE.Material): THREE.Material => {
+          const clone = m.clone();
+          if (hasEmissive(clone)) clone.emissive = HOVER_EMISSIVE.clone();
+          return clone;
+        };
+        o.material = Array.isArray(o.material) ? o.material.map(tint) : tint(o.material);
+      });
+    }
+  }
+
+  private showTooltip(part: PartEntry, clientX: number, clientY: number): void {
+    this.tooltip.innerHTML = '';
+    const title = document.createElement('div');
+    title.className = 'rc-tooltip-title';
+    title.textContent = part.nameKo;
+    const desc = document.createElement('div');
+    desc.className = 'rc-tooltip-desc';
+    desc.textContent = part.description;
+    this.tooltip.appendChild(title);
+    this.tooltip.appendChild(desc);
+    this.tooltip.style.display = 'block';
+
+    const margin = 14;
+    const maxLeft = window.innerWidth - 260;
+    const maxTop = window.innerHeight - 90;
+    let left = clientX + margin;
+    let top = clientY + margin;
+    if (left > maxLeft) left = clientX - margin - 240;
+    if (top > maxTop) top = maxTop;
+    this.tooltip.style.left = `${Math.max(8, left)}px`;
+    this.tooltip.style.top = `${Math.max(8, top)}px`;
+  }
+
+  private hideTooltip(): void {
+    this.tooltip.style.display = 'none';
+  }
+
+  update(): void {
+    if (!this.enabled) {
+      if (this.hoveredPart) this.setHighlight(null);
+      this.hideTooltip();
+      return;
+    }
+    if (!this.hoverDirty) return;
+    const now = performance.now();
+    if (now - this.lastRaycastAt < HOVER_THROTTLE_MS) return;
+    this.lastRaycastAt = now;
+    this.hoverDirty = false;
+    const part = this.raycastAt(this.pendingClientX, this.pendingClientY);
+    this.setHighlight(part);
+  }
+}

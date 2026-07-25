@@ -1,0 +1,87 @@
+// 매 프레임 소네리/알람 상태 머신을 폴링해 오디오 재생과 해머 애니메이션을 동기화하는 배선 모듈
+import { AppState } from '../appState';
+import { ChimePlayer } from '../audio/westminster';
+import { MovementKinematics } from '../movement/kinematics';
+
+/** 이 배속을 초과하면 오디오 재생을 생략하고 해머만 1회 재생한다. */
+const HIGH_SPEED_THRESHOLD = 60;
+
+/**
+ * 소네리/알람/미닛 리피터를 실제 오디오·해머 애니메이션에 연결하는 배선.
+ * 매 프레임 poll()을 호출하면 내부에 저장한 이전 시각과 현재 시각을 비교해 이벤트를 재생한다.
+ */
+export class StrikingWiring {
+  private readonly app: AppState;
+  private readonly chime: ChimePlayer;
+  private readonly kinematics: MovementKinematics;
+  private prevNow: Date;
+
+  constructor(app: AppState, chime: ChimePlayer, kinematics: MovementKinematics) {
+    this.app = app;
+    this.chime = chime;
+    this.kinematics = kinematics;
+    this.prevNow = app.engine.now;
+  }
+
+  poll(): void {
+    const prev = this.prevNow;
+    const curr = this.app.engine.now;
+    this.prevNow = curr;
+
+    this.pollStriking(prev, curr);
+    this.pollAlarm(prev, curr);
+  }
+
+  /** 미닛 리피터 트리거. panel의 버튼에서 호출한다. */
+  triggerRepeater(): void {
+    const events = this.app.striking.repeater(this.app.engine.now);
+    if (events.length === 0) return;
+    if (this.app.engine.strikingReserve <= 0) return;
+
+    if (this.isHighSpeed()) {
+      this.kinematics.strikeHammer(events[0].gong);
+      console.log('[repeater] 고배속 — 오디오 생략, 해머만 재생');
+    } else {
+      this.chime.playSequence(events, { onStrike: (gong) => this.kinematics.strikeHammer(gong) });
+    }
+    this.app.engine.consumeStriking(events.length);
+  }
+
+  private isHighSpeed(): boolean {
+    return this.app.engine.speed > HIGH_SPEED_THRESHOLD;
+  }
+
+  private pollStriking(prev: Date, curr: Date): void {
+    const sequences = this.app.striking.update(prev, curr);
+    if (sequences.length === 0) return;
+    if (this.app.engine.strikingReserve <= 0) return;
+
+    const highSpeed = this.isHighSpeed();
+    let totalStrikes = 0;
+    for (const seq of sequences) {
+      totalStrikes += seq.events.length;
+      if (seq.events.length === 0) continue;
+      if (highSpeed) {
+        this.kinematics.strikeHammer(seq.events[0].gong);
+        console.log(`[striking] 배속 ${this.app.engine.speed}x — 오디오 생략, ${seq.kind} 해머만 재생`);
+      } else {
+        this.chime.playSequence(seq.events, { onStrike: (gong) => this.kinematics.strikeHammer(gong) });
+      }
+    }
+    this.app.engine.consumeStriking(totalStrikes);
+  }
+
+  private pollAlarm(prev: Date, curr: Date): void {
+    const events = this.app.alarm.update(prev, curr);
+    if (!events || events.length === 0) return;
+    if (this.app.engine.alarmReserve <= 0) return;
+
+    if (this.isHighSpeed()) {
+      this.kinematics.strikeHammer(events[0].gong);
+      console.log(`[alarm] 배속 ${this.app.engine.speed}x — 오디오 생략, 해머만 재생`);
+    } else {
+      this.chime.playSequence(events, { onStrike: (gong) => this.kinematics.strikeHammer(gong) });
+    }
+    this.app.engine.consumeAlarm(events.length);
+  }
+}

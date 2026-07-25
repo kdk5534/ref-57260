@@ -1,8 +1,8 @@
-// 앱 부트스트랩: 무브먼트를 조립해 씬에 올리고 렌더 루프에서 키네마틱스를 구동한다 (?showcase 진입 시 부품 쇼케이스)
+// 앱 부트스트랩: 무브먼트를 조립해 씬에 올리고 렌더 루프에서 키네마틱스·인터랙션·오디오를 구동한다 (?showcase 진입 시 부품 쇼케이스)
 import { createScene } from './scene/scene';
 
-const app = document.getElementById('app')!;
-const handle = createScene(app);
+const container = document.getElementById('app')!;
+const handle = createScene(container);
 
 if (location.search.includes('showcase')) {
   const { buildShowcase } = await import('./dev/showcase');
@@ -14,15 +14,21 @@ if (location.search.includes('showcase')) {
   const { createAppState } = await import('./appState');
   const { createFrontDial } = await import('./dials/frontDial');
   const { createBackDial } = await import('./dials/backDial');
+  const { ViewController } = await import('./interaction/viewModes');
+  const { PartPicker } = await import('./interaction/picking');
+  const { CrownController } = await import('./interaction/crown');
+  const { Panel } = await import('./ui/panel');
+  const { StrikingWiring } = await import('./striking/wiring');
+  const { ChimePlayer } = await import('./audio/westminster');
 
   const mats = createMaterials();
   const movement = createMovement(mats);
   const kinematics = new MovementKinematics(movement);
-  const app = createAppState();
-  const { engine, chrono: chronograph } = app;
+  const appState = createAppState();
+  const { engine, chrono: chronograph } = appState;
 
-  const frontDial = createFrontDial(mats, app);
-  const backDial = createBackDial(mats, app);
+  const frontDial = createFrontDial(mats, appState);
+  const backDial = createBackDial(mats, appState);
   frontDial.group.position.z = 17;
   backDial.group.position.z = -17;
 
@@ -33,9 +39,28 @@ if (location.search.includes('showcase')) {
   handle.controls.target.set(0, 0, 0);
   handle.controls.update();
 
+  const chime = new ChimePlayer();
+  const view = new ViewController(handle, movement, { front: frontDial, back: backDial });
+  const picker = new PartPicker(handle, movement, container);
+  const crown = new CrownController(handle, movement, engine, container);
+  const wiring = new StrikingWiring(appState, chime, kinematics);
+  const forceDialRedraw = (): void => {
+    frontDial.forceRedraw();
+    backDial.forceRedraw();
+  };
+  const panel = new Panel({
+    app: appState,
+    view,
+    picker,
+    chime,
+    triggerRepeater: () => wiring.triggerRepeater(),
+    forceDialRedraw,
+  });
+
   handle.onFrame((dt, elapsed) => {
     engine.tick(dt);
     chronograph.tick(dt);
+    wiring.poll();
     kinematics.update({
       now: engine.now,
       running: engine.isRunning,
@@ -46,13 +71,18 @@ if (location.search.includes('showcase')) {
       elapsedSeconds: elapsed,
       dtSeconds: dt,
     });
-    frontDial.update(app, dt);
-    backDial.update(app, dt);
+    frontDial.update(appState, dt);
+    backDial.update(appState, dt);
+    view.update(dt);
+    crown.update(dt);
+    picker.update();
+    panel.update();
   });
 
-  // 6단계 UI가 붙기 전까지 콘솔에서 조작할 수 있게 전역으로 노출한다.
+  // 콘솔에서 조작·검증할 수 있게 전역으로 노출한다.
   (window as unknown as Record<string, unknown>).__watch = {
-    engine, chronograph, movement, kinematics, app, frontDial, backDial,
+    engine, chronograph, movement, kinematics, app: appState, frontDial, backDial,
+    view, picker, crown, chime, panel,
   };
 }
 

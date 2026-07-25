@@ -43,14 +43,14 @@
 - [x] tsc/build/vitest(111) 통과, Chrome MCP 스크린샷 검증(콘솔 에러 0)
 
 ## 6단계: 인터랙션/UI (sonnet 위임)
-- [ ] interaction/viewModes.ts — 뷰 프리셋, X-ray, 분해 뷰
-- [ ] interaction/picking.ts — 부품 선택 + 한국어 라벨
-- [ ] interaction/crown.ts — 와인딩/세팅 (태엽 조임 연동)
-- [ ] ui/panel.ts — 한국어 컨트롤 패널
+- [x] interaction/viewModes.ts — 뷰 프리셋, X-ray, 분해 뷰
+- [x] interaction/picking.ts — 부품 선택 + 한국어 라벨
+- [x] interaction/crown.ts — 와인딩/세팅 (태엽 조임 연동)
+- [x] ui/panel.ts — 한국어 컨트롤 패널
 
 ## 7단계: 오디오 (sonnet 위임)
-- [ ] audio/westminster.ts — 5음 공 합성 + 해머 동기화
-- [ ] 그랑/쁘띠 소네리, 미닛 리피터, 알람 사운드
+- [x] audio/westminster.ts — 5음 공 합성 + 해머 동기화 (기존 구현, 6/7단계에서 wiring만 신설)
+- [x] 그랑/쁘띠 소네리, 미닛 리피터, 알람 사운드 — striking/wiring.ts로 배선
 
 ## 8단계: 폴리시 + 최종 검증
 - [ ] 재질/조명 품질

@@ -1,0 +1,537 @@
+// 우측 고정 한국어 컨트롤 패널 (뷰/시간/태엽/크로노그래프/소네리/알람/도시/사운드 8개 섹션)
+import { AppState } from '../appState';
+import { ViewController, ViewPreset } from '../interaction/viewModes';
+import { PartPicker } from '../interaction/picking';
+import { ChimePlayer } from '../audio/westminster';
+import { WORLD_CITIES } from '../core/cities';
+import { SonnerieMode, AlarmSound } from '../core/striking';
+import { zonedParts } from '../core/timezone';
+
+const PANEL_STYLE_ID = 'rc-panel-style';
+
+export interface PanelDeps {
+  app: AppState;
+  view: ViewController;
+  picker: PartPicker;
+  chime: ChimePlayer;
+  /** 미닛 리피터 재생 트리거 (striking/wiring.ts). */
+  triggerRepeater: () => void;
+  /** 도시 변경처럼 재드로우 키에 반영되지 않는 변경 후 다이얼을 강제로 다시 그린다. */
+  forceDialRedraw: () => void;
+}
+
+function pad2(n: number): string {
+  return n < 10 ? `0${Math.floor(n)}` : `${Math.floor(n)}`;
+}
+
+function clamp01(v: number): number {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+function fmtElapsed(totalSeconds: number): string {
+  const h = Math.floor(totalSeconds / 3600);
+  const m = Math.floor((totalSeconds % 3600) / 60);
+  const s = Math.floor(totalSeconds % 60);
+  const cs = Math.floor((totalSeconds % 1) * 100);
+  return `${pad2(h)}:${pad2(m)}:${pad2(s)}.${pad2(cs)}`;
+}
+
+function h<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text !== undefined) el.textContent = text;
+  return el;
+}
+
+function injectPanelStyleOnce(): void {
+  if (document.getElementById(PANEL_STYLE_ID)) return;
+  const style = document.createElement('style');
+  style.id = PANEL_STYLE_ID;
+  style.textContent = `
+    .rc-panel {
+      position: fixed; top: 12px; right: 12px; width: 300px; max-width: 92vw;
+      max-height: calc(100vh - 24px); overflow-y: auto;
+      background: #0e1018f0; color: #e8e6df;
+      border: 1px solid #2a2d3a; border-radius: 10px;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 12px;
+      z-index: 1000; box-shadow: 0 8px 30px rgba(0,0,0,0.5);
+    }
+    .rc-panel-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 12px; border-bottom: 1px solid #2a2d3a; cursor: pointer; user-select: none;
+    }
+    .rc-panel-title { color: #c9a227; font-weight: 600; font-size: 13px; letter-spacing: 0.02em; }
+    .rc-panel-body { padding: 8px 12px 14px; }
+    .rc-panel-body.rc-collapsed { display: none; }
+    .rc-section { margin-bottom: 14px; }
+    .rc-section:last-child { margin-bottom: 2px; }
+    .rc-section-title {
+      color: #c9a227; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em;
+      margin: 0 0 6px; border-bottom: 1px solid #232633; padding-bottom: 3px;
+    }
+    .rc-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
+    .rc-btn {
+      background: #1a1c26; color: #e8e6df; border: 1px solid #33384a; border-radius: 5px;
+      padding: 4px 8px; font-size: 11px; cursor: pointer; flex: 1 1 auto;
+    }
+    .rc-btn:hover { border-color: #c9a227; }
+    .rc-btn.active { background: #3a3320; border-color: #c9a227; color: #f0d888; }
+    .rc-btn.small { flex: 0 0 auto; padding: 3px 7px; }
+    .rc-label { color: #9aa0ad; font-size: 11px; min-width: 60px; }
+    .rc-slider { flex: 1; accent-color: #c9a227; min-width: 60px; }
+    .rc-select {
+      flex: 1; background: #1a1c26; color: #e8e6df; border: 1px solid #33384a;
+      border-radius: 5px; padding: 3px 4px; font-size: 11px;
+    }
+    .rc-value { color: #e8e6df; font-size: 11px; min-width: 32px; text-align: right; }
+    .rc-gauge { flex: 1; height: 8px; background: #1a1c26; border-radius: 4px; overflow: hidden; border: 1px solid #262a38; }
+    .rc-gauge-fill { height: 100%; background: #4a7a2e; }
+    .rc-gauge-fill.empty { background: #8a1c1c; }
+    .rc-badge { color: #e05c5c; font-size: 10px; }
+    .rc-time { font-size: 17px; color: #f0e6c8; font-variant-numeric: tabular-nums; }
+    .rc-disabled { opacity: 0.4; pointer-events: none; }
+    .rc-hint { color: #6b7280; font-size: 10px; margin: -2px 0 6px; }
+  `;
+  document.head.appendChild(style);
+}
+
+interface GaugeRefs {
+  fill: HTMLDivElement;
+  pct: HTMLSpanElement;
+  badge: HTMLSpanElement;
+}
+
+interface ToggleBtnRef<T> {
+  el: HTMLButtonElement;
+  value: T;
+}
+
+export class Panel {
+  readonly root: HTMLElement;
+  private readonly deps: PanelDeps;
+
+  private readonly timeText: HTMLSpanElement;
+  private readonly crownLabel: HTMLSpanElement;
+  private readonly speedButtons: ToggleBtnRef<number>[] = [];
+
+  private readonly movementGauge: GaugeRefs;
+  private readonly strikingGauge: GaugeRefs;
+  private readonly alarmGauge: GaugeRefs;
+
+  private readonly chronoText: HTMLSpanElement;
+  private readonly chronoStartBtn: HTMLButtonElement;
+
+  private readonly modeButtons: ToggleBtnRef<SonnerieMode>[] = [];
+  private readonly nightSilenceBtn: HTMLButtonElement;
+
+  private readonly alarmEnabledBtn: HTMLButtonElement;
+  private readonly alarmSoundButtons: ToggleBtnRef<AlarmSound>[] = [];
+  private readonly alarmFieldset: HTMLDivElement;
+  private readonly hatchBtn: HTMLButtonElement;
+
+  private readonly muteBtn: HTMLButtonElement;
+
+  private readonly caseOpacitySlider: HTMLInputElement;
+  private readonly dialOpacitySlider: HTMLInputElement;
+  private readonly caseOpacityValue: HTMLSpanElement;
+  private readonly dialOpacityValue: HTMLSpanElement;
+  private readonly pickerBtn: HTMLButtonElement;
+
+  constructor(deps: PanelDeps) {
+    this.deps = deps;
+    injectPanelStyleOnce();
+
+    this.root = h('div', 'rc-panel');
+    const header = h('div', 'rc-panel-header');
+    header.append(h('div', 'rc-panel-title', 'REF. 57260 제어반'));
+    const collapseBtn = h('button', 'rc-btn small', '▾');
+    collapseBtn.type = 'button';
+    header.appendChild(collapseBtn);
+    const body = h('div', 'rc-panel-body');
+    header.addEventListener('click', () => {
+      const collapsed = body.classList.toggle('rc-collapsed');
+      collapseBtn.textContent = collapsed ? '▸' : '▾';
+    });
+    this.root.append(header, body);
+
+    // ── 1. 뷰 ──────────────────────────────────────────────────────────
+    const viewSection = h('div', 'rc-section');
+    viewSection.appendChild(h('div', 'rc-section-title', '뷰'));
+    const presetRow = h('div', 'rc-row');
+    const presets: Array<{ preset: ViewPreset; label: string }> = [
+      { preset: 'front', label: '앞면' },
+      { preset: 'back', label: '뒷면' },
+      { preset: 'side', label: '측면' },
+      { preset: 'movement', label: '무브먼트' },
+      { preset: 'tourbillon', label: '투르비용' },
+    ];
+    for (const p of presets) {
+      const btn = this.makeBtn(p.label, () => {
+        deps.view.goTo(p.preset);
+        this.syncOpacitySliders();
+      });
+      presetRow.appendChild(btn);
+    }
+    viewSection.appendChild(presetRow);
+
+    const caseRow = h('div', 'rc-row');
+    caseRow.appendChild(h('span', 'rc-label', '케이스'));
+    this.caseOpacitySlider = document.createElement('input');
+    this.caseOpacitySlider.type = 'range';
+    this.caseOpacitySlider.min = '0';
+    this.caseOpacitySlider.max = '100';
+    this.caseOpacitySlider.value = '100';
+    this.caseOpacitySlider.className = 'rc-slider';
+    this.caseOpacityValue = h('span', 'rc-value', '100%');
+    this.caseOpacitySlider.addEventListener('input', () => {
+      const v = Number(this.caseOpacitySlider.value);
+      deps.view.setCaseOpacity(v / 100);
+      this.caseOpacityValue.textContent = `${v}%`;
+    });
+    caseRow.append(this.caseOpacitySlider, this.caseOpacityValue);
+    viewSection.appendChild(caseRow);
+
+    const dialRow = h('div', 'rc-row');
+    dialRow.appendChild(h('span', 'rc-label', '다이얼'));
+    this.dialOpacitySlider = document.createElement('input');
+    this.dialOpacitySlider.type = 'range';
+    this.dialOpacitySlider.min = '0';
+    this.dialOpacitySlider.max = '100';
+    this.dialOpacitySlider.value = '100';
+    this.dialOpacitySlider.className = 'rc-slider';
+    this.dialOpacityValue = h('span', 'rc-value', '100%');
+    this.dialOpacitySlider.addEventListener('input', () => {
+      const v = Number(this.dialOpacitySlider.value);
+      deps.view.setDialOpacity(v / 100);
+      this.dialOpacityValue.textContent = `${v}%`;
+    });
+    dialRow.append(this.dialOpacitySlider, this.dialOpacityValue);
+    viewSection.appendChild(dialRow);
+
+    const explodeRow = h('div', 'rc-row');
+    explodeRow.appendChild(h('span', 'rc-label', '분해 뷰'));
+    const explodeSlider = document.createElement('input');
+    explodeSlider.type = 'range';
+    explodeSlider.min = '0';
+    explodeSlider.max = '100';
+    explodeSlider.value = '0';
+    explodeSlider.className = 'rc-slider';
+    const explodeValue = h('span', 'rc-value', '0%');
+    explodeSlider.addEventListener('input', () => {
+      const v = Number(explodeSlider.value);
+      deps.view.setExplode(v / 100);
+      explodeValue.textContent = `${v}%`;
+    });
+    explodeRow.append(explodeSlider, explodeValue);
+    viewSection.appendChild(explodeRow);
+
+    const pickerRow = h('div', 'rc-row');
+    this.pickerBtn = this.makeBtn(`부품 정보 ${deps.picker.enabled ? 'ON' : 'OFF'}`, () => {
+      deps.picker.enabled = !deps.picker.enabled;
+      this.pickerBtn.textContent = `부품 정보 ${deps.picker.enabled ? 'ON' : 'OFF'}`;
+      this.pickerBtn.classList.toggle('active', deps.picker.enabled);
+    });
+    this.pickerBtn.classList.toggle('active', deps.picker.enabled);
+    pickerRow.appendChild(this.pickerBtn);
+    viewSection.appendChild(pickerRow);
+    body.appendChild(viewSection);
+
+    // ── 2. 시간 ────────────────────────────────────────────────────────
+    const timeSection = h('div', 'rc-section');
+    timeSection.appendChild(h('div', 'rc-section-title', '시간'));
+    const timeRow = h('div', 'rc-row');
+    this.timeText = h('span', 'rc-time', '--:--:--');
+    timeRow.appendChild(this.timeText);
+    timeSection.appendChild(timeRow);
+
+    const speedRow = h('div', 'rc-row');
+    for (const s of [1, 60, 3600]) {
+      const btn = this.makeBtn(`${s}×`, () => {
+        deps.app.engine.speed = s;
+      });
+      this.speedButtons.push({ el: btn, value: s });
+      speedRow.appendChild(btn);
+    }
+    timeSection.appendChild(speedRow);
+
+    const syncRow = h('div', 'rc-row');
+    syncRow.appendChild(this.makeBtn('실시간 동기화', () => deps.app.engine.syncToRealTime()));
+    timeSection.appendChild(syncRow);
+
+    const crownRow = h('div', 'rc-row');
+    crownRow.appendChild(h('span', 'rc-label', '크라운'));
+    this.crownLabel = h('span', 'rc-value', '감기');
+    crownRow.appendChild(this.crownLabel);
+    crownRow.appendChild(this.makeBtn('전환', () => {
+      const engine = deps.app.engine;
+      engine.crownPosition = engine.crownPosition === 'winding' ? 'setting' : 'winding';
+    }, 'small'));
+    timeSection.appendChild(crownRow);
+
+    const minuteRow = h('div', 'rc-row');
+    minuteRow.appendChild(h('span', 'rc-label', '분 조정'));
+    for (const d of [-10, -1, 1, 10]) {
+      minuteRow.appendChild(this.makeBtn(`${d > 0 ? '+' : ''}${d}`, () => deps.app.engine.adjustMinutes(d), 'small'));
+    }
+    timeSection.appendChild(minuteRow);
+    body.appendChild(timeSection);
+
+    // ── 3. 태엽(파워리저브) ────────────────────────────────────────────
+    const springSection = h('div', 'rc-section');
+    springSection.appendChild(h('div', 'rc-section-title', '태엽(파워리저브)'));
+    this.movementGauge = this.makeGaugeRow(springSection, '무브먼트', () => deps.app.engine.windMovement(5));
+    this.strikingGauge = this.makeGaugeRow(springSection, '타격', () => deps.app.engine.windStriking(5));
+    this.alarmGauge = this.makeGaugeRow(springSection, '알람', () => deps.app.engine.windAlarm(5));
+    body.appendChild(springSection);
+
+    // ── 4. 크로노그래프 ────────────────────────────────────────────────
+    const chronoSection = h('div', 'rc-section');
+    chronoSection.appendChild(h('div', 'rc-section-title', '크로노그래프'));
+    const chronoBtnRow = h('div', 'rc-row');
+    this.chronoStartBtn = this.makeBtn('시작', () => {
+      if (deps.app.chrono.running) deps.app.chrono.stop();
+      else deps.app.chrono.start();
+    });
+    chronoBtnRow.appendChild(this.chronoStartBtn);
+    chronoBtnRow.appendChild(this.makeBtn('스플릿', () => deps.app.chrono.split()));
+    chronoBtnRow.appendChild(this.makeBtn('리셋', () => deps.app.chrono.reset()));
+    chronoSection.appendChild(chronoBtnRow);
+    const chronoElapsedRow = h('div', 'rc-row');
+    chronoElapsedRow.appendChild(h('span', 'rc-label', '경과'));
+    this.chronoText = h('span', 'rc-time', '00:00:00.00');
+    chronoElapsedRow.appendChild(this.chronoText);
+    chronoSection.appendChild(chronoElapsedRow);
+    body.appendChild(chronoSection);
+
+    // ── 5. 소네리 ──────────────────────────────────────────────────────
+    const sonnerieSection = h('div', 'rc-section');
+    sonnerieSection.appendChild(h('div', 'rc-section-title', '소네리'));
+    const modeRow = h('div', 'rc-row');
+    const modes: Array<{ v: SonnerieMode; label: string }> = [
+      { v: 'grande', label: '그랑드' },
+      { v: 'petite', label: '쁘띠트' },
+      { v: 'silence', label: '사일런스' },
+    ];
+    for (const m of modes) {
+      const btn = this.makeBtn(m.label, () => {
+        deps.app.striking.config.mode = m.v;
+      });
+      this.modeButtons.push({ el: btn, value: m.v });
+      modeRow.appendChild(btn);
+    }
+    sonnerieSection.appendChild(modeRow);
+    const nightRow = h('div', 'rc-row');
+    this.nightSilenceBtn = this.makeBtn('야간 무음(22~08시)', () => {
+      const cfg = deps.app.striking.config;
+      cfg.nightSilence = !cfg.nightSilence;
+    });
+    nightRow.appendChild(this.nightSilenceBtn);
+    sonnerieSection.appendChild(nightRow);
+    const repeaterRow = h('div', 'rc-row');
+    repeaterRow.appendChild(this.makeBtn('미닛 리피터 재생', () => deps.triggerRepeater()));
+    sonnerieSection.appendChild(repeaterRow);
+    body.appendChild(sonnerieSection);
+
+    // ── 6. 알람 ────────────────────────────────────────────────────────
+    const alarmSection = h('div', 'rc-section');
+    alarmSection.appendChild(h('div', 'rc-section-title', '알람'));
+    const hatchRow = h('div', 'rc-row');
+    this.hatchBtn = this.makeBtn('비밀 해치', () => {
+      deps.app.engine.alarmHatchOpen = !deps.app.engine.alarmHatchOpen;
+    });
+    hatchRow.appendChild(this.hatchBtn);
+    alarmSection.appendChild(hatchRow);
+    alarmSection.appendChild(h('div', 'rc-hint', '해치를 열어야 알람을 조작할 수 있다.'));
+
+    this.alarmFieldset = h('div');
+    const enabledRow = h('div', 'rc-row');
+    this.alarmEnabledBtn = this.makeBtn('알람 켜짐', () => {
+      deps.app.alarm.enabled = !deps.app.alarm.enabled;
+    });
+    enabledRow.appendChild(this.alarmEnabledBtn);
+    this.alarmFieldset.appendChild(enabledRow);
+
+    const timeInputRow = h('div', 'rc-row');
+    timeInputRow.appendChild(h('span', 'rc-label', '알람 시각'));
+    const hourInput = document.createElement('input');
+    hourInput.type = 'number';
+    hourInput.min = '0';
+    hourInput.max = '23';
+    hourInput.value = String(deps.app.alarm.hour);
+    hourInput.className = 'rc-select';
+    hourInput.style.width = '52px';
+    hourInput.addEventListener('input', () => {
+      const v = Math.max(0, Math.min(23, Math.round(Number(hourInput.value) || 0)));
+      deps.app.alarm.hour = v;
+    });
+    const minuteInput = document.createElement('input');
+    minuteInput.type = 'number';
+    minuteInput.min = '0';
+    minuteInput.max = '59';
+    minuteInput.value = String(deps.app.alarm.minute);
+    minuteInput.className = 'rc-select';
+    minuteInput.style.width = '52px';
+    minuteInput.addEventListener('input', () => {
+      const v = Math.max(0, Math.min(59, Math.round(Number(minuteInput.value) || 0)));
+      deps.app.alarm.minute = v;
+    });
+    timeInputRow.append(hourInput, h('span', undefined, ':'), minuteInput);
+    this.alarmFieldset.appendChild(timeInputRow);
+
+    const soundRow = h('div', 'rc-row');
+    const sounds: Array<{ v: AlarmSound; label: string }> = [
+      { v: 'plain', label: '일반' },
+      { v: 'carillon', label: '캐리용' },
+    ];
+    for (const s of sounds) {
+      const btn = this.makeBtn(s.label, () => {
+        deps.app.alarm.sound = s.v;
+      });
+      this.alarmSoundButtons.push({ el: btn, value: s.v });
+      soundRow.appendChild(btn);
+    }
+    this.alarmFieldset.appendChild(soundRow);
+    alarmSection.appendChild(this.alarmFieldset);
+    body.appendChild(alarmSection);
+
+    // ── 7. 도시 ────────────────────────────────────────────────────────
+    const citySection = h('div', 'rc-section');
+    citySection.appendChild(h('div', 'rc-section-title', '도시'));
+    const ownerRow = h('div', 'rc-row');
+    ownerRow.appendChild(h('span', 'rc-label', '오너'));
+    const ownerSelect = this.makeCitySelect(deps.app.ownerCity, (city) => {
+      deps.app.ownerCity = city;
+      deps.forceDialRedraw();
+    });
+    ownerRow.appendChild(ownerSelect);
+    citySection.appendChild(ownerRow);
+    const secondRow = h('div', 'rc-row');
+    secondRow.appendChild(h('span', 'rc-label', '제2시간대'));
+    const secondSelect = this.makeCitySelect(deps.app.secondCity, (city) => {
+      deps.app.secondCity = city;
+      deps.forceDialRedraw();
+    });
+    secondRow.appendChild(secondSelect);
+    citySection.appendChild(secondRow);
+    body.appendChild(citySection);
+
+    // ── 8. 사운드 ──────────────────────────────────────────────────────
+    const soundSection = h('div', 'rc-section');
+    soundSection.appendChild(h('div', 'rc-section-title', '사운드'));
+    const volumeRow = h('div', 'rc-row');
+    volumeRow.appendChild(h('span', 'rc-label', '음량'));
+    const volumeSlider = document.createElement('input');
+    volumeSlider.type = 'range';
+    volumeSlider.min = '0';
+    volumeSlider.max = '100';
+    volumeSlider.value = String(Math.round(deps.chime.volume * 100));
+    volumeSlider.className = 'rc-slider';
+    const volumeValue = h('span', 'rc-value', `${Math.round(deps.chime.volume * 100)}%`);
+    volumeSlider.addEventListener('input', () => {
+      const v = Number(volumeSlider.value);
+      deps.chime.volume = v / 100;
+      volumeValue.textContent = `${v}%`;
+    });
+    volumeRow.append(volumeSlider, volumeValue);
+    soundSection.appendChild(volumeRow);
+    const muteRow = h('div', 'rc-row');
+    this.muteBtn = this.makeBtn('음소거', () => {
+      deps.chime.muted = !deps.chime.muted;
+    });
+    muteRow.appendChild(this.muteBtn);
+    soundSection.appendChild(muteRow);
+    body.appendChild(soundSection);
+
+    document.body.appendChild(this.root);
+  }
+
+  private makeBtn(label: string, onClick: () => void, extraClass = ''): HTMLButtonElement {
+    const btn = h('button', `rc-btn ${extraClass}`.trim(), label);
+    btn.type = 'button';
+    btn.addEventListener('click', onClick);
+    return btn;
+  }
+
+  private makeGaugeRow(parent: HTMLElement, label: string, onWind: () => void): GaugeRefs {
+    const row = h('div', 'rc-row');
+    row.appendChild(h('span', 'rc-label', label));
+    const gauge = h('div', 'rc-gauge');
+    const fill = h('div', 'rc-gauge-fill');
+    gauge.appendChild(fill);
+    const pct = h('span', 'rc-value', '0%');
+    const badge = h('span', 'rc-badge', '정지됨');
+    badge.style.display = 'none';
+    row.append(gauge, pct, badge, this.makeBtn('감기 5턴', onWind, 'small'));
+    parent.appendChild(row);
+    return { fill, pct, badge };
+  }
+
+  private makeCitySelect(initial: (typeof WORLD_CITIES)[number], onChange: (city: (typeof WORLD_CITIES)[number]) => void): HTMLSelectElement {
+    const select = document.createElement('select');
+    select.className = 'rc-select';
+    WORLD_CITIES.forEach((city, i) => {
+      const opt = document.createElement('option');
+      opt.value = String(i);
+      opt.textContent = city.nameKo;
+      select.appendChild(opt);
+    });
+    const idx = WORLD_CITIES.indexOf(initial);
+    select.value = String(idx >= 0 ? idx : 0);
+    select.addEventListener('change', () => {
+      const city = WORLD_CITIES[Number(select.value)];
+      if (city) onChange(city);
+    });
+    return select;
+  }
+
+  private syncOpacitySliders(): void {
+    const casePct = Math.round(this.deps.view.caseOpacity * 100);
+    const dialPct = Math.round(this.deps.view.dialOpacity * 100);
+    this.caseOpacitySlider.value = String(casePct);
+    this.caseOpacityValue.textContent = `${casePct}%`;
+    this.dialOpacitySlider.value = String(dialPct);
+    this.dialOpacityValue.textContent = `${dialPct}%`;
+  }
+
+  private setGauge(g: GaugeRefs, value: number, showStoppedBadge: boolean): void {
+    const pct = Math.round(clamp01(value) * 100);
+    g.fill.style.width = `${pct}%`;
+    g.fill.classList.toggle('empty', pct <= 0);
+    g.pct.textContent = `${pct}%`;
+    g.badge.style.display = showStoppedBadge && pct <= 0 ? 'inline' : 'none';
+  }
+
+  /** 매 프레임 호출해 실시간 표시(시각·게이지·경과 등)를 갱신한다. */
+  update(): void {
+    const { app } = this.deps;
+    const engine = app.engine;
+    const now = engine.now;
+    const local = zonedParts(now, app.ownerCity.timeZone);
+    this.timeText.textContent = `${pad2(local.hour)}:${pad2(local.minute)}:${pad2(local.second)}`;
+
+    this.crownLabel.textContent = engine.crownPosition === 'winding' ? '감기' : '시간조정';
+    for (const btn of this.speedButtons) {
+      btn.el.classList.toggle('active', Math.abs(engine.speed - btn.value) < 1e-6);
+    }
+
+    this.setGauge(this.movementGauge, engine.movementReserve, true);
+    this.setGauge(this.strikingGauge, engine.strikingReserve, false);
+    this.setGauge(this.alarmGauge, engine.alarmReserve, false);
+
+    this.chronoText.textContent = fmtElapsed(app.chrono.elapsedSeconds);
+    this.chronoStartBtn.textContent = app.chrono.running ? '정지' : '시작';
+
+    for (const btn of this.modeButtons) {
+      btn.el.classList.toggle('active', app.striking.config.mode === btn.value);
+    }
+    this.nightSilenceBtn.classList.toggle('active', app.striking.config.nightSilence);
+
+    this.alarmEnabledBtn.classList.toggle('active', app.alarm.enabled);
+    this.alarmEnabledBtn.textContent = app.alarm.enabled ? '알람 켜짐' : '알람 꺼짐';
+    for (const btn of this.alarmSoundButtons) btn.el.classList.toggle('active', app.alarm.sound === btn.value);
+    this.hatchBtn.classList.toggle('active', engine.alarmHatchOpen);
+    this.alarmFieldset.classList.toggle('rc-disabled', !engine.alarmHatchOpen);
+
+    this.muteBtn.classList.toggle('active', this.deps.chime.muted);
+  }
+}
