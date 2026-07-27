@@ -1,0 +1,293 @@
+// 모션 웍스 12:1 정확성·바늘 각도 관계와 키리스 웍스 클러치 슬라이드 매핑 검증
+
+import { describe, it, expect } from 'vitest';
+import { createMaterials } from '../src/scene/materials';
+import { createMovement } from '../src/movement/assembly';
+import { MovementKinematics } from '../src/movement/kinematics';
+import { Chronograph } from '../src/core/chronograph';
+import { GearNode, SourceNode } from '../src/movement/graph';
+import {
+  buildMotionWorks, buildMotionWorksGraph, handAnglesFrom, motionWorksRatio,
+  wallClockDriveMs, MOTION_WORKS_IDS, MOTION_WORKS_TEETH, MOTION_WORKS_MODULE,
+  MOTION_WORKS_CENTER, MOTION_WORKS_MINUTE_ARBOR,
+} from '../src/movement/modules/motionWorks';
+import {
+  buildKeylessWorks, clutchY, clickAngle, CLUTCH_SLIDE_SECONDS, CLICK_LIFT,
+  KEYLESS_POS, KEYLESS_TEETH, KEYLESS_MODULE, type ClickSpec,
+} from '../src/movement/modules/keyless';
+
+const TWO_PI = Math.PI * 2;
+
+/** 각도를 [0, 2π)로 정규화한다. */
+function norm(a: number): number {
+  return ((a % TWO_PI) + TWO_PI) % TWO_PI;
+}
+
+/** 두 각도의 원형 거리(rad). */
+function angleGap(a: number, b: number): number {
+  const d = Math.abs(norm(a) - norm(b));
+  return Math.min(d, TWO_PI - d);
+}
+
+const mats = createMaterials();
+
+describe('모션 웍스 잇수 구성', () => {
+  it('총 감속비가 정확히 12:1이다', () => {
+    expect(motionWorksRatio()).toBe(12);
+  });
+
+  it('두 물림의 축간거리가 같아 미닛 아버 하나로 성립한다', () => {
+    const t = MOTION_WORKS_TEETH;
+    expect(t.cannonPinion + t.minuteWheel).toBe(t.minutePinion + t.hourWheel);
+    const m = MOTION_WORKS_MODULE;
+    const distance = MOTION_WORKS_CENTER.distanceTo(MOTION_WORKS_MINUTE_ARBOR);
+    expect(distance).toBeCloseTo(((t.cannonPinion + t.minuteWheel) * m) / 2, 10);
+    expect(distance).toBeCloseTo(((t.minutePinion + t.hourWheel) * m) / 2, 10);
+  });
+
+  it('그래프 잇수비의 곱이 12이고 반복 주기가 12시간이다', () => {
+    const graph = buildMotionWorksGraph(buildMotionWorks(mats));
+    let product = 1;
+    for (const node of graph.sorted()) {
+      if (node instanceof GearNode) product *= node.ratio.n / node.ratio.d;
+    }
+    // 캐논 → 아워 휠 회전수 비 = 1/12 (부호는 같은 방향).
+    expect(product).toBeCloseTo(1 / 12, 12);
+    const source = graph.node(MOTION_WORKS_IDS.cannonPinion) as SourceNode;
+    expect(source.periodHours).toBe(12);
+    expect(graph.autoPeriodHours(MOTION_WORKS_IDS.cannonPinion)).toBe(12);
+  });
+
+  it('노드 4개가 각 메시의 rotation.z에 기록된다', () => {
+    const handle = buildMotionWorks(mats);
+    const graph = buildMotionWorksGraph(handle);
+    const out = graph.evaluate(wallClockDriveMs(7, 41, 13));
+    expect(graph.size).toBe(4);
+    expect(handle.cannonPinion.rotation.z).toBe(out.get(MOTION_WORKS_IDS.cannonPinion));
+    expect(handle.minuteWheel.rotation.z).toBe(out.get(MOTION_WORKS_IDS.minuteWheel));
+    expect(handle.minutePinion.rotation.z).toBe(out.get(MOTION_WORKS_IDS.minutePinion));
+    expect(handle.hourWheel.rotation.z).toBe(out.get(MOTION_WORKS_IDS.hourWheel));
+  });
+});
+
+describe('바늘 각도 관계 (임의 시각 스윕)', () => {
+  const graph = buildMotionWorksGraph(buildMotionWorks(mats));
+
+  it('시침 각도 == 분침 각도/12 (mod 2π)', () => {
+    // 캐논 피니언 누적각(12시간 주기)을 12로 나눈 값이 곧 아워 휠 각도다.
+    let maxError = 0;
+    for (let h = 0; h < 24; h++) {
+      for (let m = 0; m < 60; m += 7) {
+        for (let s = 0; s < 60; s += 11) {
+          const hands = handAnglesFrom(graph.evaluate(wallClockDriveMs(h, m, s)));
+          maxError = Math.max(maxError, angleGap(hands.hourRad, hands.minuteRad / 12));
+        }
+      }
+    }
+    expect(maxError).toBeLessThan(1e-9);
+  });
+
+  it('같은 분·초에서 한 시간 간격의 시침 오프셋이 정확히 2π/12다', () => {
+    let maxError = 0;
+    for (let h = 0; h < 23; h++) {
+      for (let m = 0; m < 60; m += 13) {
+        const a = handAnglesFrom(graph.evaluate(wallClockDriveMs(h, m, 30)));
+        const b = handAnglesFrom(graph.evaluate(wallClockDriveMs(h + 1, m, 30)));
+        // 시계 방향이므로 각도는 음의 방향으로 한 칸 진행한다.
+        maxError = Math.max(maxError, angleGap(b.hourRad, a.hourRad - TWO_PI / 12));
+        // 분침은 한 시간 뒤 같은 자리로 돌아온다.
+        maxError = Math.max(maxError, angleGap(b.minuteRad, a.minuteRad));
+      }
+    }
+    expect(maxError).toBeLessThan(1e-9);
+  });
+
+  it('구(舊) 디지털 계산과 분침 각도가 같다', () => {
+    // 이관 전 frontDial.ts: rotation.z = -degToRad(360 * ((m + s/60) / 60)).
+    let maxError = 0;
+    for (let h = 0; h < 24; h++) {
+      for (let m = 0; m < 60; m += 3) {
+        for (let s = 0; s < 60; s += 5) {
+          const hands = handAnglesFrom(graph.evaluate(wallClockDriveMs(h, m, s)));
+          const old = -((360 * ((m + s / 60) / 60)) * (Math.PI / 180));
+          maxError = Math.max(maxError, angleGap(hands.minuteRad, old));
+        }
+      }
+    }
+    expect(maxError).toBeLessThan(1e-9);
+  });
+
+  it('정시·정분에서 시침이 구 디지털 계산과 같다', () => {
+    // 구 계산은 초를 무시했으므로(s=0에서만 일치) 초 0에서 대조한다.
+    let maxError = 0;
+    for (let h = 0; h < 24; h++) {
+      for (let m = 0; m < 60; m += 1) {
+        const hands = handAnglesFrom(graph.evaluate(wallClockDriveMs(h, m, 0)));
+        const hour12 = (h % 12) + m / 60;
+        const old = -((360 * (hour12 / 12)) * (Math.PI / 180));
+        maxError = Math.max(maxError, angleGap(hands.hourRad, old));
+      }
+    }
+    expect(maxError).toBeLessThan(1e-9);
+  });
+
+  it('12시간마다 두 바늘이 같은 자리로 돌아온다', () => {
+    const a = handAnglesFrom(graph.evaluate(wallClockDriveMs(3, 20, 45)));
+    const b = handAnglesFrom(graph.evaluate(wallClockDriveMs(15, 20, 45)));
+    expect(angleGap(a.minuteRad, b.minuteRad)).toBeLessThan(1e-9);
+    expect(angleGap(a.hourRad, b.hourRad)).toBeLessThan(1e-9);
+  });
+});
+
+describe('키리스 웍스 클러치 슬라이드 상태 매핑', () => {
+  const specs: ClickSpec[] = [{
+    id: 'testClick', nameKo: '테스트 클릭', description: '',
+    center: KEYLESS_POS.ratchetWheel, radius: 6.05, z: 7.7, teeth: 24,
+    bearing: 0.5, groupId: 'I',
+  }];
+
+  it('진행도 0/1이 감기·세팅 위치에 정확히 매핑된다', () => {
+    expect(clutchY(0)).toBe(KEYLESS_POS.clutchWindingY);
+    expect(clutchY(1)).toBe(KEYLESS_POS.clutchSettingY);
+    expect(clutchY(0.5)).toBeCloseTo(
+      (KEYLESS_POS.clutchWindingY + KEYLESS_POS.clutchSettingY) / 2, 10,
+    );
+    // 세팅 위치가 무브먼트 안쪽(-Y)이라 진행도가 오를수록 y가 준다.
+    expect(clutchY(0.25)).toBeGreaterThan(clutchY(0.75));
+  });
+
+  it('세팅으로 당기면 0.15초 안에 슬라이드가 끝난다', () => {
+    const keyless = buildKeylessWorks(mats, specs);
+    expect(keyless.clutchProgress).toBe(0);
+    const step = { stemAngle: 0, ratchetAngles: [0], dtSeconds: 0.05 };
+    keyless.update({ ...step, mode: 'setting' });
+    expect(keyless.clutchProgress).toBeGreaterThan(0);
+    expect(keyless.clutchProgress).toBeLessThan(1);
+    keyless.update({ ...step, mode: 'setting', dtSeconds: CLUTCH_SLIDE_SECONDS });
+    expect(keyless.clutchProgress).toBe(1);
+    // 다시 밀어 넣으면 감기 위치로 돌아온다.
+    keyless.update({ ...step, mode: 'winding', dtSeconds: CLUTCH_SLIDE_SECONDS });
+    expect(keyless.clutchProgress).toBe(0);
+  });
+
+  it('감기 모드에서만 감기 트레인이, 세팅 모드에서만 세팅 트레인이 돈다', () => {
+    const keyless = buildKeylessWorks(mats, specs);
+    const find = (id: string): number => {
+      const part = keyless.parts.find((p) => p.id === id);
+      if (!part) throw new Error(`부품 없음: ${id}`);
+      return part.object.rotation.z;
+    };
+    keyless.update({ stemAngle: 0, mode: 'winding', ratchetAngles: [0], dtSeconds: 0.016 });
+    const ratchet0 = find('ratchetWheel');
+    const sw2Before = find('settingWheel2');
+
+    keyless.update({ stemAngle: 3, mode: 'winding', ratchetAngles: [0], dtSeconds: 0.016 });
+    expect(find('ratchetWheel')).not.toBe(ratchet0);
+    expect(find('settingWheel2')).toBe(sw2Before);
+
+    const ratchet1 = find('ratchetWheel');
+    keyless.update({ stemAngle: 6, mode: 'setting', ratchetAngles: [0], dtSeconds: 0.016 });
+    expect(find('ratchetWheel')).toBe(ratchet1);
+    expect(find('settingWheel2')).not.toBe(sw2Before);
+  });
+
+  it('키리스 웍스 축간거리가 모두 피치 반지름 합과 일치한다', () => {
+    const r = (teeth: number): number => (teeth * KEYLESS_MODULE) / 2;
+    const t = KEYLESS_TEETH;
+    const P = KEYLESS_POS;
+    const stemSetting = { x: 0, y: P.clutchSettingY };
+    const stemWinding = { x: 0, y: P.windingPinionY };
+    const dist = (a: { x: number; y: number }, b: { x: number; y: number }): number =>
+      Math.hypot(a.x - b.x, a.y - b.y);
+
+    expect(dist(stemWinding, P.crownWheel)).toBeCloseTo(r(t.windingPinion) + r(t.crownWheel), 2);
+    expect(dist(P.crownWheel, P.intermediateWheel))
+      .toBeCloseTo(r(t.crownWheel) + r(t.intermediateWheel), 2);
+    expect(dist(P.intermediateWheel, P.ratchetWheel))
+      .toBeCloseTo(r(t.intermediateWheel) + r(t.ratchetWheel), 2);
+    expect(dist(stemSetting, P.settingWheel1)).toBeCloseTo(r(t.slidingClutch) + r(t.settingWheel1), 2);
+    expect(dist(P.settingWheel1, P.settingWheel2))
+      .toBeCloseTo(r(t.settingWheel1Pinion) + r(t.settingWheel2), 2);
+    expect(dist(P.settingWheel2, P.minuteArbor))
+      .toBeCloseTo(r(t.settingWheel2) + (MOTION_WORKS_TEETH.minuteWheel * MOTION_WORKS_MODULE) / 2, 2);
+  });
+});
+
+describe('클릭 sawtooth', () => {
+  it('톱니 주기로 반복하고 [0, lift] 범위를 벗어나지 않는다', () => {
+    const teeth = 24;
+    const pitch = TWO_PI / teeth;
+    for (let i = 0; i < 400; i++) {
+      const a = (i / 400) * TWO_PI * 3 - TWO_PI;
+      const v = clickAngle(a, teeth);
+      expect(v).toBeGreaterThanOrEqual(-1e-12);
+      expect(v).toBeLessThanOrEqual(CLICK_LIFT + 1e-12);
+      expect(clickAngle(a + pitch, teeth)).toBeCloseTo(v, 10);
+    }
+  });
+
+  it('톱니 골에서 0, 마루에서 최대 젖힘이다', () => {
+    const teeth = 24;
+    const pitch = TWO_PI / teeth;
+    expect(clickAngle(0, teeth)).toBeCloseTo(0, 12);
+    expect(clickAngle(pitch * 0.7, teeth)).toBeCloseTo(CLICK_LIFT, 12);
+    expect(clickAngle(pitch, teeth)).toBeCloseTo(0, 12);
+  });
+});
+
+describe('조립 통합', () => {
+  const movement = createMovement(mats);
+
+  it('신규 부품 23개가 PartEntry로 등록된다', () => {
+    expect(movement.motionWorks.parts).toHaveLength(4);
+    expect(movement.keyless.parts).toHaveLength(19);
+    expect(movement.parts).toHaveLength(64);
+    const ids = new Set(movement.parts.map((p) => p.id));
+    expect(ids.size).toBe(movement.parts.length);
+    for (const id of ['cannonPinion', 'minuteWheel', 'minutePinion', 'hourWheel',
+      'windingStem', 'windingPinion', 'slidingClutch', 'yoke', 'yokeSpring', 'settingLever',
+      'crownWheel', 'intermediateWindingWheel', 'ratchetWheel', 'settingWheel1', 'settingWheel2',
+      'clickBarrelA', 'clickBarrelASpring', 'clickAlarm', 'clickAlarmSpring']) {
+      expect(ids.has(id)).toBe(true);
+    }
+  });
+
+  it('모션 웍스 부품은 그룹 A, 키리스 웍스는 배럴 소속 그룹을 따른다', () => {
+    const byId = new Map(movement.parts.map((p) => [p.id, p.groupId]));
+    expect(byId.get('cannonPinion')).toBe('A');
+    expect(byId.get('hourWheel')).toBe('A');
+    expect(byId.get('windingPinion')).toBe('I');
+    expect(byId.get('settingWheel2')).toBe('I');
+    expect(byId.get('clickStriking')).toBe('G');
+    expect(byId.get('clickAlarm')).toBe('H');
+  });
+
+  it('클릭 배럴 순서가 래칫 각도 배열 순서와 맞는다', () => {
+    expect(movement.clickBarrels).toHaveLength(4);
+    expect(movement.clickBarrels[0]).toBe(movement.movementBarrels[0]);
+    expect(movement.clickBarrels[2]).toBe(movement.strikingBarrel);
+    expect(movement.clickBarrels[3]).toBe(movement.alarmBarrel);
+  });
+
+  it('키네마틱스 update가 바늘 각도와 모션 웍스 회전을 채운다', () => {
+    const kinematics = new MovementKinematics(movement);
+    kinematics.update({
+      now: new Date(Date.UTC(2026, 6, 28, 5, 17, 42, 500)),
+      running: true,
+      movementWind: 0.8,
+      strikingWind: 0.6,
+      alarmWind: 0.5,
+      chronograph: new Chronograph(),
+      elapsedSeconds: 12.5,
+      dtSeconds: 0.016,
+      displayTimeZone: 'Asia/Seoul',
+      crownPosition: 'setting',
+    });
+    const hands = kinematics.regulatorHands;
+    expect(Number.isFinite(hands.minuteRad)).toBe(true);
+    expect(angleGap(hands.hourRad, hands.minuteRad / 12)).toBeLessThan(1e-9);
+    expect(movement.motionWorks.hourWheel.rotation.z).not.toBe(0);
+    // 크라운을 당긴 상태라 클러치가 세팅 쪽으로 움직이기 시작한다.
+    expect(movement.keyless.clutchProgress).toBeGreaterThan(0);
+  });
+});

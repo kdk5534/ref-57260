@@ -2,10 +2,15 @@
 import * as THREE from 'three';
 import { MovementHandle } from './assembly';
 import { MechanismGraph, buildTrainGraph } from './graph';
+import {
+  buildMotionWorksGraph, handAnglesFrom, wallClockDriveMs, HandAngles,
+} from './modules/motionWorks';
 import { Chronograph } from '../core/chronograph';
+import { CrownPosition } from '../core/timeEngine';
 import { gregorianInfo } from '../core/gregorian';
 import { hebrewInfo } from '../core/hebrew';
 import { moonAge, SYNODIC_MONTH } from '../core/astronomy';
+import { zonedParts } from '../core/timezone';
 import { BarrelAssembly } from '../geometry/mainspring';
 
 export interface KinematicsInput {
@@ -21,6 +26,10 @@ export interface KinematicsInput {
   /** 렌더 경과 시간 (탈진기/투르비용용). */
   elapsedSeconds: number;
   dtSeconds: number;
+  /** 레귤레이터 바늘이 가리켜야 할 벽시계의 IANA 시간대(오너 도시). */
+  displayTimeZone: string;
+  /** 크라운 위치. 키리스 웍스 클러치 슬라이드를 결정한다. */
+  crownPosition: CrownPosition;
 }
 
 /** 해머 타격 애니메이션 총 길이(초). */
@@ -52,6 +61,13 @@ export class MovementKinematics {
   private readonly hammerStates: HammerState[];
   /** 기어 트레인 노드 그래프. 반복 주기는 잇수비에서 자동 산출된다(현 구성 13시간). */
   private readonly trainGraph: MechanismGraph;
+  /**
+   * 모션 웍스 노드 그래프(주기 12시간).
+   * 트레인과 분리한 이유는 시간 기준이 달라서다 — 트레인은 에폭 UTC(위상이 표시와 무관),
+   * 모션 웍스는 바늘이 가리키는 오너 도시 벽시계다.
+   */
+  private readonly motionGraph: MechanismGraph;
+  private handAngles: HandAngles = { minuteRad: 0, hourRad: 0 };
   private readonly windLevels = new Map<BarrelAssembly, number>();
   private readonly ratchetAngles = new Map<BarrelAssembly, number>();
   private calendarKey = '';
@@ -63,6 +79,7 @@ export class MovementKinematics {
     this.timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     this.hammerStates = movement.hammers.map(() => ({ remaining: 0 }));
     this.trainGraph = buildTrainGraph(movement.train).graph;
+    this.motionGraph = buildMotionWorksGraph(movement.motionWorks);
     for (const b of this.allBarrels()) {
       this.windLevels.set(b, Number.NaN);
       this.ratchetAngles.set(b, 0);
@@ -76,11 +93,21 @@ export class MovementKinematics {
 
   update(input: KinematicsInput): void {
     this.updateTrain(input.now);
+    this.updateMotionWorks(input.now, input.displayTimeZone);
     this.updateCalendar(input.now);
     this.updateBarrels(input);
     this.updateTourbillon(input);
     this.updateColumnWheels(input.chronograph);
     this.updateHammers(input.dtSeconds);
+    this.updateKeyless(input);
+  }
+
+  /**
+   * 레귤레이터 분침·시침 회전각(rad). 모션 웍스 출력에서 유도된 값이라
+   * 시침 각도는 항상 분침 각도의 정확히 12분의 1로 움직인다.
+   */
+  get regulatorHands(): HandAngles {
+    return this.handAngles;
   }
 
   /** 해머 타격 트리거: 뒤로 젖혔다 공을 때리고 복귀하는 0.15초 애니메이션 시작. */
@@ -96,6 +123,26 @@ export class MovementKinematics {
    */
   private updateTrain(now: Date): void {
     this.trainGraph.evaluate(now.getTime());
+  }
+
+  /**
+   * 모션 웍스를 오너 도시 벽시계로 구동한다.
+   * 캐논 피니언은 1시간에 1회전, 아워 휠은 잇수비 12:1로 12시간에 1회전이다.
+   * 밀리초를 버리는 것은 기존 분침이 초 단위로만 움직였던 표시를 그대로 유지하기 위해서다.
+   */
+  private updateMotionWorks(now: Date, timeZone: string): void {
+    const p = zonedParts(now, timeZone);
+    const out = this.motionGraph.evaluate(wallClockDriveMs(p.hour, p.minute, p.second));
+    this.handAngles = handAnglesFrom(out);
+  }
+
+  private updateKeyless(input: KinematicsInput): void {
+    this.movement.keyless.update({
+      stemAngle: this.movement.crown.rotation.y,
+      mode: input.crownPosition,
+      ratchetAngles: this.movement.clickBarrels.map((b) => this.ratchetAngles.get(b) ?? 0),
+      dtSeconds: input.dtSeconds,
+    });
   }
 
   private updateCalendar(now: Date): void {

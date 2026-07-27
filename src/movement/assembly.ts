@@ -9,6 +9,8 @@ import {
   createHammer, createGongs, createColumnWheel, createCrown, createCaseBand,
   createBezel, createSapphire, createBow,
 } from '../geometry/parts';
+import { buildMotionWorks, MotionWorksHandle } from './modules/motionWorks';
+import { buildKeylessWorks, KeylessHandle, ClickSpec } from './modules/keyless';
 
 export interface PartEntry {
   id: string;
@@ -69,6 +71,12 @@ export interface MovementHandle {
   };
   /** 기어 트레인 정의 (배열 순서 = 구동 전파 순서). */
   train: TrainGear[];
+  /** 모션 웍스(캐논 피니언 → 미닛 휠/피니언 → 아워 휠, 12:1). */
+  motionWorks: MotionWorksHandle;
+  /** 키리스 웍스 + 라체·클릭. */
+  keyless: KeylessHandle;
+  /** keyless.update에 넘길 래칫 각도 순서와 같은 배럴 배열. */
+  clickBarrels: BarrelAssembly[];
 }
 
 /** 트레인 공통 모듈 (mm). 잇수 × M / 2 = 피치 반지름. */
@@ -406,6 +414,44 @@ export function createMovement(mats: WatchMaterials): MovementHandle {
     add(`columnWheel${i}`, cw, columnNames[i], columnDescs[i], [x * 0.4, y * 0.4, -24], 'F');
   });
 
+  // ── 8-b. 모션 웍스 (앞 플레이트와 앞 다이얼 사이의 다이얼 쪽 층) ───────
+  const motionWorks = buildMotionWorks(mats);
+  group.add(motionWorks.group);
+  parts.push(...motionWorks.parts);
+
+  // ── 8-c. 키리스 웍스 + 라체·클릭 ──────────────────────────────────────
+  // 클릭은 각 배럴의 기존 래칫 휠(24날) 옆에 붙는다. 래칫 z는 createBarrel의 배치 규칙과 같다.
+  const clickBarrels: BarrelAssembly[] = [barrelA, barrelB, strikingBarrel, alarmBarrel];
+  const clickSpecs: ClickSpec[] = [
+    {
+      id: 'clickBarrelA', nameKo: '배럴 1 클릭',
+      description: '무브먼트 배럴 1의 래칫 톱니를 무는 클릭(폴)이다. 감을 때만 톱니를 타 넘고 반대로는 걸려 태엽이 풀리지 않는다.',
+      center: P_BARREL_A, radius: 6.05, z: barrelA.ratchet.position.z + 4, teeth: 24,
+      bearing: 2.6, groupId: 'I',
+    },
+    {
+      id: 'clickBarrelB', nameKo: '배럴 2 클릭',
+      description: '무브먼트 배럴 2의 래칫을 무는 클릭이다. 라체 휠과 같은 아버 위에서 역회전을 막는다.',
+      center: P_BARREL_B, radius: 6.05, z: barrelB.ratchet.position.z + 4, teeth: 24,
+      bearing: 0.5, groupId: 'I',
+    },
+    {
+      id: 'clickStriking', nameKo: '타격 배럴 클릭',
+      description: '타격 배럴의 래칫을 무는 클릭이다. 차임 동력이 역류하지 않게 잡는다.',
+      center: new THREE.Vector2(-24, -10), radius: 4.95, z: strikingBarrel.ratchet.position.z - 7, teeth: 24,
+      bearing: 3.6, groupId: 'G',
+    },
+    {
+      id: 'clickAlarm', nameKo: '알람 배럴 클릭',
+      description: '알람 배럴의 래칫을 무는 클릭이다. 알람 배럴은 크라운이 아닌 별도 감기지만 클릭 기구는 같다.',
+      center: new THREE.Vector2(25, -8), radius: 3.85, z: alarmBarrel.ratchet.position.z - 7, teeth: 24,
+      bearing: -0.4, groupId: 'H',
+    },
+  ];
+  const keyless = buildKeylessWorks(mats, clickSpecs);
+  group.add(keyless.group);
+  parts.push(...keyless.parts);
+
   // ── 9. 나사·보석 인스턴스 ─────────────────────────────────────────────
   const screwGeo = createScrewGeometry(0.95, 2.4);
   const screwMesh = new THREE.InstancedMesh(screwGeo, mats.steel, screws.length);
@@ -498,5 +544,8 @@ export function createMovement(mats: WatchMaterials): MovementHandle {
     moonDisc,
     calendarWheels: { dateWheel, dayWheel, monthWheel, hebrewWheel },
     train,
+    motionWorks,
+    keyless,
+    clickBarrels,
   };
 }

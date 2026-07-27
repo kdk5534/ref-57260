@@ -12,8 +12,14 @@ import {
   createSapphire, createBow,
 } from '../geometry/parts';
 import { createHand } from '../geometry/hands';
+import { buildMotionWorks, buildMotionWorksGraph, wallClockDriveMs } from '../movement/modules/motionWorks';
+import { buildKeylessWorks, ClickSpec } from '../movement/modules/keyless';
 
-export function buildShowcase(handle: SceneHandle): void {
+export function buildShowcase(handle: SceneHandle, variant?: string | null): void {
+  if (variant === 'keyless') {
+    buildKeylessShowcase(handle);
+    return;
+  }
   const { scene } = handle;
   const mats = createMaterials();
 
@@ -121,4 +127,55 @@ export function buildShowcase(handle: SceneHandle): void {
   });
 
   handle.camera.position.set(0, 10, 130);
+}
+
+/**
+ * ?showcase=keyless — 모션 웍스 + 키리스 웍스만 근접 배치로 보여주는 검증 씬.
+ * 좌표는 실제 조립과 같은 값을 쓰고(따로 옮기지 않는다) 카메라만 두 기구 사이로 당긴다.
+ */
+function buildKeylessShowcase(handle: SceneHandle): void {
+  const { scene } = handle;
+  const mats = createMaterials();
+
+  const motion = buildMotionWorks(mats);
+  const motionGraph = buildMotionWorksGraph(motion);
+  scene.add(motion.group);
+
+  // 쇼케이스에서는 클릭 2세트만 띄운다(배럴 없이 래칫 위치만 흉내).
+  const clickSpecs: ClickSpec[] = [
+    {
+      id: 'showcaseClickA', nameKo: '클릭 A', description: '',
+      center: new THREE.Vector2(-12.4, 10.4), radius: 6.05, z: 7.7, teeth: 24,
+      bearing: 2.6, groupId: 'I',
+    },
+    {
+      id: 'showcaseClickB', nameKo: '클릭 B', description: '',
+      center: new THREE.Vector2(12.4, 10.4), radius: 6.05, z: 7.7, teeth: 24,
+      bearing: 0.5, groupId: 'I',
+    },
+  ];
+  const keyless = buildKeylessWorks(mats, clickSpecs);
+  scene.add(keyless.group);
+
+  handle.onFrame((dt, elapsed) => {
+    // 60배속 벽시계로 모션 웍스를 돌린다(분침 1분/회전 대신 1초/회전).
+    const fast = elapsed * 60;
+    const hour = Math.floor(fast / 3600) % 24;
+    const minute = Math.floor(fast / 60) % 60;
+    const second = Math.floor(fast) % 60;
+    motionGraph.evaluate(wallClockDriveMs(hour, minute, second));
+
+    // 6초 주기로 감기 ↔ 세팅을 오가며 클러치 슬라이드를 보여준다.
+    const mode = Math.floor(elapsed / 3) % 2 === 0 ? 'winding' : 'setting';
+    keyless.update({
+      stemAngle: elapsed * 2.5,
+      mode,
+      ratchetAngles: [elapsed * 1.2, elapsed * 1.2],
+      dtSeconds: dt,
+    });
+  });
+
+  handle.camera.position.set(0, 19, 78);
+  handle.controls.target.set(0, 19, 6);
+  handle.controls.update();
 }

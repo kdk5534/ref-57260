@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { WatchMaterials } from '../scene/materials';
 import { AppState } from '../appState';
 import { createHand, valueToAngleDeg, HandStyle } from '../geometry/hands';
+import { HandAngles } from '../movement/modules/motionWorks';
 import { zonedParts } from '../core/timezone';
 import { cityTime } from '../core/cities';
 import { hebrewInfo, nextYomKippur } from '../core/hebrew';
@@ -15,8 +16,11 @@ import {
 
 export interface DialHandle {
   group: THREE.Group;
-  /** 매 프레임 호출. 값이 바뀐 때만 캔버스를 다시 그린다. */
-  update(app: AppState, dtSeconds: number): void;
+  /**
+   * 매 프레임 호출. 값이 바뀐 때만 캔버스를 다시 그린다.
+   * hands는 모션 웍스가 만든 레귤레이터 시/분침 회전각(rad)이다 — 뒷면 다이얼은 쓰지 않는다.
+   */
+  update(app: AppState, dtSeconds: number, hands: HandAngles): void;
   /** 도시 변경 등 재드로우 키에 반영되지 않는 상태 변경 후 강제로 캔버스를 다시 그린다. */
   forceRedraw(): void;
 }
@@ -284,17 +288,17 @@ export function createFrontDial(mats: WatchMaterials, app: AppState): DialHandle
 
   redraw();
 
-  function update(appState: AppState, _dt: number): void {
+  function update(appState: AppState, _dt: number, hands: HandAngles): void {
     const engine = appState.engine;
     const now = engine.now;
     const localHour = zonedParts(now, appState.ownerCity.timeZone);
     const secCity = cityTime(appState.secondCity, now);
 
-    // 바늘 — 매 프레임 갱신 (저렴).
-    const hour12 = (localHour.hour % 12) + localHour.minute / 60;
-    setHandAngle(hourHand, valueToAngleDeg(hour12, 0, 12, 0, 360));
-    const minuteVal = localHour.minute + localHour.second / 60;
-    setHandAngle(minuteHand, valueToAngleDeg(minuteVal, 0, 60, 0, 360));
+    // 레귤레이터 시/분침은 모션 웍스(캐논 피니언·아워 휠) 출력이 직접 돌린다.
+    hourHand.rotation.z = hands.hourRad;
+    minuteHand.rotation.z = hands.minuteRad;
+
+    // 나머지 바늘 — 매 프레임 갱신 (저렴).
     const secVal = localHour.second + now.getMilliseconds() / 1000;
     setHandAngle(secondHand, valueToAngleDeg(secVal, 0, 60, 0, 360));
 

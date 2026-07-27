@@ -6,7 +6,7 @@ const handle = createScene(container);
 
 if (location.search.includes('showcase')) {
   const { buildShowcase } = await import('./dev/showcase');
-  buildShowcase(handle);
+  buildShowcase(handle, new URLSearchParams(location.search).get('showcase'));
 } else {
   const { createMaterials } = await import('./scene/materials');
   const { createMovement } = await import('./movement/assembly');
@@ -70,9 +70,11 @@ if (location.search.includes('showcase')) {
       chronograph,
       elapsedSeconds: elapsed,
       dtSeconds: dt,
+      displayTimeZone: appState.ownerCity.timeZone,
+      crownPosition: engine.crownPosition,
     });
-    frontDial.update(appState, dt);
-    backDial.update(appState, dt);
+    frontDial.update(appState, dt, kinematics.regulatorHands);
+    backDial.update(appState, dt, kinematics.regulatorHands);
     view.update(dt);
     crown.update(dt);
     picker.update();
