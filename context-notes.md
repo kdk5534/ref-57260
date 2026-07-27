@@ -115,3 +115,22 @@
 - **panel.update() 스로틀 범위**: "구조 개편 없이 기존 함수 내부에서 처리" 지침에 따라 `performance.now()` 기반 100ms 조기 반환만 추가하고, 텍스트 캐시는 실제 `textContent` 대입이 있던 5곳(시각·크라운 라벨·크로노 경과·크로노 시작버튼·알람 켜짐 라벨) + `setGauge`의 퍼센트 텍스트(게이지 3개 공용)에만 적용했다. `classList.toggle` 호출들은 텍스트 항목이 아니므로(지침 범위 밖) 손대지 않았다.
 - **다이얼 키 비교 — backDial.ts 처리**: 요청 원문은 "두 파일이 JSON.stringify로 게이팅한다"고 했지만 실제로는 `frontDial.ts`만 `JSON.stringify(buildKey(...))`를 썼고 `backDial.ts`는 이미 `` `${g.year}-${g.month}-${g.day}` `` 템플릿 문자열 비교였다(직렬화 아님). 그래도 "필드별 원시값 비교"라는 목표에 맞춰 backDial도 `{year,month,day}` 객체 캐시 + 필드별 `!==` 비교로 바꿨다. 재드로우 트리거 조건(어떤 필드 변화가 재드로우를 유발하는지)은 두 파일 모두 그대로다.
 - **PartEntry.groupId 판정 근거**: 배럴 2개(barrelA/B)·기어트레인 9개(center/third/fourth 계열 등)·투르비용 = A. 타격 배럴(strikingBarrel)·해머·공 = G. 알람 배럴 = H. 캘린더 휠 4개 중 그레고리 계열(dateWheel/dayWheel/monthWheel) = B, 히브리 휠(hebrewWheel) = C. 문페이즈 디스크 = D. 컬럼 휠 3개 = F. 크라운(와인딩 크라운, 배럴을 직접 감는 유일한 인터랙션 부품) = I(파워리저브/와인딩) — 케이스 외장이 아니라 기능 그룹으로 분류. 브릿지 5개·메인 플레이트 2개·나사·보석 = base. 케이스 밴드·베젤 2개·사파이어 2개·펜던트·보우 = case. 총 41건 전수 배정, `add()` 헬퍼에 6번째 인자로 추가해 41개 호출부(반복문 2곳 포함, 실행 시 41개 PartEntry 생성) 전부 갱신.
+
+## 2026-07-28 P1(MechanismGraph 코어) 구현 결정
+
+- **신규 파일**: `src/movement/graph/` 아래 `types.ts`(EvalContext·MechanismNode 계약), `rational.ts`(기약분수), `graph.ts`(MechanismGraph), 노드 7종 각 1파일(`sourceNode` `gearNode` `camFollowerNode` `snailRackNode` `jumperNode` `differentialNode` `stateLeverNode`), `trainGraph.ts`(TrainGear[] 어댑터), `index.ts`(공개 배럴). 수정은 `kinematics.ts` 한 곳뿐 — `assembly.ts`의 `TrainGear` 정의·배열은 무수정이다.
+- **평가 순서**: 그래프는 `sorted()`에서 DFS 위상 정렬을 1회 계산해 캐시한다(노드 추가 시 무효화). 방문 중/완료 2색 마킹으로 순환을 잡고, 에러 메시지에 순환 경로(`x → y → x`)를 넣는다. 입력 id가 그래프에 없으면 정렬 단계에서 즉시 에러다(구 코드는 `continue`로 조용히 건너뛰었음 — 이제 조립 실수가 바로 드러난다).
+- **평가 = 순수 함수 + 캐시**: `evaluate(epochMs, state)`가 내부 재사용 Map을 clear하고 위상 순서대로 노드당 정확히 1회 호출한다. 반환 Map은 내부 버퍼이므로 프레임을 넘겨 보관하려면 복사해야 한다(테스트에서 `new Map(...)`로 스냅숏). 노드에 `object`가 있으면 `channel`(기본 `rotation.z`)에 결과를 직접 기록하므로 kinematics 쪽 대입 코드가 사라졌다.
+- **주기 자동 산출**: `MechanismGraph.autoPeriodHours(sourceId)`가 소스의 `turnsPerHour`(기약분수)에서 출발해 위상 순서대로 GearNode의 `ratio`(동축 1/1, 맞물림 z1/z2 기약)를 곱해 각 기어의 시간당 회전수를 유리수로 구하고, **분모들의 LCM**을 주기(시간)로 반환한다. 기약분수라 분모의 LCM이 곧 "전 기어가 정수 바퀴를 도는 최소 정수 시간"이다. 현 트레인에서 분모는 {1,13} → **13시간**이 자동으로 나와 `TRAIN_PERIOD_HOURS=13` 하드코딩을 대체했다. 기어가 아닌 노드(캠/점퍼 등)에서는 유리수 회전수가 정의되지 않아 전파를 멈춘다 — 캘린더 계열 소스는 대신 `unbounded: true`로 모듈로 없이 에폭 상대 시간을 쓴다.
+- **비트 단위 동일성 유지 요령(회귀 게이트 통과 근거)**: SourceNode는 `TWO_PI * rate * hours`로 계산하는데 `rate = -1`이고 `2*Math.PI`는 2의 거듭제곱 배라 정확하므로 구식 `-2 * Math.PI * hours`와 부동소수 결과가 완전히 같다. `meshedAngle`은 식·연산 순서를 그대로 옮겨왔고, 각 노드는 구동 노드 값 하나에만 의존하므로 배열 순회 → 위상 정렬로 순서가 바뀌어도 값이 달라지지 않는다. 회귀 게이트(임의 시각 1000개 × 9기어) 실측 최대 오차는 0이다.
+- **각 노드 파라미터화 요지**:
+  - CamFollowerNode — 캠 중심 O, 피벗 P, 롤러 중심 R의 삼각형을 코사인 법칙으로 푼다. 접촉은 "캠 중심에서 피벗을 향한 방향"에서 일어난다고 보고 프로파일을 `r(pivotAngle - camAngle)`로 샘플링한다(롤러 옆면 접촉의 미세 편차는 무시하는 근사). 생성 시 1024샘플 LUT를 굽고 평가는 선형 보간이며, 편심 원형 캠으로 잰 보간 오차는 1e-4 rad 미만이다. `profile` 필드로 프로파일 함수를 그대로 노출해 P4+ 지오메트리 생성기가 같은 함수로 형상을 만들 수 있다(형상↔키네마틱스 불일치 방지). `exact()`는 LUT 없이 푸는 검증용 경로다.
+  - SnailRackNode — 스텝 인덱스 = 캠 각도를 steps로 균등 분할한 칸. 랙 변위 = `(baseRadius - radius(step)) / armLength` rad로, 스텝 0에서 0이고 계단이 깊을수록 커진다. 트리거 시각에서 스텝을 읽는 것은 소비자(P8 리피터 시퀀스) 몫이고 여기서는 순수 기하만 담당한다.
+  - JumperNode — 입력 1회전 = `steps`개 점프. 스텝 구간의 마지막 `jumpWindow` 비율에서 easing(기본 smoothstep)으로 넘어가고 그 밖에서는 정확히 `idx * stepAngle`에 머문다. `jumpWindow: 0`이면 순수 계단(불연속), `stepAngle`을 따로 주면 "입력 1회전당 1스텝"(제네바/역행 플라이백)도 표현된다. `direction`, `offset`으로 방향·점프 위상 조절.
+  - DifferentialNode — `weightA*in1 + weightB*in2`. 기본 (0.5, -0.5) = 유성 차동.
+  - StateLeverNode — `ctx.state[key]`를 `String(값)`으로 만들어 각도 표를 조회하고, 없으면 fallback. 불리언은 `'true'`/`'false'` 키다. 전환 애니메이션은 P5 몫이라 즉시 매핑만 한다.
+- **P2+ 이관 시 주의점**:
+  1. 나머지 update 로직(캘린더 휠·배럴·해머·투르비용·컬럼 휠)은 아직 이관 전이다. 이관할 때 캘린더 계열 소스는 반드시 `unbounded: true`를 쓴다(월/년 주기는 LCM이 폭발한다).
+  2. 노드가 `object`를 들면 그래프가 매 프레임 그 채널을 덮어쓴다. 같은 오브젝트를 다른 코드가 함께 쓰면 충돌하므로 소유권을 그래프로 넘기든지 `object`를 비운 채 값만 읽어 쓰든지 한쪽으로 정해야 한다.
+  3. 그래프를 두 개 이상 두지 말고 노드를 한 그래프에 모으는 편이 좋다 — 주기 산출과 순환 감지가 그래프 단위이기 때문이다. 다만 `MovementKinematics`는 현재 트레인 전용 그래프 1개만 들고 있으므로, P2에서 모션 웍스를 붙일 때 `buildTrainGraph`를 "무브먼트 그래프 빌더"로 확장하는 형태가 자연스럽다.
+  4. 회귀 게이트 테스트(`tests/trainGraph.test.ts`)는 `createMovement(createMaterials())`를 헤드리스 node에서 그대로 호출한다(three.js 지오메트리 생성에 WebGL이 필요 없음). 이후 단계에서도 실제 조립 결과를 오라클과 대조하는 데 같은 방식을 쓸 수 있다.

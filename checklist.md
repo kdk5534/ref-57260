@@ -76,9 +76,9 @@
 - [x] 기존 테스트 111개 + 빌드 통과
 
 ## P1: MechanismGraph 코어 (opus 위임)
-- [ ] src/movement/graph/ 노드 7종 (Source/Gear/CamFollower/SnailRack/Jumper/Differential/StateLever)
-- [ ] 기존 트레인 9기어 무손실 이관 + 주기 자동 산출 (13h 하드코딩 대체)
-- [ ] 회귀 게이트: 임의 시각 1000개 전 기어 각도 오차 <1e-9
+- [x] src/movement/graph/ 노드 7종 (Source/Gear/CamFollower/SnailRack/Jumper/Differential/StateLever)
+- [x] 기존 트레인 9기어 무손실 이관 + 주기 자동 산출 (13h 하드코딩 대체)
+- [x] 회귀 게이트: 임의 시각 1000개 전 기어 각도 오차 <1e-9
 
 ## P2: 모션 웍스 + 키리스 웍스 (opus→sonnet)
 - [ ] 캐논 피니언/미닛 휠/아워 휠 12:1, 라체·클릭 실동작, 크라운 당김→클러치 이동

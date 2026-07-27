@@ -1,0 +1,102 @@
+// 캠 프로파일과 팔로워 레버 기하로 "캠 각도 → 레버 각도"를 굽는 노드(1024샘플 LUT).
+import type * as THREE from 'three';
+import { requireInput, type EvalContext, type MechanismNode, type OutputChannel } from './types';
+
+const TWO_PI = Math.PI * 2;
+/** LUT 샘플 수. 2π를 균등 분할한다. */
+export const CAM_LUT_SAMPLES = 1024;
+
+/**
+ * 캠 극좌표 프로파일. 캠 로컬 각 phi(rad)에서의 반지름(mm).
+ * 2π 주기 함수여야 한다. 지오메트리 생성기(P4+)도 같은 함수를 그대로 써서
+ * 표시 형상과 키네마틱스가 어긋나지 않게 한다 — CamFollowerNode.profile로 노출된다.
+ */
+export type CamProfile = (phi: number) => number;
+
+export interface FollowerGeometry {
+  /** 캠 중심 → 레버 피벗 거리(mm). */
+  pivotDistance: number;
+  /** 캠 중심에서 본 레버 피벗의 방향각(rad). 접촉은 이 방향에서 일어난다. */
+  pivotAngle: number;
+  /** 피벗 → 롤러 중심 팔 길이(mm). */
+  armLength: number;
+  /** 롤러 반지름(mm). */
+  rollerRadius: number;
+  /** 레버가 접히는 쪽(+1/-1). */
+  orientation?: 1 | -1;
+}
+
+/**
+ * 캠 각도에서 팔로워 레버의 절대 방향각(rad)을 푼다.
+ * 캠 중심 O, 피벗 P, 롤러 중심 R의 삼각형에서 |OP|=pivotDistance, |PR|=armLength,
+ * |OR| = r(접촉각) + rollerRadius 이므로 코사인 법칙으로 ∠OPR이 정해진다.
+ * 접촉각은 캠이 camAngle 돌았을 때 pivotAngle 방향에 오는 프로파일 각 = pivotAngle - camAngle.
+ */
+export function followerAngle(profile: CamProfile, geom: FollowerGeometry, camAngle: number): number {
+  const rho = profile(geom.pivotAngle - camAngle) + geom.rollerRadius;
+  const d = geom.pivotDistance;
+  const l = geom.armLength;
+  let cos = (d * d + l * l - rho * rho) / (2 * d * l);
+  if (cos < -1) cos = -1;
+  else if (cos > 1) cos = 1;
+  // 피벗에서 캠 중심을 보는 방향각 + 팔이 벌어진 각.
+  return geom.pivotAngle + Math.PI + (geom.orientation ?? 1) * Math.acos(cos);
+}
+
+export interface CamFollowerOptions {
+  id: string;
+  /** 캠 각도를 주는 노드 id. */
+  driverId: string;
+  profile: CamProfile;
+  geometry: FollowerGeometry;
+  /** 캠 각도에 더할 위상(rad). */
+  phase?: number;
+  object?: THREE.Object3D;
+  channel?: OutputChannel;
+}
+
+export class CamFollowerNode implements MechanismNode {
+  readonly id: string;
+  readonly inputs: readonly string[];
+  readonly object?: THREE.Object3D;
+  readonly channel?: OutputChannel;
+  readonly driverId: string;
+  /** 지오메트리 생성기가 같은 형상을 만들 수 있도록 프로파일 함수를 그대로 보관한다. */
+  readonly profile: CamProfile;
+  readonly geometry: FollowerGeometry;
+  private readonly phase: number;
+  /** 길이 CAM_LUT_SAMPLES+1. 마지막 칸은 첫 칸과 같아 랩어라운드 보간을 단순화한다. */
+  private readonly lut: Float64Array;
+
+  constructor(o: CamFollowerOptions) {
+    this.id = o.id;
+    this.driverId = o.driverId;
+    this.inputs = [o.driverId];
+    this.profile = o.profile;
+    this.geometry = o.geometry;
+    this.phase = o.phase ?? 0;
+    this.object = o.object;
+    this.channel = o.channel;
+    this.lut = new Float64Array(CAM_LUT_SAMPLES + 1);
+    for (let i = 0; i < CAM_LUT_SAMPLES; i++) {
+      this.lut[i] = followerAngle(this.profile, this.geometry, (TWO_PI * i) / CAM_LUT_SAMPLES);
+    }
+    this.lut[CAM_LUT_SAMPLES] = this.lut[0];
+  }
+
+  /** LUT 없이 해석적으로 푼 값. 테스트/검증용. */
+  exact(camAngle: number): number {
+    return followerAngle(this.profile, this.geometry, camAngle + this.phase);
+  }
+
+  evaluate(ctx: EvalContext): number {
+    const cam = requireInput(ctx, this.driverId, this.id) + this.phase;
+    let t = ((cam % TWO_PI) + TWO_PI) % TWO_PI;
+    t = (t / TWO_PI) * CAM_LUT_SAMPLES;
+    // 부동소수 반올림으로 t가 정확히 SAMPLES가 되는 경우를 막는다.
+    const i = Math.min(Math.floor(t), CAM_LUT_SAMPLES - 1);
+    const f = t - i;
+    const a = this.lut[i];
+    return a + (this.lut[i + 1] - a) * f;
+  }
+}

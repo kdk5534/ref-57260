@@ -1,6 +1,7 @@
 // 시각·파워리저브·크로노그래프 상태를 무브먼트 부품의 회전/변형으로 옮기는 키네마틱스 모듈.
 import * as THREE from 'three';
-import { MovementHandle, TrainGear } from './assembly';
+import { MovementHandle } from './assembly';
+import { MechanismGraph, buildTrainGraph } from './graph';
 import { Chronograph } from '../core/chronograph';
 import { gregorianInfo } from '../core/gregorian';
 import { hebrewInfo } from '../core/hebrew';
@@ -30,24 +31,8 @@ const BACKSWING = 0.3;
 const CONTACT = -0.12;
 /** 태엽 지오메트리를 다시 쓰는 최소 변화량. */
 const WIND_EPSILON = 0.005;
-/**
- * 트레인 위상이 정확히 되풀이되는 주기(시간).
- * 시간당 회전수는 배럴 5/13, 센터 1, 3번 5, 4번 20, 투르비용 피니언 60이라
- * 13시간마다 모든 기어가 정수 바퀴를 돌아 제자리로 온다.
- */
-const TRAIN_PERIOD_HOURS = 13;
 
 const DEG2RAD = Math.PI / 180;
-
-/**
- * 맞물린 기어의 각도.
- * 구동 기어(z1, 각도 phi1)와 중심선 방향각 theta에 대해
- * phi2 = theta - (z1/z2)(phi1 - theta) + pi(z2-1)/z2 이면
- * 구동 쪽 잇 중심이 중심선을 향할 때 피동 쪽 잇 골이 마주보게 된다.
- */
-function meshedAngle(driverAngle: number, z1: number, z2: number, theta: number): number {
-  return theta - (z1 / z2) * (driverAngle - theta) + (Math.PI * (z2 - 1)) / z2;
-}
 
 interface HammerState {
   /** 남은 애니메이션 시간(초). 0이면 정지. */
@@ -65,6 +50,8 @@ export class MovementKinematics {
   private readonly movement: MovementHandle;
   private readonly timeZone: string;
   private readonly hammerStates: HammerState[];
+  /** 기어 트레인 노드 그래프. 반복 주기는 잇수비에서 자동 산출된다(현 구성 13시간). */
+  private readonly trainGraph: MechanismGraph;
   private readonly windLevels = new Map<BarrelAssembly, number>();
   private readonly ratchetAngles = new Map<BarrelAssembly, number>();
   private calendarKey = '';
@@ -75,6 +62,7 @@ export class MovementKinematics {
     this.movement = movement;
     this.timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     this.hammerStates = movement.hammers.map(() => ({ remaining: 0 }));
+    this.trainGraph = buildTrainGraph(movement.train).graph;
     for (const b of this.allBarrels()) {
       this.windLevels.set(b, Number.NaN);
       this.ratchetAngles.set(b, 0);
@@ -104,30 +92,10 @@ export class MovementKinematics {
   /**
    * 기어 트레인 각도를 시각에서 유도한다.
    * 센터 휠은 1시간에 시계 방향 1회전, 이후는 각 마디의 잇수비와 중심선 각도로 연쇄한다.
+   * 각 노드가 mesh.rotation.z에 직접 기록하므로 여기서는 평가만 돌린다.
    */
   private updateTrain(now: Date): void {
-    // 에폭 절대 시간을 그대로 쓰면 각도가 1e8 rad까지 커진다.
-    // 트레인의 모든 기어는 시간당 회전수 k에 대해 13k가 정수라 13시간마다 위상이 정확히 반복된다.
-    const hours = (now.getTime() / 3600000) % TRAIN_PERIOD_HOURS;
-    const angles = new Map<string, number>();
-    for (const g of this.movement.train) {
-      let angle: number;
-      if (g.driverId === null) {
-        // 센터 휠: 1시간/1회전, +Z에서 볼 때 시계 방향이므로 음수 회전.
-        angle = -2 * Math.PI * hours;
-      } else {
-        const driver = angles.get(g.driverId);
-        const driverGear = this.findGear(g.driverId);
-        if (driver === undefined || driverGear === undefined) continue;
-        angle = g.coaxial ? driver : meshedAngle(driver, driverGear.teeth, g.teeth, g.theta);
-      }
-      angles.set(g.id, angle);
-      g.mesh.rotation.z = angle;
-    }
-  }
-
-  private findGear(id: string): TrainGear | undefined {
-    return this.movement.train.find((g) => g.id === id);
+    this.trainGraph.evaluate(now.getTime());
   }
 
   private updateCalendar(now: Date): void {
