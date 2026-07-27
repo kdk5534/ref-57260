@@ -194,7 +194,7 @@ export function createBackDial(mats: WatchMaterials, app: AppState): DialHandle 
   const sunsetHand = pivotHand(group, SUNSET_C.x, SUNSET_C.y, 0.9, 'needle', 5.2, gold);
   const gregorianHand = pivotHand(group, 0, 0, 1.1, 'retrograde', 36, blued, 1.2);
 
-  let lastKey = '';
+  let lastKeyData: { year: number; month: number; day: number } | null = null;
 
   function redraw(): void {
     const c = mainCanvas;
@@ -305,9 +305,9 @@ export function createBackDial(mats: WatchMaterials, app: AppState): DialHandle 
     sunDot.position.x = sx;
     sunDot.position.y = sy;
 
-    const key = `${g.year}-${g.month}-${g.day}`;
-    if (key !== lastKey) {
-      lastKey = key;
+    const keyData = { year: g.year, month: g.month, day: g.day };
+    if (!lastKeyData || lastKeyData.year !== keyData.year || lastKeyData.month !== keyData.month || lastKeyData.day !== keyData.day) {
+      lastKeyData = keyData;
       redraw();
     }
   }

@@ -93,8 +93,23 @@ interface DynamicKeyData {
   yomKippurDays: number;
 }
 
-function buildKey(d: DynamicKeyData): string {
-  return JSON.stringify(d);
+function keysEqual(a: DynamicKeyData | null, b: DynamicKeyData): boolean {
+  if (!a) return false;
+  return (
+    a.hebrewKey === b.hebrewKey &&
+    a.moonAgeRounded === b.moonAgeRounded &&
+    a.chronoRunning === b.chronoRunning &&
+    a.splitLocked === b.splitLocked &&
+    a.alarmEnabled === b.alarmEnabled &&
+    a.alarmSound === b.alarmSound &&
+    a.alarmReserveR === b.alarmReserveR &&
+    a.sonnerieMode === b.sonnerieMode &&
+    a.nightSilence === b.nightSilence &&
+    a.strikingReserveR === b.strikingReserveR &&
+    a.movementReserveR === b.movementReserveR &&
+    a.crownPosition === b.crownPosition &&
+    a.yomKippurDays === b.yomKippurDays
+  );
 }
 
 export function createFrontDial(mats: WatchMaterials, app: AppState): DialHandle {
@@ -150,7 +165,7 @@ export function createFrontDial(mats: WatchMaterials, app: AppState): DialHandle
   moonMask.rotation.z = Math.PI;
   group.add(moonMask);
 
-  let lastKey = '';
+  let lastKeyData: DynamicKeyData | null = null;
 
   function redraw(): void {
     const c = mainCanvas;
@@ -304,7 +319,7 @@ export function createFrontDial(mats: WatchMaterials, app: AppState): DialHandle
     // 캔버스 — 값 변화 시에만.
     const hb = hebrewInfo(now, appState.ownerCity.timeZone);
     const yk = nextYomKippur(now, appState.ownerCity.timeZone);
-    const key = buildKey({
+    const keyData: DynamicKeyData = {
       hebrewKey: `${hb.year}-${hb.monthName}-${hb.day}`,
       moonAgeRounded: Math.round(moonAge(now) * 20) / 20,
       chronoRunning: appState.chrono.running,
@@ -318,9 +333,9 @@ export function createFrontDial(mats: WatchMaterials, app: AppState): DialHandle
       movementReserveR: Math.round(engine.movementReserve * 50) / 50,
       crownPosition: engine.crownPosition,
       yomKippurDays: Math.round((yk.getTime() - now.getTime()) / 86400000),
-    });
-    if (key !== lastKey) {
-      lastKey = key;
+    };
+    if (!keysEqual(lastKeyData, keyData)) {
+      lastKeyData = keyData;
       redraw();
     }
 

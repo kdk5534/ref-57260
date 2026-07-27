@@ -56,11 +56,20 @@ export function createScene(container: HTMLElement): SceneHandle {
   window.addEventListener('resize', () => {
     camera.aspect = container.clientWidth / container.clientHeight;
     camera.updateProjectionMatrix();
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(container.clientWidth, container.clientHeight);
   });
 
   const frameCallbacks: Array<(dt: number, elapsed: number) => void> = [];
   const clock = new THREE.Clock();
+
+  // 탭이 백그라운드에 있는 동안 쌓인 경과 시간을 버려, 복귀 시 다음 프레임에 몰리지 않게 한다
+  // (3600배속에서 탭 복귀 시 파워리저브가 급감하는 현상 — context-notes.md 참고).
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      clock.getDelta();
+    }
+  });
 
   return {
     scene,
@@ -72,7 +81,7 @@ export function createScene(container: HTMLElement): SceneHandle {
     },
     start() {
       renderer.setAnimationLoop(() => {
-        const dt = clock.getDelta();
+        const dt = Math.min(clock.getDelta(), 0.1);
         const elapsed = clock.elapsedTime;
         for (const cb of frameCallbacks) cb(dt, elapsed);
         controls.update();

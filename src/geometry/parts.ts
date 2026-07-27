@@ -1,5 +1,6 @@
 // 무브먼트/케이스 공용 부품 제너레이터 (브릿지, 보석, 나사, 해머, 공, 컬럼 휠, 케이스류)
 import * as THREE from 'three';
+import { mergeGeometries as mergeGeometriesUtil } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /** 루비 베어링 + 골드 샤통 링 */
 export function createJewel(radius: number, mats: { ruby: THREE.Material; gold: THREE.Material }): THREE.Group {
@@ -195,16 +196,20 @@ export function createColumnWheel(radius: number, columns: number, mat: THREE.Ma
 /** 와인딩 크라운: 널링(세로 홈) 처리된 원통. 축이 +Y */
 export function createCrown(radius: number, height: number, mat: THREE.Material): THREE.Group {
   const g = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 0.92, height, 24), mat);
+  const bodyGeo = new THREE.CylinderGeometry(radius, radius * 0.92, height, 24);
   const ridgeGeo = new THREE.BoxGeometry(radius * 0.12, height * 0.95, radius * 0.14);
   const ridges = 22;
+  // 널링 리지 22개 + 본체 원통을 지오메트리 1개로 합쳐 드로우콜을 줄인다 (재질이 모두 동일).
+  const partGeos: THREE.BufferGeometry[] = [bodyGeo];
   for (let i = 0; i < ridges; i++) {
     const a = (i / ridges) * Math.PI * 2;
-    const rg = new THREE.Mesh(ridgeGeo, mat);
-    rg.position.set(radius * Math.cos(a), 0, radius * Math.sin(a));
-    rg.rotation.y = -a;
-    g.add(rg);
+    const rg = ridgeGeo.clone();
+    rg.rotateY(-a);
+    rg.translate(radius * Math.cos(a), 0, radius * Math.sin(a));
+    partGeos.push(rg);
   }
+  const bodyMerged = mergeGeometriesUtil(partGeos);
+  const body = new THREE.Mesh(bodyMerged, mat);
   const cap = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.95, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat);
   cap.position.y = height / 2;
   g.add(body, cap);

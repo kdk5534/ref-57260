@@ -100,3 +100,18 @@
 - **태양 적경/적위 근사**: `astronomy.ts`는 태양 적경(RA)을 export하지 않으므로, 별자리 원판에 태양 점을 올릴 때만 J2000 평균 황도경사각 상수(23.439°)로 자체 변환했다(`backDial.ts`의 `solarRaDec`). core 파일은 건드리지 않았고, 장식용 투영이라 세차운동 등은 무시했다.
 - **황도 12궁 링 각도**: 별자리 원판 위 12궁 기호는 태양 황경을 그대로 적경처럼 취급해(즉 황도=적도로 근사) 30°씩 배치했다. 기울기(23.4°) 보정을 생략한 근사이므로 실제 별자리 경계와 몇 도 어긋날 수 있다(장식용).
 - **카메라 조작 메모(다음 세션용)**: `scene.ts`의 OrbitControls는 `enableDamping=true`(dampingFactor 0.08)라 드래그로 준 회전 관성이 실제 시간 기준으로 서서히 감쇠한다. Chrome MCP는 도구 호출 사이 실시간이 흐르므로, 큰 드래그 직후 시간이 지나 스크린샷을 찍으면 매번 각도가 달라 보인다. `computer` 액션을 한 `browser_batch`로 묶어 드래그 직후 바로 `screenshot`/`zoom`을 호출해야 의도한 각도를 재현할 수 있다.
+
+## 2026-07-28 확장 프로젝트 착수 — 전 컴플리케이션 기계 기구화 결정
+
+- **사용자 확정 방향**: (1) 57개 표시 전부를 캠·랙·스네일·휠 실물 기구로 구동("기계적으로 실제 작동 가능한 것만 표시" — 기구가 생길 때까지 해당 표시는 digital 태그로 흐림/숨김), (2) 기능 부품 완결 600~900개(나사·보석은 실위치 InstancedMesh), (3) three.js 유지 — 렌더 부하가 낮아(드로우콜 ~153) Rust 마이그레이션 불요 판단, 대신 low/high 품질 프리셋 추가, (4) 사용자가 방향을 정하는 클리핑 단면 뷰 + 그룹 솔로 모드.
+- **아키텍처 결정 — MechanismGraph**: 현행 `TrainGear` 배열을 노드 DAG로 일반화(Source/Gear/CamFollower/SnailRack/Jumper/Differential/StateLever 7종). 구동은 계속 "시간의 순수 함수"(물리 적분 없음) — 결정론이라 vitest 전수 스윕 가능, 크라운 세팅·배속·시간 점프가 자유. `meshedAngle` 위상 공식과 기존 코어 계산(gregorian/hebrew/astronomy)은 유지하되 후자는 표시가 아닌 **테스트 오라클**로 역할 전환.
+- **13h 주기 모듈로의 일반화 필요**: `TRAIN_PERIOD_HOURS=13`은 현 트레인 잇수에 결합된 값. 그래프에서는 하위 트리 잇수비 LCM으로 노드별 반복 주기를 자동 산출하고, 캘린더 계열은 에폭 상대 일수(float64로 충분)를 쓰기로 함.
+- **히브리력 방침**: 실물 57260도 완전 해법이 아니라 메토닉 근사임. 19년 주기 창의 월 길이(29/30)를 hebrew.ts 계산으로 빌드 타임에 235슬롯 프로그램 휠 프로파일로 굽고, dechiyot 편차는 연간 보정 캠 1개로 흡수. 주기 창 밖으로 시간 점프하면 패널에 "프로그램 휠 유효 범위 밖" 경고(실물도 세기 보정 필요 — 정직한 모델링).
+- **Phase 로드맵**: P0 성능(sonnet) → P1 그래프 코어(opus) → P2 모션/키리스 → P3 품질+단면 → P4 퍼페추얼 → P5 크로노 → P6 천문 → P7 히브리력 → P8 차임(2세션) → P9 알람+PR → P10 마무리. 상세는 checklist.md와 ~/.claude/plans/mossy-sparking-codd.md.
+
+## 2026-07-28 P0(성능·기반 정리) 구현 결정
+
+- **크라운 널링 병합**: `geometry/parts.ts`의 `createCrown`에서 기존 로컬 `mergeGeometries`(스크류용, 비export)와 이름이 충돌해 `three/addons/utils/BufferGeometryUtils.js`의 `mergeGeometries`를 `mergeGeometriesUtil`로 별칭 import했다. 리지 22개 지오메트리를 각각 `clone().rotateY(-a).translate(...)`로 월드 변환을 지오메트리에 구워 넣은 뒤 본체 원통과 함께 1개로 병합했다(캡은 별도 유지 — 구 일부라 UV/토폴로지가 달라 병합 이득이 적음). 크라운 그룹 드로우콜이 24(본체1+캡1+리지22) → 2(병합바디1+캡1)로 줄었다. 외부 인터페이스(반환 타입 `THREE.Group`, 회전축 로컬 +Y)는 그대로라 `interaction/crown.ts`의 `crown.rotation.y` 스핀과 피킹 레이캐스트 모두 무수정으로 동작.
+- **panel.update() 스로틀 범위**: "구조 개편 없이 기존 함수 내부에서 처리" 지침에 따라 `performance.now()` 기반 100ms 조기 반환만 추가하고, 텍스트 캐시는 실제 `textContent` 대입이 있던 5곳(시각·크라운 라벨·크로노 경과·크로노 시작버튼·알람 켜짐 라벨) + `setGauge`의 퍼센트 텍스트(게이지 3개 공용)에만 적용했다. `classList.toggle` 호출들은 텍스트 항목이 아니므로(지침 범위 밖) 손대지 않았다.
+- **다이얼 키 비교 — backDial.ts 처리**: 요청 원문은 "두 파일이 JSON.stringify로 게이팅한다"고 했지만 실제로는 `frontDial.ts`만 `JSON.stringify(buildKey(...))`를 썼고 `backDial.ts`는 이미 `` `${g.year}-${g.month}-${g.day}` `` 템플릿 문자열 비교였다(직렬화 아님). 그래도 "필드별 원시값 비교"라는 목표에 맞춰 backDial도 `{year,month,day}` 객체 캐시 + 필드별 `!==` 비교로 바꿨다. 재드로우 트리거 조건(어떤 필드 변화가 재드로우를 유발하는지)은 두 파일 모두 그대로다.
+- **PartEntry.groupId 판정 근거**: 배럴 2개(barrelA/B)·기어트레인 9개(center/third/fourth 계열 등)·투르비용 = A. 타격 배럴(strikingBarrel)·해머·공 = G. 알람 배럴 = H. 캘린더 휠 4개 중 그레고리 계열(dateWheel/dayWheel/monthWheel) = B, 히브리 휠(hebrewWheel) = C. 문페이즈 디스크 = D. 컬럼 휠 3개 = F. 크라운(와인딩 크라운, 배럴을 직접 감는 유일한 인터랙션 부품) = I(파워리저브/와인딩) — 케이스 외장이 아니라 기능 그룹으로 분류. 브릿지 5개·메인 플레이트 2개·나사·보석 = base. 케이스 밴드·베젤 2개·사파이어 2개·펜던트·보우 = case. 총 41건 전수 배정, `add()` 헬퍼에 6번째 인자로 추가해 41개 호출부(반복문 2곳 포함, 실행 시 41개 PartEntry 생성) 전부 갱신.

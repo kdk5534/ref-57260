@@ -99,6 +99,8 @@ interface GaugeRefs {
   fill: HTMLDivElement;
   pct: HTMLSpanElement;
   badge: HTMLSpanElement;
+  /** 직전에 그린 퍼센트 텍스트 (변경 시에만 textContent 대입). */
+  lastPctText: string;
 }
 
 interface ToggleBtnRef<T> {
@@ -136,6 +138,14 @@ export class Panel {
   private readonly caseOpacityValue: HTMLSpanElement;
   private readonly dialOpacityValue: HTMLSpanElement;
   private readonly pickerBtn: HTMLButtonElement;
+
+  /** 마지막 update() 실행 시각(ms). 10Hz로 스로틀한다. */
+  private lastUpdateAt = 0;
+  private lastTimeText = '';
+  private lastCrownLabel = '';
+  private lastChronoText = '';
+  private lastChronoStartLabel = '';
+  private lastAlarmEnabledLabel = '';
 
   constructor(deps: PanelDeps) {
     this.deps = deps;
@@ -463,7 +473,7 @@ export class Panel {
     badge.style.display = 'none';
     row.append(gauge, pct, badge, this.makeBtn('감기 5턴', onWind, 'small'));
     parent.appendChild(row);
-    return { fill, pct, badge };
+    return { fill, pct, badge, lastPctText: '' };
   }
 
   private makeCitySelect(initial: (typeof WORLD_CITIES)[number], onChange: (city: (typeof WORLD_CITIES)[number]) => void): HTMLSelectElement {
@@ -495,21 +505,37 @@ export class Panel {
 
   private setGauge(g: GaugeRefs, value: number, showStoppedBadge: boolean): void {
     const pct = Math.round(clamp01(value) * 100);
-    g.fill.style.width = `${pct}%`;
+    const pctText = `${pct}%`;
+    g.fill.style.width = pctText;
     g.fill.classList.toggle('empty', pct <= 0);
-    g.pct.textContent = `${pct}%`;
+    if (g.lastPctText !== pctText) {
+      g.pct.textContent = pctText;
+      g.lastPctText = pctText;
+    }
     g.badge.style.display = showStoppedBadge && pct <= 0 ? 'inline' : 'none';
   }
 
-  /** 매 프레임 호출해 실시간 표시(시각·게이지·경과 등)를 갱신한다. */
+  /** 매 프레임 호출해 실시간 표시(시각·게이지·경과 등)를 갱신한다. 10Hz로 스로틀한다. */
   update(): void {
+    const now = performance.now();
+    if (now - this.lastUpdateAt < 100) return;
+    this.lastUpdateAt = now;
+
     const { app } = this.deps;
     const engine = app.engine;
-    const now = engine.now;
-    const local = zonedParts(now, app.ownerCity.timeZone);
-    this.timeText.textContent = `${pad2(local.hour)}:${pad2(local.minute)}:${pad2(local.second)}`;
+    const engineNow = engine.now;
+    const local = zonedParts(engineNow, app.ownerCity.timeZone);
+    const timeText = `${pad2(local.hour)}:${pad2(local.minute)}:${pad2(local.second)}`;
+    if (timeText !== this.lastTimeText) {
+      this.timeText.textContent = timeText;
+      this.lastTimeText = timeText;
+    }
 
-    this.crownLabel.textContent = engine.crownPosition === 'winding' ? '감기' : '시간조정';
+    const crownLabel = engine.crownPosition === 'winding' ? '감기' : '시간조정';
+    if (crownLabel !== this.lastCrownLabel) {
+      this.crownLabel.textContent = crownLabel;
+      this.lastCrownLabel = crownLabel;
+    }
     for (const btn of this.speedButtons) {
       btn.el.classList.toggle('active', Math.abs(engine.speed - btn.value) < 1e-6);
     }
@@ -518,8 +544,16 @@ export class Panel {
     this.setGauge(this.strikingGauge, engine.strikingReserve, false);
     this.setGauge(this.alarmGauge, engine.alarmReserve, false);
 
-    this.chronoText.textContent = fmtElapsed(app.chrono.elapsedSeconds);
-    this.chronoStartBtn.textContent = app.chrono.running ? '정지' : '시작';
+    const chronoText = fmtElapsed(app.chrono.elapsedSeconds);
+    if (chronoText !== this.lastChronoText) {
+      this.chronoText.textContent = chronoText;
+      this.lastChronoText = chronoText;
+    }
+    const chronoStartLabel = app.chrono.running ? '정지' : '시작';
+    if (chronoStartLabel !== this.lastChronoStartLabel) {
+      this.chronoStartBtn.textContent = chronoStartLabel;
+      this.lastChronoStartLabel = chronoStartLabel;
+    }
 
     for (const btn of this.modeButtons) {
       btn.el.classList.toggle('active', app.striking.config.mode === btn.value);
@@ -527,7 +561,11 @@ export class Panel {
     this.nightSilenceBtn.classList.toggle('active', app.striking.config.nightSilence);
 
     this.alarmEnabledBtn.classList.toggle('active', app.alarm.enabled);
-    this.alarmEnabledBtn.textContent = app.alarm.enabled ? '알람 켜짐' : '알람 꺼짐';
+    const alarmEnabledLabel = app.alarm.enabled ? '알람 켜짐' : '알람 꺼짐';
+    if (alarmEnabledLabel !== this.lastAlarmEnabledLabel) {
+      this.alarmEnabledBtn.textContent = alarmEnabledLabel;
+      this.lastAlarmEnabledLabel = alarmEnabledLabel;
+    }
     for (const btn of this.alarmSoundButtons) btn.el.classList.toggle('active', app.alarm.sound === btn.value);
     this.hatchBtn.classList.toggle('active', engine.alarmHatchOpen);
     this.alarmFieldset.classList.toggle('rc-disabled', !engine.alarmHatchOpen);

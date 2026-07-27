@@ -59,3 +59,54 @@
 - [x] 57개 표시 전수 대조 (5단계 브라우저 검증 + 뒷면 실측값 대조: 서울 7/25 일출 05:30·낮 14h17m·W30·2026)
 - [x] 투르비용 프리셋 뒷면 접근으로 수정 (개구부가 뒷면에 있음)
 - [x] 최종 빌드 + 테스트 111개 + 브라우저 스크린샷 검증 (콘솔 에러 0)
+
+---
+
+# 확장: 전 컴플리케이션 기계 기구화 (계획: ~/.claude/plans/mossy-sparking-codd.md)
+
+목표: 57개 표시 전부를 캠·랙·스네일·휠 실물 기구로 구동, 기능 부품 600~900개, 단면 뷰, 품질 프리셋. 기구 미구현 표시는 digital 태그로 흐림 처리.
+
+## P0: 성능·기반 정리 (sonnet 위임)
+- [x] createCrown 널링 22메시 → mergeGeometries 1메시
+- [x] panel.update() 문자열 캐시 + 10Hz 스로틀
+- [x] 다이얼 JSON.stringify 키 비교 → 필드별 원시값 비교
+- [x] dt 클램프 min(dt, 0.1) + visibilitychange에서 delta 1회 폐기
+- [x] resize 시 pixelRatio 재적용
+- [x] PartEntry에 groupId(A~I 기구 그룹) 필드 추가
+- [x] 기존 테스트 111개 + 빌드 통과
+
+## P1: MechanismGraph 코어 (opus 위임)
+- [ ] src/movement/graph/ 노드 7종 (Source/Gear/CamFollower/SnailRack/Jumper/Differential/StateLever)
+- [ ] 기존 트레인 9기어 무손실 이관 + 주기 자동 산출 (13h 하드코딩 대체)
+- [ ] 회귀 게이트: 임의 시각 1000개 전 기어 각도 오차 <1e-9
+
+## P2: 모션 웍스 + 키리스 웍스 (opus→sonnet)
+- [ ] 캐논 피니언/미닛 휠/아워 휠 12:1, 라체·클릭 실동작, 크라운 당김→클러치 이동
+- [ ] 12:1 테스트, showcase=keyless
+
+## P3: 품질 프리셋 + 단면 뷰 + 그룹 솔로 (sonnet)
+- [ ] core/quality.ts low/high, 렌더러 재생성 전환
+- [ ] 클리핑 단면 (방향/오프셋 UI, high 전용 스텐실 캡)
+- [ ] 그룹 솔로 모드
+
+## P4: 퍼페추얼 캘린더 (opus)
+- [ ] 그랑 르비에, 48개월 캠, 스타·점퍼, 자정 점프
+- [ ] 2000~2100 일 스윕 == gregorianInfo
+
+## P5: 크로노그래프/스플릿 (opus)
+- [ ] 클러치·하트캠·집게·아이솔레이터, 역행 랙, 컬럼휠 배선
+
+## P6: 천문 (opus/haiku)
+- [ ] 항성시 잇수 탐색(<1s/일), 키드니 캠(EoT <15s), 일출입 캠(<5분), 성도, 문페이즈 2단
+
+## P7: 히브리력 (opus/sonnet)
+- [ ] 235슬롯 메토닉 프로그램 휠 + 연간 보정 캠, 19년 창 스윕 == hebrewInfo
+
+## P8: 차임/소네리/리피터 (opus, 2세션)
+- [ ] 스네일·랙·개더링 팔레트, 핀 드럼, 거버너, 오디오 동기
+
+## P9: 알람 + PR 차동 (sonnet)
+- [ ] 알람 릴리즈, 유성 차동 3세트, 인카블록
+
+## P10: 마무리 (sonnet/haiku)
+- [ ] 전 표시 mechanical 전환, digital 폴백 제거, 부품 수 집계, low/high FPS 측정, 문서
