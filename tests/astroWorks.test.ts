@@ -258,8 +258,8 @@ describe('기구 배치·조립', () => {
     for (const p of movement.astroWorks.parts) expect(p.groupId).toBe('D');
     expect(movement.equationWorks.parts).toHaveLength(3);
     for (const p of movement.equationWorks.parts) expect(p.groupId).toBe('E');
-    // P7 히브리력 23개, P8 리피터 23개가 더해져 190이다.
-    expect(movement.parts).toHaveLength(209);
+    // P7 히브리력 23개, P8 리피터/소네리 42개, P9 알람/파워리저브 19개가 더해져 228이다.
+    expect(movement.parts).toHaveLength(228);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
     for (const id of ['astroCenterPinion', 'astroSolarDayWheel', 'astroSiderealDayWheel',

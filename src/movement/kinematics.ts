@@ -28,8 +28,14 @@ import {
 import {
   registerSonnerie, sonnerieGraphState, readNightSilence, SonnerieMechanismDriver,
 } from './modules/sonnerie';
+import {
+  registerAlarm, AlarmMechanismDriver, AlarmSettingDriver, hostLocalDriveMs, readAlarmReleased,
+} from './modules/alarm';
+import {
+  registerPowerReserve, readPowerReserve, PowerReserveDriver, type PowerReserveState, type PowerReserveReadout,
+} from './modules/powerReserve';
 import { Chronograph } from '../core/chronograph';
-import type { SonnerieMode, StrikeSequence } from '../core/striking';
+import type { SonnerieMode, StrikeSequence, StrikeEvent } from '../core/striking';
 import { CrownPosition } from '../core/timeEngine';
 import { WorldCity, DEFAULT_OWNER_CITY } from '../core/cities';
 import { zonedParts } from '../core/timezone';
@@ -54,6 +60,11 @@ export interface KinematicsInput {
   crownPosition: CrownPosition;
   /** 소네리 모드. 모드 셀렉터 레버·표시 캠의 3위치를 결정한다. */
   sonnerieMode: SonnerieMode;
+  /** 알람 설정 시각(24시간제). 세팅 디스크 목표각과 릴리즈 위상 판정에 쓴다. */
+  alarmHour: number;
+  alarmMinute: number;
+  /** 알람 켜짐 여부. 온/오프 레버 표시에 쓴다(실제 발동 억제는 core/striking.ts가 담당). */
+  alarmEnabled: boolean;
 }
 
 /** 해머 타격 애니메이션 총 길이(초). */
@@ -98,6 +109,13 @@ export class MovementKinematics {
    * 항성시·월령·태양 위치는 모두 UTC의 함수라 벽시계 기준을 쓸 수 없다.
    */
   private readonly astroGraph: MechanismGraph;
+  /**
+   * 알람(그룹 H) + 파워리저브 차동/크라운 캠(그룹 I) 그래프.
+   * 시간 기준은 hostLocalDriveMs(now) — core/striking.ts의 AlarmEngine과 같은 호스트 로컬
+   * 자정 기준이라야 릴리즈 위상이 실제 발동 시각과 일치한다. 파워리저브 노드들은 epochMs를
+   * 쓰지 않으므로 같은 그래프에 얹어도 충돌이 없다.
+   */
+  private readonly auxGraph: MechanismGraph;
   private ownerCity: WorldCity = DEFAULT_OWNER_CITY;
   private astroValues: AstroReadout = initialAstroReadout();
   private equationValue = 0;
@@ -114,6 +132,15 @@ export class MovementKinematics {
   private hebrewValues: HebrewReadout = initialHebrewReadout();
   private readonly windLevels = new Map<BarrelAssembly, number>();
   private readonly ratchetAngles = new Map<BarrelAssembly, number>();
+  /** 알람 설정 시:분 → 세팅 디스크 이징 각도. 기본값(7:00)은 core/striking.ts AlarmEngine 초기값과 같다. */
+  private readonly alarmSettingDriver = new AlarmSettingDriver(7, 0);
+  private readonly alarmMechanismDriver = new AlarmMechanismDriver();
+  /** 3배럴 감기/풀림 누적각 드라이버. TimeEngine이 세 배럴 모두 리저브 1.0(만충)으로 시작하는 것과 맞춘 초기값이다. */
+  private readonly prMovementDriver = new PowerReserveDriver(1);
+  private readonly prStrikingDriver = new PowerReserveDriver(1);
+  private readonly prAlarmDriver = new PowerReserveDriver(1);
+  private powerReserveValues: PowerReserveReadout = { movement: 1, striking: 1, alarm: 1 };
+  private alarmReleasedValue = false;
 
   constructor(movement: MovementHandle) {
     this.movement = movement;
@@ -137,6 +164,9 @@ export class MovementKinematics {
     this.astroGraph = new MechanismGraph();
     registerAstroWorks(this.astroGraph, movement.astroWorks, { moonDisc: movement.moonDisc });
     registerEquationWorks(this.astroGraph, movement.equationWorks);
+    this.auxGraph = new MechanismGraph();
+    registerAlarm(this.auxGraph, movement.alarm);
+    registerPowerReserve(this.auxGraph, movement.powerReserve);
     for (const b of this.allBarrels()) {
       this.windLevels.set(b, Number.NaN);
       this.ratchetAngles.set(b, 0);
@@ -160,6 +190,7 @@ export class MovementKinematics {
     this.updateChronograph(input);
     this.updateHammers(input.dtSeconds);
     this.updateKeyless(input);
+    this.updateAuxWorks(input);
   }
 
   /**
@@ -294,6 +325,58 @@ export class MovementKinematics {
       ratchetAngles: this.movement.clickBarrels.map((b) => this.ratchetAngles.get(b) ?? 0),
       dtSeconds: input.dtSeconds,
     });
+  }
+
+  /**
+   * 알람(그룹 H) + 파워리저브 차동/크라운 캠(그룹 I)을 구동한다.
+   * 알람 릴리즈 위상은 호스트 로컬 자정 기준(hostLocalDriveMs)이라야 core/striking.ts
+   * AlarmEngine의 실제 발동 시각과 일치한다. 파워리저브 3세트는 timeEngine이 매 프레임 주는
+   * 리저브 비율(input.movementWind 등, engine.xxxReserve와 같은 값)의 변화를 관찰해
+   * 감기/풀림 누적각을 쌓고, 링 기어 각도가 그 비율을 정확히 되돌려주는 것이 단일 출처다.
+   */
+  private updateAuxWorks(input: KinematicsInput): void {
+    const settingAngle = this.alarmSettingDriver.sample(input.dtSeconds, input.alarmHour, input.alarmMinute);
+    const alarmDrive = this.alarmMechanismDriver.sample(input.elapsedSeconds);
+    const mv = this.prMovementDriver.sample(input.movementWind);
+    const st = this.prStrikingDriver.sample(input.strikingWind);
+    const al = this.prAlarmDriver.sample(input.alarmWind);
+    const powerReserve: PowerReserveState = {
+      movementWind: mv.wind, movementUnwind: mv.unwind,
+      strikingWind: st.wind, strikingUnwind: st.unwind,
+      alarmWind: al.wind, alarmUnwind: al.unwind,
+    };
+    const out = this.auxGraph.evaluate(hostLocalDriveMs(input.now), {
+      alarmSet: { hour: input.alarmHour, minute: input.alarmMinute },
+      alarmSettingAngle: settingAngle,
+      alarmEnabled: input.alarmEnabled,
+      alarmDrive,
+      crownPosition: input.crownPosition,
+      powerReserve,
+    });
+    this.powerReserveValues = readPowerReserve(out);
+    this.alarmReleasedValue = readAlarmReleased(out);
+  }
+
+  /**
+   * 파워리저브 차동 링 기어 각도에서 되읽은 무브먼트·타격·알람 리저브 비율(0~1).
+   * timeEngine.xxxReserve와 같은 값이 나오는 것이 단일 출처 불변식이다(P9 검증 대상).
+   */
+  get powerReserveReadout(): PowerReserveReadout {
+    return this.powerReserveValues;
+  }
+
+  /** 알람 릴리즈 레버가 지금 노치에 낙하해 있는지. */
+  get alarmReleased(): boolean {
+    return this.alarmReleasedValue;
+  }
+
+  /**
+   * 알람 해머 트레인 + 소형 거버너를 발동한다.
+   * 타격 시각·수의 단일 출처는 core/striking.ts AlarmEngine.sequence()이고, 여기서는 그 시퀀스의
+   * 총 길이만 받아 경과 시간의 순수 함수로 거버너·감속 기어를 돌린다(P8b 소네리와 같은 패턴).
+   */
+  triggerAlarm(events: readonly StrikeEvent[], elapsedSeconds = this.lastElapsed): boolean {
+    return this.alarmMechanismDriver.trigger(events, elapsedSeconds);
   }
 
   /**

@@ -13,6 +13,7 @@ import type { AstroReadout } from '../movement/modules/astro';
 import {
   initialHebrewReadout, type HebrewReadout,
 } from '../movement/modules/hebrewCalendar';
+import type { PowerReserveReadout } from '../movement/modules/powerReserve';
 import { zonedParts } from '../core/timezone';
 import { cityTime } from '../core/cities';
 import { moonAge } from '../core/astronomy';
@@ -31,11 +32,12 @@ export interface DialHandle {
    * chrono는 크로노그래프 기구(역행 랙·카운터 스타)가 만든 바늘 각도다 — 뒷면 다이얼은 쓰지 않는다.
    * astro/equationMinutes는 천문·시간방정식 기구 출력이다 — 앞면 다이얼은 쓰지 않는다.
    * hebrew는 235슬롯 메토닉 프로그램 휠이 만든 히브리력 표시값이다 — 뒷면 다이얼은 쓰지 않는다.
+   * powerReserve는 파워리저브 유성 차동 3세트의 링 기어 출력이다(값 자체는 timeEngine.xxxReserve와 같다).
    */
   update(
     app: AppState, dtSeconds: number, hands: HandAngles, calendar: CalendarReadout,
     chrono: ChronoReadout, astro: AstroReadout, equationMinutes: number,
-    hebrew: HebrewReadout,
+    hebrew: HebrewReadout, powerReserve: PowerReserveReadout,
   ): void;
   /** 도시 변경 등 재드로우 키에 반영되지 않는 상태 변경 후 강제로 캔버스를 다시 그린다. */
   forceRedraw(): void;
@@ -188,6 +190,8 @@ export function createFrontDial(mats: WatchMaterials, app: AppState, canvasScale
   let lastKeyData: DynamicKeyData | null = null;
   // 히브리력 표시는 기구(235슬롯 프로그램 휠) 출력이다. redraw()가 클로저로 읽는다.
   let hebrewValues: HebrewReadout = initialHebrewReadout();
+  // 파워리저브 게이지 3개는 차동 링 기어 출력이다(값은 timeEngine.xxxReserve와 같다).
+  let powerReserveValues: PowerReserveReadout = { movement: 1, striking: 1, alarm: 1 };
 
   function redraw(): void {
     const c = mainCanvas;
@@ -264,11 +268,11 @@ export function createFrontDial(mats: WatchMaterials, app: AppState, canvasScale
     // [24-30] 알람.
     drawCircle(c, ALARM_C.x, ALARM_C.y, ALARM_C.r, { color: '#5a5a5a', lineWidth: 0.3 });
     drawTicks(c, ALARM_C.x, ALARM_C.y, ALARM_C.r - 0.5, ALARM_C.r - 1.4, 0, 330, 11, true, { color: '#3a3a3a', lineWidth: 0.18 });
-    drawGaugeArc(c, ALARM_C.x, ALARM_C.y, 2.6, 1.4, 200, 340, app.engine.alarmReserve, { fillColor: '#b08a2e' });
+    drawGaugeArc(c, ALARM_C.x, ALARM_C.y, 2.6, 1.4, 200, 340, powerReserveValues.alarm, { fillColor: '#b08a2e' });
     fillCircle(c, ALARM_C.x + ALARM_C.r * 0.55, ALARM_C.y + ALARM_C.r * 0.55, 0.35, app.alarm.enabled ? '#8a1c1c' : '#b8b3a4');
     drawText(c, ALARM_C.x, ALARM_C.y - ALARM_C.r - 1.4, app.alarm.sound === 'carillon' ? 'CARILLON' : 'PLAIN', { font: `${Math.round(c.sizePx * 0.0075)}px sans-serif`, color: '#4a4a4a' });
     drawText(c, ALARM_C.x, ALARM_C.y + ALARM_C.r + 1.4, 'ALARME', { font: `${Math.round(c.sizePx * 0.0075)}px sans-serif`, color: '#6a6a6a' });
-    if (app.engine.alarmReserve <= 0) {
+    if (powerReserveValues.alarm <= 0) {
       drawText(c, ALARM_C.x, ALARM_C.y, '정지', { font: `${Math.round(c.sizePx * 0.009)}px sans-serif`, color: '#8a1c1c' });
     }
 
@@ -277,7 +281,7 @@ export function createFrontDial(mats: WatchMaterials, app: AppState, canvasScale
     drawText(c, SONNERIE_C.x - 3.4, SONNERIE_C.y + 3.2, 'GS', { font: `${Math.round(c.sizePx * 0.008)}px sans-serif`, color: '#4a4a4a' });
     drawText(c, SONNERIE_C.x, SONNERIE_C.y + 4.4, 'PS', { font: `${Math.round(c.sizePx * 0.008)}px sans-serif`, color: '#4a4a4a' });
     drawText(c, SONNERIE_C.x + 3.4, SONNERIE_C.y + 3.2, '0', { font: `${Math.round(c.sizePx * 0.008)}px sans-serif`, color: '#4a4a4a' });
-    drawGaugeArc(c, SONNERIE_C.x, SONNERIE_C.y, 2.6, 1.4, 200, 340, app.engine.strikingReserve, { fillColor: '#b08a2e' });
+    drawGaugeArc(c, SONNERIE_C.x, SONNERIE_C.y, 2.6, 1.4, 200, 340, powerReserveValues.striking, { fillColor: '#b08a2e' });
     drawText(c, SONNERIE_C.x, SONNERIE_C.y - SONNERIE_C.r - 1.4, app.striking.config.mode.toUpperCase(), { font: `${Math.round(c.sizePx * 0.0075)}px sans-serif`, color: '#4a4a4a' });
     drawText(c, SONNERIE_C.x, SONNERIE_C.y + SONNERIE_C.r + 1.4, 'SONNERIE', { font: `${Math.round(c.sizePx * 0.0075)}px sans-serif`, color: '#6a6a6a' });
     if (app.striking.config.nightSilence) {
@@ -285,7 +289,7 @@ export function createFrontDial(mats: WatchMaterials, app: AppState, canvasScale
     }
 
     // [35] 무브먼트 파워리저브.
-    drawGaugeArc(c, MOVEMENT_PR_C.x, MOVEMENT_PR_C.y, 3.0, 1.8, -60, 60, app.engine.movementReserve, { fillColor: '#4a7a2e' });
+    drawGaugeArc(c, MOVEMENT_PR_C.x, MOVEMENT_PR_C.y, 3.0, 1.8, -60, 60, powerReserveValues.movement, { fillColor: '#4a7a2e' });
     drawText(c, MOVEMENT_PR_C.x, MOVEMENT_PR_C.y - 4.4, 'RÉSERVE', { font: `${Math.round(c.sizePx * 0.0068)}px sans-serif`, color: '#6a6a6a' });
 
     // [36] 크라운 위치 — 다이얼 하단, 초 서브다이얼 아래 여백.
@@ -308,8 +312,10 @@ export function createFrontDial(mats: WatchMaterials, app: AppState, canvasScale
     appState: AppState, _dt: number, hands: HandAngles,
     _calendar: CalendarReadout, chrono: ChronoReadout,
     _astro: AstroReadout, _equationMinutes: number, hebrew: HebrewReadout,
+    powerReserve: PowerReserveReadout,
   ): void {
     hebrewValues = hebrew;
+    powerReserveValues = powerReserve;
     const engine = appState.engine;
     const now = engine.now;
     const localHour = zonedParts(now, appState.ownerCity.timeZone);
@@ -350,11 +356,11 @@ export function createFrontDial(mats: WatchMaterials, app: AppState, canvasScale
       splitLocked: appState.chrono.splitLocked,
       alarmEnabled: appState.alarm.enabled,
       alarmSound: appState.alarm.sound,
-      alarmReserveR: Math.round(engine.alarmReserve * 50) / 50,
+      alarmReserveR: Math.round(powerReserveValues.alarm * 50) / 50,
       sonnerieMode: appState.striking.config.mode,
       nightSilence: appState.striking.config.nightSilence,
-      strikingReserveR: Math.round(engine.strikingReserve * 50) / 50,
-      movementReserveR: Math.round(engine.movementReserve * 50) / 50,
+      strikingReserveR: Math.round(powerReserveValues.striking * 50) / 50,
+      movementReserveR: Math.round(powerReserveValues.movement * 50) / 50,
       crownPosition: engine.crownPosition,
       yomKippurDays: hebrew.daysToYomKippur,
     };

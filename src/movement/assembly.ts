@@ -18,6 +18,8 @@ import { buildEquationWorks, EquationWorksHandle } from './modules/equation';
 import { buildHebrewCalendar, HebrewCalendarHandle } from './modules/hebrewCalendar';
 import { buildRepeater, RepeaterHandle } from './modules/repeater';
 import { buildSonnerie, SonnerieHandle } from './modules/sonnerie';
+import { buildAlarm, AlarmHandle } from './modules/alarm';
+import { buildPowerReserve, PowerReserveHandle } from './modules/powerReserve';
 import { DEFAULT_OWNER_CITY } from '../core/cities';
 
 export interface PartEntry {
@@ -95,6 +97,10 @@ export interface MovementHandle {
   repeater: RepeaterHandle;
   /** 그랑/쁘띠 소네리 기구(웨스트민스터 핀 드럼, 리프팅 레버 5개, 원심 거버너, 모드·야간 침묵 캠). */
   sonnerie: SonnerieHandle;
+  /** 알람 기구(세팅 디스크·릴리즈 레버·소형 해머 트레인·거버너·온오프 레버). */
+  alarm: AlarmHandle;
+  /** 파워리저브 유성 차동 3세트 + 크라운 위치 캠 + 인카블록 2개. */
+  powerReserve: PowerReserveHandle;
   /** 키리스 웍스 + 라체·클릭. */
   keyless: KeylessHandle;
   /** keyless.update에 넘길 래칫 각도 순서와 같은 배럴 배열. */
@@ -525,6 +531,16 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   group.add(sonnerie.group);
   parts.push(...sonnerie.parts);
 
+  // ── 8-k. 알람 기구 (같은 타격 층, 알람 배럴(25,-8) 인근 + 우상단 세팅/릴리즈 클러스터) ──
+  const alarm = buildAlarm(mats);
+  group.add(alarm.group);
+  parts.push(...alarm.parts);
+
+  // ── 8-l. 파워리저브 유성 차동 3세트 + 크라운 위치 캠 + 인카블록 2개 ──
+  const powerReserve = buildPowerReserve(mats, tourbillon.group);
+  group.add(powerReserve.group);
+  parts.push(...powerReserve.parts);
+
   // ── 9. 나사·보석 인스턴스 ─────────────────────────────────────────────
   const screwGeo = createScrewGeometry(0.95, 2.4);
   const screwMesh = new THREE.InstancedMesh(screwGeo, mats.steel, screws.length);
@@ -629,6 +645,8 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     hebrewCalendar,
     repeater,
     sonnerie,
+    alarm,
+    powerReserve,
     keyless,
     clickBarrels,
     stencilCapCandidates: {

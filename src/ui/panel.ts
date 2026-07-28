@@ -10,11 +10,14 @@ import { zonedParts } from '../core/timezone';
 import { QualityLevel } from '../core/quality';
 import { CutawayController, AxisPreset } from '../interaction/cutaway';
 import { GroupSoloController, SoloSelection } from '../interaction/groupSolo';
+import { MovementKinematics } from '../movement/kinematics';
 
 const PANEL_STYLE_ID = 'rc-panel-style';
 
 export interface PanelDeps {
   app: AppState;
+  /** 파워리저브 게이지 3개를 차동 링 기어 출력(kinematics.powerReserveReadout)에서 읽는다. */
+  kinematics: MovementKinematics;
   view: ViewController;
   picker: PartPicker;
   chime: ChimePlayer;
@@ -759,9 +762,12 @@ export class Panel {
 
     this.hebrewWarning.style.display = this.deps.hebrewOutOfWindow?.() ? 'block' : 'none';
 
-    this.setGauge(this.movementGauge, engine.movementReserve, true);
-    this.setGauge(this.strikingGauge, engine.strikingReserve, false);
-    this.setGauge(this.alarmGauge, engine.alarmReserve, false);
+    // 파워리저브 표시는 timeEngine 값이 아니라 파워리저브 차동 링 기어 출력에서 나온다
+    // (값 자체는 timeEngine.xxxReserve와 같다 — 차동이 그 값을 되돌려주도록 배선했다).
+    const pr = this.deps.kinematics.powerReserveReadout;
+    this.setGauge(this.movementGauge, pr.movement, true);
+    this.setGauge(this.strikingGauge, pr.striking, false);
+    this.setGauge(this.alarmGauge, pr.alarm, false);
 
     const chronoText = fmtElapsed(app.chrono.elapsedSeconds);
     if (chronoText !== this.lastChronoText) {

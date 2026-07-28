@@ -83,6 +83,9 @@ export class StrikingWiring {
     if (!events || events.length === 0) return;
     if (this.app.engine.alarmReserve <= 0) return;
 
+    // 같은 시퀀스로 알람 해머 트레인·소형 거버너 기구도 함께 돌린다.
+    this.kinematics.triggerAlarm(events);
+
     if (this.isHighSpeed()) {
       this.kinematics.strikeHammer(events[0].gong);
       console.log(`[alarm] 배속 ${this.app.engine.speed}x — 오디오 생략, 해머만 재생`);

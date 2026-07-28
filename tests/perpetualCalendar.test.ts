@@ -396,6 +396,7 @@ describe('배치·조립', () => {
       dtSeconds: 0.016,
       displayTimeZone: 'UTC',
       crownPosition: 'winding', sonnerieMode: 'grande',
+      alarmHour: 7, alarmMinute: 0, alarmEnabled: false,
     });
     const r = kinematics.calendarReadout;
     expect(r.year).toBe(2024);

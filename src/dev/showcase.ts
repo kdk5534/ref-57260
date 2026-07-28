@@ -34,10 +34,16 @@ import {
 import {
   buildSonnerie, registerSonnerie, sonnerieGraphState, SonnerieMechanismDriver,
 } from '../movement/modules/sonnerie';
+import {
+  buildAlarm, registerAlarm, AlarmSettingDriver, AlarmMechanismDriver, hostLocalDriveMs,
+} from '../movement/modules/alarm';
+import {
+  buildPowerReserve, registerPowerReserve, PowerReserveDriver, type PowerReserveState,
+} from '../movement/modules/powerReserve';
 import { MechanismGraph } from '../movement/graph';
 import { DEFAULT_OWNER_CITY } from '../core/cities';
 import { Chronograph } from '../core/chronograph';
-import { StrikingEngine } from '../core/striking';
+import { StrikingEngine, AlarmEngine } from '../core/striking';
 
 export function buildShowcase(handle: SceneHandle, variant?: string | null): void {
   if (variant === 'keyless') {
@@ -66,6 +72,10 @@ export function buildShowcase(handle: SceneHandle, variant?: string | null): voi
   }
   if (variant === 'sonnerie') {
     buildSonnerieShowcase(handle);
+    return;
+  }
+  if (variant === 'alarm') {
+    buildAlarmShowcase(handle);
     return;
   }
   const { scene } = handle;
@@ -483,5 +493,72 @@ function buildSonnerieShowcase(handle: SceneHandle): void {
 
   handle.camera.position.set(-16, -14, 70);
   handle.controls.target.set(-16, -14, 10);
+  handle.controls.update();
+}
+
+/** 알람 기구 + 파워리저브 차동 근접 씬. 08:58부터 09:00 알람을 반복 재현하고 리저브를 사인파로 오간다. */
+function buildAlarmShowcase(handle: SceneHandle): void {
+  const { scene } = handle;
+  const mats = createMaterials();
+
+  const dummyTourbillon = new THREE.Group();
+  scene.add(dummyTourbillon);
+  const alarm = buildAlarm(mats);
+  const powerReserve = buildPowerReserve(mats, dummyTourbillon);
+  scene.add(alarm.group, powerReserve.group);
+
+  const graph = new MechanismGraph();
+  registerAlarm(graph, alarm);
+  registerPowerReserve(graph, powerReserve);
+
+  const alarmEngine = new AlarmEngine();
+  alarmEngine.enabled = true;
+  alarmEngine.hour = 9;
+  alarmEngine.minute = 0;
+
+  const settingDriver = new AlarmSettingDriver(alarmEngine.hour, alarmEngine.minute);
+  const alarmDriver = new AlarmMechanismDriver();
+  const prMovement = new PowerReserveDriver(1);
+  const prStriking = new PowerReserveDriver(1);
+  const prAlarm = new PowerReserveDriver(1);
+
+  let simMinutes = 8 * 60 + 58;
+  let prevDate = new Date(2026, 0, 1, 8, 58, 0, 0);
+
+  handle.onFrame((dt, elapsed) => {
+    simMinutes += (dt * 6) / 60;
+    const totalSeconds = Math.floor(simMinutes * 60) % (24 * 3600);
+    const h = Math.floor(totalSeconds / 3600);
+    const m = Math.floor((totalSeconds % 3600) / 60);
+    const s = totalSeconds % 60;
+    const curr = new Date(2026, 0, 1, h, m, s, 0);
+    const fired = alarmEngine.update(prevDate, curr);
+    if (fired) alarmDriver.trigger(fired, elapsed);
+    prevDate = curr;
+
+    // 리저브를 사인파로 오가게 해 세 차동이 감기↔풀림을 번갈아 보여주게 한다.
+    const level = 0.5 + 0.5 * Math.sin(elapsed * 0.3);
+    const mv = prMovement.sample(level);
+    const st = prStriking.sample(level);
+    const al = prAlarm.sample(level);
+    const powerReserveState: PowerReserveState = {
+      movementWind: mv.wind, movementUnwind: mv.unwind,
+      strikingWind: st.wind, strikingUnwind: st.unwind,
+      alarmWind: al.wind, alarmUnwind: al.unwind,
+    };
+
+    const settingAngle = settingDriver.sample(dt, alarmEngine.hour, alarmEngine.minute);
+    graph.evaluate(hostLocalDriveMs(curr), {
+      alarmSet: { hour: alarmEngine.hour, minute: alarmEngine.minute },
+      alarmSettingAngle: settingAngle,
+      alarmEnabled: alarmEngine.enabled,
+      alarmDrive: alarmDriver.sample(elapsed),
+      crownPosition: 'winding',
+      powerReserve: powerReserveState,
+    });
+  });
+
+  handle.camera.position.set(10, 10, 40);
+  handle.controls.target.set(10, 5, 0);
   handle.controls.update();
 }
