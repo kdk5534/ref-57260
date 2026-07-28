@@ -13,10 +13,15 @@ import {
   buildChronographGraph, ChronoMechanismDriver, chronoGraphState, readChronograph,
   initialChronoReadout, ChronoReadout,
 } from './modules/chronograph';
+import {
+  registerAstroWorks, setAstroOwnerCity, readAstro, initialAstroReadout,
+  astroDriveMs, AstroReadout,
+} from './modules/astro';
+import { registerEquationWorks, readEquation } from './modules/equation';
 import { Chronograph } from '../core/chronograph';
 import { CrownPosition } from '../core/timeEngine';
 import { hebrewInfo } from '../core/hebrew';
-import { moonAge, SYNODIC_MONTH } from '../core/astronomy';
+import { WorldCity, DEFAULT_OWNER_CITY } from '../core/cities';
 import { zonedParts } from '../core/timezone';
 import { BarrelAssembly } from '../geometry/mainspring';
 
@@ -81,6 +86,14 @@ export class MovementKinematics {
    * core/chronograph.ts 상태에서 만든 ChronoDriveState 하나뿐이다.
    */
   private readonly chronoGraph: MechanismGraph;
+  /**
+   * 천문 + 시간방정식 그래프. 시간 기준은 앵커(2020-01-01T00:00Z) 상대 UTC다 —
+   * 항성시·월령·태양 위치는 모두 UTC의 함수라 벽시계 기준을 쓸 수 없다.
+   */
+  private readonly astroGraph: MechanismGraph;
+  private ownerCity: WorldCity = DEFAULT_OWNER_CITY;
+  private astroValues: AstroReadout = initialAstroReadout();
+  private equationValue = 0;
   private readonly chronoDriver = new ChronoMechanismDriver();
   private chronoValues: ChronoReadout = initialChronoReadout();
   private handAngles: HandAngles = { minuteRad: 0, hourRad: 0 };
@@ -89,7 +102,6 @@ export class MovementKinematics {
   private readonly ratchetAngles = new Map<BarrelAssembly, number>();
   private calendarKey = '';
   private calendar: CalendarValues = { hebrewDay: 1 };
-  private moonAgeDays = 0;
 
   constructor(movement: MovementHandle) {
     this.movement = movement;
@@ -103,6 +115,9 @@ export class MovementKinematics {
       monthWheel: movement.calendarWheels.monthWheel,
     });
     this.chronoGraph = buildChronographGraph(movement.chronoWorks);
+    this.astroGraph = new MechanismGraph();
+    registerAstroWorks(this.astroGraph, movement.astroWorks, { moonDisc: movement.moonDisc });
+    registerEquationWorks(this.astroGraph, movement.equationWorks);
     for (const b of this.allBarrels()) {
       this.windLevels.set(b, Number.NaN);
       this.ratchetAngles.set(b, 0);
@@ -118,6 +133,7 @@ export class MovementKinematics {
     this.updateTrain(input.now);
     this.updateMotionWorks(input.now, input.displayTimeZone);
     this.updateCalendar(input.now, input.displayTimeZone);
+    this.updateAstro(input.now);
     this.updateBarrels(input);
     this.updateTourbillon(input);
     this.updateColumnWheels(input.chronograph);
@@ -148,6 +164,29 @@ export class MovementKinematics {
    */
   get chronoReadout(): ChronoReadout {
     return this.chronoValues;
+  }
+
+  /**
+   * 천문 기구가 만든 뒷면 표시값(항성시·문페이즈·일출일몰·황도).
+   * 전부 기어·캠 각도에서 되읽은 값이라 다이얼은 astronomy.ts를 직접 쓰지 않는다.
+   */
+  get astroReadout(): AstroReadout {
+    return this.astroValues;
+  }
+
+  /** 시간방정식 키드니 캠 팔로워가 가리키는 값(분). */
+  get equationMinutes(): number {
+    return this.equationValue;
+  }
+
+  /**
+   * 오너 도시 변경. 실물에서 도시별 맞춤 일출·일몰 캠을 깎아 끼우는 것에 해당한다 —
+   * 캠 프로파일과 지오메트리를 다시 만들고 팔로워 노드를 교체한다.
+   */
+  setOwnerCity(city: WorldCity): void {
+    if (city.name === this.ownerCity.name) return;
+    this.ownerCity = city;
+    setAstroOwnerCity(this.movement.astroWorks, this.astroGraph, city);
   }
 
   /** 해머 타격 트리거: 뒤로 젖혔다 공을 때리고 복귀하는 0.15초 애니메이션 시작. */
@@ -188,7 +227,7 @@ export class MovementKinematics {
   /**
    * 퍼페추얼 캘린더 기구를 구동한다.
    * 날짜·요일·월 디스크는 스타 휠과 동축 노드라 그래프가 직접 회전을 기록하고,
-   * 히브리 휠과 문페이즈 디스크는 아직 기구가 없어(P6/P7) 종전대로 분수 회전이다.
+   * 히브리 휠만 아직 기구가 없어(P7) 종전대로 분수 회전이다.
    */
   private updateCalendar(now: Date, timeZone: string): void {
     const p = zonedParts(now, timeZone);
@@ -200,12 +239,20 @@ export class MovementKinematics {
     if (key !== this.calendarKey) {
       this.calendarKey = key;
       this.calendar = { hebrewDay: hebrewInfo(now, this.timeZone).day };
-      this.moonAgeDays = moonAge(now);
     }
     this.movement.calendarWheels.hebrewWheel.rotation.z =
       -2 * Math.PI * ((this.calendar.hebrewDay - 1) / 30);
-    // 달이 2개라 반 바퀴가 삭망월 한 주기다.
-    this.movement.moonDisc.rotation.z = -Math.PI * (this.moonAgeDays / SYNODIC_MONTH);
+  }
+
+  /**
+   * 천문 기구를 구동한다.
+   * 문페이즈 디스크는 이제 4단 기어 트레인(59.0611562일/회전)이 직접 돌리고,
+   * 항성시·연간 캠·시간방정식 값도 전부 그래프 각도에서 되읽는다.
+   */
+  private updateAstro(now: Date): void {
+    const out = this.astroGraph.evaluate(astroDriveMs(now));
+    this.astroValues = readAstro(out, this.movement.astroWorks, this.ownerCity);
+    this.equationValue = readEquation(out);
   }
 
   /**

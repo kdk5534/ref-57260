@@ -9,6 +9,7 @@ import {
   RETRO_MAIN_START_DEG, RETRO_SPLIT_START_DEG, RETRO_SPAN_DEG,
   type ChronoReadout,
 } from '../movement/modules/chronograph';
+import type { AstroReadout } from '../movement/modules/astro';
 import { zonedParts } from '../core/timezone';
 import { cityTime } from '../core/cities';
 import { hebrewInfo, nextYomKippur } from '../core/hebrew';
@@ -26,8 +27,12 @@ export interface DialHandle {
    * hands는 모션 웍스가 만든 레귤레이터 시/분침 회전각(rad)이다 — 뒷면 다이얼은 쓰지 않는다.
    * calendar는 퍼페추얼 캘린더 스타 휠 각도에서 되읽은 표시값이다 — 앞면 다이얼은 쓰지 않는다.
    * chrono는 크로노그래프 기구(역행 랙·카운터 스타)가 만든 바늘 각도다 — 뒷면 다이얼은 쓰지 않는다.
+   * astro/equationMinutes는 천문·시간방정식 기구 출력이다 — 앞면 다이얼은 쓰지 않는다.
    */
-  update(app: AppState, dtSeconds: number, hands: HandAngles, calendar: CalendarReadout, chrono: ChronoReadout): void;
+  update(
+    app: AppState, dtSeconds: number, hands: HandAngles, calendar: CalendarReadout,
+    chrono: ChronoReadout, astro: AstroReadout, equationMinutes: number,
+  ): void;
   /** 도시 변경 등 재드로우 키에 반영되지 않는 상태 변경 후 강제로 캔버스를 다시 그린다. */
   forceRedraw(): void;
 }

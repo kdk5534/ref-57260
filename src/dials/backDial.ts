@@ -3,12 +3,13 @@ import * as THREE from 'three';
 import { WatchMaterials } from '../scene/materials';
 import { AppState } from '../appState';
 import { createHand, valueToAngleDeg, HandStyle } from '../geometry/hands';
-import {
-  localSiderealTime, equationOfTime, sunTimes, solarLongitude, seasonInfo,
-} from '../core/astronomy';
+import { seasonInfo } from '../core/astronomy';
 import { zonedParts } from '../core/timezone';
 import type { CalendarReadout } from '../movement/modules/perpetualCalendar';
 import { initialCalendarReadout } from '../movement/modules/perpetualCalendar';
+import type { AstroReadout } from '../movement/modules/astro';
+import { initialAstroReadout, ZODIAC_BOUNDARY_PHASES } from '../movement/modules/astro';
+import { EQUATION_RANGE_MIN } from '../movement/modules/equation';
 import { BRIGHT_STARS, CONSTELLATION_LINES } from '../core/stars';
 import {
   createDialCanvas, createDiscGeometry, makeTexture, drawTicks, drawCircle,
@@ -37,6 +38,8 @@ const SUNRISE_C = { x: -28, y: -6, r: 7 };
 const SUNSET_C = { x: 28, y: -6, r: 7 };
 const TOURBILLON_HOLE = { x: 0, y: -19, r: 13 };
 const STAR_WINDOW = { x: 0, y: 11, r: 16 };
+/** [52-54] 황도·계절 서브다이얼. 연간 휠(회귀년 1회전)이 직접 돌리는 바늘이 여기를 가리킨다. */
+const ZODIAC_C = { x: -17, y: -28, r: 5 };
 
 const ZODIAC_SYMBOLS = ['♈', '♉', '♊', '♋', '♌', '♍', '♎', '♏', '♐', '♑', '♒', '♓'];
 const SEASON_LABELS_KO = ['봄', '여름', '가을', '겨울'];
@@ -71,12 +74,6 @@ function fmtLength(hours: number): string {
   const h = Math.floor(hours);
   const m = Math.round((hours - h) * 60);
   return `${h}h${pad2(m)}m`;
-}
-
-/** 지정 시간대 벽시계 기준 시(소수)로 변환한다. */
-function zonedHourDecimal(date: Date, timeZone: string): number {
-  const p = zonedParts(date, timeZone);
-  return p.hour + p.minute / 60 + p.second / 3600;
 }
 
 /** 태양 황경으로부터 근사 적경(시간)·적위(도)를 구한다. 장식용 별자리 투영 전용. */
@@ -194,10 +191,13 @@ export function createBackDial(mats: WatchMaterials, app: AppState, canvasScale 
   const sunriseHand = pivotHand(group, SUNRISE_C.x, SUNRISE_C.y, 0.9, 'needle', 5.2, gold);
   const sunsetHand = pivotHand(group, SUNSET_C.x, SUNSET_C.y, 0.9, 'needle', 5.2, gold);
   const gregorianHand = pivotHand(group, 0, 0, 1.1, 'retrograde', 36, blued, 1.2);
+  const zodiacHand = pivotHand(group, ZODIAC_C.x, ZODIAC_C.y, 0.9, 'needle', 4.2, gold);
 
   let lastKeyData: { year: number; month: number; day: number } | null = null;
   /** 퍼페추얼 캘린더 기구가 준 표시값. update가 매 프레임 갱신한다. */
   let calendar: CalendarReadout = initialCalendarReadout();
+  /** 천문 기구가 준 표시값. */
+  let astro: AstroReadout = initialAstroReadout();
 
   function redraw(): void {
     const c = mainCanvas;
@@ -219,20 +219,40 @@ export function createBackDial(mats: WatchMaterials, app: AppState, canvasScale 
     drawText(c, EOT_C.x + 3.6, EOT_C.y - EOT_C.r + 1.4, '+16', { font: `${Math.round(c.sizePx * 0.0068)}px sans-serif`, color: '#8a97c9' });
     drawText(c, EOT_C.x, EOT_C.y - EOT_C.r - 1.5, 'ÉQUATION DU TEMPS', { font: `${Math.round(c.sizePx * 0.0068)}px sans-serif`, color: '#8a97c9' });
 
-    // [42-45] 일출일몰.
-    const st = sunTimes(app.engine.now, app.ownerCity.latitudeDeg, app.ownerCity.longitudeDeg);
+    // [42-45] 일출일몰. 값은 연간 캠 2개를 읽는 랙 팔로워 출력이다(mechanical).
+    const dayLen = Math.max(0, Math.min(24, astro.dayLengthHours));
     drawCircle(c, SUNRISE_C.x, SUNRISE_C.y, SUNRISE_C.r, { color: '#c9a227', lineWidth: 0.25 });
     drawTicks(c, SUNRISE_C.x, SUNRISE_C.y, SUNRISE_C.r - 0.5, SUNRISE_C.r - 1.5, 0, 330, 11, true, { color: '#8a97c9', lineWidth: 0.16 });
     drawText(c, SUNRISE_C.x, SUNRISE_C.y + SUNRISE_C.r + 1.6, 'LEVER', { font: `${Math.round(c.sizePx * 0.0068)}px sans-serif`, color: '#8a97c9' });
-    drawText(c, SUNRISE_C.x, SUNRISE_C.y - SUNRISE_C.r - 1.6, st.sunrise ? fmtHM(zonedHourDecimal(st.sunrise, app.ownerCity.timeZone)) : '--:--', { font: `${Math.round(c.sizePx * 0.0075)}px sans-serif`, color: '#d8b84a' });
+    drawText(c, SUNRISE_C.x, SUNRISE_C.y - SUNRISE_C.r - 1.6, fmtHM(astro.sunriseHours), { font: `${Math.round(c.sizePx * 0.0075)}px sans-serif`, color: '#d8b84a' });
 
     drawCircle(c, SUNSET_C.x, SUNSET_C.y, SUNSET_C.r, { color: '#c9a227', lineWidth: 0.25 });
     drawTicks(c, SUNSET_C.x, SUNSET_C.y, SUNSET_C.r - 0.5, SUNSET_C.r - 1.5, 0, 330, 11, true, { color: '#8a97c9', lineWidth: 0.16 });
     drawText(c, SUNSET_C.x, SUNSET_C.y + SUNSET_C.r + 1.6, 'COUCHER', { font: `${Math.round(c.sizePx * 0.0068)}px sans-serif`, color: '#8a97c9' });
-    drawText(c, SUNSET_C.x, SUNSET_C.y - SUNSET_C.r - 1.6, st.sunset ? fmtHM(zonedHourDecimal(st.sunset, app.ownerCity.timeZone)) : '--:--', { font: `${Math.round(c.sizePx * 0.0075)}px sans-serif`, color: '#d8b84a' });
+    drawText(c, SUNSET_C.x, SUNSET_C.y - SUNSET_C.r - 1.6, fmtHM(astro.sunsetHours), { font: `${Math.round(c.sizePx * 0.0075)}px sans-serif`, color: '#d8b84a' });
 
-    drawText(c, SUNRISE_C.x, SUNRISE_C.y - SUNRISE_C.r - 4.4, `낮 ${fmtLength(st.dayLengthHours)}`, { font: `${Math.round(c.sizePx * 0.0068)}px sans-serif`, color: '#c9d0f0' });
-    drawText(c, SUNSET_C.x, SUNSET_C.y - SUNSET_C.r - 4.4, `밤 ${fmtLength(st.nightLengthHours)}`, { font: `${Math.round(c.sizePx * 0.0068)}px sans-serif`, color: '#c9d0f0' });
+    drawText(c, SUNRISE_C.x, SUNRISE_C.y - SUNRISE_C.r - 4.4, `낮 ${fmtLength(dayLen)}`, { font: `${Math.round(c.sizePx * 0.0068)}px sans-serif`, color: '#c9d0f0' });
+    drawText(c, SUNSET_C.x, SUNSET_C.y - SUNSET_C.r - 4.4, `밤 ${fmtLength(24 - dayLen)}`, { font: `${Math.round(c.sizePx * 0.0068)}px sans-serif`, color: '#c9d0f0' });
+
+    // [52-54] 황도·계절 서브다이얼. 눈금은 균등 30도가 아니라 태양이 실제로 궁 경계에 닿는
+    // 연간 휠 위상(ZODIAC_BOUNDARY_PHASES)에 새긴다 — 그래서 분점·지점에서 바늘이 정확히 경계를 가리킨다.
+    drawCircle(c, ZODIAC_C.x, ZODIAC_C.y, ZODIAC_C.r, { color: '#c9a227', lineWidth: 0.25 });
+    for (let i = 0; i < 12; i += 1) {
+      const a0 = ZODIAC_BOUNDARY_PHASES[i] * 360;
+      const a1 = (i === 11 ? ZODIAC_BOUNDARY_PHASES[0] + 1 : ZODIAC_BOUNDARY_PHASES[i + 1]) * 360;
+      const [tx0, ty0] = polarMM(ZODIAC_C.x, ZODIAC_C.y, ZODIAC_C.r, a0);
+      const [tx1, ty1] = polarMM(ZODIAC_C.x, ZODIAC_C.y, ZODIAC_C.r - (i % 3 === 0 ? 1.2 : 0.7), a0);
+      const ctx2 = c.ctx;
+      ctx2.strokeStyle = i % 3 === 0 ? '#c9a227' : '#6a75a0';
+      ctx2.lineWidth = (0.2 / (2 * c.halfMM)) * c.sizePx;
+      ctx2.beginPath();
+      ctx2.moveTo((tx0 + c.halfMM) / (2 * c.halfMM) * c.sizePx, (c.halfMM - ty0) / (2 * c.halfMM) * c.sizePx);
+      ctx2.lineTo((tx1 + c.halfMM) / (2 * c.halfMM) * c.sizePx, (c.halfMM - ty1) / (2 * c.halfMM) * c.sizePx);
+      ctx2.stroke();
+      const [sx, sy] = polarMM(ZODIAC_C.x, ZODIAC_C.y, ZODIAC_C.r * 0.68, (a0 + a1) / 2);
+      drawText(c, sx, sy, ZODIAC_SYMBOLS[i], { font: `${Math.round(c.sizePx * 0.007)}px sans-serif`, color: '#d8b84a' });
+    }
+    drawText(c, ZODIAC_C.x, ZODIAC_C.y - ZODIAC_C.r - 1.6, SEASON_LABELS_KO[astro.seasonIndex], { font: `${Math.round(c.sizePx * 0.0068)}px sans-serif`, color: '#c9d0f0' });
 
     // [46-49] 그레고리력 아치. 창 3개는 별자리 원판(반지름 16, 중심 0,11)과 겹치지 않게 반지름 32 자리에 둔다.
     // 값은 전부 퍼페추얼 캘린더 스타 휠 각도에서 온다(mechanical).
@@ -279,35 +299,36 @@ export function createBackDial(mats: WatchMaterials, app: AppState, canvasScale 
   redraw();
 
   function update(
-    appState: AppState, _dt: number, _hands: unknown, readout: CalendarReadout,
+    _appState: AppState, _dt: number, _hands: unknown, readout: CalendarReadout,
+    _chrono: unknown, astroReadout: AstroReadout, equationMinutes: number,
   ): void {
-    const now = appState.engine.now;
     calendar = readout;
+    astro = astroReadout;
 
-    const lst = localSiderealTime(now, appState.ownerCity.longitudeDeg);
-    setHandAngle(siderealHourHand, valueToAngleDeg(lst, 0, 24, 0, 360));
-    setHandAngle(siderealMinuteHand, valueToAngleDeg((lst % 1) * 60, 0, 60, 0, 360));
+    // [39][40] 항성시 — 항성일 휠과 항성시 휠 각도를 그대로 쓴다.
+    siderealHourHand.rotation.z = astroReadout.siderealDiscRad;
+    siderealMinuteHand.rotation.z = astroReadout.siderealMinuteRad;
 
-    const eot = equationOfTime(now);
-    setHandAngle(eotHand, valueToAngleDeg(eot, -16, 16, -60, 60));
+    // [41] 시간방정식 — 키드니 캠 팔로워 출력.
+    setHandAngle(eotHand, valueToAngleDeg(
+      equationMinutes, -EQUATION_RANGE_MIN, EQUATION_RANGE_MIN, -60, 60,
+    ));
 
-    const st = sunTimes(now, appState.ownerCity.latitudeDeg, appState.ownerCity.longitudeDeg);
-    if (st.sunrise) {
-      setHandAngle(sunriseHand, valueToAngleDeg(zonedHourDecimal(st.sunrise, appState.ownerCity.timeZone), 0, 24, 0, 360));
-    }
-    if (st.sunset) {
-      setHandAngle(sunsetHand, valueToAngleDeg(zonedHourDecimal(st.sunset, appState.ownerCity.timeZone), 0, 24, 0, 360));
-    }
+    // [42-45] 일출·일몰 — 연간 캠 랙 팔로워 출력.
+    setHandAngle(sunriseHand, valueToAngleDeg(astroReadout.sunriseHours, 0, 24, 0, 360));
+    setHandAngle(sunsetHand, valueToAngleDeg(astroReadout.sunsetHours, 0, 24, 0, 360));
+
+    // [52-54] 황도·계절 바늘 — 연간 휠 위상 그대로(회귀년 1회전).
+    setHandAngle(zodiacHand, astroReadout.yearPhase * 360);
 
     // 역행 날짜 바늘도 스타 휠 각도에서 온다 — 눈금 수(월 길이)는 스네일·윤년 캠이 정한다.
     setHandAngle(gregorianHand, valueToAngleDeg(readout.day, 1, readout.daysInMonth, 270, 450));
 
-    // 별자리 디스크 회전 — 매 프레임(저렴), 재드로우 없음.
-    starDisc.rotation.z = -THREE.MathUtils.degToRad(lst * 15);
+    // 별자리 디스크 회전 — 항성일 휠 각도(1 항성일 1회전)를 그대로 받는다.
+    starDisc.rotation.z = astroReadout.siderealDiscRad;
 
-    // 태양 핸드 위치 — 디스크 로컬 좌표, 매 프레임 갱신(저렴).
-    const lambda = solarLongitude(now);
-    const { raHours, decDeg } = solarRaDec(lambda);
+    // 태양 핸드 위치 — 연간 휠 위상에서 읽은 황경으로 매 프레임 갱신(저렴).
+    const { raHours, decDeg } = solarRaDec(astroReadout.solarLongitudeDeg);
     const [sx, sy] = starProject(raHours, decDeg);
     sunDot.position.x = sx;
     sunDot.position.y = sy;

@@ -474,8 +474,8 @@ describe('조립·그래프 통합', () => {
   it('신규 크로노 부품 28개가 그룹 F로 등록된다', () => {
     expect(movement.chronoWorks.parts).toHaveLength(28);
     for (const p of movement.chronoWorks.parts) expect(p.groupId).toBe('F');
-    // 총합: P4까지 88 + P5 크로노그래프 28 = 116.
-    expect(movement.parts).toHaveLength(116);
+    // 총합: P4까지 88 + P5 크로노그래프 28 + P6 천문 25 + 이퀘이션 3 = 144.
+    expect(movement.parts).toHaveLength(144);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
     for (const id of ['chronoCenterWheel', 'chronoSecondsHeartCam', 'chronoClutchWheel',

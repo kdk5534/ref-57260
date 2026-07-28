@@ -34,6 +34,20 @@ export class MechanismGraph {
     return this;
   }
 
+  /**
+   * 이미 있는 노드를 같은 id의 새 노드로 갈아 끼운다.
+   * 캠 프로파일이 바뀌면(오너 도시 변경 → 일출·일몰 캠 교체) LUT를 다시 구워야 하는데
+   * CamFollowerNode는 생성 시점에 LUT를 굽기 때문에 노드 자체를 교체한다.
+   */
+  replace(node: MechanismNode): this {
+    if (!this.nodes.has(node.id)) {
+      throw new Error(`MechanismGraph: 교체할 노드 '${node.id}'가 없다`);
+    }
+    this.nodes.set(node.id, node);
+    this.order = null;
+    return this;
+  }
+
   get size(): number {
     return this.nodes.size;
   }

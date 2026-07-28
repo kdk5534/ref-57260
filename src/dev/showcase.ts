@@ -20,6 +20,12 @@ import {
 import {
   buildChronographWorks, buildChronographGraph, ChronoMechanismDriver, chronoGraphState,
 } from '../movement/modules/chronograph';
+import {
+  buildAstroWorks, registerAstroWorks, astroDriveMs, readAstro, ASTRO_ANCHOR_MS,
+} from '../movement/modules/astro';
+import { buildEquationWorks, registerEquationWorks, readEquation } from '../movement/modules/equation';
+import { MechanismGraph } from '../movement/graph';
+import { DEFAULT_OWNER_CITY } from '../core/cities';
 import { Chronograph } from '../core/chronograph';
 
 export function buildShowcase(handle: SceneHandle, variant?: string | null): void {
@@ -33,6 +39,10 @@ export function buildShowcase(handle: SceneHandle, variant?: string | null): voi
   }
   if (variant === 'chrono') {
     buildChronoShowcase(handle);
+    return;
+  }
+  if (variant === 'astro') {
+    buildAstroShowcase(handle);
     return;
   }
   const { scene } = handle;
@@ -283,5 +293,53 @@ function buildChronoShowcase(handle: SceneHandle): void {
 
   handle.camera.position.set(2, 10, 92);
   handle.controls.target.set(2, 10, -12);
+  handle.controls.update();
+}
+
+/**
+ * ?showcase=astro — 뒷면 천문 기구 근접 씬.
+ * 좌표는 실제 조립과 같고(축간거리 검증 의미를 유지), 하루를 1초로 압축해 흘려서
+ * 항성시 트레인·연간 캠 팔로워·문페이즈 트레인이 도는 모습을 한 번에 보여준다.
+ */
+function buildAstroShowcase(handle: SceneHandle): void {
+  const { scene } = handle;
+  const mats = createMaterials();
+
+  const astro = buildAstroWorks(mats, DEFAULT_OWNER_CITY);
+  const equation = buildEquationWorks(mats);
+  scene.add(astro.group, equation.group);
+
+  // 문 디스크는 조립과 같은 좌표로 세워 문 링과 동축임을 확인한다.
+  const moonDisc = new THREE.Group();
+  const moonPlate = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 1, 48), mats.bluedSteel);
+  moonPlate.rotation.x = Math.PI / 2;
+  moonDisc.add(moonPlate);
+  for (const sign of [1, -1]) {
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(2.4, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), mats.gold,
+    );
+    dome.rotation.x = Math.PI / 2;
+    dome.position.set(0, sign * 4.4, 0.5);
+    moonDisc.add(dome);
+  }
+  moonDisc.position.set(0, 25, 11);
+  scene.add(moonDisc);
+
+  const graph = new MechanismGraph();
+  registerAstroWorks(graph, astro, { moonDisc });
+  registerEquationWorks(graph, equation);
+
+  const DAY_MS = 86400000;
+  handle.onFrame((dt, elapsed) => {
+    void dt;
+    // 1초 = 하루. 1분이면 두 달치 캠 회전을 볼 수 있다.
+    const now = new Date(ASTRO_ANCHOR_MS + elapsed * DAY_MS);
+    const out = graph.evaluate(astroDriveMs(now));
+    void readAstro(out, astro, DEFAULT_OWNER_CITY);
+    void readEquation(out);
+  });
+
+  handle.camera.position.set(0, 6, -76);
+  handle.controls.target.set(0, 6, -14);
   handle.controls.update();
 }

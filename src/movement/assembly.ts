@@ -13,6 +13,9 @@ import { buildMotionWorks, MotionWorksHandle } from './modules/motionWorks';
 import { buildKeylessWorks, KeylessHandle, ClickSpec } from './modules/keyless';
 import { buildPerpetualCalendar, PerpetualCalendarHandle } from './modules/perpetualCalendar';
 import { buildChronographWorks, ChronographHandle } from './modules/chronograph';
+import { buildAstroWorks, AstroWorksHandle } from './modules/astro';
+import { buildEquationWorks, EquationWorksHandle } from './modules/equation';
+import { DEFAULT_OWNER_CITY } from '../core/cities';
 
 export interface PartEntry {
   id: string;
@@ -79,6 +82,10 @@ export interface MovementHandle {
   perpetualCalendar: PerpetualCalendarHandle;
   /** 라트라팡트 크로노그래프 기구(수평 클러치·하트캠 3개·집게·아이솔레이터·역행 랙 2개). */
   chronoWorks: ChronographHandle;
+  /** 천문 기구(항성시 트레인·정밀 문페이즈·연간 휠·일출/일몰 캠). */
+  astroWorks: AstroWorksHandle;
+  /** 시간방정식 기구(키드니 캠 + 랙 팔로워). */
+  equationWorks: EquationWorksHandle;
   /** 키리스 웍스 + 라체·클릭. */
   keyless: KeylessHandle;
   /** keyless.update에 넘길 래칫 각도 순서와 같은 배럴 배열. */
@@ -484,6 +491,16 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   group.add(chronoWorks.group);
   parts.push(...chronoWorks.parts);
 
+  // ── 8-f. 천문 기구 (뒤 플레이트와 뒤 다이얼 사이 z -15.0 ~ -16.43 층) ──
+  const astroWorks = buildAstroWorks(mats, DEFAULT_OWNER_CITY);
+  group.add(astroWorks.group);
+  parts.push(...astroWorks.parts);
+
+  // ── 8-g. 시간방정식 기구 (같은 층 최하단 슬라이스) ────────────────────
+  const equationWorks = buildEquationWorks(mats);
+  group.add(equationWorks.group);
+  parts.push(...equationWorks.parts);
+
   // ── 9. 나사·보석 인스턴스 ─────────────────────────────────────────────
   const screwGeo = createScrewGeometry(0.95, 2.4);
   const screwMesh = new THREE.InstancedMesh(screwGeo, mats.steel, screws.length);
@@ -583,6 +600,8 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     motionWorks,
     perpetualCalendar,
     chronoWorks,
+    astroWorks,
+    equationWorks,
     keyless,
     clickBarrels,
     stencilCapCandidates: {

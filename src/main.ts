@@ -91,6 +91,8 @@ if (location.search.includes('showcase')) {
   };
   const panel = new Panel({
     app: appState,
+    // 오너 도시가 바뀌면 실물처럼 도시별 일출·일몰 캠을 새로 깎아 끼운다.
+    onOwnerCityChange: (city) => kinematics.setOwnerCity(city),
     view,
     picker,
     chime,
@@ -120,8 +122,8 @@ if (location.search.includes('showcase')) {
       displayTimeZone: appState.ownerCity.timeZone,
       crownPosition: engine.crownPosition,
     });
-    frontDial.update(appState, dt, kinematics.regulatorHands, kinematics.calendarReadout, kinematics.chronoReadout);
-    backDial.update(appState, dt, kinematics.regulatorHands, kinematics.calendarReadout, kinematics.chronoReadout);
+    frontDial.update(appState, dt, kinematics.regulatorHands, kinematics.calendarReadout, kinematics.chronoReadout, kinematics.astroReadout, kinematics.equationMinutes);
+    backDial.update(appState, dt, kinematics.regulatorHands, kinematics.calendarReadout, kinematics.chronoReadout, kinematics.astroReadout, kinematics.equationMinutes);
     view.update(dt);
     crown.update(dt);
     picker.update();

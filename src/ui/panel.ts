@@ -22,6 +22,8 @@ export interface PanelDeps {
   triggerRepeater: () => void;
   /** 도시 변경처럼 재드로우 키에 반영되지 않는 변경 후 다이얼을 강제로 다시 그린다. */
   forceDialRedraw: () => void;
+  /** 오너 도시 변경 훅. 천문 기구의 일출·일몰 캠을 도시별로 다시 깎는다. */
+  onOwnerCityChange?: (city: (typeof WORLD_CITIES)[number]) => void;
   /** 현재 품질 레벨. 변경 시 저장 + location.reload()까지 처리하는 콜백을 호출한다. */
   qualityLevel: QualityLevel;
   onQualityChange: (level: QualityLevel) => void;
@@ -607,6 +609,7 @@ export class Panel {
     ownerRow.appendChild(h('span', 'rc-label', '오너'));
     const ownerSelect = this.makeCitySelect(deps.app.ownerCity, (city) => {
       deps.app.ownerCity = city;
+      deps.onOwnerCityChange?.(city);
       deps.forceDialRedraw();
     });
     ownerRow.appendChild(ownerSelect);
