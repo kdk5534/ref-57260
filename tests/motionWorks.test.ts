@@ -241,8 +241,8 @@ describe('조립 통합', () => {
   it('신규 부품 23개가 PartEntry로 등록된다', () => {
     expect(movement.motionWorks.parts).toHaveLength(4);
     expect(movement.keyless.parts).toHaveLength(19);
-    // 총합은 단계마다 늘어난다: P2까지 64 + P4 캘린더 24 + P5 크로노 28 + P6 천문 25 + 이퀘이션 3 + P7 히브리력 23 + P8 리피터 23 = 190.
-    expect(movement.parts).toHaveLength(190);
+    // 총합은 단계마다 늘어난다: P2까지 64 + P4 캘린더 24 + P5 크로노 28 + P6 천문 25 + 이퀘이션 3 + P7 히브리력 23 + P8a 리피터 23 + P8b 소네리 19 = 209.
+    expect(movement.parts).toHaveLength(209);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
     for (const id of ['cannonPinion', 'minuteWheel', 'minutePinion', 'hourWheel',
@@ -282,7 +282,7 @@ describe('조립 통합', () => {
       elapsedSeconds: 12.5,
       dtSeconds: 0.016,
       displayTimeZone: 'Asia/Seoul',
-      crownPosition: 'setting',
+      crownPosition: 'setting', sonnerieMode: 'grande',
     });
     const hands = kinematics.regulatorHands;
     expect(Number.isFinite(hands.minuteRad)).toBe(true);

@@ -17,6 +17,7 @@ import { buildAstroWorks, AstroWorksHandle } from './modules/astro';
 import { buildEquationWorks, EquationWorksHandle } from './modules/equation';
 import { buildHebrewCalendar, HebrewCalendarHandle } from './modules/hebrewCalendar';
 import { buildRepeater, RepeaterHandle } from './modules/repeater';
+import { buildSonnerie, SonnerieHandle } from './modules/sonnerie';
 import { DEFAULT_OWNER_CITY } from '../core/cities';
 
 export interface PartEntry {
@@ -92,6 +93,8 @@ export interface MovementHandle {
   hebrewCalendar: HebrewCalendarHandle;
   /** 미닛 리피터 기구(시·쿼터·미닛 스네일, 랙 3개, 개더링 팔레트 3개, 올-오어-나씽 피스). */
   repeater: RepeaterHandle;
+  /** 그랑/쁘띠 소네리 기구(웨스트민스터 핀 드럼, 리프팅 레버 5개, 원심 거버너, 모드·야간 침묵 캠). */
+  sonnerie: SonnerieHandle;
   /** 키리스 웍스 + 라체·클릭. */
   keyless: KeylessHandle;
   /** keyless.update에 넘길 래칫 각도 순서와 같은 배럴 배열. */
@@ -517,6 +520,11 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   group.add(repeater.group);
   parts.push(...repeater.parts);
 
+  // ── 8-j. 그랑/쁘띠 소네리 기구 (같은 타격 층의 좌측 반원 + 시 타격 계열) ──
+  const sonnerie = buildSonnerie(mats);
+  group.add(sonnerie.group);
+  parts.push(...sonnerie.parts);
+
   // ── 9. 나사·보석 인스턴스 ─────────────────────────────────────────────
   const screwGeo = createScrewGeometry(0.95, 2.4);
   const screwMesh = new THREE.InstancedMesh(screwGeo, mats.steel, screws.length);
@@ -620,6 +628,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     equationWorks,
     hebrewCalendar,
     repeater,
+    sonnerie,
     keyless,
     clickBarrels,
     stencilCapCandidates: {

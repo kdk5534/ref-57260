@@ -25,7 +25,11 @@ import {
   registerRepeater, readRepeaterSnails, repeaterGraphState, RepeaterMechanismDriver,
   RepeaterReading,
 } from './modules/repeater';
+import {
+  registerSonnerie, sonnerieGraphState, readNightSilence, SonnerieMechanismDriver,
+} from './modules/sonnerie';
 import { Chronograph } from '../core/chronograph';
+import type { SonnerieMode, StrikeSequence } from '../core/striking';
 import { CrownPosition } from '../core/timeEngine';
 import { WorldCity, DEFAULT_OWNER_CITY } from '../core/cities';
 import { zonedParts } from '../core/timezone';
@@ -48,6 +52,8 @@ export interface KinematicsInput {
   displayTimeZone: string;
   /** 크라운 위치. 키리스 웍스 클러치 슬라이드를 결정한다. */
   crownPosition: CrownPosition;
+  /** 소네리 모드. 모드 셀렉터 레버·표시 캠의 3위치를 결정한다. */
+  sonnerieMode: SonnerieMode;
 }
 
 /** 해머 타격 애니메이션 총 길이(초). */
@@ -100,6 +106,9 @@ export class MovementKinematics {
   private handAngles: HandAngles = { minuteRad: 0, hourRad: 0 };
   private readonly repeaterDriver = new RepeaterMechanismDriver();
   private repeaterValues: RepeaterReading = { hour: 12, quarter: 0, minute: 0 };
+  private readonly sonnerieDriver = new SonnerieMechanismDriver();
+  private sonnerieModeValue: SonnerieMode = 'grande';
+  private nightSilenceValue = false;
   private lastElapsed = 0;
   private calendarValues: CalendarReadout = initialCalendarReadout();
   private hebrewValues: HebrewReadout = initialHebrewReadout();
@@ -113,6 +122,8 @@ export class MovementKinematics {
     this.motionGraph = buildMotionWorksGraph(movement.motionWorks);
     // 미닛 리피터 스네일은 바늘과 같은 벽시계 시:분:초를 읽어야 하므로 모션 웍스 그래프에 얹는다.
     registerRepeater(this.motionGraph, movement.repeater);
+    // 소네리는 시각 스네일과 시 랙을 리피터와 공유하므로 같은 그래프에 얹는다(반드시 리피터 뒤).
+    registerSonnerie(this.motionGraph, movement.sonnerie, movement.repeater);
     this.calendarGraph = buildPerpetualCalendarGraph(movement.perpetualCalendar, {
       dateWheel: movement.calendarWheels.dateWheel,
       dayWheel: movement.calendarWheels.dayWheel,
@@ -223,6 +234,25 @@ export class MovementKinematics {
     return this.repeaterDriver.trigger(this.repeaterValues, this.lastElapsed, slidePush);
   }
 
+  /**
+   * 그랑/쁘띠 소네리 기구를 발동한다.
+   * 타격 시각·타격 수의 단일 출처는 StrikingEngine.update()가 만든 시퀀스이고,
+   * 핀 드럼·거버너·리프팅 레버·시 랙은 전부 그 시퀀스의 순수 함수로 움직인다.
+   */
+  triggerSonnerie(sequences: readonly StrikeSequence[], elapsedSeconds = this.lastElapsed): boolean {
+    return this.sonnerieDriver.trigger(sequences, elapsedSeconds);
+  }
+
+  /** 야간 침묵 캠 감지 레버가 가리키는 상태(22:00~08:00에 true). */
+  get nightSilenceDetected(): boolean {
+    return this.nightSilenceValue;
+  }
+
+  /** 모드 셀렉터 레버가 서 있는 위치. */
+  get sonnerieModeLever(): SonnerieMode {
+    return this.sonnerieModeValue;
+  }
+
   /** 해머 타격 트리거: 뒤로 젖혔다 공을 때리고 복귀하는 0.15초 애니메이션 시작. */
   strikeHammer(gong: 0 | 1 | 2 | 3 | 4): void {
     const state = this.hammerStates[gong];
@@ -246,11 +276,15 @@ export class MovementKinematics {
   private updateMotionWorks(input: KinematicsInput): void {
     const p = zonedParts(input.now, input.displayTimeZone);
     const drive = this.repeaterDriver.sample(input.elapsedSeconds);
-    const out = this.motionGraph.evaluate(
-      wallClockDriveMs(p.hour, p.minute, p.second), repeaterGraphState(drive),
-    );
+    const sonnerie = this.sonnerieDriver.sample(input.elapsedSeconds);
+    this.sonnerieModeValue = input.sonnerieMode;
+    const out = this.motionGraph.evaluate(wallClockDriveMs(p.hour, p.minute, p.second), {
+      ...repeaterGraphState(drive),
+      ...sonnerieGraphState(sonnerie, input.sonnerieMode),
+    });
     this.handAngles = handAnglesFrom(out);
     this.repeaterValues = readRepeaterSnails(out);
+    this.nightSilenceValue = readNightSilence(out);
   }
 
   private updateKeyless(input: KinematicsInput): void {

@@ -475,7 +475,7 @@ describe('조립·그래프 통합', () => {
     expect(movement.chronoWorks.parts).toHaveLength(28);
     for (const p of movement.chronoWorks.parts) expect(p.groupId).toBe('F');
     // 총합: P4까지 88 + P5 크로노그래프 28 + P6 천문 25 + 이퀘이션 3 + P7 히브리력 23 + P8 리피터 23 = 190.
-    expect(movement.parts).toHaveLength(190);
+    expect(movement.parts).toHaveLength(209);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
     for (const id of ['chronoCenterWheel', 'chronoSecondsHeartCam', 'chronoClutchWheel',
@@ -502,7 +502,7 @@ describe('조립·그래프 통합', () => {
         elapsedSeconds,
         dtSeconds: 0.016,
         displayTimeZone: 'Asia/Seoul',
-        crownPosition: 'winding',
+        crownPosition: 'winding', sonnerieMode: 'grande',
       });
     };
     run(30);

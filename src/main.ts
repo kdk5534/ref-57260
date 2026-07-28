@@ -126,6 +126,7 @@ if (location.search.includes('showcase')) {
       dtSeconds: dt,
       displayTimeZone: appState.ownerCity.timeZone,
       crownPosition: engine.crownPosition,
+      sonnerieMode: appState.striking.config.mode,
     });
     frontDial.update(appState, dt, kinematics.regulatorHands, kinematics.calendarReadout, kinematics.chronoReadout, kinematics.astroReadout, kinematics.equationMinutes, kinematics.hebrewReadout);
     backDial.update(appState, dt, kinematics.regulatorHands, kinematics.calendarReadout, kinematics.chronoReadout, kinematics.astroReadout, kinematics.equationMinutes, kinematics.hebrewReadout);

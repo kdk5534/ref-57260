@@ -29,11 +29,15 @@ import {
 } from '../movement/modules/hebrewCalendar';
 import {
   buildRepeater, registerRepeater, readRepeaterSnails, repeaterGraphState,
-  RepeaterMechanismDriver,
+  initialRepeaterDrive, RepeaterMechanismDriver,
 } from '../movement/modules/repeater';
+import {
+  buildSonnerie, registerSonnerie, sonnerieGraphState, SonnerieMechanismDriver,
+} from '../movement/modules/sonnerie';
 import { MechanismGraph } from '../movement/graph';
 import { DEFAULT_OWNER_CITY } from '../core/cities';
 import { Chronograph } from '../core/chronograph';
+import { StrikingEngine } from '../core/striking';
 
 export function buildShowcase(handle: SceneHandle, variant?: string | null): void {
   if (variant === 'keyless') {
@@ -58,6 +62,10 @@ export function buildShowcase(handle: SceneHandle, variant?: string | null): voi
   }
   if (variant === 'repeater') {
     buildRepeaterShowcase(handle);
+    return;
+  }
+  if (variant === 'sonnerie') {
+    buildSonnerieShowcase(handle);
     return;
   }
   const { scene } = handle;
@@ -427,5 +435,53 @@ function buildRepeaterShowcase(handle: SceneHandle): void {
 
   handle.camera.position.set(14, -12, 96);
   handle.controls.target.set(14, -12, 10);
+  handle.controls.update();
+}
+
+/**
+ * 그랑 소네리 기구 근접 씬(?showcase=sonnerie).
+ * 핀 드럼·원심 거버너·리프팅 레버 5개를 실제 조립과 같은 좌표에 올리고,
+ * 6초마다 다음 쿼터를 발동해 드럼 회전 → 핀 릴리즈 → 시 랙 회수를 차례로 보여준다.
+ */
+function buildSonnerieShowcase(handle: SceneHandle): void {
+  const { scene } = handle;
+  const mats = createMaterials();
+
+  const motion = buildMotionWorks(mats);
+  const repeater = buildRepeater(mats);
+  const sonnerie = buildSonnerie(mats);
+  scene.add(motion.group, repeater.group, sonnerie.group);
+
+  const graph = buildMotionWorksGraph(motion);
+  registerRepeater(graph, repeater);
+  registerSonnerie(graph, sonnerie, repeater);
+
+  const engine = new StrikingEngine();
+  const driver = new SonnerieMechanismDriver();
+  const repeaterDrive = initialRepeaterDrive();
+
+  // 09:00부터 15분씩 앞으로 밀며 그랑 소네리 시퀀스를 만들어 먹인다.
+  let step = 0;
+  let nextTrigger = 0.5;
+  handle.onFrame((dt, elapsed) => {
+    void dt;
+    const minutes = 9 * 60 + step * 15;
+    const h = Math.floor(minutes / 60) % 24;
+    const m = minutes % 60;
+    if (elapsed >= nextTrigger) {
+      const prev = new Date(2026, 0, 1, h, m, 0, 0);
+      const curr = new Date(prev.getTime() + 1000);
+      driver.trigger(engine.update(new Date(prev.getTime() - 1000), curr), elapsed);
+      step += 1;
+      nextTrigger = elapsed + 6;
+    }
+    graph.evaluate(wallClockDriveMs(h, m, 0), {
+      ...repeaterGraphState(repeaterDrive),
+      ...sonnerieGraphState(driver.sample(elapsed), 'grande'),
+    });
+  });
+
+  handle.camera.position.set(-16, -14, 70);
+  handle.controls.target.set(-16, -14, 10);
   handle.controls.update();
 }

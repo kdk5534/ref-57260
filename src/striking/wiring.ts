@@ -60,6 +60,9 @@ export class StrikingWiring {
     if (sequences.length === 0) return;
     if (this.app.engine.strikingReserve <= 0) return;
 
+    // 같은 시퀀스로 핀 드럼·거버너·리프팅 레버·시 랙 기구도 함께 돌린다.
+    this.kinematics.triggerSonnerie(sequences);
+
     const highSpeed = this.isHighSpeed();
     let totalStrikes = 0;
     for (const seq of sequences) {

@@ -336,7 +336,7 @@ describe('배치와 조립', () => {
 
   it('무브먼트 조립에 히브리력 기구가 포함되고 히브리 휠이 기구 각도로 돈다', () => {
     const movement = createMovement(mats);
-    expect(movement.parts).toHaveLength(190);
+    expect(movement.parts).toHaveLength(209);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
     expect(ids.has('hebProgramWheel')).toBe(true);
