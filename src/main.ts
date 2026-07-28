@@ -132,8 +132,8 @@ if (location.search.includes('showcase')) {
       alarmMinute: appState.alarm.minute,
       alarmEnabled: appState.alarm.enabled,
     });
-    frontDial.update(appState, dt, kinematics.regulatorHands, kinematics.calendarReadout, kinematics.chronoReadout, kinematics.astroReadout, kinematics.equationMinutes, kinematics.hebrewReadout, kinematics.powerReserveReadout);
-    backDial.update(appState, dt, kinematics.regulatorHands, kinematics.calendarReadout, kinematics.chronoReadout, kinematics.astroReadout, kinematics.equationMinutes, kinematics.hebrewReadout, kinematics.powerReserveReadout);
+    frontDial.update(appState, dt, kinematics.regulatorHands, kinematics.calendarReadout, kinematics.chronoReadout, kinematics.astroReadout, kinematics.equationMinutes, kinematics.hebrewReadout, kinematics.powerReserveReadout, kinematics.alarmSettingRad);
+    backDial.update(appState, dt, kinematics.regulatorHands, kinematics.calendarReadout, kinematics.chronoReadout, kinematics.astroReadout, kinematics.equationMinutes, kinematics.hebrewReadout, kinematics.powerReserveReadout, kinematics.alarmSettingRad);
     view.update(dt);
     crown.update(dt);
     picker.update();
@@ -144,6 +144,8 @@ if (location.search.includes('showcase')) {
   (window as unknown as Record<string, unknown>).__watch = {
     engine, chronograph, movement, kinematics, app: appState, frontDial, backDial,
     view, picker, crown, chime, panel, quality, cutaway, groupSolo, stencilCaps,
+    // 성능 측정용(P10) — renderer.info.render로 드로우콜 확인.
+    renderer: handle.renderer,
   };
 }
 

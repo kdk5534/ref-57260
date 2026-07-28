@@ -30,6 +30,7 @@ import {
 } from './modules/sonnerie';
 import {
   registerAlarm, AlarmMechanismDriver, AlarmSettingDriver, hostLocalDriveMs, readAlarmReleased,
+  readAlarmSettingAngle,
 } from './modules/alarm';
 import {
   registerPowerReserve, readPowerReserve, PowerReserveDriver, type PowerReserveState, type PowerReserveReadout,
@@ -141,6 +142,7 @@ export class MovementKinematics {
   private readonly prAlarmDriver = new PowerReserveDriver(1);
   private powerReserveValues: PowerReserveReadout = { movement: 1, striking: 1, alarm: 1 };
   private alarmReleasedValue = false;
+  private alarmSettingAngleValue = 0;
 
   constructor(movement: MovementHandle) {
     this.movement = movement;
@@ -355,6 +357,7 @@ export class MovementKinematics {
     });
     this.powerReserveValues = readPowerReserve(out);
     this.alarmReleasedValue = readAlarmReleased(out);
+    this.alarmSettingAngleValue = readAlarmSettingAngle(out);
   }
 
   /**
@@ -368,6 +371,11 @@ export class MovementKinematics {
   /** 알람 릴리즈 레버가 지금 노치에 낙하해 있는지. */
   get alarmReleased(): boolean {
     return this.alarmReleasedValue;
+  }
+
+  /** 알람 세팅 디스크(12h 스네일 캠) 각도(rad). 앞면 알람 설정 바늘 2개가 여기서 읽는다(P10). */
+  get alarmSettingRad(): number {
+    return this.alarmSettingAngleValue;
   }
 
   /**

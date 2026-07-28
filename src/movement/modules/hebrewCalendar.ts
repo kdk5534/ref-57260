@@ -14,6 +14,7 @@ import {
 } from './perpetualCalendar';
 import { hebrewInfo, nextYomKippur } from '../../core/hebrew';
 import type { PartEntry } from '../assembly';
+import { arborJewels, pivotScrews, type JewelPlacement, type ScrewPlacement } from './hardware';
 
 const TWO_PI = Math.PI * 2;
 const MS_PER_DAY = 86400000;
@@ -801,6 +802,10 @@ export interface HebrewCalendarHandle {
   yomKippurCam: THREE.Mesh;
   yomKippurLever: THREE.Group;
   yomKippurRack: THREE.Group;
+  /** 회전 아버(전달 피니언·24시간 휠·날짜/월/골든넘버 스타·연도 카운터·프로그램 휠) 상하 보석. */
+  jewels: JewelPlacement[];
+  /** 점퍼 4세트·월 길이 레버·욤키푸르 레버 피벗 고정 나사. */
+  screws: ScrewPlacement[];
 }
 
 /** 히브리력 기구 부품을 만들어 배치한다. 그래프 배선은 registerHebrewCalendar가 맡는다. */
@@ -1040,6 +1045,23 @@ export function buildHebrewCalendar(mats: WatchMaterials): HebrewCalendarHandle 
     '연간 캠(그 해의 길이)과 날짜 스타(그 달의 진행)를 합쳐 다음 욤 키푸르(티슈레이 10일)까지 남은 일수를 가리키는 역행 포인터다. 욤 키푸르 다음날 한 해치만큼 되날아간다.',
     [14, -18, 16]);
 
+  // 회전 아버 6개(전달 피니언·24시간 휠·날짜/월/골든넘버 스타·연도 카운터) 상하 보석.
+  // 프로그램 휠(대형 링)은 s4 하나뿐이라 위아래 슬라이스 경계에 걸쳐 놓는다.
+  const jewels = arborJewels(
+    [P.transferPinion, P.dayWheel, P.dateStar, P.monthStar, P.goldenStar, P.yearCounter],
+    S.s0 - HEB_THICKNESS, S.s4 + HEB_THICKNESS,
+  );
+  jewels.push(
+    { x: P.programWheel.x, y: P.programWheel.y, z: S.s4 + HEB_THICKNESS, r: 1.0 },
+    { x: P.programWheel.x, y: P.programWheel.y, z: S.s3 - HEB_THICKNESS, r: 1.0 },
+  );
+  // 점퍼 4세트(날짜·월·골든넘버·프로그램) + 월 길이 레버 + 욤키푸르 레버 피벗 고정 나사.
+  const screws = pivotScrews(
+    [P.dateJumper, P.monthJumper, P.goldenJumper, P.programJumper,
+      P.lengthLever, P.yomKippurFollower],
+    S.s2,
+  );
+
   return {
     group, parts,
     transferPinion, dayWheel, dayFinger,
@@ -1049,6 +1071,7 @@ export function buildHebrewCalendar(mats: WatchMaterials): HebrewCalendarHandle 
     goldenFinger, goldenStar, goldenJumper,
     yearFinger, yearCounter,
     yomKippurCam, yomKippurLever, yomKippurRack,
+    jewels, screws,
   };
 }
 

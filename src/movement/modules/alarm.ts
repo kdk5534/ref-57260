@@ -8,6 +8,7 @@ import {
 } from '../graph';
 import type { PartEntry } from '../assembly';
 import type { StrikeEvent } from '../../core/striking';
+import { arborJewels, pivotScrews, type JewelPlacement, type ScrewPlacement } from './hardware';
 
 const TWO_PI = Math.PI * 2;
 
@@ -355,6 +356,10 @@ export interface AlarmHandle {
   int2: THREE.Group;
   governor: THREE.Group;
   governorWeights: [THREE.Group, THREE.Group];
+  /** 회전 아버 5개(세팅 디스크·배럴 휠·중간 기어 2·거버너) 상하 보석. */
+  jewels: JewelPlacement[];
+  /** 릴리즈·온오프 레버 피벗 고정 나사. */
+  screws: ScrewPlacement[];
 }
 
 /** 피벗 마운트(쉬는 자세) + 그래프가 돌리는 구동 그룹 2단 구조(P8a/b와 같은 규약). */
@@ -453,10 +458,19 @@ export function buildAlarm(mats: WatchMaterials): AlarmHandle {
     '알람 해머 트레인 끝의 소형 조속기다. 소네리 거버너와 같은 원리를 축소해 알람 타격 속도를 일정하게 잡는다.',
     [10, 2, 10]);
 
+  // 회전 아버 5개(세팅 디스크·배럴 휠·중간 기어 2·거버너) 상하 보석.
+  const jewels = arborJewels(
+    [P_CAM, ALARM_BARREL_XY, P_INT1, P_INT2, P_GOV],
+    ALARM_Z.lever + TH, ALARM_Z.cam - TH,
+  );
+  // 릴리즈·온오프 레버 피벗 고정 나사.
+  const screws = pivotScrews([P_RELEASE, P_ONOFF], ALARM_Z.lever);
+
   return {
     group, parts, settingDisc,
     releaseLever: release.driven, onOffLever: onOff.driven,
     barrelWheel, int1, int2, governor, governorWeights,
+    jewels, screws,
   };
 }
 

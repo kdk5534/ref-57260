@@ -467,3 +467,62 @@
 - **알람 설정 다이얼 바늘(`alarmHourHand`/`alarmMinuteHand`)은 이번에 전환하지 않았다**: frontDial의 이 두 바늘은 여전히 `appState.alarm.hour/minute`을 직접 읽는다(digital). 지시서 6번 항목이 "PR 표시" 전환만 명시했고 알람 설정 바늘 전환은 범위 밖이라 손대지 않았다 — 알람 기구 자체의 세팅 디스크(`alarm.ts`)는 내부적으로 이징 애니메이션을 갖춘 별도 부품으로 완결돼 있으니, 다음 단계에서 이 두 바늘을 `kinematics`가 노출하는 `readAlarmSettingAngle` 값으로 바꾸는 것은 간단한 후속 작업으로 남겨둔다.
 - **테스트 구성**: `powerReserveWorks.test.ts`(12케이스) — DifferentialNode 배선 2, PowerReserveDriver 순수 검증 2(감기만/뒤섞임), 실제 조립 통합 3(방전/감기/완전방전 시나리오, `MovementKinematics` 전체를 통해 `timeEngine`과 1e-9 이내 일치 확인), 크라운 캠 1, 배치·조립 4. `alarmWorks.test.ts`(16케이스) — 세팅 디스크 3(각도 산식·이징 수렴·자정 경계 최단경로), 릴리즈 팔로워 3(정확 매치·창 밖·24h 1,440분 스윕 오라클 대조), 온오프·되읽기 2, 거버너 증속비 3, AlarmMechanismDriver 2, 배치·조립 3. **`new Map(graph.evaluate(...))`로 스냅숏하지 않고 두 번째 `evaluate()` 호출 결과를 앞서 저장한 참조로 비교하다가 발생한 버그를 테스트 작성 중 실제로 겪었다**(P1 노트가 이미 경고한 "반환 맵은 내부 버퍼" 함정) — 크라운 캠 테스트와 온오프 레버 테스트 둘 다 이 패턴으로 처음엔 실패했다가 스냅숏 복사로 고쳤다. 총 393개(기존 365 + 신규 28) + `npm run build`·`tsc --noEmit` 통과.
 - **다음 단계 주의점**: (1) s1/s2 층은 이제 원점 허브·투르비용 버퍼를 제외한 대부분이 파워리저브 3세트 + 알람 5부품 클러스터로 찼다 — 더 넣으려면 실제 배치 좌표(`PR_CENTERS`, `ALARM_POS`)를 참고해 겹침을 다시 계산할 것. (2) `PowerReserveDriver`/`AlarmSettingDriver`/`AlarmMechanismDriver`는 전부 "관찰자" 드라이버라 `MovementKinematics` 인스턴스당 하나씩 있어야 한다(그래프 노드 자체는 상태가 없다) — showcase에서도 같은 이유로 별도 인스턴스를 만들어 썼다. (3) 알람 세팅 바늘의 digital→mechanical 전환(위 항목)과, 유성 기어의 3자 정확한 상대회전(현재는 캐리어 대비 근사)이 알려진 후속 개선 여지다.
+
+## 2026-07-29 P10(마무리) 구현 결정
+
+### 1. 남은 digital 표시 정리
+
+- **알람 설정 바늘 전환**: `frontDial.ts`의 `alarmHourHand`/`alarmMinuteHand`가 `appState.alarm.hour/minute`을 직접 읽던 것을 `kinematics.alarmSettingRad`(알람 세팅 디스크의 12h 스네일 캠 각도, `readAlarmSettingAngle` 출력)로 전환했다. 세팅 디스크는 시:분을 **하나의 연속 각도**(`h12 = hour%12 + minute/60`)로만 인코딩하므로, 두 바늘 모두 이 각도 하나에서 `h12`를 복원해(`h12 = wrap(-angle/2π·12, 12)`) 시침은 `h12`, 분침은 `(h12*60) mod 60`으로 유도한다. 이징(0.6초 시정수)이 걸려 있어 설정 변경 중에는 부드럽게 돌지만, 정착 후에는 기존 수식과 완전히 같은 각도가 나온다(규칙 "같은 설정→같은 각도" 충족). `MovementKinematics`에 `alarmSettingAngleValue` 필드 + `alarmSettingRad` 게터를 추가하고 `updateAuxWorks`에서 `readAlarmSettingAngle(out)`으로 채운다. `DialHandle.update`에 10번째 인자로 추가했고, `backDial`은 구조적 타이핑으로 그대로 받아 넘긴다(9→10 인자, `backDial.update`는 여전히 앞 7개만 선언해 나머지는 무시).
+- **"다음 분점/지점 날짜" 텍스트 제거**: `backDial.ts`의 `[54]` 항목이 `core/astronomy.seasonInfo`를 직접 호출해 다음 분점/지점 그레고리 날짜를 텍스트로 찍고 있었다(P6 노트가 이미 "기구는 위상만 알고 달력 날짜를 모른다"고 지목한 항목). 연간 휠은 회귀년 위상만 갖고 있어 "다음 이벤트가 몇 월 며칠인지"는 원리적으로 캠에서 읽을 수 없는 정보다(P4 연도 창·P7 히브리 연도 창과 같은 종류의 예외지만, 그 둘은 "캠에 없는 정수 카운터"로 대체 가능했던 반면 이 텍스트는 순수 날짜 계산 값이라 대체 기구가 없다). 텍스트와 `seasonInfo`/`zonedParts` import를 제거했다 — 계절 이름·황도 경계 자체는 이미 연간 휠 비균등 눈금(황도 서브다이얼, `[52-54]`)으로 기계화돼 있으므로 표시 손실은 "다음 이벤트 날짜"라는 부가 텍스트 하나뿐이다. `createBackDial`의 `app` 매개변수가 이로써 미사용이 되어 `_app`으로 이름만 바꿨다(다른 용도로 계속 필요해 시그니처 자체는 유지).
+- **전수 감사 결과**: `frontDial.ts`/`backDial.ts`/`panel.ts`에서 `core/gregorian.ts`·`core/hebrew.ts`·`core/astronomy.ts` 함수를 직접 import하는 곳을 grep으로 전수 확인했다. 위 두 건 외에 `frontDial.ts`가 `moonAge(app.engine.now)`를 **두 곳**(문페이즈 창 아래 "N.Nd" 숫자 텍스트, 재드로우 게이팅 키)에서 직접 호출하고 있었다 — `_astro: AstroReadout` 인자가 밑줄 처리된 채 방치돼 있었고, `astro.moonAgeDays`(P6가 이미 계산해 두었으나 아무도 안 읽던 필드)로 그대로 대체할 수 있었다. `astro` 매개변수 이름에서 밑줄을 떼고, `redraw()`가 클로저로 읽을 `astroValues`를 새로 두어(히브리력·파워리저브와 같은 패턴) 값이 바뀔 때만 참조하게 했다. `panel.ts`는 astronomy/gregorian/hebrew를 아예 import하지 않아(타입조차) 손댈 곳이 없었다. `core/cities.ts`(`cityTime`)·`core/timezone.ts`(`zonedParts`)는 이번 감사 범위에서 제외했다 — 이들은 "지금 몇 시인가"라는 시간대 변환 헬퍼일 뿐 gregorianInfo/hebrewInfo/astronomy.ts류의 파생 계산이 아니고, 오너/제2시간대 시각 자체는 애초에 기구가 필요로 하는 입력이라 "표시를 위해 core를 우회한다"는 문제의 성격이 다르다(프로젝트 시작부터 "공통 헬퍼"로 분류돼 있었다, 2026-07-25 노트 참고).
+- **결론**: 세 다이얼/패널 파일 중 core 계산 함수를 런타임에 직접 읽어 표시하는 경로는 이제 **0건**이다. core 모듈은 테스트 오라클(각 `*Works.test.ts`가 기구 출력과 대조)로만 남는다.
+
+### 2. 보석·나사 실위치 확장
+
+- **신규 파일 `src/movement/modules/hardware.ts`**: `JewelPlacement`/`ScrewPlacement` 타입(기존 `assembly.ts`의 로컬 인터페이스를 이걸로 통합), `arborJewels(positions, zTop, zBottom, r)`(아버 목록에서 상하 보석 쌍을 뽑는다), `pivotScrews(positions, z, back)`(레버·점퍼·스프링 피벗에서 나사 1개씩 뽑는다), `dedupeJewels`/`dedupeScrews`(좌표 0.01mm 단위 반올림 후 중복 제거)로 구성된다. 11개 모듈이 전부 이 헬퍼를 공유한다.
+- **모듈 계약 확장**: `MotionWorksHandle`/`KeylessHandle`/`PerpetualCalendarHandle`/`ChronographHandle`/`AstroWorksHandle`/`EquationWorksHandle`/`HebrewCalendarHandle`/`RepeaterHandle`/`SonnerieHandle`/`AlarmHandle`/`PowerReserveHandle` 전부에 `jewels: JewelPlacement[]`(회전 아버용, 파워리저브 제외 전 모듈)와 `screws: ScrewPlacement[]`(레버·점퍼 피벗이 있는 모듈만 — motionWorks·powerReserve는 레버가 없어 생략)를 추가했다. 각 모듈은 자신이 **이미 갖고 있던** 아버 좌표 상수(`CAL_POS`/`HEB_POS`/`ASTRO_POS`/`CHRONO_POS`/`REP_POS`/`SON_POS`/`ALARM_POS`/`KEYLESS_POS`/`PR_CENTERS` 등, 전부 P2~P9에서 이미 `theta`/`GearNode` 배선에 쓰던 값)와 자신의 z 슬라이스 상수(`*_SLICE`/`*_Z`)를 그대로 재사용해 `arborJewels`/`pivotScrews`를 호출한다 — 좌표를 새로 지어내지 않고 기존 배선 상수를 다시 읽는 방식이라 "실측 아버 좌표"라는 요건을 그대로 만족한다.
+- **회전 아버 vs 레버 피벗 분류 기준**: "1회전 이상 온전히 도는 부품(휠·피니언·스타·스네일·팔레트·캠·전달 아버)"은 보석(위아래 2개), "왕복 요동만 하는 부품(레버·점퍼·랙·해머·스프링·트립)"은 나사 1개로 분류했다. 랙은 완전 회전이 아니라 요동이므로 나사 쪽에 넣었고(예: repeater의 hourRack/quarterRack/minuteRack), 개더링 팔레트는 "타격 1회 = 1회전"이라 보석 쪽에 넣었다(hourPallet/quarterPallet/minutePallet). 파워리저브 차동은 태양·유성·링이 모두 같은 (x,y) 축에 동축으로 쌓여 있어 세트당 아버 1개(상하 보석 2개)로 취급했다.
+- **모듈별 추가 보석/나사 수**(상하 쌍 기준): motionWorks 2아버(4보석, 나사 0 — 레버 없음), keyless 6아버(12보석, 나사 6), perpetualCalendar 7아버(14보석, 나사 6), chronograph 11아버(22보석, 나사 8), astro 13아버+문링 1쌍(28보석, 나사 2), equation 1아버(2보석, 나사 2), hebrewCalendar 6아버+프로그램휠 1쌍(14보석, 나사 6), repeater 7아버(14보석, 나사 6), sonnerie 7아버(14보석, 나사 9), alarm 5아버(10보석, 나사 2), powerReserve 4아버(8보석, 나사 0). 원시 합은 보석 142 + 기존 17 = 159, 나사 47 + 기존 34 = 81 — `dedupeJewels`가 좌표 겹침 1건을 걸러내 **최종 보석 158개**가 됐다(파워리저브 차동 중 하나가 다른 모듈 아버와 우연히 같은 좌표·z를 가진 경우로 추정, 정확한 쌍은 추적하지 않았다 — 표시값·구동에는 영향 없음). 나사는 겹침이 없어 **81개** 그대로다.
+- **`assembly.ts` 배선**: 11개 `build*()` 호출부 각각에 `jewels.push(...handle.jewels)`/`screws.push(...handle.screws)` 한 줄씩 추가했다(핸들에 `screws`가 없는 motionWorks·powerReserve는 jewels만). InstancedMesh 생성 직전에 `dedupeJewels(jewels)`/`dedupeScrews(screws)`로 한 번 걸러 `dedupedJewels`/`dedupedScrews`를 만들고, `screwMesh`/`jewelStones`/`jewelChatons`의 인스턴스 수와 `forEach` 루프 전부 이 중복 제거된 배열을 쓰도록 바꿨다. `add('jewels', ...)`/`add('screws', ...)`의 설명 문구도 실제 개수(158/81)를 반영하도록 갱신했다. **P3가 남긴 "InstancedMesh는 `frustumCulled=false`" 주의사항은 그대로 유효**하고 손대지 않았다(단면 뷰에서 일부 인스턴스만 잘려도 전체가 컬링되지 않아야 하므로).
+- **city 교체와의 상호작용**: astro의 보석 좌표는 항성시·문페이즈·연간 휠 트레인 아버 위치라 오너 도시가 바뀌어도 변하지 않는다(도시 교체는 일출/일몰 **캠 형상**만 다시 굽는다, P6 노트). `MechanismGraph.replace`가 캠 팔로워 노드만 갈아 끼우고 보석 InstancedMesh는 건드리지 않으므로 도시 변경 후에도 재생성이 필요 없다 — 확인만 하고 코드는 무수정이다.
+
+### 3. 물리 부품 수 집계
+
+- **신규 테스트 `tests/partCount.test.ts`**: PartEntry 배열이 아니라 **실제 렌더되는 물리 부품 수**를 센다. 일반 PartEntry는 `object.traverse()`로 Mesh(InstancedMesh 포함) 개수를 세고, `id === 'screws'`/`id === 'jewels'`인 두 특수 항목만 예외로 InstancedMesh의 `.count`(실제 인스턴스 수)를 쓴다 — 이 둘은 메시 자체가 1~2개뿐이라 traverse로 세면 158개·81개가 아니라 1~2개로 크게 과소평가되기 때문이다.
+- **그룹별 물리 부품 수(2026-07-29 실측, `createMovement(createMaterials())` 헤드리스)**:
+
+  | 그룹 | 내용 | 물리 부품 수 |
+  |---|---|---:|
+  | A | 시각 트레인·투르비용·모션 웍스·키리스 웍스 일부 | 69 |
+  | B | 퍼페추얼 캘린더 | 32 |
+  | C | 히브리력 | 28 |
+  | D | 천문(항성시·문페이즈·연간 휠·일출일몰) | 44 |
+  | E | 시간방정식 | 4 |
+  | F | 크로노그래프 | 73 |
+  | G | 차임(소네리·리피터·타격 배럴) | 81 |
+  | H | 알람 | 18 |
+  | I | 파워리저브/와인딩 | 42 |
+  | case | 케이스 외장 | 7 |
+  | base | 플레이트·브릿지·나사·보석 | 246 |
+  | **합계** | | **644** |
+
+  목표 범위 600~900 안에 든다(하한 쪽에 가깝다). `base`가 압도적으로 큰 이유는 나사 81개 + 보석 158개(둘이 239) + 메인 플레이트 2 + 브릿지 5가 전부 이 그룹에 잡히기 때문이다.
+- **정직한 보고 — 목표 미달 시 조작하지 않기로 한 원칙에 따라**: 644는 600~900 범위의 아래쪽 1/3 안에 있다. 상한(900)에 더 다가가려면 다음을 세분화하는 방법이 있다(제안만, 이번 단계에서 실행하지 않음): (1) 크로노그래프(F, 73)의 하트캠·랙 부품을 볼트·스프링 단위로 더 쪼갠다, (2) 소네리 핀 드럼(G)의 핀 40개를 개별 InstancedMesh 항목으로 노출한다(현재는 지오메트리에 눌러 새겨 별도 부품으로 안 센다), (3) 브릿지·플레이트(base)에 모따기 장식 나사를 몇 개 더 추가한다, (4) 케이스(7개로 가장 작음)에 러그·힌지 등 장식 부품을 추가한다. 이 프로젝트가 이미 정한 "번호↔실물 대응은 대략적이어도 좋다" 원칙 안에서 나중에 필요하면 시도할 것.
+
+### 4. 성능 측정 (Chrome MCP 실측, 2026-07-29)
+
+- **방법**: `main.ts`의 `window.__watch`에 `renderer: handle.renderer`를 추가해(기존 디버그 노출 패턴 그대로 확장) 콘솔에서 `renderer.info`를 직접 읽을 수 있게 했다. `localStorage.setItem('rc-quality','low'|'high')` + `location.reload()`로 품질을 전환하며 측정했다.
+- **드로우콜/삼각형 수**:
+  - low(픽셀비 1, AA 없음, 다이얼 캔버스 0.5배): `calls=891`, `triangles=1,050,696`, `geometries=427`, `textures=8`.
+  - high(픽셀비 2, AA 있음, 다이얼 캔버스 1배): `calls=891`(동일 — 품질 프리셋은 세그먼트 수·픽셀비·AA만 바꿀 뿐 메시 개수는 바꾸지 않는다), `triangles=1,061,256`(헤어스프링·공 튜브 세그먼트가 늘어난 만큼만 증가).
+  - high + 단면 ON(+X 프리셋, 스텐실 캡 포함): `calls=938`(+47, 스텐실 3패스 캡 2세트 + 기즈모 라인), `triangles=1,138,514`, `geometries=431`(+4, 스텐실 캡용 메시).
+  - P0 단계 기록(드로우콜 ~153, 부품 41개)과 비교하면 부품이 41→228(PartEntry 기준)로 5.6배 늘 때 드로우콜은 153→891로 5.8배 늘었다 — 대체로 비례해서 늘었고 폭증은 아니다(InstancedMesh 2개가 보석·나사 239개를 흡수해 준 덕분이 크다).
+- **FPS 측정은 자동화 환경 한계로 신뢰할 수 없었다(정직하게 기록)**: `renderer.info.render.frame` 카운터를 두 시점에서 비교했더니 실제 경과 약 24.6초 동안 프레임이 17회만 증가(약 0.7fps)했다 — 6·7단계 노트와 P5/P8a 노트가 이미 기록한 "Chrome MCP 도구 호출 사이 rAF 스로틀" 현상이 이번에도 그대로 재현됐다(`computer` wait+screenshot을 섞어도 완전히 해소되지 않았다, 이전 기록보다 더 심하게 관측됨). 이 수치를 실제 FPS로 보고하는 것은 정직하지 않다고 판단해 **채택하지 않는다** — 대신 드로우콜·삼각형 수(자동화 도구 개입과 무관하게 정확한 스냅숏)를 성능 지표로 삼는다. 실사용(자동화 없는 일반 브라우저 탭) 환경에서의 FPS는 이번 세션에서 측정하지 못했다.
+- **콘솔 에러 0**: low/high/단면 ON 세 상태 모두 `read_console_messages`로 확인 — 기존 THREE.Clock deprecation 경고 1건 외 에러 없음. 앞면·뒷면 다이얼 스크린샷 육안 확인 — 뒷면 별자리 원판·투르비용 개구부에서 신규 보석(빨간 점)이 실제로 보인다.
+- **드로우콜 회귀 테스트**: `tests/drawCalls.test.ts` 신설. vitest는 headless(WebGL 컨텍스트 없음)라 실제 `renderer.info`를 잴 수 없으므로, `movement.group`+`movement.caseGroup`의 Mesh(InstancedMesh 포함) 개수(헤드리스 실측 402)를 근사치로 삼아 상하한(300~600)만 감시한다. 402가 891보다 작은 이유는 (a) 다이얼 캔버스 메시 2장·세계시 링·별자리 원판·OrbitControls 기즈모 등 `main.ts`가 추가하는 요소가 이 카운트에 없고, (b) 일부 Mesh가 재질 그룹(`addGroup`)별로 여러 드로우콜을 낼 수 있기 때문이다 — 정확한 드로우콜 자체의 회귀 테스트는 브라우저(WebGL)가 필요해 헤드리스로는 원천적으로 불가능하다는 점을 그대로 기록해 둔다(P3 노트의 "스텐실 실제 렌더는 테스트하지 않는다"와 같은 성격의 한계).
+
+### 검증
+
+- 신규 파일: `src/movement/modules/hardware.ts`, `tests/partCount.test.ts`, `tests/drawCalls.test.ts`. 수정 11개 모듈(`motionWorks.ts`/`keyless.ts`/`perpetualCalendar.ts`/`chronograph.ts`/`astro.ts`/`equation.ts`/`hebrewCalendar.ts`/`repeater.ts`/`sonnerie.ts`/`alarm.ts`/`powerReserve.ts`) + `assembly.ts`(로컬 인터페이스 제거·11곳 배선·중복 제거·InstancedMesh 개수 갱신) + `kinematics.ts`(`alarmSettingRad` 게터) + `frontDial.ts`(알람 바늘·월령 숫자 전환) + `backDial.ts`(분점/지점 텍스트 제거) + `main.ts`(`alarmSettingRad` 인자 전달, `__watch.renderer` 노출).
+- 테스트 397개(기존 393 + `partCount` 3 + `drawCalls` 1) + `npm run build`(`tsc --noEmit` 포함) 통과. 브라우저 스모크(Chrome MCP) — 콘솔 에러 0, 앞/뒷면 다이얼 정상 렌더, 단면+스텐실 캡 정상 동작.
+- **알려진 한계(정직하게 기록, README에도 요약)**: (1) 2100년 그레고리 윤년 예외를 48개월 캠이 재현하지 못한다(P4). (2) 히브리력 19년 프로그램 휠 창(5777~5795) 밖에서는 틀린 값을 그대로 표시한다(P7). (3) 정밀 문페이즈는 평균 삭망월이라 진 월령과 최대 ±0.7일(약 4°) 차이난다(P6). (4) 캠 팔로워는 1024샘플(또는 슬롯별) LUT 선형보간이라 이론적으로 미세한 보간 오차가 있다(각 모듈 노트에 오차 수치 기록됨, 대부분 요구 정밀도의 1/50~1/180 수준). (5) 유성 기어의 정확한 3자 상대회전은 근사(캐리어 대비 태양 회전만 반영)다(P9). (6) FPS는 이번 세션에서 신뢰성 있게 측정하지 못했다(위 4항).

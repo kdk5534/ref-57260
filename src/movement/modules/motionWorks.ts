@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { WatchMaterials } from '../../scene/materials';
 import { createGearGeometry } from '../../geometry/involuteGear';
+import { arborJewels, type JewelPlacement } from './hardware';
 import { MechanismGraph, SourceNode, GearNode, meshedAngle, rational } from '../graph';
 import type { PartEntry } from '../assembly';
 
@@ -88,7 +89,12 @@ export interface MotionWorksHandle {
   minuteWheel: THREE.Mesh;
   minutePinion: THREE.Mesh;
   hourWheel: THREE.Mesh;
+  /** 회전 아버(센터·미닛) 상하 보석. assembly가 전역 보석 InstancedMesh에 합친다. */
+  jewels: JewelPlacement[];
 }
+
+/** 모션 웍스 층 z 띠(앞 플레이트 상단 14.8 ~ 앞 다이얼 하단 16.65, P2 노트). */
+const MOTION_WORKS_Z_BAND = { top: 16.6, bottom: 14.85 } as const;
 
 function makeGear(
   teeth: number, thickness: number, mat: THREE.Material,
@@ -143,7 +149,10 @@ export function buildMotionWorks(mats: WatchMaterials): MotionWorksHandle {
   add(MOTION_WORKS_IDS.hourWheel, hourWheel, '아워 휠',
     '캐논 피니언 파이프에 동축으로 끼워진 32날 휠이다. 12시간에 한 바퀴 돌며 시침을 구동한다.', [0, -6, 12]);
 
-  return { group, parts, cannonPinion, minuteWheel, minutePinion, hourWheel };
+  // 회전 아버 2개(센터: 캐논 피니언·아워 휠 동축 / 미닛: 미닛 휠·피니언 동축) 상하 보석.
+  const jewels = arborJewels([c, m], MOTION_WORKS_Z_BAND.top, MOTION_WORKS_Z_BAND.bottom);
+
+  return { group, parts, cannonPinion, minuteWheel, minutePinion, hourWheel, jewels };
 }
 
 /**

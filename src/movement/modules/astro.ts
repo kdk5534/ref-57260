@@ -12,6 +12,7 @@ import { zonedParts } from '../../core/timezone';
 import {
   localSiderealTime, equationOfTime, sunTimes, solarLongitude, moonAge, SYNODIC_MONTH,
 } from '../../core/astronomy';
+import { arborJewels, pivotScrews, type JewelPlacement, type ScrewPlacement } from './hardware';
 
 const TWO_PI = Math.PI * 2;
 const MS_PER_DAY = 86400000;
@@ -615,6 +616,10 @@ export interface AstroWorksHandle {
   camData: { sunrise: SunCamData; sunset: SunCamData };
   /** 오너 도시. */
   city: WorldCity;
+  /** 회전 아버 13개(항성시·문페이즈·연간 휠 트레인 + 문 링) 상하 보석. 도시 변경과 무관하다. */
+  jewels: JewelPlacement[];
+  /** 일출·일몰 팔로워 피벗 고정 나사. */
+  screws: ScrewPlacement[];
 }
 
 /** 동축 스택 그룹(휠 + 다른 슬라이스의 피니언 + 잇는 아버). */
@@ -848,6 +853,20 @@ export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWor
     '문페이즈 원판 위에 리벳으로 박힌 60날 링 기어다. 안지름 6.9mm로 달 돔 두 개를 비껴간다.',
     [0, 14, 26]);
 
+  // 회전 아버 13개(항성시 트레인 7 + 연간 휠 트레인 3 + 문페이즈 감속 3) 상하 보석.
+  const jewels = arborJewels(
+    [P_CENTER, P_DAYRED, P_SOLARDAY, P_SIDWHEEL1, P_SIDDAY, P_SIDMIN1, P_SIDHOUR,
+      P_ANN1, P_ANN2, P_ANNUAL, P_MOONRED, P_MOON_ARBOR, P_MOON_IDLER],
+    ASTRO_SLICE_Z[0] + ASTRO_THICKNESS / 2, ASTRO_SLICE_Z[11] - ASTRO_THICKNESS / 2,
+  );
+  // 문 링(캘린더 층 문 링 평면)은 별도 z 평면이라 따로 상하 보석을 놓는다.
+  jewels.push(
+    { x: MOON_DISC_CENTER.x, y: MOON_DISC_CENTER.y, z: MOON_RING_Z + MOON_RING_THICKNESS, r: 1.0 },
+    { x: MOON_DISC_CENTER.x, y: MOON_DISC_CENTER.y, z: MOON_RING_Z - MOON_RING_THICKNESS, r: 1.0 },
+  );
+  // 일출·일몰 팔로워 피벗 고정 나사(시간방정식 팔로워는 equation.ts가 담당).
+  const screws = pivotScrews([ASTRO_POS.sunriseFollower, ASTRO_POS.sunsetFollower], ASTRO_SLICE_Z[6]);
+
   return {
     group, parts,
     centerPinion, centerArbor,
@@ -858,6 +877,7 @@ export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWor
     sunriseCam, sunriseFollower, sunsetCam, sunsetFollower,
     moonPinion1, moonRedWheel, moonTransferArbor, moonIdler, moonRing,
     camData, city,
+    jewels, screws,
   };
 }
 

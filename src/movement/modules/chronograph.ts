@@ -9,6 +9,7 @@ import {
 import { JumperLeverNode } from './perpetualCalendar';
 import type { PartEntry } from '../assembly';
 import type { Chronograph } from '../../core/chronograph';
+import { arborJewels, pivotScrews, type JewelPlacement, type ScrewPlacement } from './hardware';
 
 const TWO_PI = Math.PI * 2;
 const DEG2RAD = Math.PI / 180;
@@ -942,6 +943,10 @@ export interface ChronographHandle {
   hourHeart: THREE.Mesh;
   hourJumper: THREE.Group;
   resetHammer: THREE.Group;
+  /** 회전 아버 11개(전달 트레인 4 + 클러치·크로노 센터·분/시 카운터·역행 랙 2) 상하 보석. */
+  jewels: JewelPlacement[];
+  /** 레버·점퍼·해머 피벗 고정 나사. */
+  screws: ScrewPlacement[];
 }
 
 /**
@@ -1204,6 +1209,19 @@ export function buildChronographWorks(mats: WatchMaterials): ChronographHandle {
     '정지할 때 크로노 센터 휠의 테를 눌러 잡는 블로킹 레버다. 클러치가 빠지는 순간 물려서 초침이 관성으로 흐르지 않게 한다.',
     [-8, 8, -18]);
 
+  // 회전 아버 11개(전달 트레인 4 + 클러치·크로노 센터·분/시 카운터·역행 랙 2) 상하 보석.
+  const jewels = arborJewels(
+    [P.fourthArbor, P.transmissionA, P.transmissionC, P.transmissionD, P.drivingArbor,
+      P.clutchWheel, P.chronoCenter, P.minuteCounter, P.hourCounter, P.mainRack, P.splitRack],
+    S.s1 + CHRONO_THICKNESS, S.s6 - CHRONO_THICKNESS,
+  );
+  // 브레이크·해머·집게·아이솔레이터·롤러·점퍼 피벗 고정 나사.
+  const screws = pivotScrews(
+    [P.brakePivot, P.hammerPivot, P.clampLeftPivot, P.clampRightPivot,
+      P.isolatorPivot, P.rollerPivot, P.minuteJumper, P.hourJumper],
+    S.s4,
+  );
+
   return {
     group, parts,
     driveWheel, transmissionA, transmissionC, transmissionD, drivingWheel,
@@ -1213,6 +1231,7 @@ export function buildChronographWorks(mats: WatchMaterials): ChronographHandle {
     clampLeft, clampRight, isolator,
     minuteStar, minuteHeart, minuteJumper, hourFinger,
     hourStar, hourHeart, hourJumper, resetHammer: hammer,
+    jewels, screws,
   };
 }
 

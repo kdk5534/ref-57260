@@ -8,6 +8,7 @@ import {
 } from '../graph';
 import type { PartEntry } from '../assembly';
 import type { CrownPosition } from '../../core/timeEngine';
+import { arborJewels, type JewelPlacement } from './hardware';
 
 const TWO_PI = Math.PI * 2;
 
@@ -200,6 +201,8 @@ export interface PowerReserveHandle {
   striking: DifferentialAssembly;
   alarm: DifferentialAssembly;
   crownCam: THREE.Mesh;
+  /** 회전 아버 4개(차동 3세트 + 크라운 캠) 상하 보석. */
+  jewels: JewelPlacement[];
 }
 
 /** 인카블록 완충 지지 1개(리라 스프링 근사 링 + 캡 주얼). */
@@ -287,7 +290,14 @@ export function buildPowerReserve(mats: WatchMaterials, tourbillonGroup: THREE.G
     '투르비용 밸런스 축 하단의 충격 완충 지지대다. 상단과 대칭으로 축 양끝을 보호한다.',
     [0, 0, -6], 'A');
 
-  return { group, parts, movement, striking, alarm, crownCam };
+  // 회전 아버 4개(차동 3세트 + 크라운 캠) 상하 보석. 차동 세트는 태양·유성·링이 동축이라
+  // 스택 전체를 하나의 아버로 보고 위아래에 보석 1개씩 둔다.
+  const jewels = arborJewels(
+    [PR_CENTERS.movement, PR_CENTERS.striking, PR_CENTERS.alarm, CROWN_CAM_POS],
+    PR_Z.ring + PR_THICKNESS, PR_Z.sun - PR_THICKNESS,
+  );
+
+  return { group, parts, movement, striking, alarm, crownCam, jewels };
 }
 
 // ────────────────────────────────────────────────────────────────────────────

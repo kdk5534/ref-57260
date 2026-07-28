@@ -3,8 +3,6 @@ import * as THREE from 'three';
 import { WatchMaterials } from '../scene/materials';
 import { AppState } from '../appState';
 import { createHand, valueToAngleDeg, HandStyle } from '../geometry/hands';
-import { seasonInfo } from '../core/astronomy';
-import { zonedParts } from '../core/timezone';
 import type { CalendarReadout } from '../movement/modules/perpetualCalendar';
 import { initialCalendarReadout } from '../movement/modules/perpetualCalendar';
 import type { AstroReadout } from '../movement/modules/astro';
@@ -150,7 +148,7 @@ function drawStarDisc(c: DialCanvas): void {
   }
 }
 
-export function createBackDial(mats: WatchMaterials, app: AppState, canvasScale = 1): DialHandle {
+export function createBackDial(mats: WatchMaterials, _app: AppState, canvasScale = 1): DialHandle {
   const outer = new THREE.Group();
   outer.name = 'backDial';
   outer.rotation.y = Math.PI; // 캔버스는 정상 방향으로 그리고, 메시를 뒤집어 배치한다.
@@ -280,10 +278,9 @@ export function createBackDial(mats: WatchMaterials, app: AppState, canvasScale 
     drawText(c, -30, -24, `W${pad2(g.isoWeek)}`, { font: `${Math.round(c.sizePx * 0.0085)}px sans-serif`, color: '#c9d0f0' });
     drawText(c, 30, -24, `d${g.dayOfWeek}`, { font: `${Math.round(c.sizePx * 0.0085)}px sans-serif`, color: '#c9d0f0' });
 
-    // [54] 다음 분점/지점 날짜 (황도·계절 기호 자체는 별자리 원판에 그려 함께 회전한다).
-    const season = seasonInfo(app.engine.now);
-    const nextEventParts = zonedParts(season.nextEventDate, app.ownerCity.timeZone);
-    drawText(c, -27, 26, `다음${season.nextEvent === 'equinox' ? '분점' : '지점'} ${nextEventParts.month}/${nextEventParts.day}`, { font: `${Math.round(c.sizePx * 0.0062)}px sans-serif`, color: '#8a97c9' });
+    // [54] 다음 분점/지점 날짜 텍스트는 제거했다 — 기구(연간 휠)는 위상만 알 뿐 달력 날짜를
+    // 모르므로 기계적으로 표시할 수 없는 항목이다(근거: context-notes.md P10 절 참고).
+    // 계절 이름·황도 경계는 이미 연간 휠 비균등 눈금(황도 서브다이얼)으로 기계화돼 있다.
 
     // [56] 연도 창.
     drawCircle(c, 0, -36, 3.5, { color: '#c9a227', lineWidth: 0.3 });

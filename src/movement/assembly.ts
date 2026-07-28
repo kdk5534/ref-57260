@@ -21,6 +21,7 @@ import { buildSonnerie, SonnerieHandle } from './modules/sonnerie';
 import { buildAlarm, AlarmHandle } from './modules/alarm';
 import { buildPowerReserve, PowerReserveHandle } from './modules/powerReserve';
 import { DEFAULT_OWNER_CITY } from '../core/cities';
+import { dedupeJewels, dedupeScrews, type JewelPlacement, type ScrewPlacement } from './modules/hardware';
 
 export interface PartEntry {
   id: string;
@@ -153,9 +154,6 @@ function makeGear(
   });
   return new THREE.Mesh(geo, mat);
 }
-
-interface ScrewPlacement { x: number; y: number; z: number; back?: boolean }
-interface JewelPlacement { x: number; y: number; z: number; r: number }
 
 export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOptions = {}): MovementHandle {
   const group = new THREE.Group();
@@ -462,6 +460,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   const motionWorks = buildMotionWorks(mats);
   group.add(motionWorks.group);
   parts.push(...motionWorks.parts);
+  jewels.push(...motionWorks.jewels);
 
   // ── 8-c. 키리스 웍스 + 라체·클릭 ──────────────────────────────────────
   // 클릭은 각 배럴의 기존 래칫 휠(24날) 옆에 붙는다. 래칫 z는 createBarrel의 배치 규칙과 같다.
@@ -495,57 +494,79 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   const keyless = buildKeylessWorks(mats, clickSpecs);
   group.add(keyless.group);
   parts.push(...keyless.parts);
+  jewels.push(...keyless.jewels);
+  screws.push(...keyless.screws);
 
   // ── 8-d. 퍼페추얼 캘린더 기구 (앞 플레이트와 캘린더 디스크 사이 z 11.7~13.2 층) ──
   const perpetualCalendar = buildPerpetualCalendar(mats);
   group.add(perpetualCalendar.group);
   parts.push(...perpetualCalendar.parts);
+  jewels.push(...perpetualCalendar.jewels);
+  screws.push(...perpetualCalendar.screws);
 
   // ── 8-e. 라트라팡트 크로노그래프 기구 (트레인 브릿지와 뒤 플레이트 사이 z -11.5~-13.2 층) ──
   const chronoWorks = buildChronographWorks(mats);
   group.add(chronoWorks.group);
   parts.push(...chronoWorks.parts);
+  jewels.push(...chronoWorks.jewels);
+  screws.push(...chronoWorks.screws);
 
   // ── 8-f. 천문 기구 (뒤 플레이트와 뒤 다이얼 사이 z -15.0 ~ -16.43 층) ──
   const astroWorks = buildAstroWorks(mats, DEFAULT_OWNER_CITY);
   group.add(astroWorks.group);
   parts.push(...astroWorks.parts);
+  jewels.push(...astroWorks.jewels);
+  screws.push(...astroWorks.screws);
 
   // ── 8-g. 시간방정식 기구 (같은 층 최하단 슬라이스) ────────────────────
   const equationWorks = buildEquationWorks(mats);
   group.add(equationWorks.group);
   parts.push(...equationWorks.parts);
+  jewels.push(...equationWorks.jewels);
+  screws.push(...equationWorks.screws);
 
   // ── 8-h. 히브리력 기구 (앞 플레이트와 앞 다이얼 사이 z 15.5 ~ 16.55 층) ──
   const hebrewCalendar = buildHebrewCalendar(mats);
   group.add(hebrewCalendar.group);
   parts.push(...hebrewCalendar.parts);
+  jewels.push(...hebrewCalendar.jewels);
+  screws.push(...hebrewCalendar.screws);
 
   // ── 8-i. 미닛 리피터 기구 (배럴 브릿지와 캘린더 디스크 사이 앞쪽 타격 층 z 9.9 ~ 11.48) ──
   const repeater = buildRepeater(mats);
   group.add(repeater.group);
   parts.push(...repeater.parts);
+  jewels.push(...repeater.jewels);
+  screws.push(...repeater.screws);
 
   // ── 8-j. 그랑/쁘띠 소네리 기구 (같은 타격 층의 좌측 반원 + 시 타격 계열) ──
   const sonnerie = buildSonnerie(mats);
   group.add(sonnerie.group);
   parts.push(...sonnerie.parts);
+  jewels.push(...sonnerie.jewels);
+  screws.push(...sonnerie.screws);
 
   // ── 8-k. 알람 기구 (같은 타격 층, 알람 배럴(25,-8) 인근 + 우상단 세팅/릴리즈 클러스터) ──
   const alarm = buildAlarm(mats);
   group.add(alarm.group);
   parts.push(...alarm.parts);
+  jewels.push(...alarm.jewels);
+  screws.push(...alarm.screws);
 
   // ── 8-l. 파워리저브 유성 차동 3세트 + 크라운 위치 캠 + 인카블록 2개 ──
   const powerReserve = buildPowerReserve(mats, tourbillon.group);
   group.add(powerReserve.group);
   parts.push(...powerReserve.parts);
+  jewels.push(...powerReserve.jewels);
 
   // ── 9. 나사·보석 인스턴스 ─────────────────────────────────────────────
+  // 여러 모듈이 공유 아버(예: 배럴 래칫)에 보석을 겹쳐 넣을 수 있어 좌표 단위로 중복을 제거한다.
+  const dedupedJewels = dedupeJewels(jewels);
+  const dedupedScrews = dedupeScrews(screws);
   const screwGeo = createScrewGeometry(0.95, 2.4);
-  const screwMesh = new THREE.InstancedMesh(screwGeo, mats.steel, screws.length);
+  const screwMesh = new THREE.InstancedMesh(screwGeo, mats.steel, dedupedScrews.length);
   const tmp = new THREE.Object3D();
-  screws.forEach((s, i) => {
+  dedupedScrews.forEach((s, i) => {
     tmp.position.set(s.x, s.y, s.z);
     tmp.rotation.set(s.back ? Math.PI : 0, 0, (i * 1.7) % Math.PI);
     tmp.scale.setScalar(1);
@@ -557,15 +578,15 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   screwMesh.frustumCulled = false;
   group.add(screwMesh);
   add('screws', screwMesh, '고정 나사 세트',
-    `플레이트와 브릿지를 고정하는 일자 홈 나사 ${screws.length}개다. 인스턴싱으로 한 번에 그린다.`,
+    `플레이트·브릿지·레버·점퍼 피벗을 고정하는 일자 홈 나사 ${dedupedScrews.length}개다. 인스턴싱으로 한 번에 그린다.`,
     [0, 0, 30], 'base');
 
   const jewelProto = createJewel(1, { ruby: mats.ruby, gold: mats.gold });
   const stoneGeo = (jewelProto.children[0] as THREE.Mesh).geometry.clone().rotateX(Math.PI / 2);
   const chatonGeo = (jewelProto.children[1] as THREE.Mesh).geometry.clone();
-  const jewelStones = new THREE.InstancedMesh(stoneGeo, mats.ruby, jewels.length);
-  const jewelChatons = new THREE.InstancedMesh(chatonGeo, mats.gold, jewels.length);
-  jewels.forEach((j, i) => {
+  const jewelStones = new THREE.InstancedMesh(stoneGeo, mats.ruby, dedupedJewels.length);
+  const jewelChatons = new THREE.InstancedMesh(chatonGeo, mats.gold, dedupedJewels.length);
+  dedupedJewels.forEach((j, i) => {
     tmp.position.set(j.x, j.y, j.z);
     tmp.rotation.set(0, 0, 0);
     tmp.scale.setScalar(j.r);
@@ -581,7 +602,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   jewelGroup.add(jewelStones, jewelChatons);
   group.add(jewelGroup);
   add('jewels', jewelGroup, '루비 보석 베어링 세트',
-    `기어 피벗을 받치는 루비 보석 ${jewels.length}개다. 골드 샤통 링에 물려 있다.`, [0, 0, 22], 'base');
+    `회전 아버마다 상하로 박은 루비 보석 ${dedupedJewels.length}개다. 골드 샤통 링에 물려 있다.`, [0, 0, 22], 'base');
 
   // ── 10. 케이스 ────────────────────────────────────────────────────────
   const band = createCaseBand(49, 30, mats.whiteGold);

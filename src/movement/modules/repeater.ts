@@ -11,6 +11,7 @@ import {
   MOTION_WORKS_IDS, MOTION_WORKS_TEETH, HOUR_WHEEL_PHASE,
 } from './motionWorks';
 import { StrikingEngine, type StrikeEvent } from '../../core/striking';
+import { arborJewels, pivotScrews, type JewelPlacement, type ScrewPlacement } from './hardware';
 
 const TWO_PI = Math.PI * 2;
 
@@ -783,6 +784,10 @@ export interface RepeaterHandle {
   slide: THREE.Group;
   triggerLever: THREE.Group;
   allOrNothing: THREE.Group;
+  /** 회전 아버 7개(구동·쿼터·시 이송·시 스네일·팔레트 3) 상하 보석. */
+  jewels: JewelPlacement[];
+  /** 랙 3개·슬라이드·트리거·올오어나씽 피벗 고정 나사. */
+  screws: ScrewPlacement[];
 }
 
 /** 스네일 반지름 함수(칸 번호 → 반지름 mm). 지오메트리와 노드가 같은 식을 쓴다. */
@@ -1010,6 +1015,19 @@ export function buildRepeater(mats: WatchMaterials): RepeaterHandle {
     '슬라이드를 끝까지 밀지 않으면 타격 트레인을 붙잡아 아예 울리지 않게 하는 안전 장치다. 절반만 밀어 시각을 잘못 알리는 일을 원천적으로 막는다.',
     [18, -24, 26]);
 
+  // 회전 아버 7개(구동·쿼터·시 이송·시 스네일·팔레트 3) 상하 보석.
+  const jewels = arborJewels(
+    [REP_POS.drive, REP_POS.quarterArbor, REP_POS.hourIndex, REP_POS.hourSnail,
+      REP_POS.hourPallet, REP_POS.quarterPallet, REP_POS.minutePallet],
+    S.s1 + REP_THICKNESS, S.s8 - REP_THICKNESS,
+  );
+  // 랙 3개·슬라이드·트리거 레버·올오어나씽 피벗 고정 나사.
+  const screws = pivotScrews(
+    [REP_POS.hourRack, REP_POS.quarterRack, REP_POS.minuteRack,
+      REP_POS.slide, REP_POS.trigger, REP_POS.allOrNothing],
+    S.s8,
+  );
+
   return {
     group, parts,
     driveWheel, quarterArborWheel,
@@ -1022,6 +1040,7 @@ export function buildRepeater(mats: WatchMaterials): RepeaterHandle {
     slide: slide.driven,
     triggerLever: triggerLever.driven,
     allOrNothing: allOrNothing.driven,
+    jewels, screws,
   };
 }
 

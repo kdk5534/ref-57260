@@ -4,6 +4,7 @@ import { WatchMaterials } from '../../scene/materials';
 import { createGearGeometry } from '../../geometry/involuteGear';
 import { meshedAngle } from '../graph';
 import type { PartEntry } from '../assembly';
+import { arborJewels, pivotScrews, type JewelPlacement, type ScrewPlacement } from './hardware';
 
 /** 키리스 웍스 공통 모듈(mm). */
 export const KEYLESS_MODULE = 0.5;
@@ -119,6 +120,10 @@ export interface KeylessHandle {
   /** 0=감기, 1=세팅. 테스트/디버그용. */
   readonly clutchProgress: number;
   update(input: KeylessInput): void;
+  /** 회전 아버(스템·크라운 휠·전달 휠·라체 휠·세팅 휠 1/2) 상하 보석. */
+  jewels: JewelPlacement[];
+  /** 요크·세팅 레버·클릭 4세트 피벗 고정 나사. */
+  screws: ScrewPlacement[];
 }
 
 function makeGear(
@@ -332,6 +337,7 @@ export function buildKeylessWorks(mats: WatchMaterials, clickSpecs: readonly Cli
   // ── 6. 클릭(폴) + 클릭 스프링 ─────────────────────────────────────────
   interface ClickRig { pivot: THREE.Group; teeth: number }
   const clickRigs: ClickRig[] = [];
+  const clickPivots: Array<{ x: number; y: number; z: number }> = [];
   for (const spec of clickSpecs) {
     const armLength = spec.radius * 0.55 + 1.4;
     const pivotX = spec.center.x + (spec.radius + armLength * 0.72) * Math.cos(spec.bearing);
@@ -359,6 +365,7 @@ export function buildKeylessWorks(mats: WatchMaterials, clickSpecs: readonly Cli
       [pivotX * 0.35, pivotY * 0.35, spec.z > 0 ? 10 : -10], spec.groupId);
 
     clickRigs.push({ pivot, teeth: spec.teeth });
+    clickPivots.push({ x: pivotX, y: pivotY, z: spec.z + (spec.z > 0 ? 0.4 : -0.4) });
   }
 
   // ── 7. 구동 상태 ──────────────────────────────────────────────────────
@@ -406,9 +413,29 @@ export function buildKeylessWorks(mats: WatchMaterials, clickSpecs: readonly Cli
   applyWinding();
   applySetting();
 
+  // 회전 아버(스템·크라운 휠·전달 휠·라체 휠) 상하 보석 — KEYLESS_Z 평면 위아래.
+  const jewels: JewelPlacement[] = arborJewels(
+    [{ x: STEM_X, y: P.windingPinionY }, P.crownWheel, P.intermediateWheel, P.ratchetWheel],
+    KEYLESS_Z + 1.0, KEYLESS_Z - 1.0,
+  );
+  // 세팅 휠 1은 KEYLESS_Z~SETTING_UPPER_Z를 잇는 긴 아버라 양 끝에, 세팅 휠 2는 다이얼 쪽 평면에 얹는다.
+  jewels.push(
+    { x: P.settingWheel1.x, y: P.settingWheel1.y, z: SETTING_UPPER_Z + 0.3, r: 1.0 },
+    { x: P.settingWheel1.x, y: P.settingWheel1.y, z: KEYLESS_Z - 1.0, r: 1.0 },
+    { x: P.settingWheel2.x, y: P.settingWheel2.y, z: SETTING_UPPER_Z + 0.4, r: 1.0 },
+    { x: P.settingWheel2.x, y: P.settingWheel2.y, z: SETTING_UPPER_Z - 0.4, r: 1.0 },
+  );
+  // 요크·세팅 레버 피벗 + 클릭 4세트 피벗 고정 나사.
+  const screws: ScrewPlacement[] = [
+    ...pivotScrews([{ x: -2.6, y: 29.2 }, { x: 2.6, y: 29.6 }], KEYLESS_Z - 1.5),
+    ...clickPivots.map((p) => ({ x: p.x, y: p.y, z: p.z, back: p.z < 0 })),
+  ];
+
   const handle: KeylessHandle = {
     group,
     parts,
+    jewels,
+    screws,
     get clutchProgress(): number {
       return progress;
     },

@@ -167,4 +167,11 @@
 - [x] `?showcase=alarm`, 신규 부품 19개(알람 7 + 파워리저브 12, 총 228), 테스트 393개 + 빌드 통과
 
 ## P10: 마무리 (sonnet/haiku)
-- [ ] 전 표시 mechanical 전환, digital 폴백 제거, 부품 수 집계, low/high FPS 측정, 문서
+- [x] 알람 설정 바늘 2개를 알람 세팅 디스크 각도(`kinematics.alarmSettingRad`) 출력으로 전환
+- [x] "다음 분점/지점 날짜" 텍스트 제거 (기구가 알 수 없는 정보, 근거를 context-notes.md에 기록)
+- [x] frontDial/backDial/panel 전수 감사 — moonAge 직접 호출 2곳도 발견해 astro.moonAgeDays로 전환. core 직접 읽기 경로 0건
+- [x] 보석 InstancedMesh 17→158개, 나사 InstancedMesh 34→81개 (11개 모듈 전부 실제 아버·피벗 좌표에서 확장, `modules/hardware.ts` 공용 헬퍼 + 좌표 중복 제거)
+- [x] 물리 부품 수 집계 테스트(`tests/partCount.test.ts`) — 그룹별 표 + 합계 644개(목표 600~900 안), context-notes.md·README.md에 표 기록
+- [x] Chrome MCP 성능 실측 — low/high 드로우콜 891(동일), 단면+스텐실 캡 938, FPS는 자동화 rAF 스로틀로 신뢰 불가(정직하게 기록). 드로우콜 근사 회귀 테스트(`tests/drawCalls.test.ts`) 추가
+- [x] README.md 갱신(부품 수 표·성능 수치·알려진 한계), checklist.md 전부 체크
+- [x] 테스트 397개(기존 393 + 신규 4) + `npm run build`(`tsc --noEmit` 포함) + 브라우저 스모크(콘솔 에러 0, 앞/뒷면 정상) 통과

@@ -9,14 +9,13 @@ import {
   RETRO_MAIN_START_DEG, RETRO_SPLIT_START_DEG, RETRO_SPAN_DEG,
   type ChronoReadout,
 } from '../movement/modules/chronograph';
-import type { AstroReadout } from '../movement/modules/astro';
+import { initialAstroReadout, type AstroReadout } from '../movement/modules/astro';
 import {
   initialHebrewReadout, type HebrewReadout,
 } from '../movement/modules/hebrewCalendar';
 import type { PowerReserveReadout } from '../movement/modules/powerReserve';
 import { zonedParts } from '../core/timezone';
 import { cityTime } from '../core/cities';
-import { moonAge } from '../core/astronomy';
 import { WORLD_CITIES } from '../core/cities';
 import {
   createDialCanvas, createDiscGeometry, makeTexture, drawTicks, drawCircle, fillCircle,
@@ -33,11 +32,12 @@ export interface DialHandle {
    * astro/equationMinutes는 천문·시간방정식 기구 출력이다 — 앞면 다이얼은 쓰지 않는다.
    * hebrew는 235슬롯 메토닉 프로그램 휠이 만든 히브리력 표시값이다 — 뒷면 다이얼은 쓰지 않는다.
    * powerReserve는 파워리저브 유성 차동 3세트의 링 기어 출력이다(값 자체는 timeEngine.xxxReserve와 같다).
+   * alarmSettingRad는 알람 세팅 디스크(12h 스네일 캠) 각도(rad)다 — 알람 설정 바늘 2개가 여기서 읽는다.
    */
   update(
     app: AppState, dtSeconds: number, hands: HandAngles, calendar: CalendarReadout,
     chrono: ChronoReadout, astro: AstroReadout, equationMinutes: number,
-    hebrew: HebrewReadout, powerReserve: PowerReserveReadout,
+    hebrew: HebrewReadout, powerReserve: PowerReserveReadout, alarmSettingRad: number,
   ): void;
   /** 도시 변경 등 재드로우 키에 반영되지 않는 상태 변경 후 강제로 캔버스를 다시 그린다. */
   forceRedraw(): void;
@@ -192,6 +192,8 @@ export function createFrontDial(mats: WatchMaterials, app: AppState, canvasScale
   let hebrewValues: HebrewReadout = initialHebrewReadout();
   // 파워리저브 게이지 3개는 차동 링 기어 출력이다(값은 timeEngine.xxxReserve와 같다).
   let powerReserveValues: PowerReserveReadout = { movement: 1, striking: 1, alarm: 1 };
+  // 월령 숫자는 천문 기구(연간 문 링 기어) 출력이다. redraw()가 클로저로 읽는다.
+  let astroValues: AstroReadout = initialAstroReadout();
 
   function redraw(): void {
     const c = mainCanvas;
@@ -299,8 +301,8 @@ export function createFrontDial(mats: WatchMaterials, app: AppState, canvasScale
     drawCircle(c, MOON_WINDOW.x, MOON_WINDOW.y, MOON_WINDOW.r, { color: '#8a6a1c', lineWidth: 0.35 });
     for (const w of DECORATIVE_WINDOWS) drawCircle(c, w.x, w.y, w.r, { color: '#8a8478', lineWidth: 0.25 });
 
-    // [37] 월령 숫자.
-    const age = moonAge(app.engine.now);
+    // [37] 월령 숫자 — 천문 기구(연간 문 링 기어) 각도에서 되읽은 값.
+    const age = astroValues.moonAgeDays;
     drawText(c, MOON_WINDOW.x, MOON_WINDOW.y - MOON_WINDOW.r - 1.6, `${age.toFixed(1)}d`, { font: `${Math.round(c.sizePx * 0.009)}px sans-serif`, color: '#4a4a4a' });
 
     dialTexture.needsUpdate = true;
@@ -311,11 +313,12 @@ export function createFrontDial(mats: WatchMaterials, app: AppState, canvasScale
   function update(
     appState: AppState, _dt: number, hands: HandAngles,
     _calendar: CalendarReadout, chrono: ChronoReadout,
-    _astro: AstroReadout, _equationMinutes: number, hebrew: HebrewReadout,
-    powerReserve: PowerReserveReadout,
+    astro: AstroReadout, _equationMinutes: number, hebrew: HebrewReadout,
+    powerReserve: PowerReserveReadout, alarmSettingRad: number,
   ): void {
     hebrewValues = hebrew;
     powerReserveValues = powerReserve;
+    astroValues = astro;
     const engine = appState.engine;
     const now = engine.now;
     const localHour = zonedParts(now, appState.ownerCity.timeZone);
@@ -340,8 +343,10 @@ export function createFrontDial(mats: WatchMaterials, app: AppState, canvasScale
     chronoSecLeft.rotation.z = chrono.secondRad;
     splitSecRight.rotation.z = chrono.splitRad;
 
-    setHandAngle(alarmHourHand, valueToAngleDeg((appState.alarm.hour % 12) + appState.alarm.minute / 60, 0, 12, 0, 360));
-    setHandAngle(alarmMinuteHand, valueToAngleDeg(appState.alarm.minute, 0, 60, 0, 360));
+    // 알람 설정 바늘 2개는 알람 세팅 디스크(12h 스네일 캠) 각도에서 되읽는다.
+    const alarmH12 = (((-alarmSettingRad / (2 * Math.PI)) * 12) % 12 + 12) % 12;
+    setHandAngle(alarmHourHand, valueToAngleDeg(alarmH12, 0, 12, 0, 360));
+    setHandAngle(alarmMinuteHand, valueToAngleDeg((alarmH12 * 60) % 60, 0, 60, 0, 360));
 
     const modeIndex = appState.striking.config.mode === 'grande' ? 0 : appState.striking.config.mode === 'petite' ? 1 : 2;
     setHandAngle(sonnerieHand, -55 + modeIndex * 55);
@@ -351,7 +356,7 @@ export function createFrontDial(mats: WatchMaterials, app: AppState, canvasScale
     // 캔버스 — 값 변화 시에만.
     const keyData: DynamicKeyData = {
       hebrewKey: `${hebrew.year}-${hebrew.monthName}-${hebrew.day}`,
-      moonAgeRounded: Math.round(moonAge(now) * 20) / 20,
+      moonAgeRounded: Math.round(astro.moonAgeDays * 20) / 20,
       chronoRunning: appState.chrono.running,
       splitLocked: appState.chrono.splitLocked,
       alarmEnabled: appState.alarm.enabled,
