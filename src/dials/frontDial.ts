@@ -5,6 +5,10 @@ import { AppState } from '../appState';
 import { createHand, valueToAngleDeg, HandStyle } from '../geometry/hands';
 import { HandAngles } from '../movement/modules/motionWorks';
 import type { CalendarReadout } from '../movement/modules/perpetualCalendar';
+import {
+  RETRO_MAIN_START_DEG, RETRO_SPLIT_START_DEG, RETRO_SPAN_DEG,
+  type ChronoReadout,
+} from '../movement/modules/chronograph';
 import { zonedParts } from '../core/timezone';
 import { cityTime } from '../core/cities';
 import { hebrewInfo, nextYomKippur } from '../core/hebrew';
@@ -21,8 +25,9 @@ export interface DialHandle {
    * 매 프레임 호출. 값이 바뀐 때만 캔버스를 다시 그린다.
    * hands는 모션 웍스가 만든 레귤레이터 시/분침 회전각(rad)이다 — 뒷면 다이얼은 쓰지 않는다.
    * calendar는 퍼페추얼 캘린더 스타 휠 각도에서 되읽은 표시값이다 — 앞면 다이얼은 쓰지 않는다.
+   * chrono는 크로노그래프 기구(역행 랙·카운터 스타)가 만든 바늘 각도다 — 뒷면 다이얼은 쓰지 않는다.
    */
-  update(app: AppState, dtSeconds: number, hands: HandAngles, calendar: CalendarReadout): void;
+  update(app: AppState, dtSeconds: number, hands: HandAngles, calendar: CalendarReadout, chrono: ChronoReadout): void;
   /** 도시 변경 등 재드로우 키에 반영되지 않는 상태 변경 후 강제로 캔버스를 다시 그린다. */
   forceRedraw(): void;
 }
@@ -223,9 +228,9 @@ export function createFrontDial(mats: WatchMaterials, app: AppState, canvasScale
     drawCircle(c, CHRONO_HR_C.x, CHRONO_HR_C.y, CHRONO_HR_C.r, { color: '#5a5a5a', lineWidth: 0.3 });
     drawTicks(c, CHRONO_HR_C.x, CHRONO_HR_C.y, CHRONO_HR_C.r - 0.5, CHRONO_HR_C.r - 1.5, 0, 330, 11, true, { color: '#3a3a3a', lineWidth: 0.2 });
     drawText(c, CHRONO_HR_C.x, CHRONO_HR_C.y - CHRONO_HR_C.r - 1.4, '12 H', { font: `${Math.round(c.sizePx * 0.009)}px sans-serif`, color: '#6a6a6a' });
-    // 더블 역행 스케일.
-    drawTicks(c, RETRO_PIVOT.x, RETRO_PIVOT.y, 8.6, 7.4, 135, 225, 12, true, { color: '#7a1c1c', lineWidth: 0.22, majorEvery: 6, majorLineWidth: 0.4 });
-    drawTicks(c, RETRO_PIVOT.x, RETRO_PIVOT.y, 8.6, 7.4, 315, 405, 12, true, { color: '#1c3a7a', lineWidth: 0.22, majorEvery: 6, majorLineWidth: 0.4 });
+    // 더블 역행 스케일. 시작각·폭은 역행 랙 기구(movement/modules/chronograph.ts)와 같은 상수를 쓴다.
+    drawTicks(c, RETRO_PIVOT.x, RETRO_PIVOT.y, 8.6, 7.4, RETRO_MAIN_START_DEG, RETRO_MAIN_START_DEG + RETRO_SPAN_DEG, 12, true, { color: '#7a1c1c', lineWidth: 0.22, majorEvery: 6, majorLineWidth: 0.4 });
+    drawTicks(c, RETRO_PIVOT.x, RETRO_PIVOT.y, 8.6, 7.4, RETRO_SPLIT_START_DEG, RETRO_SPLIT_START_DEG + RETRO_SPAN_DEG, 12, true, { color: '#1c3a7a', lineWidth: 0.22, majorEvery: 6, majorLineWidth: 0.4 });
 
     // [20-23] 크로노 상태.
     const stateText = app.chrono.running ? '작동' : '대기';
@@ -290,7 +295,10 @@ export function createFrontDial(mats: WatchMaterials, app: AppState, canvasScale
 
   redraw();
 
-  function update(appState: AppState, _dt: number, hands: HandAngles): void {
+  function update(
+    appState: AppState, _dt: number, hands: HandAngles,
+    _calendar: CalendarReadout, chrono: ChronoReadout,
+  ): void {
     const engine = appState.engine;
     const now = engine.now;
     const localHour = zonedParts(now, appState.ownerCity.timeZone);
@@ -309,10 +317,11 @@ export function createFrontDial(mats: WatchMaterials, app: AppState, canvasScale
     setHandAngle(secondCityMinuteHand, valueToAngleDeg(secCity.minute, 0, 60, 0, 360));
     dayNightMat.color.set(secCity.isDay ? 0xd8b03a : 0x1c2440);
 
-    setHandAngle(chronoMinHand, valueToAngleDeg(appState.chrono.minuteCounter, 0, 60, 0, 360));
-    setHandAngle(chronoHrHand, valueToAngleDeg(appState.chrono.hourCounter, 0, 12, 0, 360));
-    setHandAngle(chronoSecLeft, valueToAngleDeg(appState.chrono.chronoSecond, 0, 60, 135, 225));
-    setHandAngle(splitSecRight, valueToAngleDeg(appState.chrono.splitSecond, 0, 60, 315, 405));
+    // 크로노 바늘 4개는 기구 출력(역행 랙 각도·카운터 스타 각도)이 직접 돌린다.
+    chronoMinHand.rotation.z = chrono.minuteRad;
+    chronoHrHand.rotation.z = chrono.hourRad;
+    chronoSecLeft.rotation.z = chrono.secondRad;
+    splitSecRight.rotation.z = chrono.splitRad;
 
     setHandAngle(alarmHourHand, valueToAngleDeg((appState.alarm.hour % 12) + appState.alarm.minute / 60, 0, 12, 0, 360));
     setHandAngle(alarmMinuteHand, valueToAngleDeg(appState.alarm.minute, 0, 60, 0, 360));

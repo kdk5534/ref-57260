@@ -1,0 +1,1398 @@
+// 하트캠·수평 클러치·집게·아이솔레이터·역행 랙으로 이루어진 라트라팡트 크로노그래프 기구 모듈.
+import * as THREE from 'three';
+import { WatchMaterials } from '../../scene/materials';
+import { createGearGeometry } from '../../geometry/involuteGear';
+import {
+  MechanismGraph, GearNode, CamFollowerNode, StateLeverNode, smoothStep,
+  requireInput, type CamProfile, type EvalContext, type MechanismNode, type OutputChannel,
+} from '../graph';
+import { JumperLeverNode } from './perpetualCalendar';
+import type { PartEntry } from '../assembly';
+import type { Chronograph } from '../../core/chronograph';
+
+const TWO_PI = Math.PI * 2;
+const DEG2RAD = Math.PI / 180;
+
+/** 각도를 [0, 2π)로 감는다. */
+function wrap2pi(a: number): number {
+  return ((a % TWO_PI) + TWO_PI) % TWO_PI;
+}
+
+/** 각도를 (-π, π]로 감는다. 하트캠 최단 경로 판정에 쓴다. */
+export function wrapPi(a: number): number {
+  const w = wrap2pi(a);
+  return w > Math.PI ? w - TWO_PI : w;
+}
+
+function clamp01(t: number): number {
+  return t < 0 ? 0 : t > 1 ? 1 : t;
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// 1. 상태 모델 — core/chronograph.ts 상태 + 전환 시각
+// ────────────────────────────────────────────────────────────────────────────
+
+/**
+ * 기구가 보는 크로노그래프 상태.
+ * split은 "라트라팡트 집게가 물린 상태"라 실물에서는 running과 겹치지만,
+ * 컬럼 휠 3개가 만드는 레버 조합은 네 가지뿐이라 하나의 열거로 다룬다.
+ */
+export type ChronoPhase = 'idle' | 'running' | 'split' | 'stopped';
+
+/**
+ * 기구 구동에 필요한 전부. 모든 기하 함수는 이 구조체와 시간의 순수 함수다
+ * (내부 적분 없음 — 같은 상태를 넣으면 항상 같은 각도가 나온다).
+ * 시간축은 렌더 경과초(`elapsedSeconds`)로, core의 `tick(dt)`과 같은 dt를 쌓은 값이다.
+ */
+export interface ChronoDriveState {
+  phase: ChronoPhase;
+  /** 직전 상태. 레버 전환 이징의 출발점이다. */
+  prevPhase: ChronoPhase;
+  /** 현재 상태로 넘어온 시각(초). */
+  phaseSince: number;
+  /** 지금 시각(초). */
+  now: number;
+  /** 크로노 경과초. core Chronograph.elapsedSeconds. */
+  elapsed: number;
+  /** 스플릿 바늘 경과초. 집게가 물린 동안 고정된다. */
+  splitElapsed: number;
+  /** 리셋(귀령) 시작 시각(초). 진행 중이 아니면 -Infinity. */
+  resetAt: number;
+  /** 리셋 직전 크로노 경과초. 하트캠 복귀의 출발점이다. */
+  resetFrom: number;
+  /** 리셋 직전 스플릿 경과초. */
+  resetSplitFrom: number;
+  /** 스플릿 해제 시각(초). 진행 중이 아니면 -Infinity. */
+  catchUpAt: number;
+  /** 해제 직전 스플릿 경과초. 캐치업의 출발점이다. */
+  catchUpFrom: number;
+}
+
+/** 리셋 해머가 하트캠을 눌러 0점까지 밀어붙이는 시간(초). */
+export const RESET_SECONDS = 0.2;
+/** 스플릿 해제 후 롤러가 하트캠을 타고 메인 바늘을 따라잡는 시간(초). */
+export const CATCH_UP_SECONDS = 0.3;
+/** 컬럼 휠 이 위로 레버 발이 올라타는 전환 시간(초). */
+export const LEVER_SECONDS = 0.1;
+/** 카운터 이송 핑거가 스타를 한 칸 미는 데 걸리는 시간(초). */
+export const COUNTER_JUMP_SECONDS = 0.12;
+
+/** 그래프 state에서 이 구조체를 찾는 키. */
+export const CHRONO_STATE_KEY = 'chrono';
+
+export function initialChronoState(): ChronoDriveState {
+  return {
+    phase: 'idle', prevPhase: 'idle', phaseSince: 0, now: 0,
+    elapsed: 0, splitElapsed: 0,
+    resetAt: Number.NEGATIVE_INFINITY, resetFrom: 0, resetSplitFrom: 0,
+    catchUpAt: Number.NEGATIVE_INFINITY, catchUpFrom: 0,
+  };
+}
+
+/** core 상태에서 기구가 보는 phase를 정한다. */
+export function phaseOf(chrono: Chronograph): ChronoPhase {
+  if (chrono.splitLocked) return 'split';
+  if (chrono.running) return 'running';
+  return chrono.elapsedSeconds > 0 ? 'stopped' : 'idle';
+}
+
+/**
+ * core Chronograph를 관찰해 ChronoDriveState를 만든다.
+ * 전환 시각은 컬럼 휠 누적 각도의 변화로 잡는다 — start/stop/split/reset이 각각
+ * 자기 컬럼 휠을 한 칸 돌리므로 조작을 놓치지 않는다.
+ * 여기서만 프레임 간 상태를 들고, 아래의 기하 함수는 전부 순수 함수다.
+ */
+export class ChronoMechanismDriver {
+  private state: ChronoDriveState = initialChronoState();
+  /** 집게가 물린 순간의 크로노 경과초(스플릿 바늘이 멈춘 값). */
+  private lockedSplitElapsed = 0;
+  private prev: {
+    columns: readonly [number, number, number];
+    elapsed: number;
+    splitElapsed: number;
+    phase: ChronoPhase;
+  } | null = null;
+
+  get current(): ChronoDriveState {
+    return this.state;
+  }
+
+  sample(chrono: Chronograph, now: number): ChronoDriveState {
+    const columns = chrono.columnWheelAngles;
+    const phase = phaseOf(chrono);
+    const s = this.state;
+    const prev = this.prev;
+
+    let resetAt = s.resetAt;
+    let resetFrom = s.resetFrom;
+    let resetSplitFrom = s.resetSplitFrom;
+    let catchUpAt = s.catchUpAt;
+    let catchUpFrom = s.catchUpFrom;
+    // core는 스플릿 경과초를 노출하지 않으므로 집게가 물린 순간의 경과초를 여기서 붙잡는다
+    // (core의 split()도 그 순간 값을 그대로 얼려 두므로 값이 정확히 일치한다).
+    let lockedSplit = this.lockedSplitElapsed;
+
+    if (prev) {
+      if (columns[1] !== prev.columns[1]) {
+        if (chrono.splitLocked) {
+          // core는 split() 호출 순간의 경과초를 얼려 둔다. 그 사이 프레임이 한 번 더
+          // 진행했을 수 있으므로 splitSecond(=고정값 mod 60)로 정확한 값을 되찾는다.
+          const behind = ((chrono.elapsedSeconds - chrono.splitSecond) % 60 + 60) % 60;
+          lockedSplit = chrono.elapsedSeconds - behind;
+        } else {
+          // 집게 해제: 해제 직전의 고정 값에서 출발해 메인 바늘을 따라잡는다.
+          catchUpAt = now;
+          catchUpFrom = prev.splitElapsed;
+        }
+      }
+      if (columns[2] !== prev.columns[2]) {
+        // 귀령: 해머가 세 하트캠을 동시에 누른다. 캐치업 중이었다면 무효가 된다.
+        resetAt = now;
+        resetFrom = prev.elapsed;
+        resetSplitFrom = prev.splitElapsed;
+        catchUpAt = Number.NEGATIVE_INFINITY;
+        lockedSplit = 0;
+      }
+    }
+    this.lockedSplitElapsed = lockedSplit;
+
+    const changed = !prev || prev.phase !== phase;
+    this.state = {
+      phase,
+      prevPhase: changed ? (prev ? prev.phase : phase) : s.prevPhase,
+      phaseSince: changed ? now : s.phaseSince,
+      now,
+      elapsed: chrono.elapsedSeconds,
+      splitElapsed: chrono.splitLocked ? lockedSplit : chrono.elapsedSeconds,
+      resetAt,
+      resetFrom,
+      resetSplitFrom,
+      catchUpAt,
+      catchUpFrom,
+    };
+    this.prev = {
+      columns,
+      elapsed: chrono.elapsedSeconds,
+      splitElapsed: this.state.splitElapsed,
+      phase,
+    };
+    return this.state;
+  }
+}
+
+/** 그래프에 넘길 state 객체. StateLeverNode가 문자열 키로 읽을 수 있게 phase를 펼쳐 둔다. */
+export function chronoGraphState(s: ChronoDriveState): Record<string, unknown> {
+  return { [CHRONO_STATE_KEY]: s, phase: s.phase, prevPhase: s.prevPhase };
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// 2. 하트캠 — 어느 각도에서 눌려도 0점으로 돌아가는 아르키메데스 나선 쌍
+// ────────────────────────────────────────────────────────────────────────────
+
+/** 하트캠 최소 반지름(0점, mm). */
+export const HEART_MIN_R = 1.5;
+/** 하트캠 최대 반지름(노치 반대편, mm). */
+export const HEART_MAX_R = 4.0;
+
+/**
+ * 하트캠 극좌표 프로파일.
+ * φ=0에서 최소, φ=±π에서 최대인 나선 두 가닥이라 해머가 평평한 면으로 누르면
+ * 접선력이 항상 φ=0 쪽을 향한다 — 이것이 "어느 각도에서든 0점 복귀"의 원리다.
+ * 지오메트리와 팔로워(스플릿 롤러 레버)가 같은 함수를 쓴다.
+ */
+export const heartCamProfile: CamProfile = (phi) =>
+  HEART_MIN_R + (HEART_MAX_R - HEART_MIN_R) * (Math.abs(wrapPi(phi)) / Math.PI);
+
+/**
+ * 해머가 눌렀을 때 하트캠이 0점까지 도는 회전량(rad).
+ * 나선의 기울기 부호가 φ=0을 기준으로 갈리므로 항상 |값| ≤ π인 최단 경로가 된다
+ * (정확히 π인 지점은 해머 날이 노치 꼭대기에 얹히는 불안정 평형이라 실물에서도 방향이 정해지지 않는다).
+ */
+export function heartResetDelta(angle: number): number {
+  return -wrapPi(angle);
+}
+
+/** 리셋 진행도 u(0~1)에서의 하트캠 각도. u=1이면 0점(2π 배수)이다. */
+export function heartResetAngle(from: number, u: number): number {
+  return from + heartResetDelta(from) * smoothStep(clamp01(u));
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// 3. 기구 각도 — 전부 (상태, 시간)의 순수 함수
+// ────────────────────────────────────────────────────────────────────────────
+
+/** 경과초 → 크로노 센터 휠 각도(rad). 1분에 시계 방향 한 바퀴. */
+export function elapsedToWheelAngle(seconds: number): number {
+  return -TWO_PI * (seconds / 60);
+}
+
+/** 리셋 애니메이션 진행도. 진행 중이 아니면 null. */
+export function resetProgress(s: ChronoDriveState): number | null {
+  if (!Number.isFinite(s.resetAt)) return null;
+  const t = (s.now - s.resetAt) / RESET_SECONDS;
+  return t >= 0 && t < 1 ? t : null;
+}
+
+/** 스플릿 캐치업 진행도. 진행 중이 아니면 null. */
+export function catchUpProgress(s: ChronoDriveState): number | null {
+  if (!Number.isFinite(s.catchUpAt)) return null;
+  const t = (s.now - s.catchUpAt) / CATCH_UP_SECONDS;
+  return t >= 0 && t < 1 ? t : null;
+}
+
+/** target을 2π 배수만큼 옮겨 (from-2π, from] 구간에 넣는다. 캐치업은 항상 진행 방향(-)이다. */
+export function nearestBehind(target: number, from: number): number {
+  const d = wrap2pi(target - from);
+  const back = d - TWO_PI;
+  return from + (Math.abs(back + TWO_PI) < 1e-9 ? 0 : back);
+}
+
+/** 크로노 센터 휠 각도(rad). 리셋 중에는 하트캠 최단 경로를 따른다. */
+export function chronoWheelAngle(s: ChronoDriveState): number {
+  const u = resetProgress(s);
+  if (u !== null) return heartResetAngle(elapsedToWheelAngle(s.resetFrom), u);
+  return elapsedToWheelAngle(s.elapsed);
+}
+
+/**
+ * 스플릿 휠 각도(rad).
+ * 집게가 물린 동안은 고정, 해제 뒤에는 롤러가 하트캠을 타고 메인 바늘 위상으로 수렴한다.
+ * 목표 각도는 "현재 크로노 휠 각도와 같은 위상 중 뒤쪽으로 가장 가까운 것"이라
+ * 몇 분을 물고 있었든 캐치업 회전은 한 바퀴를 넘지 않는다(실물과 같다).
+ */
+export function splitWheelAngle(s: ChronoDriveState): number {
+  const r = resetProgress(s);
+  if (r !== null) return heartResetAngle(elapsedToWheelAngle(s.resetSplitFrom), r);
+  const c = catchUpProgress(s);
+  if (c !== null) {
+    const from = elapsedToWheelAngle(s.catchUpFrom);
+    const target = nearestBehind(chronoWheelAngle(s), from);
+    return from + (target - from) * smoothStep(c);
+  }
+  return elapsedToWheelAngle(s.splitElapsed);
+}
+
+/**
+ * 카운터 스타의 연속 스텝 위치. 정수부가 표시 칸이고,
+ * 스텝 경계 직전 jumpSeconds 구간에서 이송 핑거가 한 칸을 밀어 넘긴다.
+ */
+export function counterProgress(
+  seconds: number, secondsPerStep: number, jumpSeconds = COUNTER_JUMP_SECONDS,
+): number {
+  const raw = seconds / secondsPerStep;
+  const idx = Math.floor(raw);
+  const frac = raw - idx;
+  const w = jumpSeconds / secondsPerStep;
+  const start = 1 - w;
+  if (w <= 0 || frac <= start) return idx;
+  return idx + smoothStep((frac - start) / w);
+}
+
+/** 카운터 스타 각도(rad). 리셋 중에는 자기 하트캠의 최단 경로를 따른다. */
+export function counterAngle(
+  s: ChronoDriveState, secondsPerStep: number, teeth: number,
+): number {
+  const step = TWO_PI / teeth;
+  const u = resetProgress(s);
+  if (u !== null) return heartResetAngle(-step * counterProgress(s.resetFrom, secondsPerStep), u);
+  return -step * counterProgress(s.elapsed, secondsPerStep);
+}
+
+/** 역행 랙 감속비(섹터 잇수 / 피니언 잇수). 크로노 휠 1회전이 랙 90°가 된다. */
+export const RACK_REDUCTION = 4;
+/** 역행 랙 부채꼴 각(rad). */
+export const RACK_SWEEP = TWO_PI / RACK_REDUCTION;
+
+/**
+ * 크로노(또는 스플릿) 휠 각도 → 역행 랙 각도(rad, 0 ~ RACK_SWEEP).
+ * 60초 경계에서 랙이 스프링에 끌려 0으로 순간 복귀(플라이백)한다.
+ */
+export function rackAngle(wheelAngle: number): number {
+  return (wrap2pi(-wheelAngle) / TWO_PI) * RACK_SWEEP;
+}
+
+/** 더블 역행 스케일 시작각(시계 각도, 도). 앞면 다이얼의 두 부채꼴과 같은 값이다. */
+export const RETRO_MAIN_START_DEG = 135;
+export const RETRO_SPLIT_START_DEG = 315;
+/** 부채꼴 폭(도). RACK_SWEEP과 같아야 한다. */
+export const RETRO_SPAN_DEG = 90;
+
+/** 랙 각도 → 다이얼 역행 바늘 회전각(rotation.z). */
+export function retroHandAngle(rack: number, startDeg: number): number {
+  return -(startDeg * DEG2RAD) - rack;
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// 4. 레버 각도 표 — 컬럼 휠 상태가 정하는 실물 논리
+// ────────────────────────────────────────────────────────────────────────────
+
+/** 클러치 캐리어: 물림 각(수평 클러치가 크로노 센터 휠과 맞물린 상태). */
+export const CLUTCH_ENGAGED = 0;
+/** 클러치 캐리어: 이탈 각(레버 기준 반시계로 열어 빠진 상태). */
+export const CLUTCH_DISENGAGED = -10 * DEG2RAD;
+/** 브레이크: 물림/해제. */
+export const BRAKE_ON = 0;
+export const BRAKE_OFF = -7 * DEG2RAD;
+/** 집게: 벌림/뭄. */
+export const CLAMP_OPEN = 0;
+export const CLAMP_CLOSED = 6 * DEG2RAD;
+/** 아이솔레이터: 대기/작동(집게 링크를 들어 스플릿 휠 마찰을 끊는다). */
+export const ISOLATOR_IDLE = 0;
+export const ISOLATOR_ACTIVE = -8 * DEG2RAD;
+/** 리셋 해머: 대기/압착. */
+export const HAMMER_REST = 0;
+export const HAMMER_PRESS = 9 * DEG2RAD;
+
+/** 상태 → 클러치 캐리어 각. running/split에서만 물린다. */
+export const CLUTCH_ANGLES: Readonly<Record<ChronoPhase, number>> = {
+  idle: CLUTCH_DISENGAGED,
+  running: CLUTCH_ENGAGED,
+  split: CLUTCH_ENGAGED,
+  stopped: CLUTCH_DISENGAGED,
+};
+/** 상태 → 브레이크 각. 클러치와 정확히 반대다(물린 채로 잠기면 트레인이 멈춘다). */
+export const BRAKE_ANGLES: Readonly<Record<ChronoPhase, number>> = {
+  idle: BRAKE_ON,
+  running: BRAKE_OFF,
+  split: BRAKE_OFF,
+  stopped: BRAKE_ON,
+};
+/** 상태 → 집게 각. split에서만 스플릿 휠을 문다. */
+export const CLAMP_ANGLES: Readonly<Record<ChronoPhase, number>> = {
+  idle: CLAMP_OPEN,
+  running: CLAMP_OPEN,
+  split: CLAMP_CLOSED,
+  stopped: CLAMP_OPEN,
+};
+/** 상태 → 아이솔레이터 각. 집게가 물릴 때 함께 작동해 스플릿 휠을 크로노 휠에서 떼어 놓는다. */
+export const ISOLATOR_ANGLES: Readonly<Record<ChronoPhase, number>> = {
+  idle: ISOLATOR_IDLE,
+  running: ISOLATOR_IDLE,
+  split: ISOLATOR_ACTIVE,
+  stopped: ISOLATOR_IDLE,
+};
+
+/** 리셋 해머 각도. 귀령 컬럼 휠이 해머를 놓아 주는 0.2초 동안만 하트캠을 누른다. */
+export function hammerAngle(s: ChronoDriveState): number {
+  const u = resetProgress(s);
+  if (u === null) return HAMMER_REST;
+  return HAMMER_REST + (HAMMER_PRESS - HAMMER_REST) * Math.sin(Math.PI * u);
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// 5. 노드
+// ────────────────────────────────────────────────────────────────────────────
+
+function driveState(ctx: EvalContext, nodeId: string): ChronoDriveState {
+  const s = ctx.state[CHRONO_STATE_KEY] as ChronoDriveState | undefined;
+  if (!s) throw new Error(`chronograph: 노드 '${nodeId}'가 읽을 state.${CHRONO_STATE_KEY}가 없다`);
+  return s;
+}
+
+interface StateDrivenOptions {
+  id: string;
+  object?: THREE.Object3D;
+  channel?: OutputChannel;
+}
+
+/** 상태에서 직접 각도를 만드는 노드의 공통 뼈대(선행 노드 없음). */
+abstract class StateDrivenNode implements MechanismNode {
+  readonly id: string;
+  readonly inputs: readonly string[] = [];
+  readonly object?: THREE.Object3D;
+  readonly channel?: OutputChannel;
+
+  constructor(o: StateDrivenOptions) {
+    this.id = o.id;
+    this.object = o.object;
+    this.channel = o.channel;
+  }
+
+  abstract angle(s: ChronoDriveState): number;
+
+  evaluate(ctx: EvalContext): number {
+    return this.angle(driveState(ctx, this.id));
+  }
+}
+
+/** 크로노 센터 휠. 클러치가 물린 동안 초 트레인을 따라 돌고, 리셋 때 하트캠으로 0점 복귀한다. */
+export class ChronoWheelNode extends StateDrivenNode {
+  angle(s: ChronoDriveState): number {
+    return chronoWheelAngle(s);
+  }
+}
+
+/** 스플릿 휠. 집게에 물리면 정지하고, 풀리면 하트캠 롤러가 메인 위상으로 끌어온다. */
+export class SplitWheelNode extends StateDrivenNode {
+  angle(s: ChronoDriveState): number {
+    return splitWheelAngle(s);
+  }
+}
+
+/** 분·시 카운터 스타. 이송 핑거가 한 칸씩 밀고 리셋 때 하트캠으로 0점 복귀한다. */
+export class ChronoCounterNode extends StateDrivenNode {
+  readonly secondsPerStep: number;
+  readonly teeth: number;
+
+  constructor(o: StateDrivenOptions & { secondsPerStep: number; teeth: number }) {
+    super(o);
+    this.secondsPerStep = o.secondsPerStep;
+    this.teeth = o.teeth;
+  }
+
+  angle(s: ChronoDriveState): number {
+    return counterAngle(s, this.secondsPerStep, this.teeth);
+  }
+}
+
+/** 리셋 해머. */
+export class ChronoHammerNode extends StateDrivenNode {
+  angle(s: ChronoDriveState): number {
+    return hammerAngle(s);
+  }
+}
+
+export interface ChronoLeverOptions extends StateDrivenOptions {
+  /** 상태별 각도 표. */
+  angles: Readonly<Record<ChronoPhase, number>>;
+}
+
+/**
+ * 컬럼 휠 상태 → 레버 각도. 매핑 자체는 StateLeverNode 두 개(현재/직전 상태)가 하고,
+ * 이 노드는 전환 시각 기준으로 둘을 이징해 이어 붙인다(컬럼 이 위로 발이 올라타는 짧은 시간).
+ */
+export class ChronoLeverNode extends StateDrivenNode {
+  private readonly to: StateLeverNode;
+  private readonly from: StateLeverNode;
+
+  constructor(o: ChronoLeverOptions) {
+    super(o);
+    this.to = new StateLeverNode({ id: `${o.id}:to`, key: 'phase', angles: o.angles });
+    this.from = new StateLeverNode({ id: `${o.id}:from`, key: 'prevPhase', angles: o.angles });
+  }
+
+  override evaluate(ctx: EvalContext): number {
+    const s = driveState(ctx, this.id);
+    const to = this.to.evaluate(ctx);
+    const t = (s.now - s.phaseSince) / LEVER_SECONDS;
+    if (!(t < 1)) return to;
+    const from = this.from.evaluate(ctx);
+    return from + (to - from) * smoothStep(clamp01(t));
+  }
+
+  angle(s: ChronoDriveState): number {
+    // evaluate를 재정의했으므로 쓰이지 않지만, 표에서 곧바로 읽는 경로를 남겨 둔다.
+    return this.to.angles[s.phase];
+  }
+}
+
+export interface RetrogradeRackOptions {
+  id: string;
+  /** 랙 피니언이 물린 휠(크로노 센터 / 스플릿) 노드 id. */
+  driverId: string;
+  /** 부채꼴 폭(rad). */
+  sweep?: number;
+  object?: THREE.Object3D;
+  channel?: OutputChannel;
+}
+
+/**
+ * 역행 랙. 피니언이 휠에 물려 부채꼴을 따라 올라가다 60초 경계에서 순간 복귀한다.
+ * 맞물린 외치 기어라 랙은 휠과 반대 방향(+)으로 돈다.
+ */
+export class RetrogradeRackNode implements MechanismNode {
+  readonly id: string;
+  readonly inputs: readonly string[];
+  readonly object?: THREE.Object3D;
+  readonly channel?: OutputChannel;
+  readonly driverId: string;
+  readonly sweep: number;
+
+  constructor(o: RetrogradeRackOptions) {
+    this.id = o.id;
+    this.driverId = o.driverId;
+    this.inputs = [o.driverId];
+    this.sweep = o.sweep ?? RACK_SWEEP;
+    this.object = o.object;
+    this.channel = o.channel;
+  }
+
+  evaluate(ctx: EvalContext): number {
+    const wheel = requireInput(ctx, this.driverId, this.id);
+    return (wrap2pi(-wheel) / TWO_PI) * this.sweep;
+  }
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// 6. 배치 좌표 (근거는 context-notes.md P5 절)
+// ────────────────────────────────────────────────────────────────────────────
+
+/**
+ * 크로노그래프 층 z 슬라이스(mm).
+ * 트레인 브릿지 아랫면 -10.3과 뒤 메인 플레이트 윗면 -13.2 사이의 빈 띠에서,
+ * 트레인 브릿지 고정 나사(밑면 -11.5)보다 더 아래만 쓴다. 두께 0.22 슬라이스 6장이다.
+ * s1 = 스플릿 랙 계열, s2 = 스플릿 하트캠·롤러·아이솔레이터, s3 = 스플릿 휠·집게,
+ * s4 = 메인 랙 계열·시 카운터, s5 = 하트캠 3개·해머·클러치 캐리어·구동 휠,
+ * s6 = 크로노 센터 휠·전달 휠·클러치 휠·분 카운터·브레이크.
+ * 같은 슬라이스에 있는 부품끼리만 맞물리고, 동축 부품은 반드시 다른 슬라이스로 나눈다.
+ */
+export const CHRONO_SLICE = {
+  s1: -11.65, s2: -11.93, s3: -12.21, s4: -12.49, s5: -12.77, s6: -13.05,
+} as const;
+/** 슬라이스 두께(mm). */
+export const CHRONO_THICKNESS = 0.22;
+/** 레버 발이 컬럼 휠 기둥에 닿는 높이(mm). 기둥은 z -7.71 ~ -6.75에 있다. */
+export const COLUMN_CONTACT_Z = -7.2;
+/** 컬럼 휠 중심에서 레버 발 기둥까지의 거리(mm). 별형 베이스(반지름 3.5) 밖이다. */
+export const COLUMN_POST_R = 4.2;
+/** 컬럼 휠 중심에서 발 끝(기둥에 닿는 부리)까지의 거리(mm). */
+export const COLUMN_BEAK_R = 2.6;
+
+/** 공통 모듈(mm). 잇수 × M / 2 = 피치 반지름. */
+export const CHRONO_MODULE = 0.5;
+
+/**
+ * 잇수.
+ * 4번 휠은 이 무브먼트에서 시간당 20회전(3분/회전)이라 크로노 센터 휠(1분/회전)까지
+ * 정확히 3배 증속이 필요하다. 구동 휠 30 → 전달 피니언 10이 그 3배이고,
+ * 그 뒤 아이들러들의 잇수비는 서로 상쇄되므로 마지막 크로노 센터 휠의 잇수(16)가
+ * 곧 전달 피니언 대비 회전수를 정한다(16날 = 1:1 = 60회전/시).
+ */
+export const CHRONO_TEETH = {
+  driveWheel: 30,
+  transmissionPinion: 10,
+  transmission: 16,
+  drivingWheel: 20,
+  clutch: 12,
+  chronoCenter: 16,
+  splitWheel: 20,
+  minuteStar: 60,
+  hourStar: 12,
+  rackPinion: 8,
+  rackSector: 32,
+} as const;
+
+/** 스타 이끝/이뿌리 반지름(mm). */
+export const CHRONO_RADIUS = {
+  minuteStarTip: 6.0,
+  minuteStarRoot: 5.4,
+  hourStarTip: 3.0,
+  hourStarRoot: 2.4,
+  /** 크로노 센터 휠에 박혀 분 카운터를 미는 이송 핀의 회전 반지름. */
+  minuteDrivePin: 4.5,
+  /** 분 카운터 아버에 붙어 시 카운터를 미는 이송 핑거의 도달 반지름. */
+  hourFinger: 6.0,
+  /** 역행 랙 섹터 피치 반지름. */
+  rackSector: (CHRONO_TEETH.rackSector * CHRONO_MODULE) / 2,
+  rackPinion: (CHRONO_TEETH.rackPinion * CHRONO_MODULE) / 2,
+} as const;
+
+function polar(from: THREE.Vector2, distance: number, deg: number): THREE.Vector2 {
+  const a = deg * DEG2RAD;
+  return new THREE.Vector2(from.x + distance * Math.cos(a), from.y + distance * Math.sin(a));
+}
+
+function angleBetween(from: THREE.Vector2, to: THREE.Vector2): number {
+  return Math.atan2(to.y - from.y, to.x - from.x);
+}
+
+/** 두 기어의 축간거리 = 피치 반지름 합. */
+function centerDistance(z1: number, z2: number): number {
+  return ((z1 + z2) * CHRONO_MODULE) / 2;
+}
+
+/** assembly.ts의 4번 휠 아버. 크로노 구동 휠이 여기에 동축으로 얹힌다. */
+const P_FOURTH = new THREE.Vector2(13.99, -15.6);
+/** 크로노 센터 아버. 뒤 플레이트 컷아웃(0,8,r13) 안이라 뒤에서 기구가 그대로 보인다. */
+const P_CHRONO = new THREE.Vector2(0, 16);
+
+// 전달 트레인: 4번 휠 아버에서 크로노 브릿지 아래까지 자유 구역을 따라 4마디로 올라간다.
+const P_TRANS_A = polar(P_FOURTH, centerDistance(CHRONO_TEETH.driveWheel, CHRONO_TEETH.transmissionPinion), 160);
+const P_TRANS_C = polar(P_TRANS_A, centerDistance(CHRONO_TEETH.transmission, CHRONO_TEETH.transmission), 150);
+const P_TRANS_D = polar(P_TRANS_C, centerDistance(CHRONO_TEETH.transmission, CHRONO_TEETH.transmission), 120);
+const P_DRIVING = polar(P_TRANS_D, centerDistance(CHRONO_TEETH.transmission, CHRONO_TEETH.drivingWheel), 80);
+
+/** 클러치 캐리어 팔 길이 = 구동 휠 ↔ 클러치 휠 축간거리. */
+const CLUTCH_ARM = centerDistance(CHRONO_TEETH.drivingWheel, CHRONO_TEETH.clutch);
+/** 물렸을 때 클러치 휠 ↔ 크로노 센터 휠 축간거리. */
+const CLUTCH_MESH = centerDistance(CHRONO_TEETH.clutch, CHRONO_TEETH.chronoCenter);
+
+/** 구동 휠 중심에서 본, 물린 클러치 휠의 방향각(rad). 삼각형 코사인 법칙으로 푼다. */
+const CLUTCH_ENGAGED_DIR = (() => {
+  const d = P_DRIVING.distanceTo(P_CHRONO);
+  const cos = (CLUTCH_ARM * CLUTCH_ARM + d * d - CLUTCH_MESH * CLUTCH_MESH) / (2 * CLUTCH_ARM * d);
+  const bend = Math.acos(Math.min(1, Math.max(-1, cos)));
+  return angleBetween(P_DRIVING, P_CHRONO) - bend;
+})();
+const P_CLUTCH = new THREE.Vector2(
+  P_DRIVING.x + CLUTCH_ARM * Math.cos(CLUTCH_ENGAGED_DIR),
+  P_DRIVING.y + CLUTCH_ARM * Math.sin(CLUTCH_ENGAGED_DIR),
+);
+
+/** 분 카운터 아버. 크로노 센터 휠의 이송 핀이 스타 이끝에 닿는 거리다. */
+const P_MINUTE = polar(P_CHRONO, CHRONO_RADIUS.minuteDrivePin + CHRONO_RADIUS.minuteStarTip, 0);
+/** 시 카운터 아버. 분 카운터 아버의 이송 핑거가 스타 이끝에 닿는 거리다. */
+const P_HOUR = polar(P_MINUTE, CHRONO_RADIUS.hourFinger + CHRONO_RADIUS.hourStarTip, -20);
+
+/** 역행 랙 피벗. 섹터 피치 반지름 + 피니언 피치 반지름이 축간거리다. */
+const RACK_CENTER_DISTANCE = CHRONO_RADIUS.rackSector + CHRONO_RADIUS.rackPinion;
+const P_RACK_MAIN = polar(P_CHRONO, RACK_CENTER_DISTANCE, 180);
+const P_RACK_SPLIT = polar(P_CHRONO, RACK_CENTER_DISTANCE, 270);
+
+/** assembly.ts의 컬럼 휠 좌표. [0] 시작/정지, [1] 스플릿, [2] 귀령. */
+export const COLUMN_WHEEL_POS: readonly THREE.Vector2[] = [
+  new THREE.Vector2(-14, 24), new THREE.Vector2(0, 30), new THREE.Vector2(14, 24),
+];
+
+/** 레버 발 기둥이 서는 자리(컬럼 휠 중심에서 COLUMN_POST_R 떨어진 점). */
+function columnPost(index: number, deg: number): THREE.Vector2 {
+  return polar(COLUMN_WHEEL_POS[index], COLUMN_POST_R, deg);
+}
+
+const P_CLUTCH_FOOT = columnPost(0, 250);
+const P_BRAKE_FOOT = columnPost(0, -45);
+// 집게 두 발은 240°/300°에 둔다 — 210°/-30°면 발 기둥이 반지름 28.14를 지나
+// 가장 안쪽 차임 공(반지름 28.4, z -9.9~-9.3)을 뚫는다.
+const P_CLAMP_L_FOOT = columnPost(1, 240);
+const P_CLAMP_R_FOOT = columnPost(1, 300);
+const P_ISOLATOR_FOOT = columnPost(1, 270);
+const P_HAMMER_FOOT = columnPost(2, 200);
+
+/** 부품 중심 좌표(mm). */
+export const CHRONO_POS = {
+  fourthArbor: P_FOURTH,
+  transmissionA: P_TRANS_A,
+  transmissionC: P_TRANS_C,
+  transmissionD: P_TRANS_D,
+  drivingArbor: P_DRIVING,
+  clutchWheel: P_CLUTCH,
+  chronoCenter: P_CHRONO,
+  minuteCounter: P_MINUTE,
+  hourCounter: P_HOUR,
+  mainRack: P_RACK_MAIN,
+  splitRack: P_RACK_SPLIT,
+  /** 브레이크 레버 피벗. 시작/정지 컬럼 휠과 크로노 센터 휠 사이다. */
+  brakePivot: new THREE.Vector2(-8, 20.5),
+  /**
+   * 리셋 해머 피벗. 하트캠 3개와 귀령 컬럼 휠을 모두 팔 하나 거리에 두면서,
+   * 시 카운터로 가는 팔이 분 카운터 하트캠을 스치지 않는 자리다.
+   */
+  hammerPivot: new THREE.Vector2(9, 25.5),
+  clampLeftPivot: polar(P_CHRONO, 7.5, 150),
+  clampRightPivot: polar(P_CHRONO, 7.5, 30),
+  isolatorPivot: polar(P_CHRONO, 7, 95),
+  rollerPivot: polar(P_CHRONO, 7, 250),
+  minuteJumper: polar(P_MINUTE, CHRONO_RADIUS.minuteStarTip + 1.2, 250),
+  hourJumper: polar(P_HOUR, CHRONO_RADIUS.hourStarTip + 1.1, 110),
+  clutchFoot: P_CLUTCH_FOOT,
+  brakeFoot: P_BRAKE_FOOT,
+  clampLeftFoot: P_CLAMP_L_FOOT,
+  clampRightFoot: P_CLAMP_R_FOOT,
+  isolatorFoot: P_ISOLATOR_FOOT,
+  hammerFoot: P_HAMMER_FOOT,
+} as const;
+
+/** 스플릿 하트캠을 읽는 롤러 레버 기하. */
+export const SPLIT_ROLLER_GEOMETRY = {
+  pivotDistance: P_CHRONO.distanceTo(CHRONO_POS.rollerPivot),
+  pivotAngle: angleBetween(P_CHRONO, CHRONO_POS.rollerPivot),
+  armLength: 5.5,
+  rollerRadius: 0.6,
+} as const;
+
+// ────────────────────────────────────────────────────────────────────────────
+// 7. 지오메트리 헬퍼
+// ────────────────────────────────────────────────────────────────────────────
+
+function boreHole(shape: THREE.Shape, radius: number): void {
+  if (radius <= 0) return;
+  const hole = new THREE.Path();
+  hole.absarc(0, 0, radius, 0, TWO_PI, true);
+  shape.holes.push(hole);
+}
+
+function extrude(shape: THREE.Shape, thickness: number): THREE.BufferGeometry {
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false });
+  geo.translate(0, 0, -thickness / 2);
+  return geo;
+}
+
+/** 극좌표 프로파일 그대로 잘라낸 캠 원판. 팔로워와 같은 함수를 받는다. */
+function camDiscGeometry(profile: CamProfile, thickness: number, bore: number, samples = 360): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  for (let i = 0; i < samples; i += 1) {
+    const phi = (i / samples) * TWO_PI;
+    const r = profile(phi);
+    const x = r * Math.cos(phi);
+    const y = r * Math.sin(phi);
+    if (i === 0) shape.moveTo(x, y);
+    else shape.lineTo(x, y);
+  }
+  shape.closePath();
+  boreHole(shape, bore);
+  return extrude(shape, thickness);
+}
+
+/** 뾰족한 이끝과 골이 번갈아 나오는 스타 휠. */
+function starWheelGeometry(
+  teeth: number, tipRadius: number, rootRadius: number, thickness: number, bore: number,
+): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  const pitch = TWO_PI / teeth;
+  for (let i = 0; i < teeth; i += 1) {
+    const aRoot = i * pitch;
+    const aTip = (i + 0.5) * pitch;
+    if (i === 0) shape.moveTo(rootRadius * Math.cos(aRoot), rootRadius * Math.sin(aRoot));
+    else shape.lineTo(rootRadius * Math.cos(aRoot), rootRadius * Math.sin(aRoot));
+    shape.lineTo(tipRadius * Math.cos(aTip), tipRadius * Math.sin(aTip));
+  }
+  shape.closePath();
+  boreHole(shape, bore);
+  return extrude(shape, thickness);
+}
+
+/**
+ * 역행 랙: 피벗에서 뻗어 나간 부채꼴 + 바깥 호에 새긴 이.
+ * 로컬 +X가 부채꼴 중심선(= 크로노 휠을 향하는 방향)이다.
+ */
+function rackSectorGeometry(
+  pitchRadius: number, teeth: number, span: number, thickness: number, bore: number,
+): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  const half = span / 2;
+  const toothH = CHRONO_MODULE * 0.7;
+  const rOut = pitchRadius + toothH / 2;
+  const rIn = pitchRadius - toothH / 2;
+  const rimIn = rIn - 1.2;
+  const hubR = Math.max(bore + 0.55, 1.1);
+  const w = 0.45;
+  const pitchAngle = TWO_PI / teeth;
+  const n = Math.max(1, Math.floor(span / pitchAngle));
+  const pt = (r: number, a: number): [number, number] => [r * Math.cos(a), r * Math.sin(a)];
+  const arc = (r: number, from: number, to: number, steps = 24): void => {
+    for (let i = 1; i <= steps; i += 1) {
+      const [x, y] = pt(r, from + ((to - from) * i) / steps);
+      shape.lineTo(x, y);
+    }
+  };
+  const hubHalf = Math.asin(Math.min(0.99, w / hubR));
+  const rimHalf = Math.asin(Math.min(0.99, w / rimIn));
+  // 허브 → 팔(로컬 +X) → 이가 새겨진 바깥 테 → 반대쪽 팔 → 허브.
+  shape.moveTo(...pt(hubR, -hubHalf));
+  arc(hubR, -hubHalf, hubHalf - TWO_PI, 28); // 허브 원(팔 반대쪽으로 크게 돈다)
+  shape.lineTo(...pt(rimIn, rimHalf));
+  arc(rimIn, rimHalf, half);
+  shape.lineTo(...pt(rIn, half));
+  for (let i = n; i >= 0; i -= 1) {
+    const a = -half + i * pitchAngle;
+    shape.lineTo(...pt(rOut, a + pitchAngle / 2));
+    shape.lineTo(...pt(rIn, a));
+  }
+  shape.lineTo(...pt(rimIn, -half));
+  arc(rimIn, -half, -rimHalf);
+  shape.closePath();
+  boreHole(shape, bore);
+  return extrude(shape, thickness);
+}
+
+/** 레버 팔: 허브에서 로컬 +X로 뻗어 끝이 둥근 막대. */
+function armGeometry(length: number, width: number, thickness: number): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  const h = width / 2;
+  shape.absarc(0, 0, h * 1.6, Math.PI / 2, -Math.PI / 2, false);
+  shape.lineTo(length - h, -h);
+  shape.absarc(length - h, 0, h, -Math.PI / 2, Math.PI / 2, false);
+  shape.closePath();
+  return extrude(shape, thickness);
+}
+
+/** 이송 핑거: 허브 + 반지름 reach까지 뻗은 팔 하나. */
+function fingerGeometry(reach: number, width: number, thickness: number, bore: number): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  const h = width / 2;
+  const hub = Math.max(h * 1.8, bore + 0.35);
+  shape.absarc(0, 0, hub, Math.asin(Math.min(1, h / hub)), TWO_PI - Math.asin(Math.min(1, h / hub)), false);
+  shape.lineTo(reach - h, -h);
+  shape.absarc(reach - h, 0, h, -Math.PI / 2, Math.PI / 2, false);
+  shape.closePath();
+  boreHole(shape, bore);
+  return extrude(shape, thickness);
+}
+
+function makeGear(teeth: number, thickness: number, mat: THREE.Material, bore = 0, spokes = 0): THREE.Mesh {
+  return new THREE.Mesh(createGearGeometry({
+    module: CHRONO_MODULE, teeth, thickness, boreRadius: bore, spokes,
+  }), mat);
+}
+
+interface ArmSpec {
+  /** 팔 방향(로컬, rad). */
+  angle: number;
+  length: number;
+  width?: number;
+}
+
+/**
+ * 피벗 그룹 + 팔 여러 개. 회전은 그룹의 rotation.z가 맡고, 팔의 기준 방향은 지오메트리에 굽는다.
+ * foot을 주면 마지막 팔 끝에 컬럼 휠 기둥까지 올라가는 발(수직 포스트 + 부리)을 붙인다.
+ */
+function makeLever(
+  pos: THREE.Vector2, z: number, mat: THREE.Material, arms: ArmSpec[],
+  foot?: { arm: number; toward: THREE.Vector2 },
+): THREE.Group {
+  const pivot = new THREE.Group();
+  pivot.position.set(pos.x, pos.y, z);
+  arms.forEach((a) => {
+    const mesh = new THREE.Mesh(armGeometry(a.length, a.width ?? 0.8, CHRONO_THICKNESS), mat);
+    mesh.rotation.z = a.angle;
+    pivot.add(mesh);
+  });
+  if (foot) {
+    const spec = arms[foot.arm];
+    const tipX = spec.length * Math.cos(spec.angle);
+    const tipY = spec.length * Math.sin(spec.angle);
+    const rise = COLUMN_CONTACT_Z - z;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, rise, 8), mat);
+    post.rotation.x = Math.PI / 2;
+    post.position.set(tipX, tipY, rise / 2);
+    pivot.add(post);
+    // 부리: 기둥 꼭대기에서 컬럼 휠 중심 쪽으로 뻗어 기둥 이에 닿는다.
+    const beakLen = COLUMN_POST_R - COLUMN_BEAK_R;
+    const beak = new THREE.Mesh(armGeometry(beakLen, 0.7, 0.35), mat);
+    beak.position.set(tipX, tipY, rise);
+    beak.rotation.z = Math.atan2(
+      foot.toward.y - (pos.y + tipY), foot.toward.x - (pos.x + tipX),
+    );
+    pivot.add(beak);
+  }
+  return pivot;
+}
+
+/** 피벗 위치에서 목표 지점을 향하는 로컬 팔 각도와 길이. */
+function armTo(pivot: THREE.Vector2, target: THREE.Vector2, shorten = 0): ArmSpec {
+  const d = pivot.distanceTo(target);
+  return { angle: angleBetween(pivot, target), length: Math.max(0.8, d - shorten) };
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// 8. 부품 조립
+// ────────────────────────────────────────────────────────────────────────────
+
+/** 그래프 노드 id. */
+export const CHRONO_IDS = {
+  driveWheel: 'chronoDriveWheel',
+  transmissionPinion: 'chronoTransmissionPinion',
+  transmissionA: 'chronoTransmissionA',
+  transmissionC: 'chronoTransmissionC',
+  transmissionD: 'chronoTransmissionD',
+  drivingWheel: 'chronoDrivingWheel',
+  clutchWheel: 'chronoClutchWheel',
+  clutchCarrier: 'chronoClutchCarrier',
+  brake: 'chronoBrake',
+  chronoCenter: 'chronoCenterWheel',
+  secondsHeart: 'chronoSecondsHeartCam',
+  mainRackPinion: 'chronoMainRackPinion',
+  mainRack: 'chronoMainRack',
+  splitWheel: 'chronoSplitWheel',
+  splitHeart: 'chronoSplitHeartCam',
+  splitRackPinion: 'chronoSplitRackPinion',
+  splitRack: 'chronoSplitRack',
+  splitRoller: 'chronoSplitRoller',
+  clampLeft: 'chronoClampLeft',
+  clampRight: 'chronoClampRight',
+  isolator: 'chronoIsolator',
+  minuteStar: 'chronoMinuteStar',
+  minuteHeart: 'chronoMinuteHeartCam',
+  minuteJumper: 'chronoMinuteJumper',
+  hourFinger: 'chronoHourFinger',
+  hourStar: 'chronoHourStar',
+  hourHeart: 'chronoHourHeartCam',
+  hourJumper: 'chronoHourJumper',
+  resetHammer: 'chronoResetHammer',
+} as const;
+
+export interface ChronographHandle {
+  group: THREE.Group;
+  parts: PartEntry[];
+  driveWheel: THREE.Mesh;
+  transmissionA: THREE.Group;
+  transmissionC: THREE.Mesh;
+  transmissionD: THREE.Mesh;
+  drivingWheel: THREE.Mesh;
+  clutchWheel: THREE.Mesh;
+  clutchCarrier: THREE.Group;
+  brake: THREE.Group;
+  chronoCenter: THREE.Group;
+  secondsHeart: THREE.Mesh;
+  mainRackPinion: THREE.Mesh;
+  mainRack: THREE.Group;
+  splitWheel: THREE.Mesh;
+  splitHeart: THREE.Mesh;
+  splitRackPinion: THREE.Mesh;
+  splitRack: THREE.Group;
+  splitRoller: THREE.Group;
+  clampLeft: THREE.Group;
+  clampRight: THREE.Group;
+  isolator: THREE.Group;
+  minuteStar: THREE.Mesh;
+  minuteHeart: THREE.Mesh;
+  minuteJumper: THREE.Group;
+  hourFinger: THREE.Mesh;
+  hourStar: THREE.Mesh;
+  hourHeart: THREE.Mesh;
+  hourJumper: THREE.Group;
+  resetHammer: THREE.Group;
+}
+
+/**
+ * 라트라팡트 크로노그래프 기구 부품을 만들어 배치한다.
+ * 그래프 배선은 registerChronograph가 맡는다.
+ */
+export function buildChronographWorks(mats: WatchMaterials): ChronographHandle {
+  const group = new THREE.Group();
+  const parts: PartEntry[] = [];
+  const P = CHRONO_POS;
+  const S = CHRONO_SLICE;
+  const T = CHRONO_TEETH;
+  const R = CHRONO_RADIUS;
+
+  const add = (
+    id: string, object: THREE.Object3D, nameKo: string, description: string,
+    ex: [number, number, number],
+  ): void => {
+    parts.push({ id, object, nameKo, description, explodeOffset: new THREE.Vector3(...ex), groupId: 'F' });
+  };
+
+  // ── 전달 트레인 (4번 휠 → 3배 증속 → 크로노 층) ─────────────────────────
+  const driveWheel = makeGear(T.driveWheel, CHRONO_THICKNESS, mats.gold, 0.9, 4);
+  driveWheel.position.set(P.fourthArbor.x, P.fourthArbor.y, S.s5);
+  group.add(driveWheel);
+  add('chronoDriveWheel', driveWheel, '크로노 구동 휠',
+    '4번 휠 아버에 동축으로 얹힌 30날 휠이다. 시간당 20회전인 초 트레인을 10날 전달 피니언으로 3배 증속해 크로노 센터 휠의 1분/회전을 만든다.',
+    [8, -10, -14]);
+
+  const transmissionA = new THREE.Group();
+  const transPinion = makeGear(T.transmissionPinion, CHRONO_THICKNESS, mats.steel);
+  const transUpper = makeGear(T.transmission, CHRONO_THICKNESS, mats.gold, 0.6);
+  transUpper.position.z = S.s6 - S.s5;
+  const transArbor = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, S.s5 - S.s6, 8), mats.steel);
+  transArbor.rotation.x = Math.PI / 2;
+  transArbor.position.z = (S.s6 - S.s5) / 2;
+  transmissionA.add(transPinion, transUpper, transArbor);
+  transmissionA.position.set(P.transmissionA.x, P.transmissionA.y, S.s5);
+  group.add(transmissionA);
+  add('chronoTransmissionA', transmissionA, '크로노 전달 휠 1',
+    '구동 휠에 물리는 10날 피니언과 16날 휠을 한 축에 세운 전달 마디다. 여기서 시간당 60회전(1분/회전)이 완성된다.',
+    [6, -8, -14]);
+
+  const transmissionC = makeGear(T.transmission, CHRONO_THICKNESS, mats.gold, 0.6);
+  transmissionC.position.set(P.transmissionC.x, P.transmissionC.y, S.s6);
+  const transmissionD = makeGear(T.transmission, CHRONO_THICKNESS, mats.gold, 0.6);
+  transmissionD.position.set(P.transmissionD.x, P.transmissionD.y, S.s6);
+  group.add(transmissionC, transmissionD);
+  add('chronoTransmissionC', transmissionC, '크로노 전달 휠 2',
+    '초 트레인의 회전을 크로노그래프 브릿지 아래까지 옮기는 16날 아이들러다. 잇수가 같은 아이들러라 회전수는 그대로 지난다.',
+    [4, -6, -14]);
+  add('chronoTransmissionD', transmissionD, '크로노 전달 휠 3',
+    '전달 트레인의 마지막 아이들러다. 클러치 캐리어가 얹힌 구동 휠을 민다.', [2, -4, -14]);
+
+  const drivingWheel = makeGear(T.drivingWheel, CHRONO_THICKNESS, mats.gold, 0.7);
+  drivingWheel.position.set(P.drivingArbor.x, P.drivingArbor.y, S.s6);
+  group.add(drivingWheel);
+  add('chronoDrivingWheel', drivingWheel, '클러치 구동 휠',
+    '클러치 캐리어가 이 휠의 아버를 중심으로 흔들린다. 캐리어가 어느 쪽으로 기울든 클러치 휠은 이 휠과 계속 물려 있다.',
+    [0, -2, -14]);
+
+  // ── 수평 클러치 (캐리어 + 클러치 휠) ────────────────────────────────────
+  const clutchWheel = makeGear(T.clutch, CHRONO_THICKNESS, mats.steel, 0.5);
+  clutchWheel.position.set(P.clutchWheel.x, P.clutchWheel.y, S.s6);
+  group.add(clutchWheel);
+  add('chronoClutchWheel', clutchWheel, '클러치 휠',
+    '캐리어 끝의 스터드에 끼워진 12날 휠이다. 시작하면 크로노 센터 휠에 물려 초 트레인을 잇고, 정지하면 빠진다.',
+    [2, 0, -16]);
+
+  const carrierArms: ArmSpec[] = [
+    armTo(P.drivingArbor, P.clutchWheel),
+    armTo(P.drivingArbor, P.clutchFoot),
+  ];
+  const clutchCarrier = makeLever(P.drivingArbor, S.s5, mats.steel, carrierArms,
+    { arm: 1, toward: COLUMN_WHEEL_POS[0] });
+  group.add(clutchCarrier);
+  add('chronoClutchCarrier', clutchCarrier, '클러치 캐리어 레버',
+    '시작/정지 컬럼 휠의 기둥을 타고 오르내리며 클러치 휠을 크로노 센터 휠에 밀어 넣거나 빼는 레버다. 구동 휠 아버가 곧 피벗이다.',
+    [0, 4, -16]);
+
+  // ── 크로노 센터 아버 (센터 휠 · 하트캠 · 메인 랙 피니언) ────────────────
+  const chronoCenter = new THREE.Group();
+  const centerWheel = makeGear(T.chronoCenter, CHRONO_THICKNESS, mats.gold, 0.7);
+  const drivePin = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, CHRONO_THICKNESS * 2.2, 8), mats.steel);
+  drivePin.rotation.x = Math.PI / 2;
+  drivePin.position.set(R.minuteDrivePin, 0, 0);
+  chronoCenter.add(centerWheel, drivePin);
+  chronoCenter.position.set(P.chronoCenter.x, P.chronoCenter.y, S.s6);
+  group.add(chronoCenter);
+  add('chronoCenterWheel', chronoCenter, '크로노 센터 휠',
+    '크로노그래프 초를 세는 16날 휠이다. 정확히 1분에 한 바퀴 돌고, 테두리의 이송 핀이 1분마다 분 카운터를 한 칸 민다.',
+    [0, 6, -18]);
+
+  const secondsHeart = new THREE.Mesh(camDiscGeometry(heartCamProfile, CHRONO_THICKNESS, 0.7), mats.steel);
+  secondsHeart.position.set(P.chronoCenter.x, P.chronoCenter.y, S.s5);
+  group.add(secondsHeart);
+  add('chronoSecondsHeartCam', secondsHeart, '초 하트캠',
+    '크로노 센터 휠과 동축인 하트 곡선 캠이다. 해머가 어느 각도에서 눌러도 캠의 나선면이 항상 0점 쪽으로 밀려 초침이 귀령한다.',
+    [-2, 6, -18]);
+
+  const mainRackPinion = makeGear(T.rackPinion, CHRONO_THICKNESS, mats.steel, 0.5);
+  mainRackPinion.position.set(P.chronoCenter.x, P.chronoCenter.y, S.s4);
+  group.add(mainRackPinion);
+  add('chronoMainRackPinion', mainRackPinion, '메인 역행 랙 피니언',
+    '크로노 센터 아버의 8날 피니언이다. 32날 역행 랙과 4:1로 물려 휠 한 바퀴를 랙 90°로 바꾼다.',
+    [-4, 6, -18]);
+
+  // ── 스플릿 아버 (스플릿 휠 · 하트캠 · 스플릿 랙 피니언) ──────────────────
+  const splitWheel = makeGear(T.splitWheel, CHRONO_THICKNESS, mats.gold, 0.7);
+  splitWheel.position.set(P.chronoCenter.x, P.chronoCenter.y, S.s3);
+  group.add(splitWheel);
+  add('chronoSplitWheel', splitWheel, '스플릿 휠',
+    '크로노 센터 아버에 헐겁게 끼워져 평소에는 함께 도는 20날 휠이다. 집게가 이 휠의 테를 물면 스플릿 바늘만 멈춘다.',
+    [2, 8, -18]);
+
+  const splitHeart = new THREE.Mesh(camDiscGeometry(heartCamProfile, CHRONO_THICKNESS, 0.7), mats.steel);
+  splitHeart.position.set(P.chronoCenter.x, P.chronoCenter.y, S.s2);
+  group.add(splitHeart);
+  add('chronoSplitHeartCam', splitHeart, '스플릿 하트캠',
+    '스플릿 휠과 동축인 하트캠이다. 집게를 풀면 롤러 레버가 이 캠의 나선을 타고 내려가며 스플릿 휠을 메인 바늘 위치까지 되돌린다.',
+    [4, 8, -18]);
+
+  const splitRackPinion = makeGear(T.rackPinion, CHRONO_THICKNESS, mats.steel, 0.5);
+  splitRackPinion.position.set(P.chronoCenter.x, P.chronoCenter.y, S.s1);
+  group.add(splitRackPinion);
+  add('chronoSplitRackPinion', splitRackPinion, '스플릿 역행 랙 피니언',
+    '스플릿 휠 아버의 8날 피니언이다. 두 번째 역행 랙을 밀어 반대편 부채꼴의 스플릿 초침을 움직인다.',
+    [6, 8, -18]);
+
+  // ── 역행 랙 2개 ─────────────────────────────────────────────────────────
+  const makeRack = (pos: THREE.Vector2, z: number): THREE.Group => {
+    const pivot = new THREE.Group();
+    const sector = new THREE.Mesh(
+      rackSectorGeometry(R.rackSector, T.rackSector, RACK_SWEEP * 1.35, CHRONO_THICKNESS, 0.45),
+      mats.bluedSteel,
+    );
+    // 부채꼴 중심선이 크로노 센터 아버를 향하게 굽는다.
+    sector.rotation.z = angleBetween(pos, P.chronoCenter);
+    pivot.add(sector);
+    pivot.position.set(pos.x, pos.y, z);
+    return pivot;
+  };
+  const mainRack = makeRack(P.mainRack, S.s4);
+  const splitRack = makeRack(P.splitRack, S.s1);
+  group.add(mainRack, splitRack);
+  add('chronoMainRack', mainRack, '메인 역행 랙',
+    '크로노 초침의 더블 역행 부채꼴을 만드는 32날 랙이다. 0~60초 동안 90°를 훑고 60초 경계에서 스프링에 끌려 순간 복귀한다.',
+    [-10, 4, -18]);
+  add('chronoSplitRack', splitRack, '스플릿 역행 랙',
+    '스플릿 초침용 두 번째 역행 랙이다. 같은 4:1 물림이라 두 부채꼴의 눈금이 정확히 겹친다.', [0, -6, -18]);
+
+  // ── 집게 한 쌍 · 롤러 레버 · 아이솔레이터 ───────────────────────────────
+  const splitRimGap = (T.splitWheel * CHRONO_MODULE) / 2 + 0.25;
+  const clampLeft = makeLever(P.clampLeftPivot, S.s3, mats.bluedSteel, [
+    armTo(P.clampLeftPivot, P.chronoCenter, splitRimGap),
+    armTo(P.clampLeftPivot, P.clampLeftFoot),
+  ], { arm: 1, toward: COLUMN_WHEEL_POS[1] });
+  const clampRight = makeLever(P.clampRightPivot, S.s3, mats.bluedSteel, [
+    armTo(P.clampRightPivot, P.chronoCenter, splitRimGap),
+    armTo(P.clampRightPivot, P.clampRightFoot),
+  ], { arm: 1, toward: COLUMN_WHEEL_POS[1] });
+  group.add(clampLeft, clampRight);
+  add('chronoClampLeft', clampLeft, '스플릿 집게 (좌)',
+    '스플릿 컬럼 휠이 놓아 주면 스프링 힘으로 스플릿 휠의 테를 무는 집게다. 반대편 집게와 짝을 이뤄 축에 옆힘을 주지 않고 잡는다.',
+    [-6, 6, -18]);
+  add('chronoClampRight', clampRight, '스플릿 집게 (우)',
+    '좌측 집게와 대칭으로 스플릿 휠을 무는 집게다. 두 집게가 동시에 닿아야 스플릿 바늘이 흔들림 없이 선다.',
+    [6, 6, -18]);
+
+  // 롤러 레버·점퍼는 노드가 "절대 방향각"을 주므로 팔을 로컬 +X 하나로만 세운다.
+  const rollerArm = SPLIT_ROLLER_GEOMETRY.armLength;
+  const splitRoller = makeLever(P.rollerPivot, S.s2, mats.steel, [{ angle: 0, length: rollerArm }]);
+  const roller = new THREE.Mesh(
+    new THREE.CylinderGeometry(SPLIT_ROLLER_GEOMETRY.rollerRadius, SPLIT_ROLLER_GEOMETRY.rollerRadius, CHRONO_THICKNESS * 1.6, 12),
+    mats.ruby,
+  );
+  roller.rotation.x = Math.PI / 2;
+  roller.position.set(rollerArm, 0, 0);
+  splitRoller.add(roller);
+  group.add(splitRoller);
+  add('chronoSplitRoller', splitRoller, '스플릿 롤러 레버',
+    '끝에 루비 롤러를 단 레버다. 집게를 풀면 롤러가 스플릿 하트캠의 나선을 타고 미끄러지며 스플릿 휠을 메인 위상으로 밀어 넣는다.',
+    [0, -4, -18]);
+
+  const isolator = makeLever(P.isolatorPivot, S.s2, mats.steel, [
+    armTo(P.isolatorPivot, P.chronoCenter, splitRimGap + 0.6),
+    armTo(P.isolatorPivot, P.isolatorFoot),
+  ], { arm: 1, toward: COLUMN_WHEEL_POS[1] });
+  group.add(isolator);
+  add('chronoIsolator', isolator, '아이솔레이터',
+    '집게가 물리는 순간 스플릿 휠과 크로노 센터 휠 사이의 마찰 결합을 끊어 주는 레버다. 덕분에 스플릿을 오래 세워 둬도 본 기어열에 부담이 가지 않는다.',
+    [0, 10, -18]);
+
+  // ── 분 카운터 ───────────────────────────────────────────────────────────
+  const minuteStar = new THREE.Mesh(
+    starWheelGeometry(T.minuteStar, R.minuteStarTip, R.minuteStarRoot, CHRONO_THICKNESS, 0.7), mats.gold,
+  );
+  minuteStar.position.set(P.minuteCounter.x, P.minuteCounter.y, S.s6);
+  const minuteHeart = new THREE.Mesh(camDiscGeometry(heartCamProfile, CHRONO_THICKNESS, 0.7), mats.steel);
+  minuteHeart.position.set(P.minuteCounter.x, P.minuteCounter.y, S.s5);
+  group.add(minuteStar, minuteHeart);
+  add('chronoMinuteStar', minuteStar, '분 카운터 휠',
+    '60치 스타 휠이다. 크로노 센터 휠의 이송 핀이 1분마다 한 칸씩 밀어 60분 카운터 바늘을 돌린다.', [8, 4, -18]);
+  add('chronoMinuteHeartCam', minuteHeart, '분 카운터 하트캠',
+    '분 카운터와 동축인 하트캠이다. 해머의 두 번째 면이 이 캠을 눌러 분 카운터도 함께 0으로 돌아간다.', [8, 2, -18]);
+
+  const minuteJumper = makeLever(P.minuteJumper, S.s6, mats.springSteel, [
+    { angle: 0, length: P.minuteJumper.distanceTo(P.minuteCounter) - R.minuteStarRoot },
+  ]);
+  group.add(minuteJumper);
+  add('chronoMinuteJumper', minuteJumper, '분 카운터 점퍼',
+    '스타 톱니 골에 눌러 앉아 카운터가 어중간한 자리에 서지 않게 잡는 점퍼다. 이송 중에는 톱니 등을 타고 젖혀진다.',
+    [10, 2, -18]);
+
+  const hourFinger = new THREE.Mesh(fingerGeometry(R.hourFinger, 0.9, CHRONO_THICKNESS, 0.5), mats.steel);
+  hourFinger.position.set(P.minuteCounter.x, P.minuteCounter.y, S.s4);
+  group.add(hourFinger);
+  add('chronoHourFinger', hourFinger, '시 카운터 이송 핑거',
+    '분 카운터 아버에 붙은 이송 핑거다. 분 카운터가 한 바퀴(60분) 돌 때마다 12치 시 카운터를 한 칸 민다 — 이것이 60:1 감속이다.',
+    [8, 0, -18]);
+
+  // ── 12시간 카운터 ───────────────────────────────────────────────────────
+  const hourStar = new THREE.Mesh(
+    starWheelGeometry(T.hourStar, R.hourStarTip, R.hourStarRoot, CHRONO_THICKNESS, 0.6), mats.gold,
+  );
+  hourStar.position.set(P.hourCounter.x, P.hourCounter.y, S.s4);
+  const hourHeart = new THREE.Mesh(camDiscGeometry(heartCamProfile, CHRONO_THICKNESS, 0.6), mats.steel);
+  hourHeart.position.set(P.hourCounter.x, P.hourCounter.y, S.s5);
+  group.add(hourStar, hourHeart);
+  add('chronoHourStar', hourStar, '12시간 카운터 휠',
+    '12치 스타 휠이다. 분 카운터에서 60:1로 감속된 한 칸이 곧 한 시간이라 12시간에 한 바퀴 돈다.', [12, 6, -18]);
+  add('chronoHourHeartCam', hourHeart, '시 카운터 하트캠',
+    '시 카운터와 동축인 하트캠이다. 해머의 세 번째 면이 눌러 12시간 카운터까지 한 번에 귀령시킨다.', [12, 4, -18]);
+
+  const hourJumper = makeLever(P.hourJumper, S.s4, mats.springSteel, [
+    { angle: 0, length: P.hourJumper.distanceTo(P.hourCounter) - R.hourStarRoot },
+  ]);
+  group.add(hourJumper);
+  add('chronoHourJumper', hourJumper, '시 카운터 점퍼',
+    '12치 스타의 골을 눌러 시 카운터 바늘이 눈금 위에 정확히 서게 하는 점퍼다.', [14, 4, -18]);
+
+  // ── 리셋 해머 (3면) ─────────────────────────────────────────────────────
+  const hammer = makeLever(P.hammerPivot, S.s5, mats.bluedSteel, [
+    armTo(P.hammerPivot, P.chronoCenter, HEART_MAX_R),
+    armTo(P.hammerPivot, P.minuteCounter, HEART_MAX_R),
+    armTo(P.hammerPivot, P.hourCounter, HEART_MAX_R),
+    armTo(P.hammerPivot, P.hammerFoot),
+  ], { arm: 3, toward: COLUMN_WHEEL_POS[2] });
+  group.add(hammer);
+  add('chronoResetHammer', hammer, '리셋 해머 (3면)',
+    '초·분·시 하트캠을 동시에 누르는 세 면짜리 해머다. 귀령 컬럼 휠이 발을 놓아 주면 스프링이 해머를 캠에 밀어붙여 세 카운터가 한꺼번에 0으로 돌아간다.',
+    [6, 10, -18]);
+
+  const brake = makeLever(P.brakePivot, S.s6, mats.bluedSteel, [
+    armTo(P.brakePivot, P.chronoCenter, (T.chronoCenter * CHRONO_MODULE) / 2 + 0.25),
+    armTo(P.brakePivot, P.brakeFoot),
+  ], { arm: 1, toward: COLUMN_WHEEL_POS[0] });
+  group.add(brake);
+  add('chronoBrake', brake, '브레이크 레버',
+    '정지할 때 크로노 센터 휠의 테를 눌러 잡는 블로킹 레버다. 클러치가 빠지는 순간 물려서 초침이 관성으로 흐르지 않게 한다.',
+    [-8, 8, -18]);
+
+  return {
+    group, parts,
+    driveWheel, transmissionA, transmissionC, transmissionD, drivingWheel,
+    clutchWheel, clutchCarrier, brake,
+    chronoCenter, secondsHeart, mainRackPinion, mainRack,
+    splitWheel, splitHeart, splitRackPinion, splitRack, splitRoller,
+    clampLeft, clampRight, isolator,
+    minuteStar, minuteHeart, minuteJumper, hourFinger,
+    hourStar, hourHeart, hourJumper, resetHammer: hammer,
+  };
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// 9. 그래프 배선
+// ────────────────────────────────────────────────────────────────────────────
+
+/**
+ * 크로노그래프 기구를 그래프에 배선한다.
+ * 구동원은 시각이 아니라 크로노 상태(ChronoDriveState)다 — 크로노 센터 휠 각도가
+ * 경과초의 순수 함수이고, 나머지는 전부 그 각도에서 유도된다.
+ * 전달 트레인은 표시와 무관한 위상이라 크로노 센터 휠에서 역방향으로 유도해
+ * (실제 잇수비·중심선 그대로) 초 트레인 그래프와의 결합을 피했다.
+ */
+export function registerChronograph(graph: MechanismGraph, h: ChronographHandle): void {
+  const ids = CHRONO_IDS;
+  const T = CHRONO_TEETH;
+  const P = CHRONO_POS;
+
+  // 크로노 센터 아버.
+  graph.add(new ChronoWheelNode({ id: ids.chronoCenter, object: h.chronoCenter }));
+  graph.add(new GearNode({
+    id: ids.secondsHeart, driverId: ids.chronoCenter,
+    driverTeeth: T.chronoCenter, teeth: T.chronoCenter, coaxial: true, object: h.secondsHeart,
+  }));
+  graph.add(new GearNode({
+    id: ids.mainRackPinion, driverId: ids.chronoCenter,
+    driverTeeth: T.chronoCenter, teeth: T.rackPinion, coaxial: true, object: h.mainRackPinion,
+  }));
+  graph.add(new RetrogradeRackNode({
+    id: ids.mainRack, driverId: ids.mainRackPinion, object: h.mainRack,
+  }));
+
+  // 스플릿 아버.
+  graph.add(new SplitWheelNode({ id: ids.splitWheel, object: h.splitWheel }));
+  graph.add(new GearNode({
+    id: ids.splitHeart, driverId: ids.splitWheel,
+    driverTeeth: T.splitWheel, teeth: T.splitWheel, coaxial: true, object: h.splitHeart,
+  }));
+  graph.add(new GearNode({
+    id: ids.splitRackPinion, driverId: ids.splitWheel,
+    driverTeeth: T.splitWheel, teeth: T.rackPinion, coaxial: true, object: h.splitRackPinion,
+  }));
+  graph.add(new RetrogradeRackNode({
+    id: ids.splitRack, driverId: ids.splitRackPinion, object: h.splitRack,
+  }));
+  graph.add(new CamFollowerNode({
+    id: ids.splitRoller, driverId: ids.splitHeart,
+    profile: heartCamProfile, geometry: SPLIT_ROLLER_GEOMETRY, object: h.splitRoller,
+  }));
+
+  // 전달 트레인 — 크로노 센터 휠에서 거꾸로 유도한다(잇수비·중심선은 실제 물림 그대로).
+  graph.add(new GearNode({
+    id: ids.clutchWheel, driverId: ids.chronoCenter,
+    driverTeeth: T.chronoCenter, teeth: T.clutch,
+    theta: angleBetween(P.chronoCenter, P.clutchWheel), object: h.clutchWheel,
+  }));
+  graph.add(new GearNode({
+    id: ids.drivingWheel, driverId: ids.clutchWheel,
+    driverTeeth: T.clutch, teeth: T.drivingWheel,
+    theta: angleBetween(P.clutchWheel, P.drivingArbor), object: h.drivingWheel,
+  }));
+  graph.add(new GearNode({
+    id: ids.transmissionD, driverId: ids.drivingWheel,
+    driverTeeth: T.drivingWheel, teeth: T.transmission,
+    theta: angleBetween(P.drivingArbor, P.transmissionD), object: h.transmissionD,
+  }));
+  graph.add(new GearNode({
+    id: ids.transmissionC, driverId: ids.transmissionD,
+    driverTeeth: T.transmission, teeth: T.transmission,
+    theta: angleBetween(P.transmissionD, P.transmissionC), object: h.transmissionC,
+  }));
+  graph.add(new GearNode({
+    id: ids.transmissionA, driverId: ids.transmissionC,
+    driverTeeth: T.transmission, teeth: T.transmission,
+    theta: angleBetween(P.transmissionC, P.transmissionA), object: h.transmissionA,
+  }));
+  graph.add(new GearNode({
+    id: ids.driveWheel, driverId: ids.transmissionA,
+    driverTeeth: T.transmissionPinion, teeth: T.driveWheel,
+    theta: angleBetween(P.transmissionA, P.fourthArbor), object: h.driveWheel,
+  }));
+
+  // 분·시 카운터.
+  graph.add(new ChronoCounterNode({
+    id: ids.minuteStar, secondsPerStep: 60, teeth: T.minuteStar, object: h.minuteStar,
+  }));
+  graph.add(new GearNode({
+    id: ids.minuteHeart, driverId: ids.minuteStar,
+    driverTeeth: T.minuteStar, teeth: T.minuteStar, coaxial: true, object: h.minuteHeart,
+  }));
+  graph.add(new GearNode({
+    id: ids.hourFinger, driverId: ids.minuteStar,
+    driverTeeth: T.minuteStar, teeth: T.minuteStar, coaxial: true, object: h.hourFinger,
+  }));
+  graph.add(new JumperLeverNode({
+    id: ids.minuteJumper, starId: ids.minuteStar, teeth: T.minuteStar, lift: 0.05,
+    base: angleBetween(P.minuteJumper, P.minuteCounter), object: h.minuteJumper,
+  }));
+  graph.add(new ChronoCounterNode({
+    id: ids.hourStar, secondsPerStep: 3600, teeth: T.hourStar, object: h.hourStar,
+  }));
+  graph.add(new GearNode({
+    id: ids.hourHeart, driverId: ids.hourStar,
+    driverTeeth: T.hourStar, teeth: T.hourStar, coaxial: true, object: h.hourHeart,
+  }));
+  graph.add(new JumperLeverNode({
+    id: ids.hourJumper, starId: ids.hourStar, teeth: T.hourStar, lift: 0.18,
+    base: angleBetween(P.hourJumper, P.hourCounter), object: h.hourJumper,
+  }));
+
+  // 컬럼 휠이 모는 레버들.
+  graph.add(new ChronoLeverNode({
+    id: ids.clutchCarrier, angles: CLUTCH_ANGLES, object: h.clutchCarrier,
+  }));
+  graph.add(new ChronoLeverNode({ id: ids.brake, angles: BRAKE_ANGLES, object: h.brake }));
+  graph.add(new ChronoLeverNode({ id: ids.clampLeft, angles: CLAMP_ANGLES, object: h.clampLeft }));
+  graph.add(new ChronoLeverNode({
+    id: ids.clampRight,
+    angles: {
+      idle: -CLAMP_ANGLES.idle, running: -CLAMP_ANGLES.running,
+      split: -CLAMP_ANGLES.split, stopped: -CLAMP_ANGLES.stopped,
+    },
+    object: h.clampRight,
+  }));
+  graph.add(new ChronoLeverNode({ id: ids.isolator, angles: ISOLATOR_ANGLES, object: h.isolator }));
+  graph.add(new ChronoHammerNode({ id: ids.resetHammer, object: h.resetHammer }));
+}
+
+/** 크로노그래프 전용 그래프. 시간 기준은 렌더 경과초이고 구동 입력은 state뿐이다. */
+export function buildChronographGraph(handle: ChronographHandle): MechanismGraph {
+  const graph = new MechanismGraph();
+  registerChronograph(graph, handle);
+  return graph;
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// 10. 다이얼이 읽는 기구 출력
+// ────────────────────────────────────────────────────────────────────────────
+
+/**
+ * 기구 각도에서 유도한 앞면 다이얼 크로노 바늘 회전각(rotation.z, rad).
+ * 카운터 각도는 스타 휠의 누적 회전이라 한 바퀴를 넘으면 2π 배수만큼 커진다
+ * (표시는 같다). 리셋 애니메이션이 끝나는 순간에도 같은 이유로 2π 배수 차가 생긴다.
+ */
+export interface ChronoReadout {
+  /** 더블 역행 초침(왼쪽 부채꼴). 메인 역행 랙 각도에서 나온다. */
+  secondRad: number;
+  /** 스플릿 초침(오른쪽 부채꼴). 스플릿 역행 랙 각도에서 나온다. */
+  splitRad: number;
+  /** 60분 카운터 바늘. 분 카운터 스타 각도 그대로다. */
+  minuteRad: number;
+  /** 12시간 카운터 바늘. 시 카운터 스타 각도 그대로다. */
+  hourRad: number;
+}
+
+export function initialChronoReadout(): ChronoReadout {
+  return {
+    secondRad: -(RETRO_MAIN_START_DEG * DEG2RAD),
+    splitRad: -(RETRO_SPLIT_START_DEG * DEG2RAD),
+    minuteRad: 0,
+    hourRad: 0,
+  };
+}
+
+/**
+ * 그래프 출력에서 다이얼 바늘 각도를 되읽는다.
+ * 60분·12시간 카운터는 스타 잇수가 곧 눈금 수라 스타 각도가 그대로 바늘 각도이고,
+ * 역행 초침 둘은 랙 각도를 각자의 부채꼴 시작각에 얹는다.
+ */
+export function readChronograph(out: ReadonlyMap<string, number>): ChronoReadout {
+  const angle = (id: string): number => {
+    const v = out.get(id);
+    if (v === undefined) throw new Error(`chronograph: 그래프 출력에 '${id}'가 없다`);
+    return v;
+  };
+  return {
+    secondRad: retroHandAngle(angle(CHRONO_IDS.mainRack), RETRO_MAIN_START_DEG),
+    splitRad: retroHandAngle(angle(CHRONO_IDS.splitRack), RETRO_SPLIT_START_DEG),
+    minuteRad: angle(CHRONO_IDS.minuteStar),
+    hourRad: angle(CHRONO_IDS.hourStar),
+  };
+}

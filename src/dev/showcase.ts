@@ -17,6 +17,10 @@ import { buildKeylessWorks, ClickSpec } from '../movement/modules/keyless';
 import {
   buildPerpetualCalendar, buildPerpetualCalendarGraph, calendarDriveMs,
 } from '../movement/modules/perpetualCalendar';
+import {
+  buildChronographWorks, buildChronographGraph, ChronoMechanismDriver, chronoGraphState,
+} from '../movement/modules/chronograph';
+import { Chronograph } from '../core/chronograph';
 
 export function buildShowcase(handle: SceneHandle, variant?: string | null): void {
   if (variant === 'keyless') {
@@ -25,6 +29,10 @@ export function buildShowcase(handle: SceneHandle, variant?: string | null): voi
   }
   if (variant === 'calendar') {
     buildCalendarShowcase(handle);
+    return;
+  }
+  if (variant === 'chrono') {
+    buildChronoShowcase(handle);
     return;
   }
   const { scene } = handle;
@@ -228,5 +236,52 @@ function buildCalendarShowcase(handle: SceneHandle): void {
 
   handle.camera.position.set(-2, 2, 96);
   handle.controls.target.set(-2, 2, 12);
+  handle.controls.update();
+}
+
+/**
+ * ?showcase=chrono — 라트라팡트 크로노그래프 기구만 근접 배치로 보여주는 검증 씬.
+ * 좌표는 실제 조립과 같고, 6초 주기로 시작 → 스플릿 → 해제 → 정지 → 귀령을 돌려
+ * 클러치 물림·집게·캐치업·해머 압착을 차례로 눈으로 확인할 수 있게 했다.
+ */
+function buildChronoShowcase(handle: SceneHandle): void {
+  const { scene } = handle;
+  const mats = createMaterials();
+
+  const works = buildChronographWorks(mats);
+  scene.add(works.group);
+
+  // 컬럼 휠 3개는 실제 조립과 같은 좌표로 세워 레버 발이 닿는 위치를 확인한다.
+  const columnWheels = ([[-14, 24], [0, 30], [14, 24]] as Array<[number, number]>).map(([x, y]) => {
+    const cw = createColumnWheel(3.5, 6, mats.bluedSteel);
+    cw.position.set(x, y, -8.5);
+    scene.add(cw);
+    return cw;
+  });
+
+  const graph = buildChronographGraph(works);
+  const driver = new ChronoMechanismDriver();
+  const chrono = new Chronograph();
+
+  let step = -1;
+  handle.onFrame((dt, elapsed) => {
+    // 6초마다 다음 조작: 시작 → 스플릿 → 해제 → 정지 → 귀령.
+    const next = Math.floor(elapsed / 6) % 5;
+    if (next !== step) {
+      step = next;
+      if (step === 0) chrono.start();
+      else if (step === 1 || step === 2) chrono.split();
+      else if (step === 3) chrono.stop();
+      else chrono.reset();
+    }
+    // 10배속으로 흘려 역행 랙 플라이백과 분 카운터 이송을 짧은 시간에 보여준다.
+    chrono.tick(dt * 10);
+    graph.evaluate(0, chronoGraphState(driver.sample(chrono, elapsed)));
+    const angles = chrono.columnWheelAngles;
+    columnWheels.forEach((cw, i) => { cw.rotation.z = (angles[i] * Math.PI) / 180; });
+  });
+
+  handle.camera.position.set(2, 10, 92);
+  handle.controls.target.set(2, 10, -12);
   handle.controls.update();
 }

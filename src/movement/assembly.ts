@@ -12,6 +12,7 @@ import {
 import { buildMotionWorks, MotionWorksHandle } from './modules/motionWorks';
 import { buildKeylessWorks, KeylessHandle, ClickSpec } from './modules/keyless';
 import { buildPerpetualCalendar, PerpetualCalendarHandle } from './modules/perpetualCalendar';
+import { buildChronographWorks, ChronographHandle } from './modules/chronograph';
 
 export interface PartEntry {
   id: string;
@@ -76,6 +77,8 @@ export interface MovementHandle {
   motionWorks: MotionWorksHandle;
   /** 퍼페추얼 캘린더 기구(24시간 휠·스타 4종·12개월 스네일·48개월 윤년 캠·그랑 르비에). */
   perpetualCalendar: PerpetualCalendarHandle;
+  /** 라트라팡트 크로노그래프 기구(수평 클러치·하트캠 3개·집게·아이솔레이터·역행 랙 2개). */
+  chronoWorks: ChronographHandle;
   /** 키리스 웍스 + 라체·클릭. */
   keyless: KeylessHandle;
   /** keyless.update에 넘길 래칫 각도 순서와 같은 배럴 배열. */
@@ -476,6 +479,11 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   group.add(perpetualCalendar.group);
   parts.push(...perpetualCalendar.parts);
 
+  // ── 8-e. 라트라팡트 크로노그래프 기구 (트레인 브릿지와 뒤 플레이트 사이 z -11.5~-13.2 층) ──
+  const chronoWorks = buildChronographWorks(mats);
+  group.add(chronoWorks.group);
+  parts.push(...chronoWorks.parts);
+
   // ── 9. 나사·보석 인스턴스 ─────────────────────────────────────────────
   const screwGeo = createScrewGeometry(0.95, 2.4);
   const screwMesh = new THREE.InstancedMesh(screwGeo, mats.steel, screws.length);
@@ -574,6 +582,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     train,
     motionWorks,
     perpetualCalendar,
+    chronoWorks,
     keyless,
     clickBarrels,
     stencilCapCandidates: {

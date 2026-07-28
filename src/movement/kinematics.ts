@@ -9,6 +9,10 @@ import {
   buildPerpetualCalendarGraph, calendarDriveMs, calendarPhaseAt, readCalendar,
   initialCalendarReadout, CalendarReadout,
 } from './modules/perpetualCalendar';
+import {
+  buildChronographGraph, ChronoMechanismDriver, chronoGraphState, readChronograph,
+  initialChronoReadout, ChronoReadout,
+} from './modules/chronograph';
 import { Chronograph } from '../core/chronograph';
 import { CrownPosition } from '../core/timeEngine';
 import { hebrewInfo } from '../core/hebrew';
@@ -72,6 +76,13 @@ export class MovementKinematics {
    * 로컬 자정이 곧 스타 점프 경계가 된다.
    */
   private readonly calendarGraph: MechanismGraph;
+  /**
+   * 크로노그래프 기구 그래프. 시간 기준은 렌더 경과초이고 구동 입력은
+   * core/chronograph.ts 상태에서 만든 ChronoDriveState 하나뿐이다.
+   */
+  private readonly chronoGraph: MechanismGraph;
+  private readonly chronoDriver = new ChronoMechanismDriver();
+  private chronoValues: ChronoReadout = initialChronoReadout();
   private handAngles: HandAngles = { minuteRad: 0, hourRad: 0 };
   private calendarValues: CalendarReadout = initialCalendarReadout();
   private readonly windLevels = new Map<BarrelAssembly, number>();
@@ -91,6 +102,7 @@ export class MovementKinematics {
       dayWheel: movement.calendarWheels.dayWheel,
       monthWheel: movement.calendarWheels.monthWheel,
     });
+    this.chronoGraph = buildChronographGraph(movement.chronoWorks);
     for (const b of this.allBarrels()) {
       this.windLevels.set(b, Number.NaN);
       this.ratchetAngles.set(b, 0);
@@ -109,6 +121,7 @@ export class MovementKinematics {
     this.updateBarrels(input);
     this.updateTourbillon(input);
     this.updateColumnWheels(input.chronograph);
+    this.updateChronograph(input);
     this.updateHammers(input.dtSeconds);
     this.updateKeyless(input);
   }
@@ -127,6 +140,14 @@ export class MovementKinematics {
    */
   get calendarReadout(): CalendarReadout {
     return this.calendarValues;
+  }
+
+  /**
+   * 크로노그래프 기구가 만든 앞면 다이얼 바늘 각도.
+   * 역행 랙·카운터 스타 각도에서 되읽은 값이라 다이얼은 경과초를 직접 쓰지 않는다.
+   */
+  get chronoReadout(): ChronoReadout {
+    return this.chronoValues;
   }
 
   /** 해머 타격 트리거: 뒤로 젖혔다 공을 때리고 복귀하는 0.15초 애니메이션 시작. */
@@ -224,6 +245,17 @@ export class MovementKinematics {
     for (let i = 0; i < this.movement.columnWheels.length; i++) {
       this.movement.columnWheels[i].rotation.z = angles[i] * DEG2RAD;
     }
+  }
+
+  /**
+   * 크로노그래프 기구를 구동한다.
+   * 상태(시작/스플릿/정지/귀령)와 전환 시각을 관찰해 만든 ChronoDriveState 하나로
+   * 클러치·브레이크·집게·해머·하트캠·역행 랙이 전부 결정된다.
+   */
+  private updateChronograph(input: KinematicsInput): void {
+    const state = this.chronoDriver.sample(input.chronograph, input.elapsedSeconds);
+    const out = this.chronoGraph.evaluate(0, chronoGraphState(state));
+    this.chronoValues = readChronograph(out);
   }
 
   /** 백스윙(0~0.4) → 타격(0.4~0.6) → 복귀(0.6~1.0)를 progress로 보간한다. */

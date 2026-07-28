@@ -241,8 +241,8 @@ describe('조립 통합', () => {
   it('신규 부품 23개가 PartEntry로 등록된다', () => {
     expect(movement.motionWorks.parts).toHaveLength(4);
     expect(movement.keyless.parts).toHaveLength(19);
-    // 총합은 단계마다 늘어난다: P2까지 64 + P4 퍼페추얼 캘린더 24 = 88.
-    expect(movement.parts).toHaveLength(88);
+    // 총합은 단계마다 늘어난다: P2까지 64 + P4 퍼페추얼 캘린더 24 + P5 크로노그래프 28 = 116.
+    expect(movement.parts).toHaveLength(116);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
     for (const id of ['cannonPinion', 'minuteWheel', 'minutePinion', 'hourWheel',
