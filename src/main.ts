@@ -96,7 +96,10 @@ if (location.search.includes('showcase')) {
     view,
     picker,
     chime,
-    triggerRepeater: () => wiring.triggerRepeater(),
+    // 오디오가 실제로 울릴 때만 랙·개더링 팔레트 기구도 함께 돌린다(파워리저브 고갈 시 둘 다 정지).
+    triggerRepeater: () => {
+      if (wiring.triggerRepeater()) kinematics.triggerRepeater();
+    },
     forceDialRedraw,
     // 프로그램 휠 19년 창 밖으로 시간을 점프하면 패널에 재조정 경고를 띄운다.
     hebrewOutOfWindow: () => kinematics.hebrewReadout.outOfWindow,

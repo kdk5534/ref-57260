@@ -16,6 +16,7 @@ import { buildChronographWorks, ChronographHandle } from './modules/chronograph'
 import { buildAstroWorks, AstroWorksHandle } from './modules/astro';
 import { buildEquationWorks, EquationWorksHandle } from './modules/equation';
 import { buildHebrewCalendar, HebrewCalendarHandle } from './modules/hebrewCalendar';
+import { buildRepeater, RepeaterHandle } from './modules/repeater';
 import { DEFAULT_OWNER_CITY } from '../core/cities';
 
 export interface PartEntry {
@@ -89,6 +90,8 @@ export interface MovementHandle {
   equationWorks: EquationWorksHandle;
   /** 히브리력 기구(235슬롯 메토닉 프로그램 휠·월 길이 레버·날짜/월/골든넘버 스타). */
   hebrewCalendar: HebrewCalendarHandle;
+  /** 미닛 리피터 기구(시·쿼터·미닛 스네일, 랙 3개, 개더링 팔레트 3개, 올-오어-나씽 피스). */
+  repeater: RepeaterHandle;
   /** 키리스 웍스 + 라체·클릭. */
   keyless: KeylessHandle;
   /** keyless.update에 넘길 래칫 각도 순서와 같은 배럴 배열. */
@@ -509,6 +512,11 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   group.add(hebrewCalendar.group);
   parts.push(...hebrewCalendar.parts);
 
+  // ── 8-i. 미닛 리피터 기구 (배럴 브릿지와 캘린더 디스크 사이 앞쪽 타격 층 z 9.9 ~ 11.48) ──
+  const repeater = buildRepeater(mats);
+  group.add(repeater.group);
+  parts.push(...repeater.parts);
+
   // ── 9. 나사·보석 인스턴스 ─────────────────────────────────────────────
   const screwGeo = createScrewGeometry(0.95, 2.4);
   const screwMesh = new THREE.InstancedMesh(screwGeo, mats.steel, screws.length);
@@ -611,6 +619,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     astroWorks,
     equationWorks,
     hebrewCalendar,
+    repeater,
     keyless,
     clickBarrels,
     stencilCapCandidates: {

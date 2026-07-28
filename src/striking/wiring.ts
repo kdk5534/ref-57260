@@ -32,11 +32,14 @@ export class StrikingWiring {
     this.pollAlarm(prev, curr);
   }
 
-  /** 미닛 리피터 트리거. panel의 버튼에서 호출한다. */
-  triggerRepeater(): void {
+  /**
+   * 미닛 리피터 트리거. panel의 버튼에서 호출한다.
+   * 실제로 울렸는지를 돌려준다 — 기구(랙·개더링 팔레트) 애니메이션을 같은 조건에서만 돌리기 위해서다.
+   */
+  triggerRepeater(): boolean {
     const events = this.app.striking.repeater(this.app.engine.now);
-    if (events.length === 0) return;
-    if (this.app.engine.strikingReserve <= 0) return;
+    if (events.length === 0) return false;
+    if (this.app.engine.strikingReserve <= 0) return false;
 
     if (this.isHighSpeed()) {
       this.kinematics.strikeHammer(events[0].gong);
@@ -45,6 +48,7 @@ export class StrikingWiring {
       this.chime.playSequence(events, { onStrike: (gong) => this.kinematics.strikeHammer(gong) });
     }
     this.app.engine.consumeStriking(events.length);
+    return true;
   }
 
   private isHighSpeed(): boolean {

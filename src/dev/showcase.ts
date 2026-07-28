@@ -27,6 +27,10 @@ import { buildEquationWorks, registerEquationWorks, readEquation } from '../move
 import {
   buildHebrewCalendar, buildHebrewCalendarGraph, HEBREW_WINDOW_START_DAY,
 } from '../movement/modules/hebrewCalendar';
+import {
+  buildRepeater, registerRepeater, readRepeaterSnails, repeaterGraphState,
+  RepeaterMechanismDriver,
+} from '../movement/modules/repeater';
 import { MechanismGraph } from '../movement/graph';
 import { DEFAULT_OWNER_CITY } from '../core/cities';
 import { Chronograph } from '../core/chronograph';
@@ -50,6 +54,10 @@ export function buildShowcase(handle: SceneHandle, variant?: string | null): voi
   }
   if (variant === 'hebrew') {
     buildHebrewShowcase(handle);
+    return;
+  }
+  if (variant === 'repeater') {
+    buildRepeaterShowcase(handle);
     return;
   }
   const { scene } = handle;
@@ -382,5 +390,42 @@ function buildHebrewShowcase(handle: SceneHandle): void {
 
   handle.camera.position.set(7, -6, 118);
   handle.controls.target.set(7, -6, 15);
+  handle.controls.update();
+}
+
+/**
+ * 미닛 리피터 기구 근접 씬(?showcase=repeater).
+ * 모션 웍스와 리피터를 실제 조립과 같은 좌표에 올리고 120배속 벽시계로 굴리면서
+ * 8초마다 리피터를 발동해 랙 낙하 → 개더링 회수 → 완전 복귀를 보여준다.
+ */
+function buildRepeaterShowcase(handle: SceneHandle): void {
+  const { scene } = handle;
+  const mats = createMaterials();
+
+  const motion = buildMotionWorks(mats);
+  const repeater = buildRepeater(mats);
+  scene.add(motion.group, repeater.group);
+
+  const graph = buildMotionWorksGraph(motion);
+  registerRepeater(graph, repeater);
+
+  const driver = new RepeaterMechanismDriver();
+  let nextTrigger = 1;
+  handle.onFrame((dt, elapsed) => {
+    void dt;
+    const wall = 8 * 3600 + elapsed * 120;
+    const h = Math.floor(wall / 3600) % 12;
+    const m = Math.floor((wall % 3600) / 60);
+    const sec = Math.floor(wall % 60);
+    const drive = driver.sample(elapsed);
+    const out = graph.evaluate(wallClockDriveMs(h, m, sec), repeaterGraphState(drive));
+    if (elapsed >= nextTrigger) {
+      driver.trigger(readRepeaterSnails(out), elapsed);
+      nextTrigger = elapsed + 8;
+    }
+  });
+
+  handle.camera.position.set(14, -12, 96);
+  handle.controls.target.set(14, -12, 10);
   handle.controls.update();
 }

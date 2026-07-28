@@ -21,6 +21,10 @@ import {
   astroDriveMs, AstroReadout,
 } from './modules/astro';
 import { registerEquationWorks, readEquation } from './modules/equation';
+import {
+  registerRepeater, readRepeaterSnails, repeaterGraphState, RepeaterMechanismDriver,
+  RepeaterReading,
+} from './modules/repeater';
 import { Chronograph } from '../core/chronograph';
 import { CrownPosition } from '../core/timeEngine';
 import { WorldCity, DEFAULT_OWNER_CITY } from '../core/cities';
@@ -94,6 +98,9 @@ export class MovementKinematics {
   private readonly chronoDriver = new ChronoMechanismDriver();
   private chronoValues: ChronoReadout = initialChronoReadout();
   private handAngles: HandAngles = { minuteRad: 0, hourRad: 0 };
+  private readonly repeaterDriver = new RepeaterMechanismDriver();
+  private repeaterValues: RepeaterReading = { hour: 12, quarter: 0, minute: 0 };
+  private lastElapsed = 0;
   private calendarValues: CalendarReadout = initialCalendarReadout();
   private hebrewValues: HebrewReadout = initialHebrewReadout();
   private readonly windLevels = new Map<BarrelAssembly, number>();
@@ -104,6 +111,8 @@ export class MovementKinematics {
     this.hammerStates = movement.hammers.map(() => ({ remaining: 0 }));
     this.trainGraph = buildTrainGraph(movement.train).graph;
     this.motionGraph = buildMotionWorksGraph(movement.motionWorks);
+    // 미닛 리피터 스네일은 바늘과 같은 벽시계 시:분:초를 읽어야 하므로 모션 웍스 그래프에 얹는다.
+    registerRepeater(this.motionGraph, movement.repeater);
     this.calendarGraph = buildPerpetualCalendarGraph(movement.perpetualCalendar, {
       dateWheel: movement.calendarWheels.dateWheel,
       dayWheel: movement.calendarWheels.dayWheel,
@@ -129,8 +138,9 @@ export class MovementKinematics {
   }
 
   update(input: KinematicsInput): void {
+    this.lastElapsed = input.elapsedSeconds;
     this.updateTrain(input.now);
-    this.updateMotionWorks(input.now, input.displayTimeZone);
+    this.updateMotionWorks(input);
     this.updateCalendar(input.now, input.displayTimeZone);
     this.updateAstro(input.now);
     this.updateBarrels(input);
@@ -196,6 +206,23 @@ export class MovementKinematics {
     setAstroOwnerCity(this.movement.astroWorks, this.astroGraph, city);
   }
 
+  /**
+   * 미닛 리피터 기구가 읽고 있는 시·쿼터·분. 세 스네일 각도에서 되읽은 값이라
+   * striking.ts가 같은 시각에 만드는 타격 수와 정확히 일치한다.
+   */
+  get repeaterReading(): RepeaterReading {
+    return this.repeaterValues;
+  }
+
+  /**
+   * 미닛 리피터 기구를 발동한다. 랙 3개가 그 순간 스네일 값을 기억하고,
+   * 개더링 팔레트가 타격 시각에 맞춰 한 스텝씩 회수한다.
+   * 슬라이드 조작이 불완전하면 올-오어-나씽 피스가 막아 false를 돌려준다.
+   */
+  triggerRepeater(slidePush = 1): boolean {
+    return this.repeaterDriver.trigger(this.repeaterValues, this.lastElapsed, slidePush);
+  }
+
   /** 해머 타격 트리거: 뒤로 젖혔다 공을 때리고 복귀하는 0.15초 애니메이션 시작. */
   strikeHammer(gong: 0 | 1 | 2 | 3 | 4): void {
     const state = this.hammerStates[gong];
@@ -216,10 +243,14 @@ export class MovementKinematics {
    * 캐논 피니언은 1시간에 1회전, 아워 휠은 잇수비 12:1로 12시간에 1회전이다.
    * 밀리초를 버리는 것은 기존 분침이 초 단위로만 움직였던 표시를 그대로 유지하기 위해서다.
    */
-  private updateMotionWorks(now: Date, timeZone: string): void {
-    const p = zonedParts(now, timeZone);
-    const out = this.motionGraph.evaluate(wallClockDriveMs(p.hour, p.minute, p.second));
+  private updateMotionWorks(input: KinematicsInput): void {
+    const p = zonedParts(input.now, input.displayTimeZone);
+    const drive = this.repeaterDriver.sample(input.elapsedSeconds);
+    const out = this.motionGraph.evaluate(
+      wallClockDriveMs(p.hour, p.minute, p.second), repeaterGraphState(drive),
+    );
     this.handAngles = handAnglesFrom(out);
+    this.repeaterValues = readRepeaterSnails(out);
   }
 
   private updateKeyless(input: KinematicsInput): void {
