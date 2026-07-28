@@ -24,6 +24,9 @@ import {
   buildAstroWorks, registerAstroWorks, astroDriveMs, readAstro, ASTRO_ANCHOR_MS,
 } from '../movement/modules/astro';
 import { buildEquationWorks, registerEquationWorks, readEquation } from '../movement/modules/equation';
+import {
+  buildHebrewCalendar, buildHebrewCalendarGraph, HEBREW_WINDOW_START_DAY,
+} from '../movement/modules/hebrewCalendar';
 import { MechanismGraph } from '../movement/graph';
 import { DEFAULT_OWNER_CITY } from '../core/cities';
 import { Chronograph } from '../core/chronograph';
@@ -43,6 +46,10 @@ export function buildShowcase(handle: SceneHandle, variant?: string | null): voi
   }
   if (variant === 'astro') {
     buildAstroShowcase(handle);
+    return;
+  }
+  if (variant === 'hebrew') {
+    buildHebrewShowcase(handle);
     return;
   }
   const { scene } = handle;
@@ -341,5 +348,39 @@ function buildAstroShowcase(handle: SceneHandle): void {
 
   handle.camera.position.set(0, 6, -76);
   handle.controls.target.set(0, 6, -14);
+  handle.controls.update();
+}
+
+/**
+ * ?showcase=hebrew — 히브리력 기구 근접 씬.
+ * 좌표는 실제 조립과 같고, 창 시작(1 티슈레이 5777)부터 하루를 0.25초로 흘려
+ * 29일/30일 달의 월말 이송 차이와 월·골든 넘버 이송, 대형 프로그램 휠 회전을 보여준다.
+ */
+function buildHebrewShowcase(handle: SceneHandle): void {
+  const { scene } = handle;
+  const mats = createMaterials();
+
+  const hebrew = buildHebrewCalendar(mats);
+  scene.add(hebrew.group);
+
+  // 표시 디스크는 실제 조립(assembly.ts)과 같은 잇수·모듈·좌표로 세운다.
+  const hebrewWheel = new THREE.Mesh(
+    createGearGeometry({ module: 1.0, teeth: 15, thickness: 1.2, boreRadius: 1.1, spokes: 5 }),
+    mats.gold,
+  );
+  hebrewWheel.position.set(15, 6, 11);
+  scene.add(hebrewWheel);
+
+  const graph = buildHebrewCalendarGraph(hebrew, { hebrewWheel });
+
+  const DAY_MS = 86400000;
+  const startMs = HEBREW_WINDOW_START_DAY * DAY_MS;
+  handle.onFrame((dt, elapsed) => {
+    void dt;
+    graph.evaluate(startMs + (elapsed / 0.25) * DAY_MS);
+  });
+
+  handle.camera.position.set(7, -6, 118);
+  handle.controls.target.set(7, -6, 15);
   handle.controls.update();
 }

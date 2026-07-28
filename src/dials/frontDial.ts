@@ -10,9 +10,11 @@ import {
   type ChronoReadout,
 } from '../movement/modules/chronograph';
 import type { AstroReadout } from '../movement/modules/astro';
+import {
+  initialHebrewReadout, type HebrewReadout,
+} from '../movement/modules/hebrewCalendar';
 import { zonedParts } from '../core/timezone';
 import { cityTime } from '../core/cities';
-import { hebrewInfo, nextYomKippur } from '../core/hebrew';
 import { moonAge } from '../core/astronomy';
 import { WORLD_CITIES } from '../core/cities';
 import {
@@ -28,10 +30,12 @@ export interface DialHandle {
    * calendar는 퍼페추얼 캘린더 스타 휠 각도에서 되읽은 표시값이다 — 앞면 다이얼은 쓰지 않는다.
    * chrono는 크로노그래프 기구(역행 랙·카운터 스타)가 만든 바늘 각도다 — 뒷면 다이얼은 쓰지 않는다.
    * astro/equationMinutes는 천문·시간방정식 기구 출력이다 — 앞면 다이얼은 쓰지 않는다.
+   * hebrew는 235슬롯 메토닉 프로그램 휠이 만든 히브리력 표시값이다 — 뒷면 다이얼은 쓰지 않는다.
    */
   update(
     app: AppState, dtSeconds: number, hands: HandAngles, calendar: CalendarReadout,
     chrono: ChronoReadout, astro: AstroReadout, equationMinutes: number,
+    hebrew: HebrewReadout,
   ): void;
   /** 도시 변경 등 재드로우 키에 반영되지 않는 상태 변경 후 강제로 캔버스를 다시 그린다. */
   forceRedraw(): void;
@@ -182,6 +186,8 @@ export function createFrontDial(mats: WatchMaterials, app: AppState, canvasScale
   group.add(moonMask);
 
   let lastKeyData: DynamicKeyData | null = null;
+  // 히브리력 표시는 기구(235슬롯 프로그램 휠) 출력이다. redraw()가 클로저로 읽는다.
+  let hebrewValues: HebrewReadout = initialHebrewReadout();
 
   function redraw(): void {
     const c = mainCanvas;
@@ -244,17 +250,15 @@ export function createFrontDial(mats: WatchMaterials, app: AppState, canvasScale
       drawText(c, 4.4, -14.6, '● SPLIT', { font: `${Math.round(c.sizePx * 0.009)}px sans-serif`, color: '#8a1c1c' });
     }
 
-    // [8-15] 히브리력 패널.
-    const hb = hebrewInfo(app.engine.now, app.ownerCity.timeZone);
-    const yk = nextYomKippur(app.engine.now, app.ownerCity.timeZone);
-    const daysToYk = Math.max(0, Math.round((yk.getTime() - app.engine.now.getTime()) / 86400000));
+    // [8-15] 히브리력 패널. 값은 전부 히브리력 기구(프로그램 휠·스타·레버) 출력이다.
+    const hb = hebrewValues;
     drawText(c, 24, 22.5, 'HEBREW', { font: `${Math.round(c.sizePx * 0.008)}px sans-serif`, color: '#6a6a6a' });
     drawMultilineText(c, 24, 19.2, [
       `${hb.day}일 ${hb.monthNameKo}`,
       `${hb.year}년`,
       `${hb.monthLength}일 · ${hb.monthsInYear}개월${hb.isLeapYear ? '(윤)' : ''}`,
       `GN ${hb.goldenNumber}/19`,
-      `욤키푸르 D-${daysToYk}`,
+      `욤키푸르 D-${hb.daysToYomKippur}`,
     ], 3.0, { font: `${Math.round(c.sizePx * 0.0105)}px sans-serif`, color: '#1c1c1c' });
 
     // [24-30] 알람.
@@ -303,7 +307,9 @@ export function createFrontDial(mats: WatchMaterials, app: AppState, canvasScale
   function update(
     appState: AppState, _dt: number, hands: HandAngles,
     _calendar: CalendarReadout, chrono: ChronoReadout,
+    _astro: AstroReadout, _equationMinutes: number, hebrew: HebrewReadout,
   ): void {
+    hebrewValues = hebrew;
     const engine = appState.engine;
     const now = engine.now;
     const localHour = zonedParts(now, appState.ownerCity.timeZone);
@@ -337,10 +343,8 @@ export function createFrontDial(mats: WatchMaterials, app: AppState, canvasScale
     // 문페이즈 가림판은 고정.
 
     // 캔버스 — 값 변화 시에만.
-    const hb = hebrewInfo(now, appState.ownerCity.timeZone);
-    const yk = nextYomKippur(now, appState.ownerCity.timeZone);
     const keyData: DynamicKeyData = {
-      hebrewKey: `${hb.year}-${hb.monthName}-${hb.day}`,
+      hebrewKey: `${hebrew.year}-${hebrew.monthName}-${hebrew.day}`,
       moonAgeRounded: Math.round(moonAge(now) * 20) / 20,
       chronoRunning: appState.chrono.running,
       splitLocked: appState.chrono.splitLocked,
@@ -352,7 +356,7 @@ export function createFrontDial(mats: WatchMaterials, app: AppState, canvasScale
       strikingReserveR: Math.round(engine.strikingReserve * 50) / 50,
       movementReserveR: Math.round(engine.movementReserve * 50) / 50,
       crownPosition: engine.crownPosition,
-      yomKippurDays: Math.round((yk.getTime() - now.getTime()) / 86400000),
+      yomKippurDays: hebrew.daysToYomKippur,
     };
     if (!keysEqual(lastKeyData, keyData)) {
       lastKeyData = keyData;

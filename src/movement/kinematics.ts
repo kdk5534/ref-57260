@@ -10,6 +10,9 @@ import {
   initialCalendarReadout, CalendarReadout,
 } from './modules/perpetualCalendar';
 import {
+  registerHebrewCalendar, readHebrew, initialHebrewReadout, HebrewReadout,
+} from './modules/hebrewCalendar';
+import {
   buildChronographGraph, ChronoMechanismDriver, chronoGraphState, readChronograph,
   initialChronoReadout, ChronoReadout,
 } from './modules/chronograph';
@@ -20,7 +23,6 @@ import {
 import { registerEquationWorks, readEquation } from './modules/equation';
 import { Chronograph } from '../core/chronograph';
 import { CrownPosition } from '../core/timeEngine';
-import { hebrewInfo } from '../core/hebrew';
 import { WorldCity, DEFAULT_OWNER_CITY } from '../core/cities';
 import { zonedParts } from '../core/timezone';
 import { BarrelAssembly } from '../geometry/mainspring';
@@ -60,13 +62,8 @@ interface HammerState {
   remaining: number;
 }
 
-interface CalendarValues {
-  hebrewDay: number;
-}
-
 export class MovementKinematics {
   private readonly movement: MovementHandle;
-  private readonly timeZone: string;
   private readonly hammerStates: HammerState[];
   /** 기어 트레인 노드 그래프. 반복 주기는 잇수비에서 자동 산출된다(현 구성 13시간). */
   private readonly trainGraph: MechanismGraph;
@@ -98,14 +95,12 @@ export class MovementKinematics {
   private chronoValues: ChronoReadout = initialChronoReadout();
   private handAngles: HandAngles = { minuteRad: 0, hourRad: 0 };
   private calendarValues: CalendarReadout = initialCalendarReadout();
+  private hebrewValues: HebrewReadout = initialHebrewReadout();
   private readonly windLevels = new Map<BarrelAssembly, number>();
   private readonly ratchetAngles = new Map<BarrelAssembly, number>();
-  private calendarKey = '';
-  private calendar: CalendarValues = { hebrewDay: 1 };
 
   constructor(movement: MovementHandle) {
     this.movement = movement;
-    this.timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     this.hammerStates = movement.hammers.map(() => ({ remaining: 0 }));
     this.trainGraph = buildTrainGraph(movement.train).graph;
     this.motionGraph = buildMotionWorksGraph(movement.motionWorks);
@@ -113,6 +108,10 @@ export class MovementKinematics {
       dateWheel: movement.calendarWheels.dateWheel,
       dayWheel: movement.calendarWheels.dayWheel,
       monthWheel: movement.calendarWheels.monthWheel,
+    });
+    // 히브리력 기구는 시간 기준(오너 도시 벽시계 자정)이 같아 캘린더 그래프에 함께 얹는다.
+    registerHebrewCalendar(this.calendarGraph, movement.hebrewCalendar, {
+      hebrewWheel: movement.calendarWheels.hebrewWheel,
     });
     this.chronoGraph = buildChronographGraph(movement.chronoWorks);
     this.astroGraph = new MechanismGraph();
@@ -156,6 +155,14 @@ export class MovementKinematics {
    */
   get calendarReadout(): CalendarReadout {
     return this.calendarValues;
+  }
+
+  /**
+   * 히브리력 기구가 만든 표시값(날짜·월·연도·골든 넘버·욤 키푸르).
+   * 전부 235슬롯 메토닉 프로그램 휠이 정한 각도에서 되읽은 값이라 hebrewInfo를 거치지 않는다.
+   */
+  get hebrewReadout(): HebrewReadout {
+    return this.hebrewValues;
   }
 
   /**
@@ -225,23 +232,16 @@ export class MovementKinematics {
   }
 
   /**
-   * 퍼페추얼 캘린더 기구를 구동한다.
-   * 날짜·요일·월 디스크는 스타 휠과 동축 노드라 그래프가 직접 회전을 기록하고,
-   * 히브리 휠만 아직 기구가 없어(P7) 종전대로 분수 회전이다.
+   * 퍼페추얼 캘린더 + 히브리력 기구를 구동한다.
+   * 날짜·요일·월·히브리 디스크는 전부 스타 휠과 동축 노드라 그래프가 직접 회전을 기록한다.
    */
   private updateCalendar(now: Date, timeZone: string): void {
     const p = zonedParts(now, timeZone);
     const driveMs = calendarDriveMs(p.year, p.month, p.day, p.hour, p.minute, p.second);
     const out = this.calendarGraph.evaluate(driveMs);
-    this.calendarValues = readCalendar(out, calendarPhaseAt(driveMs).day.year);
-
-    const key = `${p.year}-${p.month}-${p.day}`;
-    if (key !== this.calendarKey) {
-      this.calendarKey = key;
-      this.calendar = { hebrewDay: hebrewInfo(now, this.timeZone).day };
-    }
-    this.movement.calendarWheels.hebrewWheel.rotation.z =
-      -2 * Math.PI * ((this.calendar.hebrewDay - 1) / 30);
+    const phase = calendarPhaseAt(driveMs);
+    this.calendarValues = readCalendar(out, phase.day.year);
+    this.hebrewValues = readHebrew(out, phase.day.dayIndex);
   }
 
   /**

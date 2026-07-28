@@ -15,6 +15,7 @@ import { buildPerpetualCalendar, PerpetualCalendarHandle } from './modules/perpe
 import { buildChronographWorks, ChronographHandle } from './modules/chronograph';
 import { buildAstroWorks, AstroWorksHandle } from './modules/astro';
 import { buildEquationWorks, EquationWorksHandle } from './modules/equation';
+import { buildHebrewCalendar, HebrewCalendarHandle } from './modules/hebrewCalendar';
 import { DEFAULT_OWNER_CITY } from '../core/cities';
 
 export interface PartEntry {
@@ -86,6 +87,8 @@ export interface MovementHandle {
   astroWorks: AstroWorksHandle;
   /** 시간방정식 기구(키드니 캠 + 랙 팔로워). */
   equationWorks: EquationWorksHandle;
+  /** 히브리력 기구(235슬롯 메토닉 프로그램 휠·월 길이 레버·날짜/월/골든넘버 스타). */
+  hebrewCalendar: HebrewCalendarHandle;
   /** 키리스 웍스 + 라체·클릭. */
   keyless: KeylessHandle;
   /** keyless.update에 넘길 래칫 각도 순서와 같은 배럴 배열. */
@@ -501,6 +504,11 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   group.add(equationWorks.group);
   parts.push(...equationWorks.parts);
 
+  // ── 8-h. 히브리력 기구 (앞 플레이트와 앞 다이얼 사이 z 15.5 ~ 16.55 층) ──
+  const hebrewCalendar = buildHebrewCalendar(mats);
+  group.add(hebrewCalendar.group);
+  parts.push(...hebrewCalendar.parts);
+
   // ── 9. 나사·보석 인스턴스 ─────────────────────────────────────────────
   const screwGeo = createScrewGeometry(0.95, 2.4);
   const screwMesh = new THREE.InstancedMesh(screwGeo, mats.steel, screws.length);
@@ -602,6 +610,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     chronoWorks,
     astroWorks,
     equationWorks,
+    hebrewCalendar,
     keyless,
     clickBarrels,
     stencilCapCandidates: {

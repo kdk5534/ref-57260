@@ -24,6 +24,8 @@ export interface PanelDeps {
   forceDialRedraw: () => void;
   /** 오너 도시 변경 훅. 천문 기구의 일출·일몰 캠을 도시별로 다시 깎는다. */
   onOwnerCityChange?: (city: (typeof WORLD_CITIES)[number]) => void;
+  /** 히브리력 프로그램 휠(19년 창)을 벗어났는지. true면 시간 섹션에 재조정 경고를 띄운다. */
+  hebrewOutOfWindow?: () => boolean;
   /** 현재 품질 레벨. 변경 시 저장 + location.reload()까지 처리하는 콜백을 호출한다. */
   qualityLevel: QualityLevel;
   onQualityChange: (level: QualityLevel) => void;
@@ -129,6 +131,8 @@ export class Panel {
 
   private readonly timeText: HTMLSpanElement;
   private readonly crownLabel: HTMLSpanElement;
+  /** 히브리력 프로그램 휠 유효 범위 경고. */
+  private readonly hebrewWarning: HTMLDivElement;
   private readonly speedButtons: ToggleBtnRef<number>[] = [];
 
   private readonly movementGauge: GaugeRefs;
@@ -482,6 +486,10 @@ export class Panel {
       minuteRow.appendChild(this.makeBtn(`${d > 0 ? '+' : ''}${d}`, () => deps.app.engine.adjustMinutes(d), 'small'));
     }
     timeSection.appendChild(minuteRow);
+
+    this.hebrewWarning = h('div', 'rc-badge', '히브리력 프로그램 휠 유효 범위 밖(재조정 필요)');
+    this.hebrewWarning.style.display = 'none';
+    timeSection.appendChild(this.hebrewWarning);
     body.appendChild(timeSection);
 
     // ── 3. 태엽(파워리저브) ────────────────────────────────────────────
@@ -748,6 +756,8 @@ export class Panel {
     for (const btn of this.speedButtons) {
       btn.el.classList.toggle('active', Math.abs(engine.speed - btn.value) < 1e-6);
     }
+
+    this.hebrewWarning.style.display = this.deps.hebrewOutOfWindow?.() ? 'block' : 'none';
 
     this.setGauge(this.movementGauge, engine.movementReserve, true);
     this.setGauge(this.strikingGauge, engine.strikingReserve, false);

@@ -258,7 +258,8 @@ describe('기구 배치·조립', () => {
     for (const p of movement.astroWorks.parts) expect(p.groupId).toBe('D');
     expect(movement.equationWorks.parts).toHaveLength(3);
     for (const p of movement.equationWorks.parts) expect(p.groupId).toBe('E');
-    expect(movement.parts).toHaveLength(144);
+    // P7 히브리력 23개가 더해져 167이다.
+    expect(movement.parts).toHaveLength(167);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
     for (const id of ['astroCenterPinion', 'astroSolarDayWheel', 'astroSiderealDayWheel',

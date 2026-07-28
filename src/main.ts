@@ -98,6 +98,8 @@ if (location.search.includes('showcase')) {
     chime,
     triggerRepeater: () => wiring.triggerRepeater(),
     forceDialRedraw,
+    // 프로그램 휠 19년 창 밖으로 시간을 점프하면 패널에 재조정 경고를 띄운다.
+    hebrewOutOfWindow: () => kinematics.hebrewReadout.outOfWindow,
     qualityLevel,
     onQualityChange,
     cutaway,
@@ -122,8 +124,8 @@ if (location.search.includes('showcase')) {
       displayTimeZone: appState.ownerCity.timeZone,
       crownPosition: engine.crownPosition,
     });
-    frontDial.update(appState, dt, kinematics.regulatorHands, kinematics.calendarReadout, kinematics.chronoReadout, kinematics.astroReadout, kinematics.equationMinutes);
-    backDial.update(appState, dt, kinematics.regulatorHands, kinematics.calendarReadout, kinematics.chronoReadout, kinematics.astroReadout, kinematics.equationMinutes);
+    frontDial.update(appState, dt, kinematics.regulatorHands, kinematics.calendarReadout, kinematics.chronoReadout, kinematics.astroReadout, kinematics.equationMinutes, kinematics.hebrewReadout);
+    backDial.update(appState, dt, kinematics.regulatorHands, kinematics.calendarReadout, kinematics.chronoReadout, kinematics.astroReadout, kinematics.equationMinutes, kinematics.hebrewReadout);
     view.update(dt);
     crown.update(dt);
     picker.update();
