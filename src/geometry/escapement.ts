@@ -145,7 +145,7 @@ function createBalanceWheel(radius: number, mats: EscapementMaterials): THREE.Gr
  * 헤어스프링. spherical=true면 구면 나선(Ref. 57260의 구면 밸런스 스프링),
  * false면 평면 아르키메데스 나선.
  */
-export function createHairspringGeometry(radius: number, spherical: boolean): THREE.TubeGeometry {
+export function createHairspringGeometry(radius: number, spherical: boolean, tubeSegments = 220): THREE.TubeGeometry {
   const turns = spherical ? 5 : 7;
   class SpiralCurve extends THREE.Curve<THREE.Vector3> {
     constructor() {
@@ -167,7 +167,7 @@ export function createHairspringGeometry(radius: number, spherical: boolean): TH
       return new THREE.Vector3(r * Math.cos(theta), r * Math.sin(theta), 0);
     }
   }
-  return new THREE.TubeGeometry(new SpiralCurve(), 220, radius * 0.016, 6, false);
+  return new THREE.TubeGeometry(new SpiralCurve(), tubeSegments, radius * 0.016, 6, false);
 }
 
 export interface EscapementParams {
@@ -175,6 +175,8 @@ export interface EscapementParams {
   balanceRadius: number;
   /** 구면 헤어스프링 사용 여부 */
   sphericalHairspring?: boolean;
+  /** 헤어스프링 TubeGeometry 세그먼트 수 (품질 프리셋용, 기본 220). */
+  hairspringSegments?: number;
   materials: EscapementMaterials;
 }
 
@@ -189,7 +191,7 @@ export function createEscapement(params: EscapementParams): EscapementHandle {
 
   const balance = createBalanceWheel(R, mats);
   const hairspring = new THREE.Mesh(
-    createHairspringGeometry(R * 0.8, params.sphericalHairspring ?? true),
+    createHairspringGeometry(R * 0.8, params.sphericalHairspring ?? true, params.hairspringSegments ?? 220),
     mats.bluedSteel,
   );
   hairspring.position.z = R * 0.25;

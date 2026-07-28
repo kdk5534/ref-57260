@@ -1,0 +1,93 @@
+// 렌더 품질 프리셋(low/high)의 단일 소스 — localStorage 저장값 + 기기 성능 휴리스틱으로 부팅 시 결정한다
+export type QualityLevel = 'low' | 'high';
+
+export interface QualityConfig {
+  level: QualityLevel;
+  /** renderer.setPixelRatio에 넘길 값. */
+  pixelRatio: number;
+  /** WebGLRenderer antialias 옵션. */
+  antialias: boolean;
+  /** 헤어스프링 TubeGeometry 세그먼트 수 (escapement.ts). */
+  hairspringTubeSegments: number;
+  /** 차임 공(gong) TubeGeometry 세그먼트 수 (geometry/parts.ts). */
+  gongTubeSegments: number;
+  /** 다이얼 캔버스 해상도 배율 (1이면 현행 2048/1536/1024px 그대로). */
+  dialCanvasScale: number;
+  /** ui/panel.ts Panel.update() 스로틀 주기(ms). */
+  panelThrottleMs: number;
+  /** 단면 뷰에서 스텐실 3패스 캡을 그릴지 여부. */
+  stencilCutawayCaps: boolean;
+}
+
+/** localStorage 접근을 추상화한다 (테스트에서 인메모리 구현으로 대체 가능). */
+export interface QualityStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+/** 품질 결정에 쓰는 기기 성능 힌트. */
+export interface DeviceHint {
+  devicePixelRatio: number;
+  hardwareConcurrency: number;
+}
+
+const STORAGE_KEY = 'rc-quality';
+
+function isQualityLevel(v: string | null): v is QualityLevel {
+  return v === 'low' || v === 'high';
+}
+
+/** localStorage에 저장된 품질 레벨을 읽는다. 없거나 접근 불가하면 null. */
+export function readStoredQualityLevel(storage: QualityStorage): QualityLevel | null {
+  try {
+    const v = storage.getItem(STORAGE_KEY);
+    return isQualityLevel(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 품질 레벨을 localStorage에 저장한다. 저장 불가 환경(프라이빗 모드 등)은 조용히 무시한다. */
+export function storeQualityLevel(storage: QualityStorage, level: QualityLevel): void {
+  try {
+    storage.setItem(STORAGE_KEY, level);
+  } catch {
+    // 저장 불가 환경 무시
+  }
+}
+
+/** 저장값이 없을 때 기본값: 고해상도 디스플레이(dpr>1.5)이거나 코어 8개 이상이면 high, 아니면 low. */
+export function detectDefaultQualityLevel(hint: DeviceHint): QualityLevel {
+  return hint.devicePixelRatio > 1.5 || hint.hardwareConcurrency >= 8 ? 'high' : 'low';
+}
+
+/** 저장값 우선, 없으면 기기 휴리스틱으로 품질 레벨을 결정한다. */
+export function resolveQualityLevel(storage: QualityStorage, hint: DeviceHint): QualityLevel {
+  return readStoredQualityLevel(storage) ?? detectDefaultQualityLevel(hint);
+}
+
+/** 품질 레벨로부터 전체 QualityConfig를 만든다. */
+export function buildQualityConfig(level: QualityLevel, hint: DeviceHint): QualityConfig {
+  if (level === 'low') {
+    return {
+      level,
+      pixelRatio: 1,
+      antialias: false,
+      hairspringTubeSegments: 80,
+      gongTubeSegments: 60,
+      dialCanvasScale: 0.5,
+      panelThrottleMs: 500,
+      stencilCutawayCaps: false,
+    };
+  }
+  return {
+    level,
+    pixelRatio: Math.min(hint.devicePixelRatio, 2),
+    antialias: true,
+    hairspringTubeSegments: 220,
+    gongTubeSegments: 120,
+    dialCanvasScale: 1,
+    panelThrottleMs: 100,
+    stencilCutawayCaps: true,
+  };
+}

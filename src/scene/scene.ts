@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { QualityConfig } from '../core/quality';
 
 export interface SceneHandle {
   scene: THREE.Scene;
@@ -13,7 +14,7 @@ export interface SceneHandle {
   start(): void;
 }
 
-export function createScene(container: HTMLElement): SceneHandle {
+export function createScene(container: HTMLElement, quality: QualityConfig): SceneHandle {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0a0a0f);
 
@@ -25,11 +26,14 @@ export function createScene(container: HTMLElement): SceneHandle {
   );
   camera.position.set(0, 60, 160);
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  // stencil: three.js는 기본 stencil 버퍼를 만들지 않는다 — 단면 뷰의 스텐실 캡(interaction/stencilCap.ts)에 필요하다.
+  const renderer = new THREE.WebGLRenderer({ antialias: quality.antialias, stencil: true });
   renderer.setSize(container.clientWidth, container.clientHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(quality.pixelRatio);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.95;
+  // 단면(cutaway) 뷰의 THREE.Plane 클리핑을 켠다 (interaction/cutaway.ts).
+  renderer.localClippingEnabled = true;
   container.appendChild(renderer.domElement);
 
   // 금속 PBR 재질을 위한 환경 조명 (스튜디오 룸 환경)
@@ -56,7 +60,7 @@ export function createScene(container: HTMLElement): SceneHandle {
   window.addEventListener('resize', () => {
     camera.aspect = container.clientWidth / container.clientHeight;
     camera.updateProjectionMatrix();
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(quality.pixelRatio);
     renderer.setSize(container.clientWidth, container.clientHeight);
   });
 

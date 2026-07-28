@@ -1,4 +1,5 @@
 // 우측 고정 한국어 컨트롤 패널 (뷰/시간/태엽/크로노그래프/소네리/알람/도시/사운드 8개 섹션)
+import * as THREE from 'three';
 import { AppState } from '../appState';
 import { ViewController, ViewPreset } from '../interaction/viewModes';
 import { PartPicker } from '../interaction/picking';
@@ -6,6 +7,9 @@ import { ChimePlayer } from '../audio/westminster';
 import { WORLD_CITIES } from '../core/cities';
 import { SonnerieMode, AlarmSound } from '../core/striking';
 import { zonedParts } from '../core/timezone';
+import { QualityLevel } from '../core/quality';
+import { CutawayController, AxisPreset } from '../interaction/cutaway';
+import { GroupSoloController, SoloSelection } from '../interaction/groupSolo';
 
 const PANEL_STYLE_ID = 'rc-panel-style';
 
@@ -18,6 +22,15 @@ export interface PanelDeps {
   triggerRepeater: () => void;
   /** 도시 변경처럼 재드로우 키에 반영되지 않는 변경 후 다이얼을 강제로 다시 그린다. */
   forceDialRedraw: () => void;
+  /** 현재 품질 레벨. 변경 시 저장 + location.reload()까지 처리하는 콜백을 호출한다. */
+  qualityLevel: QualityLevel;
+  onQualityChange: (level: QualityLevel) => void;
+  cutaway: CutawayController;
+  /** 단면 기즈모(PlaneHelper) — 체크박스로 표시 여부만 토글한다. */
+  cutawayGizmo: THREE.Object3D;
+  groupSolo: GroupSoloController;
+  /** core/quality.ts의 panelThrottleMs. update() 스로틀 주기(ms)로 쓴다. */
+  panelThrottleMs: number;
 }
 
 function pad2(n: number): string {
@@ -138,8 +151,19 @@ export class Panel {
   private readonly caseOpacityValue: HTMLSpanElement;
   private readonly dialOpacityValue: HTMLSpanElement;
   private readonly pickerBtn: HTMLButtonElement;
+  private readonly explodeSlider: HTMLInputElement;
+  private readonly explodeValue: HTMLSpanElement;
 
-  /** 마지막 update() 실행 시각(ms). 10Hz로 스로틀한다. */
+  private readonly cutawayEnabledBtn: HTMLButtonElement;
+  private readonly cutawayAzimuthSlider: HTMLInputElement;
+  private readonly cutawayElevationSlider: HTMLInputElement;
+  private readonly cutawayOffsetSlider: HTMLInputElement;
+  private readonly cutawayAzimuthValue: HTMLSpanElement;
+  private readonly cutawayElevationValue: HTMLSpanElement;
+  private readonly cutawayOffsetValue: HTMLSpanElement;
+  private readonly cutawayGizmoCheckbox: HTMLInputElement;
+
+  /** 마지막 update() 실행 시각(ms). core/quality.ts의 panelThrottleMs로 스로틀한다. */
   private lastUpdateAt = 0;
   private lastTimeText = '';
   private lastCrownLabel = '';
@@ -220,16 +244,23 @@ export class Panel {
 
     const explodeRow = h('div', 'rc-row');
     explodeRow.appendChild(h('span', 'rc-label', '분해 뷰'));
-    const explodeSlider = document.createElement('input');
+    this.explodeSlider = document.createElement('input');
+    const explodeSlider = this.explodeSlider;
     explodeSlider.type = 'range';
     explodeSlider.min = '0';
     explodeSlider.max = '100';
     explodeSlider.value = '0';
     explodeSlider.className = 'rc-slider';
-    const explodeValue = h('span', 'rc-value', '0%');
+    this.explodeValue = h('span', 'rc-value', '0%');
+    const explodeValue = this.explodeValue;
     explodeSlider.addEventListener('input', () => {
       const v = Number(explodeSlider.value);
       deps.view.setExplode(v / 100);
+      // 분해 뷰와 단면은 상호 배타다 — 분해를 시작하면 단면을 끈다.
+      if (v > 0 && deps.cutaway.enabled) {
+        deps.cutaway.setEnabled(false);
+        deps.cutawayGizmo.visible = false;
+      }
       explodeValue.textContent = `${v}%`;
     });
     explodeRow.append(explodeSlider, explodeValue);
@@ -245,6 +276,171 @@ export class Panel {
     pickerRow.appendChild(this.pickerBtn);
     viewSection.appendChild(pickerRow);
     body.appendChild(viewSection);
+
+    // ── 1-b. 단면 ──────────────────────────────────────────────────────
+    const cutawaySection = h('div', 'rc-section');
+    cutawaySection.appendChild(h('div', 'rc-section-title', '단면'));
+    const cutawayToggleRow = h('div', 'rc-row');
+    this.cutawayEnabledBtn = this.makeBtn('단면 ON/OFF', () => {
+      const next = !deps.cutaway.enabled;
+      if (next) {
+        // 단면과 분해 뷰는 상호 배타다 — 단면을 켜면 분해 뷰를 되돌린다.
+        if (Number(this.explodeSlider.value) > 0) {
+          this.explodeSlider.value = '0';
+          this.explodeValue.textContent = '0%';
+          deps.view.setExplode(0);
+        }
+      }
+      deps.cutaway.setEnabled(next);
+      deps.cutawayGizmo.visible = next && this.cutawayGizmoCheckbox.checked;
+    });
+    cutawayToggleRow.appendChild(this.cutawayEnabledBtn);
+    cutawaySection.appendChild(cutawayToggleRow);
+
+    const axisRow = h('div', 'rc-row');
+    const axisPresets: AxisPreset[] = ['+X', '-X', '+Y', '-Y', '+Z', '-Z'];
+    for (const axis of axisPresets) {
+      axisRow.appendChild(this.makeBtn(axis, () => {
+        deps.cutaway.setDirectionPreset(axis);
+        this.syncCutawaySliders();
+      }, 'small'));
+    }
+    cutawaySection.appendChild(axisRow);
+
+    const azimuthRow = h('div', 'rc-row');
+    azimuthRow.appendChild(h('span', 'rc-label', '방위각'));
+    this.cutawayAzimuthSlider = document.createElement('input');
+    this.cutawayAzimuthSlider.type = 'range';
+    this.cutawayAzimuthSlider.min = '-180';
+    this.cutawayAzimuthSlider.max = '180';
+    this.cutawayAzimuthSlider.value = '0';
+    this.cutawayAzimuthSlider.className = 'rc-slider';
+    this.cutawayAzimuthValue = h('span', 'rc-value', '0°');
+    const azimuthValue = this.cutawayAzimuthValue;
+    this.cutawayAzimuthSlider.addEventListener('input', () => {
+      const v = Number(this.cutawayAzimuthSlider.value);
+      deps.cutaway.setAzimuth(v);
+      azimuthValue.textContent = `${v}°`;
+    });
+    azimuthRow.append(this.cutawayAzimuthSlider, azimuthValue);
+    cutawaySection.appendChild(azimuthRow);
+
+    const elevationRow = h('div', 'rc-row');
+    elevationRow.appendChild(h('span', 'rc-label', '고도각'));
+    this.cutawayElevationSlider = document.createElement('input');
+    this.cutawayElevationSlider.type = 'range';
+    this.cutawayElevationSlider.min = '-90';
+    this.cutawayElevationSlider.max = '90';
+    this.cutawayElevationSlider.value = '0';
+    this.cutawayElevationSlider.className = 'rc-slider';
+    this.cutawayElevationValue = h('span', 'rc-value', '0°');
+    const elevationValue = this.cutawayElevationValue;
+    this.cutawayElevationSlider.addEventListener('input', () => {
+      const v = Number(this.cutawayElevationSlider.value);
+      deps.cutaway.setElevation(v);
+      elevationValue.textContent = `${v}°`;
+    });
+    elevationRow.append(this.cutawayElevationSlider, elevationValue);
+    cutawaySection.appendChild(elevationRow);
+
+    const offsetRow = h('div', 'rc-row');
+    offsetRow.appendChild(h('span', 'rc-label', '오프셋'));
+    this.cutawayOffsetSlider = document.createElement('input');
+    this.cutawayOffsetSlider.type = 'range';
+    this.cutawayOffsetSlider.min = '-50';
+    this.cutawayOffsetSlider.max = '50';
+    this.cutawayOffsetSlider.value = '0';
+    this.cutawayOffsetSlider.className = 'rc-slider';
+    this.cutawayOffsetValue = h('span', 'rc-value', '0mm');
+    const offsetValue = this.cutawayOffsetValue;
+    this.cutawayOffsetSlider.addEventListener('input', () => {
+      const v = Number(this.cutawayOffsetSlider.value);
+      deps.cutaway.setOffset(v);
+      offsetValue.textContent = `${v}mm`;
+    });
+    offsetRow.append(this.cutawayOffsetSlider, offsetValue);
+    cutawaySection.appendChild(offsetRow);
+
+    const invertRow = h('div', 'rc-row');
+    invertRow.appendChild(this.makeBtn('법선 반전', () => deps.cutaway.toggleInvert()));
+    const gizmoLabel = h('label', 'rc-row');
+    this.cutawayGizmoCheckbox = document.createElement('input');
+    this.cutawayGizmoCheckbox.type = 'checkbox';
+    this.cutawayGizmoCheckbox.checked = true;
+    this.cutawayGizmoCheckbox.addEventListener('change', () => {
+      deps.cutawayGizmo.visible = this.cutawayGizmoCheckbox.checked && deps.cutaway.enabled;
+    });
+    gizmoLabel.append(this.cutawayGizmoCheckbox, h('span', 'rc-label', '기즈모 표시'));
+    invertRow.appendChild(gizmoLabel);
+    cutawaySection.appendChild(invertRow);
+    body.appendChild(cutawaySection);
+
+    // ── 1-c. 기구 그룹(솔로) ───────────────────────────────────────────
+    const groupSection = h('div', 'rc-section');
+    groupSection.appendChild(h('div', 'rc-section-title', '기구 그룹'));
+    const groupRow = h('div', 'rc-row');
+    groupRow.appendChild(h('span', 'rc-label', '솔로'));
+    const groupSelect = document.createElement('select');
+    groupSelect.className = 'rc-select';
+    const groupOptions: Array<{ v: SoloSelection; label: string }> = [
+      { v: 'all', label: '전체' },
+      { v: 'A', label: 'A 시각 트레인' },
+      { v: 'B', label: 'B 퍼페추얼 캘린더' },
+      { v: 'C', label: 'C 히브리력' },
+      { v: 'D', label: 'D 천문' },
+      { v: 'E', label: 'E 이퀘이션' },
+      { v: 'F', label: 'F 크로노그래프' },
+      { v: 'G', label: 'G 차임·소네리' },
+      { v: 'H', label: 'H 알람' },
+      { v: 'I', label: 'I 파워리저브' },
+    ];
+    for (const opt of groupOptions) {
+      const el = document.createElement('option');
+      el.value = opt.v;
+      el.textContent = opt.label;
+      groupSelect.appendChild(el);
+    }
+    groupSelect.addEventListener('change', () => {
+      deps.groupSolo.setSelection(groupSelect.value as SoloSelection);
+    });
+    groupRow.appendChild(groupSelect);
+    groupSection.appendChild(groupRow);
+
+    const showBaseLabel = h('label', 'rc-row');
+    const showBaseCheckbox = document.createElement('input');
+    showBaseCheckbox.type = 'checkbox';
+    showBaseCheckbox.checked = true;
+    showBaseCheckbox.addEventListener('change', () => {
+      deps.groupSolo.setShowBase(showBaseCheckbox.checked);
+    });
+    showBaseLabel.append(showBaseCheckbox, h('span', 'rc-label', '플레이트·브릿지 표시'));
+    groupSection.appendChild(showBaseLabel);
+    body.appendChild(groupSection);
+
+    // ── 1-d. 품질 ──────────────────────────────────────────────────────
+    const qualitySection = h('div', 'rc-section');
+    qualitySection.appendChild(h('div', 'rc-section-title', '품질'));
+    const qualityRow = h('div', 'rc-row');
+    const qualitySelect = document.createElement('select');
+    qualitySelect.className = 'rc-select';
+    const qualityOptions: Array<{ v: QualityLevel; label: string }> = [
+      { v: 'low', label: '저품질' },
+      { v: 'high', label: '고품질' },
+    ];
+    for (const opt of qualityOptions) {
+      const el = document.createElement('option');
+      el.value = opt.v;
+      el.textContent = opt.label;
+      qualitySelect.appendChild(el);
+    }
+    qualitySelect.value = deps.qualityLevel;
+    qualitySelect.addEventListener('change', () => {
+      deps.onQualityChange(qualitySelect.value as QualityLevel);
+    });
+    qualityRow.appendChild(qualitySelect);
+    qualitySection.appendChild(qualityRow);
+    qualitySection.appendChild(h('div', 'rc-hint', '변경 시 새로고침된다.'));
+    body.appendChild(qualitySection);
 
     // ── 2. 시간 ────────────────────────────────────────────────────────
     const timeSection = h('div', 'rc-section');
@@ -503,6 +699,16 @@ export class Panel {
     this.dialOpacityValue.textContent = `${dialPct}%`;
   }
 
+  /** 방향 프리셋 버튼으로 방위각/고도각이 바뀐 뒤 슬라이더 표시값을 맞춘다. */
+  private syncCutawaySliders(): void {
+    const az = Math.round(this.deps.cutaway.azimuth);
+    const el = Math.round(this.deps.cutaway.elevation);
+    this.cutawayAzimuthSlider.value = String(az);
+    this.cutawayAzimuthValue.textContent = `${az}°`;
+    this.cutawayElevationSlider.value = String(el);
+    this.cutawayElevationValue.textContent = `${el}°`;
+  }
+
   private setGauge(g: GaugeRefs, value: number, showStoppedBadge: boolean): void {
     const pct = Math.round(clamp01(value) * 100);
     const pctText = `${pct}%`;
@@ -515,10 +721,10 @@ export class Panel {
     g.badge.style.display = showStoppedBadge && pct <= 0 ? 'inline' : 'none';
   }
 
-  /** 매 프레임 호출해 실시간 표시(시각·게이지·경과 등)를 갱신한다. 10Hz로 스로틀한다. */
+  /** 매 프레임 호출해 실시간 표시(시각·게이지·경과 등)를 갱신한다. panelThrottleMs로 스로틀한다. */
   update(): void {
     const now = performance.now();
-    if (now - this.lastUpdateAt < 100) return;
+    if (now - this.lastUpdateAt < this.deps.panelThrottleMs) return;
     this.lastUpdateAt = now;
 
     const { app } = this.deps;
@@ -571,5 +777,8 @@ export class Panel {
     this.alarmFieldset.classList.toggle('rc-disabled', !engine.alarmHatchOpen);
 
     this.muteBtn.classList.toggle('active', this.deps.chime.muted);
+
+    this.cutawayEnabledBtn.classList.toggle('active', this.deps.cutaway.enabled);
+    this.cutawayGizmoCheckbox.disabled = !this.deps.cutaway.enabled;
   }
 }

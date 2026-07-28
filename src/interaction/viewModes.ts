@@ -42,7 +42,7 @@ function isDrawable(obj: THREE.Object3D): obj is Drawable {
  * 원본 재질은 보존하고, opacity<1일 때만 클론 재질로 교체한다(원본 공유 재질 오염 방지).
  * 클론은 재사용 캐시하고 opacity 값만 갱신한다.
  */
-class OpacityFader {
+export class OpacityFader {
   private readonly meshes: Drawable[] = [];
   private readonly originals = new Map<Drawable, THREE.Material | THREE.Material[]>();
   private readonly clones = new Map<Drawable, THREE.Material | THREE.Material[]>();
@@ -68,7 +68,16 @@ class OpacityFader {
 
       let clone = this.clones.get(obj);
       if (!clone) {
-        clone = Array.isArray(orig) ? orig.map((m) => m.clone()) : orig.clone();
+        const created = Array.isArray(orig) ? orig.map((m) => m.clone()) : orig.clone();
+        // Material.clone()은 clippingPlanes 배열(과 그 안의 Plane들)을 깊은 복사한다.
+        // 클론 시점에 단면 뷰가 꺼져 있었더라도 나중에 켜지거나 평면이 움직이면 따라오도록,
+        // 원본이 물고 있는 배열 참조로 다시 이어붙인다(scene/materials.ts의 CUTAWAY_PLANES 참고).
+        if (Array.isArray(orig) && Array.isArray(created)) {
+          orig.forEach((o, i) => { created[i].clippingPlanes = o.clippingPlanes; });
+        } else if (!Array.isArray(orig) && !Array.isArray(created)) {
+          created.clippingPlanes = orig.clippingPlanes;
+        }
+        clone = created;
         this.clones.set(obj, clone);
       }
       const arr = Array.isArray(clone) ? clone : [clone];

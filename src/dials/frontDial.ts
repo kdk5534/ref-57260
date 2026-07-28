@@ -116,12 +116,12 @@ function keysEqual(a: DynamicKeyData | null, b: DynamicKeyData): boolean {
   );
 }
 
-export function createFrontDial(mats: WatchMaterials, app: AppState): DialHandle {
+export function createFrontDial(mats: WatchMaterials, app: AppState, canvasScale = 1): DialHandle {
   const group = new THREE.Group();
   group.name = 'frontDial';
 
   // ── 1. 다이얼 원판 + 캔버스 텍스처 ──────────────────────────────────
-  const mainCanvas = createDialCanvas(CANVAS_PX, HALF);
+  const mainCanvas = createDialCanvas(Math.round(CANVAS_PX * canvasScale), HALF);
   const diskGeo = createDiscGeometry(40, 0.7, [MOON_WINDOW, ...DECORATIVE_WINDOWS], HALF);
   const dialTexture = makeTexture(mainCanvas);
   const dialMat = new THREE.MeshStandardMaterial({ map: dialTexture, color: 0xffffff, metalness: 0.1, roughness: 0.55 });
@@ -129,7 +129,7 @@ export function createFrontDial(mats: WatchMaterials, app: AppState): DialHandle
   group.add(dialMesh);
 
   // ── 2. 세계시 링: 바깥 고정 도시명(메인 캔버스) + 안쪽 회전 24시간 눈금(별도 텍스처) ──
-  const ringCanvas = createDialCanvas(RING_PX, 40);
+  const ringCanvas = createDialCanvas(Math.round(RING_PX * canvasScale), 40);
   drawWorldHourRing(ringCanvas);
   const ringTexture = makeTexture(ringCanvas);
   const ringGeo = new THREE.RingGeometry(WORLD_RING_INNER, WORLD_RING_OUTER, 128);

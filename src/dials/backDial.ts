@@ -152,7 +152,7 @@ function drawStarDisc(c: DialCanvas): void {
   }
 }
 
-export function createBackDial(mats: WatchMaterials, app: AppState): DialHandle {
+export function createBackDial(mats: WatchMaterials, app: AppState, canvasScale = 1): DialHandle {
   const outer = new THREE.Group();
   outer.name = 'backDial';
   outer.rotation.y = Math.PI; // 캔버스는 정상 방향으로 그리고, 메시를 뒤집어 배치한다.
@@ -161,7 +161,7 @@ export function createBackDial(mats: WatchMaterials, app: AppState): DialHandle 
   outer.add(group);
 
   // ── 1. 다이얼 원판 ─────────────────────────────────────────────────
-  const mainCanvas = createDialCanvas(CANVAS_PX, HALF);
+  const mainCanvas = createDialCanvas(Math.round(CANVAS_PX * canvasScale), HALF);
   const diskGeo = createDiscGeometry(40, 0.7, [TOURBILLON_HOLE, STAR_WINDOW], HALF);
   const dialTexture = makeTexture(mainCanvas);
   const dialMat = new THREE.MeshStandardMaterial({ map: dialTexture, color: 0xffffff, metalness: 0.25, roughness: 0.45 });
@@ -169,7 +169,7 @@ export function createBackDial(mats: WatchMaterials, app: AppState): DialHandle 
   group.add(dialMesh);
 
   // ── 2. 별자리 회전 디스크 (정적 텍스처, 회전만 매 프레임) ─────────────
-  const starCanvas = createDialCanvas(STAR_PX, STAR_R);
+  const starCanvas = createDialCanvas(Math.round(STAR_PX * canvasScale), STAR_R);
   drawStarDisc(starCanvas);
   const starTexture = makeTexture(starCanvas);
   const starGeo = new THREE.CircleGeometry(STAR_R, 96);

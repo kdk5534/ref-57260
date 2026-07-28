@@ -16,6 +16,8 @@ export interface TourbillonParams {
   /** 최외곽 케이지 반지름, mm */
   outerRadius: number;
   materials: EscapementMaterials & { cage: THREE.Material };
+  /** 내부 탈진기 헤어스프링 TubeGeometry 세그먼트 수 (품질 프리셋용, 기본 220). */
+  hairspringSegments?: number;
 }
 
 /** 케이지 후프: 원형 링 + 극점 피벗 축 (axis: 'x'|'y'|'z' 방향으로 피벗) */
@@ -71,6 +73,7 @@ export function createTourbillon(params: TourbillonParams): TourbillonHandle {
   const escapement = createEscapement({
     balanceRadius: R * 0.26,
     sphericalHairspring: true,
+    hairspringSegments: params.hairspringSegments,
     materials: mats,
   });
   // 탈진기 전체(밸런스+포크+휠)가 내부 케이지 안에 들어오도록 축소·이동

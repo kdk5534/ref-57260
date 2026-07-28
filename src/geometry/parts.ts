@@ -133,7 +133,9 @@ export function createHammer(length: number, mats: { steel: THREE.Material; gold
  * 차임 공(gong) 세트: 무브먼트 둘레를 도는 열린 원호 와이어들.
  * count개가 반지름을 조금씩 달리하며 겹치고, 각 공은 약 320° 원호.
  */
-export function createGongs(count: number, baseRadius: number, mat: THREE.Material): { group: THREE.Group; gongs: THREE.Mesh[] } {
+export function createGongs(
+  count: number, baseRadius: number, mat: THREE.Material, tubeSegments = 120,
+): { group: THREE.Group; gongs: THREE.Mesh[] } {
   const group = new THREE.Group();
   const gongs: THREE.Mesh[] = [];
   for (let i = 0; i < count; i++) {
@@ -147,7 +149,7 @@ export function createGongs(count: number, baseRadius: number, mat: THREE.Materi
         return new THREE.Vector3(r * Math.cos(a), r * Math.sin(a), 0);
       }
     }
-    const tube = new THREE.TubeGeometry(new GongCurve(), 120, baseRadius * 0.008 + 0.06, 6, false);
+    const tube = new THREE.TubeGeometry(new GongCurve(), tubeSegments, baseRadius * 0.008 + 0.06, 6, false);
     const mesh = new THREE.Mesh(tube, mat);
     mesh.position.z = i * baseRadius * 0.018;
     group.add(mesh);

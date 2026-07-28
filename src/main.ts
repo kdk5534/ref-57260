@@ -1,14 +1,23 @@
 // 앱 부트스트랩: 무브먼트를 조립해 씬에 올리고 렌더 루프에서 키네마틱스·인터랙션·오디오를 구동한다 (?showcase 진입 시 부품 쇼케이스)
+import * as THREE from 'three';
 import { createScene } from './scene/scene';
+import { resolveQualityLevel, buildQualityConfig, storeQualityLevel, DeviceHint, QualityLevel } from './core/quality';
 
 const container = document.getElementById('app')!;
-const handle = createScene(container);
+
+const deviceHint: DeviceHint = {
+  devicePixelRatio: window.devicePixelRatio,
+  hardwareConcurrency: navigator.hardwareConcurrency,
+};
+const qualityLevel = resolveQualityLevel(window.localStorage, deviceHint);
+const quality = buildQualityConfig(qualityLevel, deviceHint);
+const handle = createScene(container, quality);
 
 if (location.search.includes('showcase')) {
   const { buildShowcase } = await import('./dev/showcase');
   buildShowcase(handle, new URLSearchParams(location.search).get('showcase'));
 } else {
-  const { createMaterials } = await import('./scene/materials');
+  const { createMaterials, applyClippingPlanes, CUTAWAY_PLANES } = await import('./scene/materials');
   const { createMovement } = await import('./movement/assembly');
   const { MovementKinematics } = await import('./movement/kinematics');
   const { createAppState } = await import('./appState');
@@ -17,18 +26,25 @@ if (location.search.includes('showcase')) {
   const { ViewController } = await import('./interaction/viewModes');
   const { PartPicker } = await import('./interaction/picking');
   const { CrownController } = await import('./interaction/crown');
+  const { CutawayController } = await import('./interaction/cutaway');
+  const { GroupSoloController } = await import('./interaction/groupSolo');
+  const { StencilCapController } = await import('./interaction/stencilCap');
   const { Panel } = await import('./ui/panel');
   const { StrikingWiring } = await import('./striking/wiring');
   const { ChimePlayer } = await import('./audio/westminster');
 
   const mats = createMaterials();
-  const movement = createMovement(mats);
+  applyClippingPlanes(mats, CUTAWAY_PLANES);
+  const movement = createMovement(mats, {
+    hairspringSegments: quality.hairspringTubeSegments,
+    gongSegments: quality.gongTubeSegments,
+  });
   const kinematics = new MovementKinematics(movement);
   const appState = createAppState();
   const { engine, chrono: chronograph } = appState;
 
-  const frontDial = createFrontDial(mats, appState);
-  const backDial = createBackDial(mats, appState);
+  const frontDial = createFrontDial(mats, appState, quality.dialCanvasScale);
+  const backDial = createBackDial(mats, appState, quality.dialCanvasScale);
   frontDial.group.position.z = 17;
   backDial.group.position.z = -17;
 
@@ -44,9 +60,34 @@ if (location.search.includes('showcase')) {
   const picker = new PartPicker(handle, movement, container);
   const crown = new CrownController(handle, movement, engine, container);
   const wiring = new StrikingWiring(appState, chime, kinematics);
+  const groupSolo = new GroupSoloController(movement.parts);
+
+  let stencilCaps: InstanceType<typeof StencilCapController> | undefined;
+  const cutaway = new CutawayController(CUTAWAY_PLANES, () => {
+    stencilCaps?.setEnabled(cutaway.enabled);
+    stencilCaps?.sync();
+  });
+
+  // 단면 기즈모(반투명 평면 헬퍼) — cutaway.plane을 매 프레임 그대로 따라간다.
+  // 클리핑 대상 재질을 쓰지 않으므로 자동으로 클리핑에서 제외된다.
+  const cutawayGizmo = new THREE.PlaneHelper(cutaway.plane, 90, 0xc9a227);
+  cutawayGizmo.visible = false;
+  handle.scene.add(cutawayGizmo);
+
+  if (quality.stencilCutawayCaps) {
+    stencilCaps = new StencilCapController(handle.scene, cutaway.plane, [
+      { material: mats.brassPlate, meshes: movement.stencilCapCandidates.brassPlate },
+      { material: mats.whiteGold, meshes: movement.stencilCapCandidates.whiteGold },
+    ]);
+  }
+
   const forceDialRedraw = (): void => {
     frontDial.forceRedraw();
     backDial.forceRedraw();
+  };
+  const onQualityChange = (level: QualityLevel): void => {
+    storeQualityLevel(window.localStorage, level);
+    location.reload();
   };
   const panel = new Panel({
     app: appState,
@@ -55,6 +96,12 @@ if (location.search.includes('showcase')) {
     chime,
     triggerRepeater: () => wiring.triggerRepeater(),
     forceDialRedraw,
+    qualityLevel,
+    onQualityChange,
+    cutaway,
+    cutawayGizmo,
+    groupSolo,
+    panelThrottleMs: quality.panelThrottleMs,
   });
 
   handle.onFrame((dt, elapsed) => {
@@ -84,7 +131,7 @@ if (location.search.includes('showcase')) {
   // 콘솔에서 조작·검증할 수 있게 전역으로 노출한다.
   (window as unknown as Record<string, unknown>).__watch = {
     engine, chronograph, movement, kinematics, app: appState, frontDial, backDial,
-    view, picker, crown, chime, panel,
+    view, picker, crown, chime, panel, quality, cutaway, groupSolo, stencilCaps,
   };
 }
 

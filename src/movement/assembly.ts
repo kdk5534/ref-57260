@@ -77,6 +77,19 @@ export interface MovementHandle {
   keyless: KeylessHandle;
   /** keyless.update에 넘길 래칫 각도 순서와 같은 배럴 배열. */
   clickBarrels: BarrelAssembly[];
+  /**
+   * 단면 뷰 스텐실 캡(interaction/stencilCap.ts) 대상 메시 목록. 재질 그룹별로 묶었다
+   * (플레이트·브릿지 = brassPlate, 케이스 밴드·베젤 = whiteGold).
+   */
+  stencilCapCandidates: { brassPlate: THREE.Mesh[]; whiteGold: THREE.Mesh[] };
+}
+
+/** 품질 프리셋에 따라 조정하는 지오메트리 파라미터 (core/quality.ts 참고). */
+export interface AssemblyQualityOptions {
+  /** 투르비용 내부 헤어스프링 TubeGeometry 세그먼트 수. */
+  hairspringSegments?: number;
+  /** 차임 공 TubeGeometry 세그먼트 수. */
+  gongSegments?: number;
 }
 
 /** 트레인 공통 모듈 (mm). 잇수 × M / 2 = 피치 반지름. */
@@ -116,7 +129,7 @@ function makeGear(
 interface ScrewPlacement { x: number; y: number; z: number; back?: boolean }
 interface JewelPlacement { x: number; y: number; z: number; r: number }
 
-export function createMovement(mats: WatchMaterials): MovementHandle {
+export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOptions = {}): MovementHandle {
   const group = new THREE.Group();
   const caseGroup = new THREE.Group();
   const parts: PartEntry[] = [];
@@ -303,6 +316,7 @@ export function createMovement(mats: WatchMaterials): MovementHandle {
       holes: [{ x: -14, y: 24, r: 1.3 }, { x: 0, y: 30, r: 1.3 }, { x: 14, y: 24, r: 1.3 }],
     },
   ];
+  const bridgeMeshes: THREE.Mesh[] = [];
   for (const def of bridgeDefs) {
     const mesh = new THREE.Mesh(
       createBridgeGeometry({ outline: def.outline, holes: def.holes, thickness: def.thickness }),
@@ -310,6 +324,7 @@ export function createMovement(mats: WatchMaterials): MovementHandle {
     );
     mesh.position.z = def.z;
     group.add(mesh);
+    bridgeMeshes.push(mesh);
     add(def.id, mesh, def.nameKo, def.description, def.explode, 'base');
     // 브릿지 고정 나사: 외곽 점 중 몇 개 위에 얹는다.
     const front = def.z > 0;
@@ -366,6 +381,7 @@ export function createMovement(mats: WatchMaterials): MovementHandle {
       steel: mats.steel, gold: mats.gold, bluedSteel: mats.bluedSteel,
       ruby: mats.ruby, cage: mats.steel,
     },
+    hairspringSegments: quality.hairspringSegments,
   });
   tourbillon.group.position.set(P_TOURBILLON.x, P_TOURBILLON.y, 0);
   group.add(tourbillon.group);
@@ -374,7 +390,7 @@ export function createMovement(mats: WatchMaterials): MovementHandle {
     [0, -24, -20], 'A');
 
   // ── 7. 차임 공 5개 + 해머 5개 ─────────────────────────────────────────
-  const gongSet = createGongs(5, 33, mats.steel);
+  const gongSet = createGongs(5, 33, mats.steel, quality.gongSegments);
   gongSet.group.position.z = -12;
   group.add(gongSet.group);
   add('gongs', gongSet.group, '차임 공 5개',
@@ -464,6 +480,8 @@ export function createMovement(mats: WatchMaterials): MovementHandle {
     screwMesh.setMatrixAt(i, tmp.matrix);
   });
   screwMesh.instanceMatrix.needsUpdate = true;
+  // 단면 뷰에서 인스턴스 일부만 클리핑돼도 전체 InstancedMesh가 컬링되지 않도록 한다.
+  screwMesh.frustumCulled = false;
   group.add(screwMesh);
   add('screws', screwMesh, '고정 나사 세트',
     `플레이트와 브릿지를 고정하는 일자 홈 나사 ${screws.length}개다. 인스턴싱으로 한 번에 그린다.`,
@@ -484,6 +502,8 @@ export function createMovement(mats: WatchMaterials): MovementHandle {
   });
   jewelStones.instanceMatrix.needsUpdate = true;
   jewelChatons.instanceMatrix.needsUpdate = true;
+  jewelStones.frustumCulled = false;
+  jewelChatons.frustumCulled = false;
   const jewelGroup = new THREE.Group();
   jewelGroup.add(jewelStones, jewelChatons);
   group.add(jewelGroup);
@@ -547,5 +567,9 @@ export function createMovement(mats: WatchMaterials): MovementHandle {
     motionWorks,
     keyless,
     clickBarrels,
+    stencilCapCandidates: {
+      brassPlate: [frontPlate, backPlate, ...bridgeMeshes],
+      whiteGold: [band, frontBezel, backBezel],
+    },
   };
 }

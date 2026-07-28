@@ -39,3 +39,22 @@ export function createMaterials(): WatchMaterials {
     }),
   };
 }
+
+/**
+ * 단면(cutaway) 클리핑에 쓰는 전역 평면 배열. 재질에는 항상 이 배열 참조 자체를 물려 두고
+ * 내용(길이·값)만 바꿔 켜고 끈다 — 배열을 통째로 교체하지 않으므로, 클리핑이 꺼져 있던
+ * 시점에 클론된 재질(OpacityFader 등)도 같은 참조를 공유해 나중의 토글·이동을 그대로 따라온다.
+ */
+export const CUTAWAY_PLANES: THREE.Plane[] = [];
+
+/**
+ * 공유 재질 전체에 클리핑 평면 배열을 연결한다. 사파이어/유리 계열(glass, drumGlass)은
+ * 제외한다 — 단면으로 잘린 유리는 부자연스럽다.
+ */
+export function applyClippingPlanes(mats: WatchMaterials, planes: THREE.Plane[]): void {
+  const targets: THREE.Material[] = [
+    mats.gold, mats.whiteGold, mats.steel, mats.bluedSteel, mats.springSteel,
+    mats.ruby, mats.silverDial, mats.brassPlate,
+  ];
+  for (const m of targets) m.clippingPlanes = planes;
+}
