@@ -6,8 +6,9 @@ import { createHand, valueToAngleDeg, HandStyle } from '../geometry/hands';
 import {
   localSiderealTime, equationOfTime, sunTimes, solarLongitude, seasonInfo,
 } from '../core/astronomy';
-import { gregorianInfo } from '../core/gregorian';
 import { zonedParts } from '../core/timezone';
+import type { CalendarReadout } from '../movement/modules/perpetualCalendar';
+import { initialCalendarReadout } from '../movement/modules/perpetualCalendar';
 import { BRIGHT_STARS, CONSTELLATION_LINES } from '../core/stars';
 import {
   createDialCanvas, createDiscGeometry, makeTexture, drawTicks, drawCircle,
@@ -195,6 +196,8 @@ export function createBackDial(mats: WatchMaterials, app: AppState, canvasScale 
   const gregorianHand = pivotHand(group, 0, 0, 1.1, 'retrograde', 36, blued, 1.2);
 
   let lastKeyData: { year: number; month: number; day: number } | null = null;
+  /** 퍼페추얼 캘린더 기구가 준 표시값. update가 매 프레임 갱신한다. */
+  let calendar: CalendarReadout = initialCalendarReadout();
 
   function redraw(): void {
     const c = mainCanvas;
@@ -232,7 +235,8 @@ export function createBackDial(mats: WatchMaterials, app: AppState, canvasScale 
     drawText(c, SUNSET_C.x, SUNSET_C.y - SUNSET_C.r - 4.4, `밤 ${fmtLength(st.nightLengthHours)}`, { font: `${Math.round(c.sizePx * 0.0068)}px sans-serif`, color: '#c9d0f0' });
 
     // [46-49] 그레고리력 아치. 창 3개는 별자리 원판(반지름 16, 중심 0,11)과 겹치지 않게 반지름 32 자리에 둔다.
-    const g = gregorianInfo(app.engine.now, app.ownerCity.timeZone);
+    // 값은 전부 퍼페추얼 캘린더 스타 휠 각도에서 온다(mechanical).
+    const g = calendar;
     drawTicks(c, 0, 0, 38, 36, 270, 450, g.daysInMonth - 1, true, { color: '#c9a227', lineWidth: 0.16, majorEvery: 5, majorLineWidth: 0.4 });
     drawText(c, 0, 39.8, `${g.day}`, { font: `${Math.round(c.sizePx * 0.011)}px sans-serif`, color: '#d8b84a' });
     const [wdX, wdY] = polarMM(0, 0, 32, -22);
@@ -274,8 +278,11 @@ export function createBackDial(mats: WatchMaterials, app: AppState, canvasScale 
 
   redraw();
 
-  function update(appState: AppState, _dt: number): void {
+  function update(
+    appState: AppState, _dt: number, _hands: unknown, readout: CalendarReadout,
+  ): void {
     const now = appState.engine.now;
+    calendar = readout;
 
     const lst = localSiderealTime(now, appState.ownerCity.longitudeDeg);
     setHandAngle(siderealHourHand, valueToAngleDeg(lst, 0, 24, 0, 360));
@@ -292,8 +299,8 @@ export function createBackDial(mats: WatchMaterials, app: AppState, canvasScale 
       setHandAngle(sunsetHand, valueToAngleDeg(zonedHourDecimal(st.sunset, appState.ownerCity.timeZone), 0, 24, 0, 360));
     }
 
-    const g = gregorianInfo(now, appState.ownerCity.timeZone);
-    setHandAngle(gregorianHand, valueToAngleDeg(g.day, 1, g.daysInMonth, 270, 450));
+    // 역행 날짜 바늘도 스타 휠 각도에서 온다 — 눈금 수(월 길이)는 스네일·윤년 캠이 정한다.
+    setHandAngle(gregorianHand, valueToAngleDeg(readout.day, 1, readout.daysInMonth, 270, 450));
 
     // 별자리 디스크 회전 — 매 프레임(저렴), 재드로우 없음.
     starDisc.rotation.z = -THREE.MathUtils.degToRad(lst * 15);
@@ -305,7 +312,7 @@ export function createBackDial(mats: WatchMaterials, app: AppState, canvasScale 
     sunDot.position.x = sx;
     sunDot.position.y = sy;
 
-    const keyData = { year: g.year, month: g.month, day: g.day };
+    const keyData = { year: readout.year, month: readout.month, day: readout.day };
     if (!lastKeyData || lastKeyData.year !== keyData.year || lastKeyData.month !== keyData.month || lastKeyData.day !== keyData.day) {
       lastKeyData = keyData;
       redraw();

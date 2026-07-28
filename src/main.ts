@@ -120,8 +120,8 @@ if (location.search.includes('showcase')) {
       displayTimeZone: appState.ownerCity.timeZone,
       crownPosition: engine.crownPosition,
     });
-    frontDial.update(appState, dt, kinematics.regulatorHands);
-    backDial.update(appState, dt, kinematics.regulatorHands);
+    frontDial.update(appState, dt, kinematics.regulatorHands, kinematics.calendarReadout);
+    backDial.update(appState, dt, kinematics.regulatorHands, kinematics.calendarReadout);
     view.update(dt);
     crown.update(dt);
     picker.update();

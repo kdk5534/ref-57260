@@ -5,9 +5,12 @@ import { MechanismGraph, buildTrainGraph } from './graph';
 import {
   buildMotionWorksGraph, handAnglesFrom, wallClockDriveMs, HandAngles,
 } from './modules/motionWorks';
+import {
+  buildPerpetualCalendarGraph, calendarDriveMs, calendarPhaseAt, readCalendar,
+  initialCalendarReadout, CalendarReadout,
+} from './modules/perpetualCalendar';
 import { Chronograph } from '../core/chronograph';
 import { CrownPosition } from '../core/timeEngine';
-import { gregorianInfo } from '../core/gregorian';
 import { hebrewInfo } from '../core/hebrew';
 import { moonAge, SYNODIC_MONTH } from '../core/astronomy';
 import { zonedParts } from '../core/timezone';
@@ -49,9 +52,6 @@ interface HammerState {
 }
 
 interface CalendarValues {
-  day: number;
-  dayOfWeek: number;
-  month: number;
   hebrewDay: number;
 }
 
@@ -67,11 +67,17 @@ export class MovementKinematics {
    * 모션 웍스는 바늘이 가리키는 오너 도시 벽시계다.
    */
   private readonly motionGraph: MechanismGraph;
+  /**
+   * 퍼페추얼 캘린더 그래프. 시간 기준은 오너 도시 벽시계를 UTC처럼 다룬 "캘린더 구동 밀리초"라
+   * 로컬 자정이 곧 스타 점프 경계가 된다.
+   */
+  private readonly calendarGraph: MechanismGraph;
   private handAngles: HandAngles = { minuteRad: 0, hourRad: 0 };
+  private calendarValues: CalendarReadout = initialCalendarReadout();
   private readonly windLevels = new Map<BarrelAssembly, number>();
   private readonly ratchetAngles = new Map<BarrelAssembly, number>();
   private calendarKey = '';
-  private calendar: CalendarValues = { day: 1, dayOfWeek: 1, month: 1, hebrewDay: 1 };
+  private calendar: CalendarValues = { hebrewDay: 1 };
   private moonAgeDays = 0;
 
   constructor(movement: MovementHandle) {
@@ -80,6 +86,11 @@ export class MovementKinematics {
     this.hammerStates = movement.hammers.map(() => ({ remaining: 0 }));
     this.trainGraph = buildTrainGraph(movement.train).graph;
     this.motionGraph = buildMotionWorksGraph(movement.motionWorks);
+    this.calendarGraph = buildPerpetualCalendarGraph(movement.perpetualCalendar, {
+      dateWheel: movement.calendarWheels.dateWheel,
+      dayWheel: movement.calendarWheels.dayWheel,
+      monthWheel: movement.calendarWheels.monthWheel,
+    });
     for (const b of this.allBarrels()) {
       this.windLevels.set(b, Number.NaN);
       this.ratchetAngles.set(b, 0);
@@ -94,7 +105,7 @@ export class MovementKinematics {
   update(input: KinematicsInput): void {
     this.updateTrain(input.now);
     this.updateMotionWorks(input.now, input.displayTimeZone);
-    this.updateCalendar(input.now);
+    this.updateCalendar(input.now, input.displayTimeZone);
     this.updateBarrels(input);
     this.updateTourbillon(input);
     this.updateColumnWheels(input.chronograph);
@@ -108,6 +119,14 @@ export class MovementKinematics {
    */
   get regulatorHands(): HandAngles {
     return this.handAngles;
+  }
+
+  /**
+   * 퍼페추얼 캘린더 기구가 만든 표시값(날짜·요일·월·윤년 칸·ISO 주차·월 길이).
+   * 전부 스타 휠 각도에서 되읽은 값이라 다이얼은 gregorianInfo를 거치지 않는다.
+   */
+  get calendarReadout(): CalendarReadout {
+    return this.calendarValues;
   }
 
   /** 해머 타격 트리거: 뒤로 젖혔다 공을 때리고 복귀하는 0.15초 애니메이션 시작. */
@@ -145,21 +164,25 @@ export class MovementKinematics {
     });
   }
 
-  private updateCalendar(now: Date): void {
-    const key = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+  /**
+   * 퍼페추얼 캘린더 기구를 구동한다.
+   * 날짜·요일·월 디스크는 스타 휠과 동축 노드라 그래프가 직접 회전을 기록하고,
+   * 히브리 휠과 문페이즈 디스크는 아직 기구가 없어(P6/P7) 종전대로 분수 회전이다.
+   */
+  private updateCalendar(now: Date, timeZone: string): void {
+    const p = zonedParts(now, timeZone);
+    const driveMs = calendarDriveMs(p.year, p.month, p.day, p.hour, p.minute, p.second);
+    const out = this.calendarGraph.evaluate(driveMs);
+    this.calendarValues = readCalendar(out, calendarPhaseAt(driveMs).day.year);
+
+    const key = `${p.year}-${p.month}-${p.day}`;
     if (key !== this.calendarKey) {
       this.calendarKey = key;
-      const g = gregorianInfo(now, this.timeZone);
-      const h = hebrewInfo(now, this.timeZone);
-      this.calendar = { day: g.day, dayOfWeek: g.dayOfWeek, month: g.month, hebrewDay: h.day };
+      this.calendar = { hebrewDay: hebrewInfo(now, this.timeZone).day };
       this.moonAgeDays = moonAge(now);
     }
-    const c = this.calendar;
-    const w = this.movement.calendarWheels;
-    w.dateWheel.rotation.z = -2 * Math.PI * ((c.day - 1) / 31);
-    w.dayWheel.rotation.z = -2 * Math.PI * ((c.dayOfWeek - 1) / 7);
-    w.monthWheel.rotation.z = -2 * Math.PI * ((c.month - 1) / 12);
-    w.hebrewWheel.rotation.z = -2 * Math.PI * ((c.hebrewDay - 1) / 30);
+    this.movement.calendarWheels.hebrewWheel.rotation.z =
+      -2 * Math.PI * ((this.calendar.hebrewDay - 1) / 30);
     // 달이 2개라 반 바퀴가 삭망월 한 주기다.
     this.movement.moonDisc.rotation.z = -Math.PI * (this.moonAgeDays / SYNODIC_MONTH);
   }

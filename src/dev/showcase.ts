@@ -14,10 +14,17 @@ import {
 import { createHand } from '../geometry/hands';
 import { buildMotionWorks, buildMotionWorksGraph, wallClockDriveMs } from '../movement/modules/motionWorks';
 import { buildKeylessWorks, ClickSpec } from '../movement/modules/keyless';
+import {
+  buildPerpetualCalendar, buildPerpetualCalendarGraph, calendarDriveMs,
+} from '../movement/modules/perpetualCalendar';
 
 export function buildShowcase(handle: SceneHandle, variant?: string | null): void {
   if (variant === 'keyless') {
     buildKeylessShowcase(handle);
+    return;
+  }
+  if (variant === 'calendar') {
+    buildCalendarShowcase(handle);
     return;
   }
   const { scene } = handle;
@@ -177,5 +184,49 @@ function buildKeylessShowcase(handle: SceneHandle): void {
 
   handle.camera.position.set(0, 19, 78);
   handle.controls.target.set(0, 19, 6);
+  handle.controls.update();
+}
+
+/**
+ * ?showcase=calendar — 퍼페추얼 캘린더 기구만 근접 배치로 보여주는 검증 씬.
+ * 좌표는 실제 조립과 같은 값을 그대로 쓰고, 시간만 3초에 하루씩 흘려 자정 점프와
+ * 2024-02-29 → 03-01의 그랑 르비에 다중 이송을 눈으로 확인할 수 있게 했다.
+ */
+function buildCalendarShowcase(handle: SceneHandle): void {
+  const { scene } = handle;
+  const mats = createMaterials();
+
+  const calendar = buildPerpetualCalendar(mats);
+  scene.add(calendar.group);
+
+  // 동축 표시 디스크 3개는 실제 조립(assembly.ts)과 같은 잇수·모듈·좌표로 세운다.
+  const makeDisc = (
+    teeth: number, module: number, bore: number, spokes: number,
+    x: number, y: number, z: number,
+  ): THREE.Mesh => {
+    const mesh = new THREE.Mesh(
+      createGearGeometry({ module, teeth, thickness: 1.2, boreRadius: bore, spokes }),
+      spokes > 0 ? mats.gold : mats.silverDial,
+    );
+    mesh.position.set(x, y, z);
+    scene.add(mesh);
+    return mesh;
+  };
+  const dateWheel = makeDisc(56, 0.9, 21, 0, 0, 0, 12.5);
+  const dayWheel = makeDisc(14, 1.0, 1.1, 3, 0, 10, 11);
+  const monthWheel = makeDisc(12, 1.1, 1.1, 3, -15, 6, 11);
+
+  const graph = buildPerpetualCalendarGraph(calendar, { dateWheel, dayWheel, monthWheel });
+
+  // 2024-02-27 00:00부터 3초에 하루씩. 윤년 2월과 월말 다중 이송이 차례로 지나간다.
+  const startMs = calendarDriveMs(2024, 2, 27, 0, 0, 0);
+  const DAY_MS = 86400000;
+  handle.onFrame((dt, elapsed) => {
+    void dt;
+    graph.evaluate(startMs + (elapsed / 3) * DAY_MS);
+  });
+
+  handle.camera.position.set(-2, 2, 96);
+  handle.controls.target.set(-2, 2, 12);
   handle.controls.update();
 }

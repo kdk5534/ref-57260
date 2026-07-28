@@ -4,6 +4,7 @@ import { WatchMaterials } from '../scene/materials';
 import { AppState } from '../appState';
 import { createHand, valueToAngleDeg, HandStyle } from '../geometry/hands';
 import { HandAngles } from '../movement/modules/motionWorks';
+import type { CalendarReadout } from '../movement/modules/perpetualCalendar';
 import { zonedParts } from '../core/timezone';
 import { cityTime } from '../core/cities';
 import { hebrewInfo, nextYomKippur } from '../core/hebrew';
@@ -19,8 +20,9 @@ export interface DialHandle {
   /**
    * 매 프레임 호출. 값이 바뀐 때만 캔버스를 다시 그린다.
    * hands는 모션 웍스가 만든 레귤레이터 시/분침 회전각(rad)이다 — 뒷면 다이얼은 쓰지 않는다.
+   * calendar는 퍼페추얼 캘린더 스타 휠 각도에서 되읽은 표시값이다 — 앞면 다이얼은 쓰지 않는다.
    */
-  update(app: AppState, dtSeconds: number, hands: HandAngles): void;
+  update(app: AppState, dtSeconds: number, hands: HandAngles, calendar: CalendarReadout): void;
   /** 도시 변경 등 재드로우 키에 반영되지 않는 상태 변경 후 강제로 캔버스를 다시 그린다. */
   forceRedraw(): void;
 }

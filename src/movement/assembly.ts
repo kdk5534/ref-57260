@@ -11,6 +11,7 @@ import {
 } from '../geometry/parts';
 import { buildMotionWorks, MotionWorksHandle } from './modules/motionWorks';
 import { buildKeylessWorks, KeylessHandle, ClickSpec } from './modules/keyless';
+import { buildPerpetualCalendar, PerpetualCalendarHandle } from './modules/perpetualCalendar';
 
 export interface PartEntry {
   id: string;
@@ -73,6 +74,8 @@ export interface MovementHandle {
   train: TrainGear[];
   /** 모션 웍스(캐논 피니언 → 미닛 휠/피니언 → 아워 휠, 12:1). */
   motionWorks: MotionWorksHandle;
+  /** 퍼페추얼 캘린더 기구(24시간 휠·스타 4종·12개월 스네일·48개월 윤년 캠·그랑 르비에). */
+  perpetualCalendar: PerpetualCalendarHandle;
   /** 키리스 웍스 + 라체·클릭. */
   keyless: KeylessHandle;
   /** keyless.update에 넘길 래칫 각도 순서와 같은 배럴 배열. */
@@ -351,11 +354,11 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   group.add(dateWheel, dayWheel, monthWheel, hebrewWheel);
 
   add('dateWheel', dateWheel, '날짜 휠',
-    '다이얼 바로 뒤에서 도는 링 기어다. 하루에 31분의 1바퀴씩 전진해 날짜 표시를 돌린다.', [0, 0, 34], 'B');
+    '다이얼 바로 뒤에서 도는 링 기어다. 31치 날짜 스타와 동축이라 자정마다 한 칸씩 점프한다.', [0, 0, 34], 'B');
   add('dayWheel', dayWheel, '요일 휠',
-    '7일에 한 바퀴 도는 요일 휠이다. 모션 웍스에서 감속된 회전을 받는다.', [-6, 14, 32], 'B');
+    '7치 요일 스타와 동축인 표시 휠이다. 날짜 핑거가 자정에 함께 밀어 하루 한 칸씩 넘어간다.', [-6, 14, 32], 'B');
   add('monthWheel', monthWheel, '월 휠',
-    '12개월에 한 바퀴 도는 퍼페추얼 캘린더 월 휠이다. 윤년 4년 캠과 함께 작동한다.', [-20, 8, 32], 'B');
+    '12스텝 월 스타와 동축인 표시 휠이다. 같은 아버에 12개월 스네일 캠과 48개월 캠 이송 핑거가 붙어 있다.', [-20, 8, 32], 'B');
   add('hebrewWheel', hebrewWheel, '히브리 캘린더 휠',
     '유대력 월 길이(29/30일)에 맞춰 도는 휠이다. Ref. 57260의 히브리 만세력 표시를 구동한다.', [20, 8, 32], 'C');
 
@@ -468,6 +471,11 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   group.add(keyless.group);
   parts.push(...keyless.parts);
 
+  // ── 8-d. 퍼페추얼 캘린더 기구 (앞 플레이트와 캘린더 디스크 사이 z 11.7~13.2 층) ──
+  const perpetualCalendar = buildPerpetualCalendar(mats);
+  group.add(perpetualCalendar.group);
+  parts.push(...perpetualCalendar.parts);
+
   // ── 9. 나사·보석 인스턴스 ─────────────────────────────────────────────
   const screwGeo = createScrewGeometry(0.95, 2.4);
   const screwMesh = new THREE.InstancedMesh(screwGeo, mats.steel, screws.length);
@@ -565,6 +573,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     calendarWheels: { dateWheel, dayWheel, monthWheel, hebrewWheel },
     train,
     motionWorks,
+    perpetualCalendar,
     keyless,
     clickBarrels,
     stencilCapCandidates: {
