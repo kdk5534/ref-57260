@@ -106,11 +106,6 @@ export interface MovementHandle {
   keyless: KeylessHandle;
   /** keyless.update에 넘길 래칫 각도 순서와 같은 배럴 배열. */
   clickBarrels: BarrelAssembly[];
-  /**
-   * 단면 뷰 스텐실 캡(interaction/stencilCap.ts) 대상 메시 목록. 재질 그룹별로 묶었다
-   * (플레이트·브릿지 = brassPlate, 케이스 밴드·베젤 = whiteGold).
-   */
-  stencilCapCandidates: { brassPlate: THREE.Mesh[]; whiteGold: THREE.Mesh[] };
 }
 
 /** 품질 프리셋에 따라 조정하는 지오메트리 파라미터 (core/quality.ts 참고). */
@@ -342,7 +337,6 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
       holes: [{ x: -14, y: 24, r: 1.3 }, { x: 0, y: 30, r: 1.3 }, { x: 14, y: 24, r: 1.3 }],
     },
   ];
-  const bridgeMeshes: THREE.Mesh[] = [];
   for (const def of bridgeDefs) {
     const mesh = new THREE.Mesh(
       createBridgeGeometry({ outline: def.outline, holes: def.holes, thickness: def.thickness }),
@@ -350,7 +344,6 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     );
     mesh.position.z = def.z;
     group.add(mesh);
-    bridgeMeshes.push(mesh);
     add(def.id, mesh, def.nameKo, def.description, def.explode, 'base');
     // 브릿지 고정 나사: 외곽 점 중 몇 개 위에 얹는다.
     const front = def.z > 0;
@@ -391,6 +384,8 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   moonDisc.add(moonPlate);
   for (const sign of [1, -1]) {
     const dome = new THREE.Mesh(new THREE.SphereGeometry(2.4, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), mats.gold);
+    // 바닥이 열린 반구라 단면 스텐실 캡 대상에서 제외한다.
+    dome.userData.noStencilCap = true;
     dome.rotation.x = Math.PI / 2;
     dome.position.set(0, sign * 4.4, 0.5);
     moonDisc.add(dome);
@@ -670,9 +665,5 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     powerReserve,
     keyless,
     clickBarrels,
-    stencilCapCandidates: {
-      brassPlate: [frontPlate, backPlate, ...bridgeMeshes],
-      whiteGold: [band, frontBezel, backBezel],
-    },
   };
 }

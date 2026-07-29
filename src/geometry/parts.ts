@@ -152,6 +152,8 @@ export function createGongs(
     const tube = new THREE.TubeGeometry(new GongCurve(), tubeSegments, baseRadius * 0.008 + 0.06, 6, false);
     const mesh = new THREE.Mesh(tube, mat);
     mesh.position.z = i * baseRadius * 0.018;
+    // 열린 원호(closed=false)라 단면 스텐실 캡 대상에서 제외한다(고정 블록은 닫힌 Box라 제외 안 함).
+    mesh.userData.noStencilCap = true;
     group.add(mesh);
     gongs.push(mesh);
   }
@@ -212,24 +214,34 @@ export function createCrown(radius: number, height: number, mat: THREE.Material)
   }
   const bodyMerged = mergeGeometriesUtil(partGeos);
   const body = new THREE.Mesh(bodyMerged, mat);
-  const cap = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.95, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat);
+  // 바닥이 열린 반구 대신 완전한 구를 쓴다 — 하반부는 본체 안에 숨어 보이지 않는다.
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.95, 24, 12), mat);
   cap.position.y = height / 2;
   g.add(body, cap);
   return g;
 }
 
-/** 회중시계 케이스 밴드: 프로파일 회전체(Lathe) */
+/** 회중시계 케이스 밴드: 프로파일 회전체(Lathe). 속이 빈 링이 되도록 외벽+내벽을 폐루프로 잇는다. */
 export function createCaseBand(outerRadius: number, height: number, mat: THREE.Material): THREE.Mesh {
-  const pts: THREE.Vector2[] = [];
   const h2 = height / 2;
+  const wallThickness = 3;
   // 옆에서 본 단면: 살짝 볼록한 배럴 형태
   const steps = 14;
+  const outerPts: THREE.Vector2[] = [];
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
     const z = -h2 + height * t;
     const bulge = Math.sin(t * Math.PI) * outerRadius * 0.035;
-    pts.push(new THREE.Vector2(outerRadius + bulge, z));
+    outerPts.push(new THREE.Vector2(outerRadius + bulge, z));
   }
+  // 내벽: 외벽과 같은 곡선을 반지름만 줄여 역순으로 이어 붙인다(위→아래) — 벽 두께가 생긴 채
+  // 첫 점으로 되돌아오는 폐루프가 되므로 Lathe가 속이 찬 회전체(관 모양)를 만든다.
+  const pts: THREE.Vector2[] = [...outerPts];
+  for (let i = steps; i >= 0; i--) {
+    const p = outerPts[i];
+    pts.push(new THREE.Vector2(p.x - wallThickness, p.y));
+  }
+  pts.push(outerPts[0].clone());
   const geo = new THREE.LatheGeometry(pts, 96);
   geo.rotateX(Math.PI / 2); // Lathe는 Y축 회전체 → 시계 축(Z)에 맞춤
   return new THREE.Mesh(geo, mat);
@@ -269,5 +281,8 @@ export function createSapphire(radius: number, mat: THREE.Material): THREE.Mesh 
 export function createBow(radius: number, tube: number, mat: THREE.Material): THREE.Mesh {
   const geo = new THREE.TorusGeometry(radius, tube, 12, 48, Math.PI * 1.25);
   geo.rotateZ(Math.PI * (1 - 1.25) / 2 + Math.PI / 2 - Math.PI * 0.125);
-  return new THREE.Mesh(geo, mat);
+  const mesh = new THREE.Mesh(geo, mat);
+  // 부분 토러스(열린 원호)라 단면 스텐실 캡 대상에서 제외한다.
+  mesh.userData.noStencilCap = true;
+  return mesh;
 }

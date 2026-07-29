@@ -26,7 +26,11 @@ function makeCageRing(radius: number, tube: number, axis: 'x' | 'y' | 'z', mat: 
   const arc = half ? Math.PI : Math.PI * 2;
   const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 10, 48, arc), mat);
   // 토러스는 XY 평면 링. 피벗 축이 링 지름 방향과 일치하도록 회전.
-  if (half) ring.rotation.z = -Math.PI / 2; // 반원이 축을 기준으로 대칭이 되게
+  if (half) {
+    ring.rotation.z = -Math.PI / 2; // 반원이 축을 기준으로 대칭이 되게
+    // 부분 토러스(열린 원호)라 단면 스텐실 캡 대상에서 제외한다.
+    ring.userData.noStencilCap = true;
+  }
   const pivotLen = tube * 6;
   const pivotGeo = new THREE.CylinderGeometry(tube * 0.7, tube * 0.7, pivotLen, 10);
   const p1 = new THREE.Mesh(pivotGeo, mat);

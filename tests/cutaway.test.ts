@@ -99,6 +99,25 @@ describe('CutawayController', () => {
     expectVec3(cutaway.plane.normal, 0, 0, 1);
   });
 
+  it('오프셋이 있을 때 반전해도 같은 기하 평면을 유지한다 (constant 부호도 함께 뒤집는다)', () => {
+    const cutaway = new CutawayController([]);
+    cutaway.setDirectionPreset('+Z');
+    cutaway.setOffset(10);
+    // 반전 전: 법선 (0,0,1)이 점 (0,0,10)을 지난다.
+    expect(cutaway.plane.distanceToPoint(new THREE.Vector3(0, 0, 10))).toBeCloseTo(0, 9);
+
+    cutaway.toggleInvert();
+    // 반전 후에도 같은 점(같은 기하 평면)을 지나야 한다 — 법선만 반대일 뿐 위치는 그대로다.
+    expectVec3(cutaway.plane.normal, 0, 0, -1);
+    expect(cutaway.plane.distanceToPoint(new THREE.Vector3(0, 0, 10))).toBeCloseTo(0, 9);
+
+    cutaway.toggleInvert();
+    // 2회 토글하면 법선·constant 모두 원상복귀한다.
+    expectVec3(cutaway.plane.normal, 0, 0, 1);
+    expect(cutaway.plane.constant).toBe(-10);
+    expect(cutaway.plane.distanceToPoint(new THREE.Vector3(0, 0, 10))).toBeCloseTo(0, 9);
+  });
+
   it(
     '꺼져 있는 상태에서 OpacityFader가 만든 클론도 나중에 단면을 켜면 같은 배열 참조로 반영된다'
     + ' (Material.clone()의 clippingPlanes 깊은 복사를 OpacityFader가 다시 이어붙인다)',

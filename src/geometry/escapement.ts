@@ -194,6 +194,8 @@ export function createEscapement(params: EscapementParams): EscapementHandle {
     createHairspringGeometry(R * 0.8, params.sphericalHairspring ?? true, params.hairspringSegments ?? 220),
     mats.bluedSteel,
   );
+  // 열린 튜브(closed=false)라 단면 스텐실 캡 대상에서 제외한다.
+  hairspring.userData.noStencilCap = true;
   hairspring.position.z = R * 0.25;
   const balanceAssembly = new THREE.Group();
   balanceAssembly.add(balance, hairspring);

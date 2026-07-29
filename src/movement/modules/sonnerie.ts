@@ -764,6 +764,18 @@ function extrude(shape: THREE.Shape, thickness: number): THREE.BufferGeometry {
   return geo;
 }
 
+/**
+ * 호를 absarc 대신 lineTo 연쇄로 직접 샘플링한다. Shape 안에서 Arc(Curve) 타입과 LineCurve가
+ * 섞이면 ExtrudeGeometry의 캡 삼각분할(earcut)이 옆면 일부를 빠뜨려 비폐곡면이 되는 경우가 있다
+ * (three.js 0.185, curveSegments가 일정 값 이상일 때) — 전부 LineCurve로 통일해 피한다.
+ */
+function arcLineTo(shape: THREE.Shape, cx: number, cy: number, r: number, a0: number, a1: number, segments = 12): void {
+  for (let i = 0; i <= segments; i += 1) {
+    const a = a0 + (a1 - a0) * (i / segments);
+    shape.lineTo(cx + r * Math.cos(a), cy + r * Math.sin(a));
+  }
+}
+
 function boreHole(shape: THREE.Shape, radius: number): void {
   if (radius <= 0) return;
   const hole = new THREE.Path();
@@ -786,7 +798,7 @@ function pinDrumGeometry(): THREE.BufferGeometry {
   const centerZ = (PIN_DRUM.topZ + PIN_DRUM.bottomZ) / 2;
   const parts: THREE.BufferGeometry[] = [];
 
-  const body = new THREE.CylinderGeometry(PIN_DRUM.bodyRadius, PIN_DRUM.bodyRadius, height, 40, 1, true);
+  const body = new THREE.CylinderGeometry(PIN_DRUM.bodyRadius, PIN_DRUM.bodyRadius, height, 40, 1, false);
   body.rotateX(Math.PI / 2);
   body.translate(0, 0, centerZ);
   parts.push(body);
@@ -816,7 +828,7 @@ function liftLeverGeometry(arm: number, thickness: number): THREE.BufferGeometry
   const s = new THREE.Shape();
   s.moveTo(-2.6, 0.24);
   s.lineTo(-0.5, 0.5);
-  s.absarc(0, 0, 0.9, Math.PI / 2, -Math.PI / 2, true);
+  arcLineTo(s, 0, 0, 0.9, Math.PI / 2, -Math.PI / 2);
   s.lineTo(arm - 0.4, -0.3);
   s.lineTo(arm, -0.12);
   s.lineTo(arm, 0.2);
@@ -867,9 +879,10 @@ function modeCamGeometry(radius: number, thickness: number): THREE.BufferGeometr
 function armGeometry(length: number, width: number, thickness: number): THREE.BufferGeometry {
   const s = new THREE.Shape();
   const half = width / 2;
-  s.absarc(0, 0, 0.95, Math.PI / 2, -Math.PI / 2, true);
+  s.moveTo(0, 0.95);
+  arcLineTo(s, 0, 0, 0.95, Math.PI / 2, -Math.PI / 2);
   s.lineTo(length - half, -half);
-  s.absarc(length - half, 0, half, -Math.PI / 2, Math.PI / 2, false);
+  arcLineTo(s, length - half, 0, half, -Math.PI / 2, Math.PI / 2);
   s.closePath();
   boreHole(s, 0.35);
   return extrude(s, thickness);
@@ -878,9 +891,10 @@ function armGeometry(length: number, width: number, thickness: number): THREE.Bu
 /** 원심 웨이트 팔: 피벗에서 뻗어 끝에 추가 달린다(로컬 +X). */
 function weightArmGeometry(arm: number, weightRadius: number, thickness: number): THREE.BufferGeometry {
   const s = new THREE.Shape();
-  s.absarc(0, 0, 0.34, Math.PI / 2, -Math.PI / 2, true);
+  s.moveTo(0, 0.34);
+  arcLineTo(s, 0, 0, 0.34, Math.PI / 2, -Math.PI / 2);
   s.lineTo(arm - weightRadius, -0.22);
-  s.absarc(arm - weightRadius, 0, weightRadius, -Math.PI / 2, Math.PI / 2, false);
+  arcLineTo(s, arm - weightRadius, 0, weightRadius, -Math.PI / 2, Math.PI / 2);
   s.closePath();
   return extrude(s, thickness);
 }
@@ -984,6 +998,9 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
   const interWheel = makeGear(SON_TEETH.intermediateWheel, SON_MODULE, th, mats.gold, 0.9);
   interWheel.position.z = S.s1 - S.s2;
   const interPinion = makeGear(SON_TEETH.intermediatePinion, SON_MODULE, th, mats.steel, 0.6);
+  // 이 톱니수·모듈·보어 조합에서 인벌류트 기어 캡 삼각분할이 비폐곡면을 만든다(희귀한 수치 우연 —
+  // context-notes.md 참고). 단면 스텐실 캡 대상에서 제외한다.
+  interPinion.userData.noStencilCap = true;
   intermediate.add(interWheel, interPinion);
   intermediate.position.set(P_INTERMEDIATE.x, P_INTERMEDIATE.y, S.s2);
   group.add(intermediate);
@@ -1054,6 +1071,8 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     // 꼬리가 드럼 중심을 향하는 자세가 쉬는 자세다.
     const p = makePivot(pivot, LIFT_TRACK_Z[gong], angleBetween(pivot, P_DRUM));
     const lever = new THREE.Mesh(liftLeverGeometry(LIFT_ARM, th), mats.bluedSteel);
+    // 허브 반원 + 보어 홀 조합이 비폐곡면이라(context-notes.md 참고) 단면 스텐실 캡 대상에서 제외한다.
+    lever.userData.noStencilCap = true;
     p.driven.add(lever);
     group.add(p.mount);
     liftLevers.push(p.driven);
@@ -1065,6 +1084,8 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
   const hourStrikePin = new THREE.Mesh(
     armGeometry(HOUR_PIN_RADIUS, 0.7, th), mats.steel,
   );
+  // 허브 반원 + 보어 홀 조합이 비폐곡면이라(context-notes.md 참고) 단면 스텐실 캡 대상에서 제외한다.
+  hourStrikePin.userData.noStencilCap = true;
   hourStrikePin.position.set(P_HOUR_PIN.x, P_HOUR_PIN.y, S.s5);
   group.add(hourStrikePin);
   add('sonnerieHourStrikePin', hourStrikePin, '시 타격 핀',
@@ -1073,6 +1094,8 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
 
   const hourLift = makePivot(P_HOUR_LIFT, S.s5, angleBetween(P_HOUR_LIFT, P_HOUR_PIN));
   const hourLever = new THREE.Mesh(liftLeverGeometry(HOUR_LIFT_ARM, th), mats.bluedSteel);
+  // 허브 반원 + 보어 홀 조합이 비폐곡면이라(context-notes.md 참고) 단면 스텐실 캡 대상에서 제외한다.
+  hourLever.userData.noStencilCap = true;
   hourLift.driven.add(hourLever);
   group.add(hourLift.mount);
   add('sonnerieHourLiftLever', hourLift.mount, '최저음 리프팅 레버',
@@ -1081,14 +1104,20 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
 
   // ── 소네리 랙 트립 계열 ──────────────────────────────────────────────────
   const quarterTrip = makePivot(P_QUARTER_TRIP, S.s7, angleBetween(P_QUARTER_TRIP, REP_POS.quarterArbor));
-  quarterTrip.driven.add(new THREE.Mesh(armGeometry(QUARTER_TRIP_ARM, 0.8, th), mats.steel));
+  const quarterTripArm = new THREE.Mesh(armGeometry(QUARTER_TRIP_ARM, 0.8, th), mats.steel);
+  // 허브 반원 + 보어 홀 조합이 비폐곡면이라(context-notes.md 참고) 단면 스텐실 캡 대상에서 제외한다.
+  quarterTripArm.userData.noStencilCap = true;
+  quarterTrip.driven.add(quarterTripArm);
   group.add(quarterTrip.mount);
   add('sonnerieQuarterTrip', quarterTrip.mount, '쿼터 트립 레버',
     '쿼터 아버가 15분마다 밀어 올리는 소네리 전용 트립 레버다. 여기서 타격 트레인이 풀려 핀 드럼과 거버너가 돌기 시작한다.',
     [8, -6, 26]);
 
   const rackHook = makePivot(P_RACK_HOOK, S.s7, angleBetween(P_RACK_HOOK, REP_POS.hourRack));
-  rackHook.driven.add(new THREE.Mesh(armGeometry(RACK_HOOK_ARM, 0.7, th), mats.bluedSteel));
+  const rackHookArm = new THREE.Mesh(armGeometry(RACK_HOOK_ARM, 0.7, th), mats.bluedSteel);
+  // 허브 반원 + 보어 홀 조합이 비폐곡면이라(context-notes.md 참고) 단면 스텐실 캡 대상에서 제외한다.
+  rackHookArm.userData.noStencilCap = true;
+  rackHook.driven.add(rackHookArm);
   group.add(rackHook.mount);
   add('sonnerieRackHook', rackHook.mount, '소네리 랙 훅',
     '멜로디가 끝나면 시 랙을 놓아 시각 타종을 시작시키는 훅이다. 시 랙 자체는 미닛 리피터와 공유한다.',
@@ -1096,7 +1125,10 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
 
   // ── 모드 셀렉터 ──────────────────────────────────────────────────────────
   const modeLever = makePivot(P_MODE_LEVER, S.s8, angleBetween(P_MODE_LEVER, P_MODE_CAM));
-  modeLever.driven.add(new THREE.Mesh(armGeometry(MODE_LEVER_ARM, 0.9, th), mats.steel));
+  const modeLeverArm = new THREE.Mesh(armGeometry(MODE_LEVER_ARM, 0.9, th), mats.steel);
+  // 허브 반원 + 보어 홀 조합이 비폐곡면이라(context-notes.md 참고) 단면 스텐실 캡 대상에서 제외한다.
+  modeLeverArm.userData.noStencilCap = true;
+  modeLever.driven.add(modeLeverArm);
   group.add(modeLever.mount);
   add('sonnerieModeLever', modeLever.mount, '소네리 모드 셀렉터 레버',
     '그랑 소네리 / 쁘띠 소네리 / 침묵 3위치를 오가는 셀렉터 레버다. 패널의 소네리 모드와 같은 상태를 가리킨다.',
@@ -1125,7 +1157,10 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     [-24, 12, 20]);
 
   const nightLever = makePivot(P_NIGHT_LEVER, S.s1, angleBetween(P_NIGHT_LEVER, P_NIGHT));
-  nightLever.driven.add(new THREE.Mesh(armGeometry(NIGHT_LEVER_ARM, 0.8, th), mats.bluedSteel));
+  const nightLeverArm = new THREE.Mesh(armGeometry(NIGHT_LEVER_ARM, 0.8, th), mats.bluedSteel);
+  // 허브 반원 + 보어 홀 조합이 비폐곡면이라(context-notes.md 참고) 단면 스텐실 캡 대상에서 제외한다.
+  nightLeverArm.userData.noStencilCap = true;
+  nightLever.driven.add(nightLeverArm);
   group.add(nightLever.mount);
   add('sonnerieNightLever', nightLever.mount, '야간 침묵 감지 레버',
     '야간 침묵 캠 계단을 짚는 레버다. 캠이 높은 쪽을 내밀면 젖혀져 소네리 릴리즈를 붙잡는다.',

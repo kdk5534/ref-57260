@@ -1,6 +1,6 @@
 // 앞면 다이얼 — 레귤레이터 시/분/초, 세계시 링, 히브리력, 더블 역행 크로노그래프, 알람/소네리, 문페이즈
 import * as THREE from 'three';
-import { WatchMaterials } from '../scene/materials';
+import { WatchMaterials, CUTAWAY_PLANES } from '../scene/materials';
 import { AppState } from '../appState';
 import { createHand, valueToAngleDeg, HandStyle } from '../geometry/hands';
 import { HandAngles } from '../movement/modules/motionWorks';
@@ -143,6 +143,7 @@ export function createFrontDial(mats: WatchMaterials, app: AppState, canvasScale
   const diskGeo = createDiscGeometry(40, 0.7, [MOON_WINDOW, ...DECORATIVE_WINDOWS], HALF);
   const dialTexture = makeTexture(mainCanvas);
   const dialMat = new THREE.MeshStandardMaterial({ map: dialTexture, color: 0xffffff, metalness: 0.1, roughness: 0.55 });
+  dialMat.clippingPlanes = CUTAWAY_PLANES;
   const dialMesh = new THREE.Mesh(diskGeo, dialMat);
   group.add(dialMesh);
 
@@ -153,6 +154,7 @@ export function createFrontDial(mats: WatchMaterials, app: AppState, canvasScale
   const ringGeo = new THREE.RingGeometry(WORLD_RING_INNER, WORLD_RING_OUTER, 128);
   remapDiskUV(ringGeo, 40);
   const ringMat = new THREE.MeshStandardMaterial({ map: ringTexture, transparent: true, metalness: 0.1, roughness: 0.5 });
+  ringMat.clippingPlanes = CUTAWAY_PLANES;
   const ringMesh = new THREE.Mesh(ringGeo, ringMat);
   ringMesh.position.z = 0.42;
   group.add(ringMesh);
@@ -175,12 +177,14 @@ export function createFrontDial(mats: WatchMaterials, app: AppState, canvasScale
 
   // 낮/밤 인디케이터 (제2시간대) — 캔버스가 아닌 색상 토글 메시.
   const dayNightMat = new THREE.MeshStandardMaterial({ color: 0x1c2440, metalness: 0.4, roughness: 0.4 });
+  dayNightMat.clippingPlanes = CUTAWAY_PLANES;
   const dayNightDot = new THREE.Mesh(new THREE.CircleGeometry(1.0, 24), dayNightMat);
   dayNightDot.position.set(SECOND_CITY_C.x, SECOND_CITY_C.y - 4.8, 0.9);
   group.add(dayNightDot);
 
   // 문페이즈 초승달 가림판 (다이얼과 같은 톤의 불투명 재질).
   const maskMat = new THREE.MeshStandardMaterial({ color: 0xefece2, metalness: 0.1, roughness: 0.6 });
+  maskMat.clippingPlanes = CUTAWAY_PLANES;
   const maskGeo = crescentGeometry(3.7, 3.35, 1.5, 0.5);
   const moonMask = new THREE.Mesh(maskGeo, maskMat);
   moonMask.position.set(MOON_WINDOW.x, MOON_WINDOW.y - 3.9, 0.6);

@@ -28,7 +28,7 @@ if (location.search.includes('showcase')) {
   const { CrownController } = await import('./interaction/crown');
   const { CutawayController } = await import('./interaction/cutaway');
   const { GroupSoloController } = await import('./interaction/groupSolo');
-  const { StencilCapController } = await import('./interaction/stencilCap');
+  const { StencilCapController, collectStencilCapTargets } = await import('./interaction/stencilCap');
   const { Panel } = await import('./ui/panel');
   const { StrikingWiring } = await import('./striking/wiring');
   const { ChimePlayer } = await import('./audio/westminster');
@@ -62,10 +62,25 @@ if (location.search.includes('showcase')) {
   const wiring = new StrikingWiring(appState, chime, kinematics);
   const groupSolo = new GroupSoloController(movement.parts);
 
+  // 단면 클리핑 대상 8종(applyClippingPlanes와 같은 목록). 저품질 폴백에서 원래 side로
+  // 복원하려면 켜기 전 값을 먼저 기억해 둬야 한다.
+  const clipMats: THREE.Material[] = [
+    mats.gold, mats.whiteGold, mats.steel, mats.bluedSteel, mats.springSteel,
+    mats.ruby, mats.silverDial, mats.brassPlate,
+  ];
+  const originalSides = new Map<THREE.Material, THREE.Side>(clipMats.map((m) => [m, m.side]));
+
   let stencilCaps: InstanceType<typeof StencilCapController> | undefined;
   const cutaway = new CutawayController(CUTAWAY_PLANES, () => {
-    stencilCaps?.setEnabled(cutaway.enabled);
+    // 생성자가 sync()로 이 콜백을 즉시 부르므로, cutaway(TDZ 상태)를 참조하지 않도록
+    // 활성 여부는 공유 배열의 내용으로 판정한다.
+    const cutawayOn = CUTAWAY_PLANES.length > 0;
+    stencilCaps?.setEnabled(cutawayOn);
     stencilCaps?.sync();
+    // 저품질(스텐실 캡 없음)에서는 단면 안쪽이 비어 보이지 않도록 DoubleSide로 대체한다.
+    if (!quality.stencilCutawayCaps) {
+      for (const m of clipMats) m.side = cutawayOn ? THREE.DoubleSide : originalSides.get(m)!;
+    }
   });
 
   // 단면 기즈모(반투명 평면 헬퍼) — cutaway.plane을 매 프레임 그대로 따라간다.
@@ -75,10 +90,11 @@ if (location.search.includes('showcase')) {
   handle.scene.add(cutawayGizmo);
 
   if (quality.stencilCutawayCaps) {
-    stencilCaps = new StencilCapController(handle.scene, cutaway.plane, [
-      { material: mats.brassPlate, meshes: movement.stencilCapCandidates.brassPlate },
-      { material: mats.whiteGold, meshes: movement.stencilCapCandidates.whiteGold },
-    ]);
+    const capMats = [mats.brassPlate, mats.whiteGold, mats.gold, mats.steel, mats.bluedSteel, mats.ruby, mats.silverDial];
+    const capRoots = [movement.group, movement.caseGroup, frontDial.group, backDial.group];
+    stencilCaps = new StencilCapController(
+      handle.scene, cutaway.plane, collectStencilCapTargets(capRoots, capMats),
+    );
   }
 
   const forceDialRedraw = (): void => {

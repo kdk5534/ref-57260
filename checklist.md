@@ -175,3 +175,14 @@
 - [x] Chrome MCP 성능 실측 — low/high 드로우콜 891(동일), 단면+스텐실 캡 938, FPS는 자동화 rAF 스로틀로 신뢰 불가(정직하게 기록). 드로우콜 근사 회귀 테스트(`tests/drawCalls.test.ts`) 추가
 - [x] README.md 갱신(부품 수 표·성능 수치·알려진 한계), checklist.md 전부 체크
 - [x] 테스트 397개(기존 393 + 신규 4) + `npm run build`(`tsc --noEmit` 포함) + 브라우저 스모크(콘솔 에러 0, 앞/뒷면 정상) 통과
+
+## P11: 단면(cutaway) 뷰 부품 속 빈 버그 수정
+- [x] 부수 버그 3건: CutawayController invert 시 offset 부호 미반영, PartPicker 호버 클론의 clippingPlanes 미이음, 다이얼 즉석 재질 5종에 CUTAWAY_PLANES 미연결
+- [x] 비폐곡면 지오메트리: 케이스 밴드(속 찬 링으로 확장), 크라운 캡(완전한 구로 교체), 소네리 핀 드럼(openEnded false)
+- [x] noStencilCap 플래그: 보우, 공 튜브 5개, 문페이즈 돔 2개, 헤어스프링 튜브
+- [x] `collectStencilCapTargets` — 씬 순회로 캡 대상 자동 수집(재질 인자 순서 고정, InstancedMesh 3종 지원, noStencilCap/배열 재질 제외)
+- [x] `assembly.ts`에서 `stencilCapCandidates` 수동 목록 제거, `main.ts`가 무브먼트+케이스+앞뒤 다이얼 그룹을 자동 수집
+- [x] 저품질 DoubleSide 폴백(단면 ON 동안 클리핑 대상 8종 side 임시 교체, OFF 시 원복)
+- [x] 워터타이트 테스트(`tests/stencilCap.test.ts`)로 기존에 몰랐던 비폐곡면 3건 추가 발견·수정: (1) 투르비용 중간 케이지 반원 토러스(noStencilCap 플래그), (2) sonnerie/repeater의 호+직선 혼합 Shape가 curveSegments 특정 구간에서 ExtrudeGeometry earcut 캡을 빠뜨리는 three.js 0.185 버그(arcLineTo로 호를 lineTo 연쇄로 재작성해 근본 수정 — rackArmGeometry·weightArmGeometry는 완전 해결), (3) armGeometry/liftLeverGeometry는 보어 홀이 실제 채워진 폴리곤 바깥(허브가 절반 원호+대각선 폐곡이라 원점 근방이 진짜 solid에 안 들어감, `THREE.ShapeUtils.triangulateShape` 실측으로 확인)이라 근본 수정은 허브 형상 재설계가 필요해 범위 밖으로 판단, 해당 메시 8개에 noStencilCap 플래그로 대응(레버 형상 재설계는 후속 과제로 남김). sonnerie 중간 피니언(teeth 8·module 0.5·bore 0.6) 1건도 인벌류트 기어 삼각분할의 희귀한 수치 우연으로 비폐곡면이라 같은 방식으로 플래그.
+- [x] 테스트 402개(기존 397 + cutaway 반전 회귀 1 + stencilCap 신규 4) + `npm run build`(`tsc --noEmit` 포함) 통과
+

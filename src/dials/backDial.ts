@@ -1,6 +1,6 @@
 // 뒷면 다이얼 — 별자리 차트, 항성시/시간방정식, 일출일몰, 그레고리력 아치, ISO 8601, 투르비용 개구부
 import * as THREE from 'three';
-import { WatchMaterials } from '../scene/materials';
+import { WatchMaterials, CUTAWAY_PLANES } from '../scene/materials';
 import { AppState } from '../appState';
 import { createHand, valueToAngleDeg, HandStyle } from '../geometry/hands';
 import type { CalendarReadout } from '../movement/modules/perpetualCalendar';
@@ -161,6 +161,7 @@ export function createBackDial(mats: WatchMaterials, _app: AppState, canvasScale
   const diskGeo = createDiscGeometry(40, 0.7, [TOURBILLON_HOLE, STAR_WINDOW], HALF);
   const dialTexture = makeTexture(mainCanvas);
   const dialMat = new THREE.MeshStandardMaterial({ map: dialTexture, color: 0xffffff, metalness: 0.25, roughness: 0.45 });
+  dialMat.clippingPlanes = CUTAWAY_PLANES;
   const dialMesh = new THREE.Mesh(diskGeo, dialMat);
   group.add(dialMesh);
 
@@ -171,6 +172,7 @@ export function createBackDial(mats: WatchMaterials, _app: AppState, canvasScale
   const starGeo = new THREE.CircleGeometry(STAR_R, 96);
   remapDiskUV(starGeo, STAR_R);
   const starMat = new THREE.MeshStandardMaterial({ map: starTexture, metalness: 0.1, roughness: 0.5 });
+  starMat.clippingPlanes = CUTAWAY_PLANES;
   const starDisc = new THREE.Mesh(starGeo, starMat);
   starDisc.position.set(STAR_WINDOW.x, STAR_WINDOW.y, -0.05);
   group.add(starDisc);

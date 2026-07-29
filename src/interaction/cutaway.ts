@@ -96,7 +96,9 @@ export class CutawayController {
     const normal = azElToNormal(this.azimuthDeg, this.elevationDeg);
     if (this.inverted) normal.multiplyScalar(-1);
     this.plane.normal.copy(normal);
-    this.plane.constant = -this.offsetMM;
+    // 반전 시 법선만 뒤집으면 offset≠0일 때 평면이 거울 이동한다 — constant 부호도 함께 뒤집어
+    // 같은 기하 평면(반전 전과 동일한 위치, 클리핑 방향만 반대)을 유지한다.
+    this.plane.constant = this.inverted ? this.offsetMM : -this.offsetMM;
 
     this.planesArray.length = 0;
     if (this.isEnabled) this.planesArray.push(this.plane);

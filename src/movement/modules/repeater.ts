@@ -564,6 +564,18 @@ function extrude(shape: THREE.Shape, thickness: number): THREE.BufferGeometry {
 }
 
 /**
+ * 호를 absarc 대신 lineTo 연쇄로 직접 샘플링한다. Shape 안에서 Arc(Curve) 타입과 LineCurve가
+ * 섞이면 ExtrudeGeometry의 캡 삼각분할(earcut)이 옆면 일부를 빠뜨려 비폐곡면이 되는 경우가 있다
+ * (three.js 0.185, curveSegments가 일정 값 이상일 때) — 전부 LineCurve로 통일해 피한다.
+ */
+function arcLineTo(shape: THREE.Shape, cx: number, cy: number, r: number, a0: number, a1: number, segments = 12): void {
+  for (let i = 0; i <= segments; i += 1) {
+    const a = a0 + (a1 - a0) * (i / segments);
+    shape.lineTo(cx + r * Math.cos(a), cy + r * Math.sin(a));
+  }
+}
+
+/**
  * 계단형 스네일 원판.
  * 랙이 feelerDir 방향에서 읽으므로, 로컬 각도 α에 오는 칸은
  * (feelerDir − offset − α)를 divisions로 나눈 칸이다 — 노드의 stepIndex와 같은 식이다.
@@ -629,7 +641,8 @@ function fingerGeometry(
 /** 랙 팔: 피벗 허브에서 뻗어 스네일 계단을 짚는 부리(로컬 +X 방향). */
 function rackArmGeometry(length: number, thickness: number): THREE.BufferGeometry {
   const s = new THREE.Shape();
-  s.absarc(0, 0, 1.2, Math.PI / 2, -Math.PI / 2, true);
+  s.moveTo(0, 1.2);
+  arcLineTo(s, 0, 0, 1.2, Math.PI / 2, -Math.PI / 2);
   s.lineTo(length - 0.35, -0.34);
   s.lineTo(length, -0.16);
   s.lineTo(length, 0.16);

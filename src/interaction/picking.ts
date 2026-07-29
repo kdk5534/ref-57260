@@ -19,6 +19,18 @@ function hasEmissive(m: THREE.Material): m is THREE.MeshStandardMaterial {
   return 'emissive' in m;
 }
 
+/**
+ * 호버 하이라이트용 재질 클론. Material.clone()은 clippingPlanes 배열을 깊은 복사하므로
+ * 원본이 물고 있는 배열 참조로 다시 이어붙여야 단면 토글·이동을 따라온다
+ * (scene/materials.ts의 CUTAWAY_PLANES, interaction/viewModes.ts의 OpacityFader와 같은 패턴).
+ */
+export function tintClone(m: THREE.Material): THREE.Material {
+  const clone = m.clone();
+  clone.clippingPlanes = m.clippingPlanes;
+  if (hasEmissive(clone)) clone.emissive = HOVER_EMISSIVE.clone();
+  return clone;
+}
+
 function injectTooltipStyleOnce(): void {
   if (document.getElementById(TOOLTIP_STYLE_ID)) return;
   const style = document.createElement('style');
@@ -146,12 +158,7 @@ export class PartPicker {
       part.object.traverse((o) => {
         if (!isDrawable(o) || !o.material) return;
         this.hoverOriginal.set(o, o.material);
-        const tint = (m: THREE.Material): THREE.Material => {
-          const clone = m.clone();
-          if (hasEmissive(clone)) clone.emissive = HOVER_EMISSIVE.clone();
-          return clone;
-        };
-        o.material = Array.isArray(o.material) ? o.material.map(tint) : tint(o.material);
+        o.material = Array.isArray(o.material) ? o.material.map(tintClone) : tintClone(o.material);
       });
     }
   }

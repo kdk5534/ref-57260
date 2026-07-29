@@ -5,8 +5,8 @@ import * as THREE from 'three';
 export interface StencilCapTarget {
   /** 캡 색상을 맞출 원본 재질 (color가 있으면 사용, 없으면 회색 기본값). */
   material: THREE.Material;
-  /** 이 재질을 쓰는 실제 메시들. */
-  meshes: THREE.Mesh[];
+  /** 이 재질을 쓰는 실제 메시들(InstancedMesh 포함). */
+  meshes: Array<THREE.Mesh | THREE.InstancedMesh>;
 }
 
 /** 무브먼트(반지름 36)·케이스(반지름 49)보다 충분히 큰 캡 평면 한 변(mm). */
@@ -14,9 +14,43 @@ const CAP_SIZE = 200;
 
 interface CapEntry {
   /** back/front 스텐실 기록용 메시(대상 메시마다 2개, 대상 메시의 자식으로 붙여 변환을 상속받는다). */
-  stencilMeshes: THREE.Mesh[];
+  stencilMeshes: THREE.Object3D[];
   /** 클리핑 평면과 정렬돼 단면을 막는 캡 평면. */
   capMesh: THREE.Mesh;
+}
+
+/**
+ * 씬을 순회해 재질 그룹별로 스텐실 캡 대상 메시를 모은다.
+ * `noStencilCap` 플래그가 있거나 배열 재질을 쓰는 메시는 스킵한다(비폐곡면·다중 재질 메시는
+ * 스텐실 3패스가 성립하지 않는다). 반환 순서는 capMaterials 인자 순서와 같다(renderOrder 결정성).
+ * 여러 root에 걸쳐 같은 메시가 중복 수집되지 않도록 Set으로 방어한다.
+ */
+export function collectStencilCapTargets(
+  roots: THREE.Object3D[],
+  capMaterials: THREE.Material[],
+): StencilCapTarget[] {
+  const byMaterial = new Map<THREE.Material, Array<THREE.Mesh | THREE.InstancedMesh>>();
+  for (const m of capMaterials) byMaterial.set(m, []);
+  const seen = new Set<THREE.Object3D>();
+
+  for (const root of roots) {
+    root.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      if (mesh.userData.noStencilCap) return;
+      if (seen.has(mesh)) return;
+      const mat = mesh.material as THREE.Material | THREE.Material[];
+      if (Array.isArray(mat)) return; // 배열 재질 메시는 스킵
+      const bucket = byMaterial.get(mat);
+      if (!bucket) return;
+      seen.add(mesh);
+      bucket.push(mesh as THREE.Mesh | THREE.InstancedMesh);
+    });
+  }
+
+  return capMaterials
+    .filter((m) => (byMaterial.get(m)?.length ?? 0) > 0)
+    .map((m) => ({ material: m, meshes: byMaterial.get(m)! }));
 }
 
 /**
@@ -55,16 +89,33 @@ export class StencilCapController {
       frontMat.stencilZFail = THREE.DecrementWrapStencilOp;
       frontMat.stencilZPass = THREE.DecrementWrapStencilOp;
 
-      const stencilMeshes: THREE.Mesh[] = [];
+      const stencilMeshes: THREE.Object3D[] = [];
       for (const mesh of target.meshes) {
-        const back = new THREE.Mesh(mesh.geometry, backMat);
-        const front = new THREE.Mesh(mesh.geometry, frontMat);
-        back.renderOrder = order;
-        front.renderOrder = order;
-        back.visible = false;
-        front.visible = false;
-        mesh.add(back, front);
-        stencilMeshes.push(back, front);
+        if ((mesh as THREE.InstancedMesh).isInstancedMesh) {
+          const src = mesh as THREE.InstancedMesh;
+          const back = new THREE.InstancedMesh(src.geometry, backMat, src.count);
+          const front = new THREE.InstancedMesh(src.geometry, frontMat, src.count);
+          // 인스턴스 행렬을 복제하지 않고 원본과 공유해, 인스턴스 이동/갱신이 그대로 따라온다.
+          back.instanceMatrix = src.instanceMatrix;
+          front.instanceMatrix = src.instanceMatrix;
+          back.frustumCulled = false;
+          front.frustumCulled = false;
+          back.renderOrder = order;
+          front.renderOrder = order;
+          back.visible = false;
+          front.visible = false;
+          mesh.add(back, front);
+          stencilMeshes.push(back, front);
+        } else {
+          const back = new THREE.Mesh(mesh.geometry, backMat);
+          const front = new THREE.Mesh(mesh.geometry, frontMat);
+          back.renderOrder = order;
+          front.renderOrder = order;
+          back.visible = false;
+          front.visible = false;
+          mesh.add(back, front);
+          stencilMeshes.push(back, front);
+        }
       }
 
       const srcColor = (target.material as THREE.MeshStandardMaterial).color;

@@ -526,3 +526,40 @@
 - 신규 파일: `src/movement/modules/hardware.ts`, `tests/partCount.test.ts`, `tests/drawCalls.test.ts`. 수정 11개 모듈(`motionWorks.ts`/`keyless.ts`/`perpetualCalendar.ts`/`chronograph.ts`/`astro.ts`/`equation.ts`/`hebrewCalendar.ts`/`repeater.ts`/`sonnerie.ts`/`alarm.ts`/`powerReserve.ts`) + `assembly.ts`(로컬 인터페이스 제거·11곳 배선·중복 제거·InstancedMesh 개수 갱신) + `kinematics.ts`(`alarmSettingRad` 게터) + `frontDial.ts`(알람 바늘·월령 숫자 전환) + `backDial.ts`(분점/지점 텍스트 제거) + `main.ts`(`alarmSettingRad` 인자 전달, `__watch.renderer` 노출).
 - 테스트 397개(기존 393 + `partCount` 3 + `drawCalls` 1) + `npm run build`(`tsc --noEmit` 포함) 통과. 브라우저 스모크(Chrome MCP) — 콘솔 에러 0, 앞/뒷면 다이얼 정상 렌더, 단면+스텐실 캡 정상 동작.
 - **알려진 한계(정직하게 기록, README에도 요약)**: (1) 2100년 그레고리 윤년 예외를 48개월 캠이 재현하지 못한다(P4). (2) 히브리력 19년 프로그램 휠 창(5777~5795) 밖에서는 틀린 값을 그대로 표시한다(P7). (3) 정밀 문페이즈는 평균 삭망월이라 진 월령과 최대 ±0.7일(약 4°) 차이난다(P6). (4) 캠 팔로워는 1024샘플(또는 슬롯별) LUT 선형보간이라 이론적으로 미세한 보간 오차가 있다(각 모듈 노트에 오차 수치 기록됨, 대부분 요구 정밀도의 1/50~1/180 수준). (5) 유성 기어의 정확한 3자 상대회전은 근사(캐리어 대비 태양 회전만 반영)다(P9). (6) FPS는 이번 세션에서 신뢰성 있게 측정하지 못했다(위 4항).
+
+## 2026-07-29 단면(cutaway) 뷰 부품 속 빈 버그 수정 (P11)
+
+- **배경**: 스텐실 캡(`interaction/stencilCap.ts`)이 `assembly.ts`가 수동으로 골라준 두 재질(brassPlate·whiteGold) 메시만 대상으로 삼아 나머지 재질(gold·steel·bluedSteel·ruby·silverDial 등)로 잘린 부품은 단면에서 속이 비어 보였다. 클리핑 자체(`applyClippingPlanes`)는 처음부터 8종 재질에 다 걸려 있었으니 "잘리기는 하는데 안쪽이 안 막히는" 상태였다.
+
+### 1. 부수 버그 3건
+- `CutawayController.sync()`가 `inverted`일 때 법선만 뒤집고 `plane.constant`는 그대로 둬 offset≠0에서 평면이 반전 축 기준으로 거울 이동했다. `constant = inverted ? offsetMM : -offsetMM`로 수정 — 반전은 "같은 위치, 반대 방향"이어야 한다.
+- `PartPicker`의 호버 하이라이트가 `Material.clone()`으로 tint 재질을 만들 때 `clippingPlanes` 배열이 깊은 복사돼 원본과의 참조 공유가 끊겼다(단면 켠 채 호버하면 그 부품만 클리핑에서 벗어나 보였을 것). `viewModes.ts`의 `OpacityFader`가 이미 쓰던 "클론 후 `clippingPlanes`를 원본 참조로 재연결" 패턴을 그대로 적용해 모듈 레벨 `tintClone()`으로 승격했다.
+- `frontDial.ts`/`backDial.ts`가 즉석 생성하는 재질 6종(dialMat×2, ringMat, dayNightMat, maskMat, starMat)에 `CUTAWAY_PLANES`가 연결돼 있지 않아 다이얼이 단면 클리핑을 무시하고 통째로 남아 있었다.
+
+### 2. 비폐곡면 지오메트리
+- `createCaseBand`: 무두께 열린 LatheGeometry였다. 외벽(기존 볼록 배럴 곡선)을 그대로 두고 반지름 -3mm 내벽을 역순으로 이어 붙인 뒤 첫 점을 다시 찍어 폐루프로 만들었다 — 위·아래 림이 두 벽 사이 암묵적 간선으로 자동 완성된다.
+- `createCrown`의 캡: 바닥이 열린 반구(`SphereGeometry(...,0,2π,0,π/2)`) → 완전한 `SphereGeometry`로 교체(하반부는 본체 원통에 가려 안 보인다).
+- 소네리 핀 드럼(`sonnerie.ts` `pinDrumGeometry`): `CylinderGeometry`의 `openEnded`를 `true→false`로. 원래 플랜지 디스크 2장을 z 안쪽에 따로 붙였지만 본체 자체가 열려 있었다.
+- **noStencilCap 플래그**(캡 대상에서만 제외, 지오메트리는 그대로 — 실물에서도 얇은 와이어/부분 링은 자연스럽다): 보우(부분 토러스), 차임 공 5개(열린 TubeGeometry, 고정 블록 Box는 닫혀 있으니 제외 안 함), 문페이즈 돔 2개(열린 반구, 무브먼트가 늘 가리므로 지오메트리는 유지), 헤어스프링 튜브(열린 TubeGeometry, `escapement.ts`에서 메시를 직접 만들므로 그 자리에서 플래그).
+
+### 3. `collectStencilCapTargets` — 스텐실 캡 대상 자동 수집
+- `interaction/stencilCap.ts`에 순수 함수로 추가: roots를 순회해 `noStencilCap` 미설정·배열 재질 아님·`capMaterials`에 포함된 재질을 쓰는 메시를 재질별로 그룹핑한다. 반환 순서는 `capMaterials` 인자 순서(= renderOrder 결정성), Set으로 중복 수집 방어, 빈 그룹(대상 0개)은 결과에서 제외한다.
+- `StencilCapController` 생성자에 InstancedMesh 분기 추가: back/front 스텐실 메시를 `new THREE.InstancedMesh(src.geometry, mat, src.count)`로 만들고 `instanceMatrix`를 원본과 **공유**(복제 아님 — 인스턴스 이동이 그대로 반영), `frustumCulled=false`. `CapEntry.stencilMeshes`를 `THREE.Object3D[]`로 넓혔다.
+- `assembly.ts`의 `stencilCapCandidates`(수동 목록 2종)와 `MovementHandle`의 필드를 제거. `main.ts`가 `[movement.group, movement.caseGroup, frontDial.group, backDial.group]`을 roots로, `[brassPlate, whiteGold, gold, steel, bluedSteel, ruby, silverDial]`을 capMats로 넘긴다(springSteel·glass류는 의도적으로 제외 — 원래도 그랬다).
+
+### 4. 저품질 DoubleSide 폴백
+- `main.ts`: `quality.stencilCutawayCaps`가 false(저품질)면 단면 ON 동안 클리핑 대상 8종의 `side`를 `THREE.DoubleSide`로 바꿔 최소한 뒷면이라도 보이게 하고, OFF 시 재질별로 미리 저장해 둔 원래 `side`(springSteel은 원래도 DoubleSide)로 복원한다. 별도 클래스 없이 `cutaway`의 `onChange` 콜백에 몇 줄 추가하는 것으로 충분했다.
+
+### 5. 워터타이트 테스트가 발견한 추가 결함 (범위 밖, `noStencilCap`으로 대응)
+- `tests/stencilCap.test.ts`에 "수집된 전 대상의 geometry에 경계 간선(정확히 1개 삼각형에만 속한 간선)이 0개"인지 확인하는 검사를 추가했다(정점을 1e-4로 양자화한 간선 해시, index 유무 모두 처리 — Lathe 이음매처럼 부동소수 오차로 정점이 미세하게 어긋나는 경우까지 잡는다). 처음 돌렸을 때 이 항목이 이번 작업과 무관한 **기존 지오메트리 결함 3종**을 잡아냈다:
+  1. **투르비용 중간 케이지의 반원 토러스**(`tourbillon.ts`의 `makeCageRing(..., half=true)`) — bow와 같은 성격의 열린 원호였는데 이번 항목의 대상 목록(mats.steel 등)에 처음 걸렸다. `noStencilCap = true`로 대응.
+  2. **three.js 0.185의 `ExtrudeGeometry`/earcut 버그**: `sonnerie.ts`(armGeometry·liftLeverGeometry·weightArmGeometry)와 `repeater.ts`(rackArmGeometry)가 전부 "허브 반원(`Shape.absarc`) + 직선(`lineTo`) 혼합" 패턴을 쓰는데, Shape 안에 Arc 커브 타입과 LineCurve가 섞이고 `curveSegments`가 특정 값(대략 7 이상, 도형마다 다름) 이상이면 `ExtrudeGeometry`가 캡 삼각분할 도중 `contour`/`holes` 배열을 내부적으로 한 번 더 줄이는 `ShapeUtils.removeDupEndPts`가 옆면 생성에 쓰는 길이(`vlen`)와 어긋나 옆면 하나(또는 그 이상)를 빠뜨렸다(three.js 소스 `ExtrudeGeometry.js`/`ShapeUtils.js` 직접 대조로 확인). `curveSegments`를 낮추는 임시 처치는 도형마다 안전값이 달라 불안정했고, 근본 수정으로 `absarc` 호출을 전부 `arcLineTo()`(직접 `lineTo` 연쇄로 호를 샘플링, 즉 Shape 전체를 LineCurve만으로 통일)로 바꿨다 — 보어 홀이 없는 `rackArmGeometry`·`weightArmGeometry`는 이걸로 완전히 해결됐다(curveSegments 무관하게 경계 간선 0).
+  3. **armGeometry·liftLeverGeometry의 보어 홀 결함**: 위 수정 후에도 이 둘은 여전히 경계 간선이 남았다. `THREE.ShapeUtils.triangulateShape`가 실제로 만든 삼각형들을 점-내부-삼각형 판정으로 조사해보니, 허브(반원 + 대각선으로 팁까지 갔다가 돌아오는 폐곡)의 실제 채워진 영역이 원점(피벗 축)을 포함하지 않았다 — 반원 뒤에 곧장 팁까지 갔다가 대각선으로 돌아오는 윤곽이 허브 자체를 오목하게 깎아내는 형태로 감겨(허브 중앙(0.5,0) 등 다수 지점을 점-내-삼각형 검사로 확인, `origin/hub-mid` 모두 "outside"), 원점 중심 반지름 0.35 보어 홀이 실제 솔리드 바깥에 뚫리는 셈이었다. 이건 스텐실 캡과 무관한 **기존 형상 설계 결함**(피벗이 회전축인 원점에 있어야 하므로 홀 위치를 옮길 수 없고, 제대로 고치려면 허브 윤곽 자체를 재설계해야 한다 — 이번 작업 범위 밖으로 판단)이라, 영향받는 메시 8개(`sonnerieHourStrikePin`·`sonnerieQuarterTrip`·`sonnerieModeLever`·`sonnerieRackHook`·`sonnerieNightLever`·`sonnerieLiftLever1~4`·`sonnerieHourLiftLever`)에 `noStencilCap = true`만 달았다. **후속 과제로 남김**: 레버 허브 윤곽을 실제로 원점을 감싸는 형태로 재설계.
+  4. **소네리 중간 피니언 1건**: `sonnerie.ts`의 `interPinion`(teeth=8, module=0.5, boreRadius=0.6)만 인벌류트 기어(`involuteGear.ts`)의 캡 삼각분할에서 경계 간선 6개가 났다. bore를 0.02 단위로, teeth를 1씩, module을 0.1 단위로 촘촘히 스윕해도 이 정확한 조합 근방(±0.03~0.07 폭의 아주 좁은 창)에서만 재현돼 이 세 파라미터의 우연한 수치 조합에 의한 것으로 판단했다(치형·보어 로직 자체를 재현 가능하게 고치려면 훨씬 넓은 조사가 필요해 범위 밖). `noStencilCap = true`로 대응.
+- 위 4건 모두 **이번 P11 작업 범위(단면/스텐실 캡 배선) 밖의 기존 결함**이며, 재설계 대신 스텐실 캡 대상에서만 제외하는 쪽을 택했다 — 시각적으로는 해당 부품이 단면으로 잘릴 때 이번 개선 이전과 동일하게(안이 비어) 보이는 정도이고, 다른 부품들의 캡 정상 동작에는 영향이 없다.
+
+### 검증
+- 신규 파일: `tests/stencilCap.test.ts`. 수정: `interaction/cutaway.ts`(반전 부호), `interaction/picking.ts`(`tintClone` 승격), `interaction/stencilCap.ts`(`collectStencilCapTargets` + InstancedMesh 지원), `scene/materials.ts`는 변경 없음(이미 8종에 걸려 있었다), `dials/frontDial.ts`·`dials/backDial.ts`(재질 6종에 clippingPlanes 연결), `geometry/parts.ts`(케이스 밴드·크라운 캡·공·보우), `geometry/tourbillon.ts`(반원 케이지 플래그), `geometry/escapement.ts`(헤어스프링 플래그), `movement/assembly.ts`(`stencilCapCandidates` 제거, 문페이즈 돔 플래그), `movement/modules/sonnerie.ts`(핀 드럼 openEnded, `arcLineTo` 도입, 레버 8개 + 중간 피니언 1개 플래그), `movement/modules/repeater.ts`(`arcLineTo` 도입), `main.ts`(캡 배선·저품질 DoubleSide 폴백).
+- 테스트 402개(기존 397 + `cutaway` 반전 회귀 1 + `stencilCap` 신규 4) + `npm run build`(`tsc --noEmit` 포함) 통과.
+- 브라우저 검증(Chrome MCP)에서 **저품질 부팅 크래시 1건 추가 발견·수정**: `main.ts`의 cutaway `onChange` 콜백이 저품질 DoubleSide 폴백 분기에서 `cutaway.enabled`를 참조하는데, `CutawayController` 생성자가 `sync()`로 이 콜백을 즉시 부르므로 `const cutaway`가 TDZ 상태에서 ReferenceError가 났다(고품질에서는 해당 분기가 실행되지 않아 드러나지 않았다). 활성 여부를 공유 배열 `CUTAWAY_PLANES.length > 0`으로 판정하도록 고쳤다. 이후 고품질 단면 채움·법선 반전 제자리 유지·다이얼 클리핑·저품질 DoubleSide 폴백 모두 육안 확인, 드로우콜 실측 단면 OFF 891(기존 동일) / ON 약 2,412(캡 대상 전면 확장의 대가, OFF 시 비용 0).
+
