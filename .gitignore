@@ -1,3 +1,4 @@
 node_modules/
 dist/
 *.log
+실행.bat
