@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { WatchMaterials, CUTAWAY_PLANES } from '../scene/materials';
 import { AppState } from '../appState';
 import { createHand, valueToAngleDeg, HandStyle } from '../geometry/hands';
+import { getLang } from '../core/i18n';
 import { HandAngles } from '../movement/modules/motionWorks';
 import type { CalendarReadout } from '../movement/modules/perpetualCalendar';
 import {
@@ -202,6 +203,7 @@ export function createFrontDial(mats: WatchMaterials, app: AppState, canvasScale
   function redraw(): void {
     const c = mainCanvas;
     const ctx = c.ctx;
+    const lang = getLang();
     ctx.clearRect(0, 0, c.sizePx, c.sizePx);
     ctx.fillStyle = '#efece2';
     ctx.fillRect(0, 0, c.sizePx, c.sizePx);
@@ -215,7 +217,8 @@ export function createFrontDial(mats: WatchMaterials, app: AppState, canvasScale
     for (let i = 0; i < 24; i += 1) {
       const deg = i * 15;
       const [rx, ry] = polarMM(0, 0, WORLD_FIXED_R, deg);
-      drawText(c, rx, ry, WORLD_CITIES[i].nameKo.slice(0, 2), {
+      const cityName = lang === 'en' ? WORLD_CITIES[i].name.slice(0, 3).toUpperCase() : WORLD_CITIES[i].nameKo.slice(0, 2);
+      drawText(c, rx, ry, cityName, {
         font: `${Math.round(c.sizePx * 0.0095)}px sans-serif`, color: '#5a4a1c',
       });
     }
@@ -239,7 +242,8 @@ export function createFrontDial(mats: WatchMaterials, app: AppState, canvasScale
     // [4][5] 제2시간대 서브다이얼.
     drawCircle(c, SECOND_CITY_C.x, SECOND_CITY_C.y, SECOND_CITY_C.r, { color: '#5a5a5a', lineWidth: 0.3 });
     drawTicks(c, SECOND_CITY_C.x, SECOND_CITY_C.y, SECOND_CITY_C.r - 0.5, SECOND_CITY_C.r - 1.7, 0, 330, 11, true, { color: '#3a3a3a', lineWidth: 0.2 });
-    drawText(c, SECOND_CITY_C.x, SECOND_CITY_C.y + SECOND_CITY_C.r + 1.6, app.secondCity.nameKo, { font: `${Math.round(c.sizePx * 0.011)}px sans-serif`, color: '#4a4a4a' });
+    const secondCityName = lang === 'en' ? app.secondCity.name : app.secondCity.nameKo;
+    drawText(c, SECOND_CITY_C.x, SECOND_CITY_C.y + SECOND_CITY_C.r + 1.6, secondCityName, { font: `${Math.round(c.sizePx * 0.011)}px sans-serif`, color: '#4a4a4a' });
     drawCircle(c, SECOND_CITY_C.x, SECOND_CITY_C.y - 5.5, 1.3, { color: '#8a8478', lineWidth: 0.2 });
 
     // [16-19] 크로노그래프.
@@ -263,13 +267,20 @@ export function createFrontDial(mats: WatchMaterials, app: AppState, canvasScale
     // [8-15] 히브리력 패널. 값은 전부 히브리력 기구(프로그램 휠·스타·레버) 출력이다.
     const hb = hebrewValues;
     drawText(c, 24, 22.5, 'HEBREW', { font: `${Math.round(c.sizePx * 0.008)}px sans-serif`, color: '#6a6a6a' });
-    drawMultilineText(c, 24, 19.2, [
+    const hebrewLines = lang === 'en' ? [
+      `${hb.monthName} ${hb.day}`,
+      `${hb.year}`,
+      `${hb.monthLength}d · ${hb.monthsInYear}mo${hb.isLeapYear ? ' (leap)' : ''}`,
+      `GN ${hb.goldenNumber}/19`,
+      `Yom Kippur D-${hb.daysToYomKippur}`,
+    ] : [
       `${hb.day}일 ${hb.monthNameKo}`,
       `${hb.year}년`,
       `${hb.monthLength}일 · ${hb.monthsInYear}개월${hb.isLeapYear ? '(윤)' : ''}`,
       `GN ${hb.goldenNumber}/19`,
       `욤키푸르 D-${hb.daysToYomKippur}`,
-    ], 3.0, { font: `${Math.round(c.sizePx * 0.0105)}px sans-serif`, color: '#1c1c1c' });
+    ];
+    drawMultilineText(c, 24, 19.2, hebrewLines, 3.0, { font: `${Math.round(c.sizePx * 0.0105)}px sans-serif`, color: '#1c1c1c' });
 
     // [24-30] 알람.
     drawCircle(c, ALARM_C.x, ALARM_C.y, ALARM_C.r, { color: '#5a5a5a', lineWidth: 0.3 });
@@ -279,7 +290,8 @@ export function createFrontDial(mats: WatchMaterials, app: AppState, canvasScale
     drawText(c, ALARM_C.x, ALARM_C.y - ALARM_C.r - 1.4, app.alarm.sound === 'carillon' ? 'CARILLON' : 'PLAIN', { font: `${Math.round(c.sizePx * 0.0075)}px sans-serif`, color: '#4a4a4a' });
     drawText(c, ALARM_C.x, ALARM_C.y + ALARM_C.r + 1.4, 'ALARME', { font: `${Math.round(c.sizePx * 0.0075)}px sans-serif`, color: '#6a6a6a' });
     if (powerReserveValues.alarm <= 0) {
-      drawText(c, ALARM_C.x, ALARM_C.y, '정지', { font: `${Math.round(c.sizePx * 0.009)}px sans-serif`, color: '#8a1c1c' });
+      const stopText = lang === 'en' ? 'STOP' : '정지';
+      drawText(c, ALARM_C.x, ALARM_C.y, stopText, { font: `${Math.round(c.sizePx * 0.009)}px sans-serif`, color: '#8a1c1c' });
     }
 
     // [31-34] 소네리.

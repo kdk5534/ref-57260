@@ -186,3 +186,10 @@
 - [x] 워터타이트 테스트(`tests/stencilCap.test.ts`)로 기존에 몰랐던 비폐곡면 3건 추가 발견·수정: (1) 투르비용 중간 케이지 반원 토러스(noStencilCap 플래그), (2) sonnerie/repeater의 호+직선 혼합 Shape가 curveSegments 특정 구간에서 ExtrudeGeometry earcut 캡을 빠뜨리는 three.js 0.185 버그(arcLineTo로 호를 lineTo 연쇄로 재작성해 근본 수정 — rackArmGeometry·weightArmGeometry는 완전 해결), (3) armGeometry/liftLeverGeometry는 보어 홀이 실제 채워진 폴리곤 바깥(허브가 절반 원호+대각선 폐곡이라 원점 근방이 진짜 solid에 안 들어감, `THREE.ShapeUtils.triangulateShape` 실측으로 확인)이라 근본 수정은 허브 형상 재설계가 필요해 범위 밖으로 판단, 해당 메시 8개에 noStencilCap 플래그로 대응(레버 형상 재설계는 후속 과제로 남김). sonnerie 중간 피니언(teeth 8·module 0.5·bore 0.6) 1건도 인벌류트 기어 삼각분할의 희귀한 수치 우연으로 비폐곡면이라 같은 방식으로 플래그.
 - [x] 테스트 402개(기존 397 + cutaway 반전 회귀 1 + stencilCap 신규 4) + `npm run build`(`tsc --noEmit` 포함) 통과
 
+## P12: 부품 이름/설명 영어 지원
+- [x] 12개 모듈 파일에서 add() 호출 전수 추출(id/nameKo/description), 동적 id 6곳 실제 생성 id로 확장
+- [x] `src/i18n/parts.en.ts` 신설 — 전 PartEntry id(227개) 영어 이름+설명 카탈로그
+- [x] `src/i18n/parts.ts` 신설 — partName/partDescription 헬퍼
+- [x] `src/interaction/picking.ts` 소비처 치환 (groupSolo.ts/viewModes.ts는 nameKo 미노출 확인)
+- [x] `tests/partsCatalog.test.ts` 신설 — 정방향(모든 id가 카탈로그에 존재)·역방향(고아 키 0개) 검증
+- [x] 테스트 413개 + `npm run build`(`tsc --noEmit` 포함) 통과

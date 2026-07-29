@@ -8,6 +8,8 @@ import { WORLD_CITIES } from '../core/cities';
 import { SonnerieMode, AlarmSound } from '../core/striking';
 import { zonedParts } from '../core/timezone';
 import { QualityLevel } from '../core/quality';
+import { getLang, storeLang, Lang } from '../core/i18n';
+import { t } from '../i18n/ui';
 import { CutawayController, AxisPreset } from '../interaction/cutaway';
 import { GroupSoloController, SoloSelection } from '../interaction/groupSolo';
 import { MovementKinematics } from '../movement/kinematics';
@@ -186,7 +188,7 @@ export class Panel {
 
     this.root = h('div', 'rc-panel');
     const header = h('div', 'rc-panel-header');
-    header.append(h('div', 'rc-panel-title', 'REF. 57260 제어반'));
+    header.append(h('div', 'rc-panel-title', t('panelTitle')));
     const collapseBtn = h('button', 'rc-btn small', '▾');
     collapseBtn.type = 'button';
     header.appendChild(collapseBtn);
@@ -199,14 +201,14 @@ export class Panel {
 
     // ── 1. 뷰 ──────────────────────────────────────────────────────────
     const viewSection = h('div', 'rc-section');
-    viewSection.appendChild(h('div', 'rc-section-title', '뷰'));
+    viewSection.appendChild(h('div', 'rc-section-title', t('sectionView')));
     const presetRow = h('div', 'rc-row');
     const presets: Array<{ preset: ViewPreset; label: string }> = [
-      { preset: 'front', label: '앞면' },
-      { preset: 'back', label: '뒷면' },
-      { preset: 'side', label: '측면' },
-      { preset: 'movement', label: '무브먼트' },
-      { preset: 'tourbillon', label: '투르비용' },
+      { preset: 'front', label: t('viewFront') },
+      { preset: 'back', label: t('viewBack') },
+      { preset: 'side', label: t('viewSide') },
+      { preset: 'movement', label: t('movement') },
+      { preset: 'tourbillon', label: t('viewTourbillon') },
     ];
     for (const p of presets) {
       const btn = this.makeBtn(p.label, () => {
@@ -218,7 +220,7 @@ export class Panel {
     viewSection.appendChild(presetRow);
 
     const caseRow = h('div', 'rc-row');
-    caseRow.appendChild(h('span', 'rc-label', '케이스'));
+    caseRow.appendChild(h('span', 'rc-label', t('labelCase')));
     this.caseOpacitySlider = document.createElement('input');
     this.caseOpacitySlider.type = 'range';
     this.caseOpacitySlider.min = '0';
@@ -235,7 +237,7 @@ export class Panel {
     viewSection.appendChild(caseRow);
 
     const dialRow = h('div', 'rc-row');
-    dialRow.appendChild(h('span', 'rc-label', '다이얼'));
+    dialRow.appendChild(h('span', 'rc-label', t('labelDial')));
     this.dialOpacitySlider = document.createElement('input');
     this.dialOpacitySlider.type = 'range';
     this.dialOpacitySlider.min = '0';
@@ -252,7 +254,7 @@ export class Panel {
     viewSection.appendChild(dialRow);
 
     const explodeRow = h('div', 'rc-row');
-    explodeRow.appendChild(h('span', 'rc-label', '분해 뷰'));
+    explodeRow.appendChild(h('span', 'rc-label', t('labelExploded')));
     this.explodeSlider = document.createElement('input');
     const explodeSlider = this.explodeSlider;
     explodeSlider.type = 'range';
@@ -276,9 +278,9 @@ export class Panel {
     viewSection.appendChild(explodeRow);
 
     const pickerRow = h('div', 'rc-row');
-    this.pickerBtn = this.makeBtn(`부품 정보 ${deps.picker.enabled ? 'ON' : 'OFF'}`, () => {
+    this.pickerBtn = this.makeBtn(`${t('partInfo')} ${deps.picker.enabled ? 'ON' : 'OFF'}`, () => {
       deps.picker.enabled = !deps.picker.enabled;
-      this.pickerBtn.textContent = `부품 정보 ${deps.picker.enabled ? 'ON' : 'OFF'}`;
+      this.pickerBtn.textContent = `${t('partInfo')} ${deps.picker.enabled ? 'ON' : 'OFF'}`;
       this.pickerBtn.classList.toggle('active', deps.picker.enabled);
     });
     this.pickerBtn.classList.toggle('active', deps.picker.enabled);
@@ -288,9 +290,9 @@ export class Panel {
 
     // ── 1-b. 단면 ──────────────────────────────────────────────────────
     const cutawaySection = h('div', 'rc-section');
-    cutawaySection.appendChild(h('div', 'rc-section-title', '단면'));
+    cutawaySection.appendChild(h('div', 'rc-section-title', t('sectionCutaway')));
     const cutawayToggleRow = h('div', 'rc-row');
-    this.cutawayEnabledBtn = this.makeBtn('단면 ON/OFF', () => {
+    this.cutawayEnabledBtn = this.makeBtn(t('cutawayToggle'), () => {
       const next = !deps.cutaway.enabled;
       if (next) {
         // 단면과 분해 뷰는 상호 배타다 — 단면을 켜면 분해 뷰를 되돌린다.
@@ -317,7 +319,7 @@ export class Panel {
     cutawaySection.appendChild(axisRow);
 
     const azimuthRow = h('div', 'rc-row');
-    azimuthRow.appendChild(h('span', 'rc-label', '방위각'));
+    azimuthRow.appendChild(h('span', 'rc-label', t('labelAzimuth')));
     this.cutawayAzimuthSlider = document.createElement('input');
     this.cutawayAzimuthSlider.type = 'range';
     this.cutawayAzimuthSlider.min = '-180';
@@ -335,7 +337,7 @@ export class Panel {
     cutawaySection.appendChild(azimuthRow);
 
     const elevationRow = h('div', 'rc-row');
-    elevationRow.appendChild(h('span', 'rc-label', '고도각'));
+    elevationRow.appendChild(h('span', 'rc-label', t('labelElevation')));
     this.cutawayElevationSlider = document.createElement('input');
     this.cutawayElevationSlider.type = 'range';
     this.cutawayElevationSlider.min = '-90';
@@ -353,7 +355,7 @@ export class Panel {
     cutawaySection.appendChild(elevationRow);
 
     const offsetRow = h('div', 'rc-row');
-    offsetRow.appendChild(h('span', 'rc-label', '오프셋'));
+    offsetRow.appendChild(h('span', 'rc-label', t('labelOffset')));
     this.cutawayOffsetSlider = document.createElement('input');
     this.cutawayOffsetSlider.type = 'range';
     this.cutawayOffsetSlider.min = '-50';
@@ -371,7 +373,7 @@ export class Panel {
     cutawaySection.appendChild(offsetRow);
 
     const invertRow = h('div', 'rc-row');
-    invertRow.appendChild(this.makeBtn('법선 반전', () => deps.cutaway.toggleInvert()));
+    invertRow.appendChild(this.makeBtn(t('flipNormal'), () => deps.cutaway.toggleInvert()));
     const gizmoLabel = h('label', 'rc-row');
     this.cutawayGizmoCheckbox = document.createElement('input');
     this.cutawayGizmoCheckbox.type = 'checkbox';
@@ -379,29 +381,29 @@ export class Panel {
     this.cutawayGizmoCheckbox.addEventListener('change', () => {
       deps.cutawayGizmo.visible = this.cutawayGizmoCheckbox.checked && deps.cutaway.enabled;
     });
-    gizmoLabel.append(this.cutawayGizmoCheckbox, h('span', 'rc-label', '기즈모 표시'));
+    gizmoLabel.append(this.cutawayGizmoCheckbox, h('span', 'rc-label', t('showGizmo')));
     invertRow.appendChild(gizmoLabel);
     cutawaySection.appendChild(invertRow);
     body.appendChild(cutawaySection);
 
     // ── 1-c. 기구 그룹(솔로) ───────────────────────────────────────────
     const groupSection = h('div', 'rc-section');
-    groupSection.appendChild(h('div', 'rc-section-title', '기구 그룹'));
+    groupSection.appendChild(h('div', 'rc-section-title', t('sectionGroups')));
     const groupRow = h('div', 'rc-row');
-    groupRow.appendChild(h('span', 'rc-label', '솔로'));
+    groupRow.appendChild(h('span', 'rc-label', t('labelSolo')));
     const groupSelect = document.createElement('select');
     groupSelect.className = 'rc-select';
     const groupOptions: Array<{ v: SoloSelection; label: string }> = [
-      { v: 'all', label: '전체' },
-      { v: 'A', label: 'A 시각 트레인' },
-      { v: 'B', label: 'B 퍼페추얼 캘린더' },
-      { v: 'C', label: 'C 히브리력' },
-      { v: 'D', label: 'D 천문' },
-      { v: 'E', label: 'E 이퀘이션' },
-      { v: 'F', label: 'F 크로노그래프' },
-      { v: 'G', label: 'G 차임·소네리' },
-      { v: 'H', label: 'H 알람' },
-      { v: 'I', label: 'I 파워리저브' },
+      { v: 'all', label: t('groupAll') },
+      { v: 'A', label: t('groupA') },
+      { v: 'B', label: t('groupB') },
+      { v: 'C', label: t('groupC') },
+      { v: 'D', label: t('groupD') },
+      { v: 'E', label: t('groupE') },
+      { v: 'F', label: t('groupF') },
+      { v: 'G', label: t('groupG') },
+      { v: 'H', label: t('groupH') },
+      { v: 'I', label: t('groupI') },
     ];
     for (const opt of groupOptions) {
       const el = document.createElement('option');
@@ -422,19 +424,19 @@ export class Panel {
     showBaseCheckbox.addEventListener('change', () => {
       deps.groupSolo.setShowBase(showBaseCheckbox.checked);
     });
-    showBaseLabel.append(showBaseCheckbox, h('span', 'rc-label', '플레이트·브릿지 표시'));
+    showBaseLabel.append(showBaseCheckbox, h('span', 'rc-label', t('showPlatesBridges')));
     groupSection.appendChild(showBaseLabel);
     body.appendChild(groupSection);
 
     // ── 1-d. 품질 ──────────────────────────────────────────────────────
     const qualitySection = h('div', 'rc-section');
-    qualitySection.appendChild(h('div', 'rc-section-title', '품질'));
+    qualitySection.appendChild(h('div', 'rc-section-title', t('sectionQuality')));
     const qualityRow = h('div', 'rc-row');
     const qualitySelect = document.createElement('select');
     qualitySelect.className = 'rc-select';
     const qualityOptions: Array<{ v: QualityLevel; label: string }> = [
-      { v: 'low', label: '저품질' },
-      { v: 'high', label: '고품질' },
+      { v: 'low', label: t('qualityLow') },
+      { v: 'high', label: t('qualityHigh') },
     ];
     for (const opt of qualityOptions) {
       const el = document.createElement('option');
@@ -448,12 +450,38 @@ export class Panel {
     });
     qualityRow.appendChild(qualitySelect);
     qualitySection.appendChild(qualityRow);
-    qualitySection.appendChild(h('div', 'rc-hint', '변경 시 새로고침된다.'));
+    qualitySection.appendChild(h('div', 'rc-hint', t('hintReload')));
     body.appendChild(qualitySection);
+
+    // ── 1-e. 언어 ──────────────────────────────────────────────────────
+    const languageSection = h('div', 'rc-section');
+    languageSection.appendChild(h('div', 'rc-section-title', t('sectionLanguage')));
+    const languageRow = h('div', 'rc-row');
+    const languageSelect = document.createElement('select');
+    languageSelect.className = 'rc-select';
+    const languageOptions: Array<{ v: Lang; label: string }> = [
+      { v: 'ko', label: t('langKo') },
+      { v: 'en', label: t('langEn') },
+    ];
+    for (const opt of languageOptions) {
+      const el = document.createElement('option');
+      el.value = opt.v;
+      el.textContent = opt.label;
+      languageSelect.appendChild(el);
+    }
+    languageSelect.value = getLang();
+    languageSelect.addEventListener('change', () => {
+      storeLang(window.localStorage, languageSelect.value as Lang);
+      location.reload();
+    });
+    languageRow.appendChild(languageSelect);
+    languageSection.appendChild(languageRow);
+    languageSection.appendChild(h('div', 'rc-hint', t('hintReload')));
+    body.appendChild(languageSection);
 
     // ── 2. 시간 ────────────────────────────────────────────────────────
     const timeSection = h('div', 'rc-section');
-    timeSection.appendChild(h('div', 'rc-section-title', '시간'));
+    timeSection.appendChild(h('div', 'rc-section-title', t('sectionTime')));
     const timeRow = h('div', 'rc-row');
     this.timeText = h('span', 'rc-time', '--:--:--');
     timeRow.appendChild(this.timeText);
@@ -470,53 +498,53 @@ export class Panel {
     timeSection.appendChild(speedRow);
 
     const syncRow = h('div', 'rc-row');
-    syncRow.appendChild(this.makeBtn('실시간 동기화', () => deps.app.engine.syncToRealTime()));
+    syncRow.appendChild(this.makeBtn(t('syncRealTime'), () => deps.app.engine.syncToRealTime()));
     timeSection.appendChild(syncRow);
 
     const crownRow = h('div', 'rc-row');
-    crownRow.appendChild(h('span', 'rc-label', '크라운'));
-    this.crownLabel = h('span', 'rc-value', '감기');
+    crownRow.appendChild(h('span', 'rc-label', t('labelCrown')));
+    this.crownLabel = h('span', 'rc-value', t('crownWind'));
     crownRow.appendChild(this.crownLabel);
-    crownRow.appendChild(this.makeBtn('전환', () => {
+    crownRow.appendChild(this.makeBtn(t('toggle'), () => {
       const engine = deps.app.engine;
       engine.crownPosition = engine.crownPosition === 'winding' ? 'setting' : 'winding';
     }, 'small'));
     timeSection.appendChild(crownRow);
 
     const minuteRow = h('div', 'rc-row');
-    minuteRow.appendChild(h('span', 'rc-label', '분 조정'));
+    minuteRow.appendChild(h('span', 'rc-label', t('labelMinutes')));
     for (const d of [-10, -1, 1, 10]) {
       minuteRow.appendChild(this.makeBtn(`${d > 0 ? '+' : ''}${d}`, () => deps.app.engine.adjustMinutes(d), 'small'));
     }
     timeSection.appendChild(minuteRow);
 
-    this.hebrewWarning = h('div', 'rc-badge', '히브리력 프로그램 휠 유효 범위 밖(재조정 필요)');
+    this.hebrewWarning = h('div', 'rc-badge', t('hebrewWarning'));
     this.hebrewWarning.style.display = 'none';
     timeSection.appendChild(this.hebrewWarning);
     body.appendChild(timeSection);
 
     // ── 3. 태엽(파워리저브) ────────────────────────────────────────────
     const springSection = h('div', 'rc-section');
-    springSection.appendChild(h('div', 'rc-section-title', '태엽(파워리저브)'));
-    this.movementGauge = this.makeGaugeRow(springSection, '무브먼트', () => deps.app.engine.windMovement(5));
-    this.strikingGauge = this.makeGaugeRow(springSection, '타격', () => deps.app.engine.windStriking(5));
-    this.alarmGauge = this.makeGaugeRow(springSection, '알람', () => deps.app.engine.windAlarm(5));
+    springSection.appendChild(h('div', 'rc-section-title', t('sectionMainsprings')));
+    this.movementGauge = this.makeGaugeRow(springSection, t('movement'), () => deps.app.engine.windMovement(5));
+    this.strikingGauge = this.makeGaugeRow(springSection, t('striking'), () => deps.app.engine.windStriking(5));
+    this.alarmGauge = this.makeGaugeRow(springSection, t('alarm'), () => deps.app.engine.windAlarm(5));
     body.appendChild(springSection);
 
     // ── 4. 크로노그래프 ────────────────────────────────────────────────
     const chronoSection = h('div', 'rc-section');
-    chronoSection.appendChild(h('div', 'rc-section-title', '크로노그래프'));
+    chronoSection.appendChild(h('div', 'rc-section-title', t('sectionChronograph')));
     const chronoBtnRow = h('div', 'rc-row');
-    this.chronoStartBtn = this.makeBtn('시작', () => {
+    this.chronoStartBtn = this.makeBtn(t('start'), () => {
       if (deps.app.chrono.running) deps.app.chrono.stop();
       else deps.app.chrono.start();
     });
     chronoBtnRow.appendChild(this.chronoStartBtn);
-    chronoBtnRow.appendChild(this.makeBtn('스플릿', () => deps.app.chrono.split()));
-    chronoBtnRow.appendChild(this.makeBtn('리셋', () => deps.app.chrono.reset()));
+    chronoBtnRow.appendChild(this.makeBtn(t('split'), () => deps.app.chrono.split()));
+    chronoBtnRow.appendChild(this.makeBtn(t('reset'), () => deps.app.chrono.reset()));
     chronoSection.appendChild(chronoBtnRow);
     const chronoElapsedRow = h('div', 'rc-row');
-    chronoElapsedRow.appendChild(h('span', 'rc-label', '경과'));
+    chronoElapsedRow.appendChild(h('span', 'rc-label', t('labelElapsed')));
     this.chronoText = h('span', 'rc-time', '00:00:00.00');
     chronoElapsedRow.appendChild(this.chronoText);
     chronoSection.appendChild(chronoElapsedRow);
@@ -524,12 +552,12 @@ export class Panel {
 
     // ── 5. 소네리 ──────────────────────────────────────────────────────
     const sonnerieSection = h('div', 'rc-section');
-    sonnerieSection.appendChild(h('div', 'rc-section-title', '소네리'));
+    sonnerieSection.appendChild(h('div', 'rc-section-title', t('sectionSonnerie')));
     const modeRow = h('div', 'rc-row');
     const modes: Array<{ v: SonnerieMode; label: string }> = [
-      { v: 'grande', label: '그랑드' },
-      { v: 'petite', label: '쁘띠트' },
-      { v: 'silence', label: '사일런스' },
+      { v: 'grande', label: t('modeGrande') },
+      { v: 'petite', label: t('modePetite') },
+      { v: 'silence', label: t('modeSilence') },
     ];
     for (const m of modes) {
       const btn = this.makeBtn(m.label, () => {
@@ -540,38 +568,38 @@ export class Panel {
     }
     sonnerieSection.appendChild(modeRow);
     const nightRow = h('div', 'rc-row');
-    this.nightSilenceBtn = this.makeBtn('야간 무음(22~08시)', () => {
+    this.nightSilenceBtn = this.makeBtn(t('nightSilence'), () => {
       const cfg = deps.app.striking.config;
       cfg.nightSilence = !cfg.nightSilence;
     });
     nightRow.appendChild(this.nightSilenceBtn);
     sonnerieSection.appendChild(nightRow);
     const repeaterRow = h('div', 'rc-row');
-    repeaterRow.appendChild(this.makeBtn('미닛 리피터 재생', () => deps.triggerRepeater()));
+    repeaterRow.appendChild(this.makeBtn(t('playRepeater'), () => deps.triggerRepeater()));
     sonnerieSection.appendChild(repeaterRow);
     body.appendChild(sonnerieSection);
 
     // ── 6. 알람 ────────────────────────────────────────────────────────
     const alarmSection = h('div', 'rc-section');
-    alarmSection.appendChild(h('div', 'rc-section-title', '알람'));
+    alarmSection.appendChild(h('div', 'rc-section-title', t('alarm')));
     const hatchRow = h('div', 'rc-row');
-    this.hatchBtn = this.makeBtn('비밀 해치', () => {
+    this.hatchBtn = this.makeBtn(t('secretHatch'), () => {
       deps.app.engine.alarmHatchOpen = !deps.app.engine.alarmHatchOpen;
     });
     hatchRow.appendChild(this.hatchBtn);
     alarmSection.appendChild(hatchRow);
-    alarmSection.appendChild(h('div', 'rc-hint', '해치를 열어야 알람을 조작할 수 있다.'));
+    alarmSection.appendChild(h('div', 'rc-hint', t('hintOpenHatch')));
 
     this.alarmFieldset = h('div');
     const enabledRow = h('div', 'rc-row');
-    this.alarmEnabledBtn = this.makeBtn('알람 켜짐', () => {
+    this.alarmEnabledBtn = this.makeBtn(t('alarmOn'), () => {
       deps.app.alarm.enabled = !deps.app.alarm.enabled;
     });
     enabledRow.appendChild(this.alarmEnabledBtn);
     this.alarmFieldset.appendChild(enabledRow);
 
     const timeInputRow = h('div', 'rc-row');
-    timeInputRow.appendChild(h('span', 'rc-label', '알람 시각'));
+    timeInputRow.appendChild(h('span', 'rc-label', t('labelAlarmTime')));
     const hourInput = document.createElement('input');
     hourInput.type = 'number';
     hourInput.min = '0';
@@ -599,8 +627,8 @@ export class Panel {
 
     const soundRow = h('div', 'rc-row');
     const sounds: Array<{ v: AlarmSound; label: string }> = [
-      { v: 'plain', label: '일반' },
-      { v: 'carillon', label: '캐리용' },
+      { v: 'plain', label: t('soundPlain') },
+      { v: 'carillon', label: t('soundCarillon') },
     ];
     for (const s of sounds) {
       const btn = this.makeBtn(s.label, () => {
@@ -615,9 +643,9 @@ export class Panel {
 
     // ── 7. 도시 ────────────────────────────────────────────────────────
     const citySection = h('div', 'rc-section');
-    citySection.appendChild(h('div', 'rc-section-title', '도시'));
+    citySection.appendChild(h('div', 'rc-section-title', t('sectionCities')));
     const ownerRow = h('div', 'rc-row');
-    ownerRow.appendChild(h('span', 'rc-label', '오너'));
+    ownerRow.appendChild(h('span', 'rc-label', t('labelOwner')));
     const ownerSelect = this.makeCitySelect(deps.app.ownerCity, (city) => {
       deps.app.ownerCity = city;
       deps.onOwnerCityChange?.(city);
@@ -626,7 +654,7 @@ export class Panel {
     ownerRow.appendChild(ownerSelect);
     citySection.appendChild(ownerRow);
     const secondRow = h('div', 'rc-row');
-    secondRow.appendChild(h('span', 'rc-label', '제2시간대'));
+    secondRow.appendChild(h('span', 'rc-label', t('labelSecondTimeZone')));
     const secondSelect = this.makeCitySelect(deps.app.secondCity, (city) => {
       deps.app.secondCity = city;
       deps.forceDialRedraw();
@@ -637,9 +665,9 @@ export class Panel {
 
     // ── 8. 사운드 ──────────────────────────────────────────────────────
     const soundSection = h('div', 'rc-section');
-    soundSection.appendChild(h('div', 'rc-section-title', '사운드'));
+    soundSection.appendChild(h('div', 'rc-section-title', t('sectionSound')));
     const volumeRow = h('div', 'rc-row');
-    volumeRow.appendChild(h('span', 'rc-label', '음량'));
+    volumeRow.appendChild(h('span', 'rc-label', t('labelVolume')));
     const volumeSlider = document.createElement('input');
     volumeSlider.type = 'range';
     volumeSlider.min = '0';
@@ -655,7 +683,7 @@ export class Panel {
     volumeRow.append(volumeSlider, volumeValue);
     soundSection.appendChild(volumeRow);
     const muteRow = h('div', 'rc-row');
-    this.muteBtn = this.makeBtn('음소거', () => {
+    this.muteBtn = this.makeBtn(t('mute'), () => {
       deps.chime.muted = !deps.chime.muted;
     });
     muteRow.appendChild(this.muteBtn);
@@ -679,9 +707,9 @@ export class Panel {
     const fill = h('div', 'rc-gauge-fill');
     gauge.appendChild(fill);
     const pct = h('span', 'rc-value', '0%');
-    const badge = h('span', 'rc-badge', '정지됨');
+    const badge = h('span', 'rc-badge', t('stopped'));
     badge.style.display = 'none';
-    row.append(gauge, pct, badge, this.makeBtn('감기 5턴', onWind, 'small'));
+    row.append(gauge, pct, badge, this.makeBtn(t('wind5Turns'), onWind, 'small'));
     parent.appendChild(row);
     return { fill, pct, badge, lastPctText: '' };
   }
@@ -692,7 +720,7 @@ export class Panel {
     WORLD_CITIES.forEach((city, i) => {
       const opt = document.createElement('option');
       opt.value = String(i);
-      opt.textContent = city.nameKo;
+      opt.textContent = getLang() === 'ko' ? city.nameKo : city.name;
       select.appendChild(opt);
     });
     const idx = WORLD_CITIES.indexOf(initial);
@@ -751,7 +779,7 @@ export class Panel {
       this.lastTimeText = timeText;
     }
 
-    const crownLabel = engine.crownPosition === 'winding' ? '감기' : '시간조정';
+    const crownLabel = engine.crownPosition === 'winding' ? t('crownWind') : t('crownSetTime');
     if (crownLabel !== this.lastCrownLabel) {
       this.crownLabel.textContent = crownLabel;
       this.lastCrownLabel = crownLabel;
@@ -774,7 +802,7 @@ export class Panel {
       this.chronoText.textContent = chronoText;
       this.lastChronoText = chronoText;
     }
-    const chronoStartLabel = app.chrono.running ? '정지' : '시작';
+    const chronoStartLabel = app.chrono.running ? t('stop') : t('start');
     if (chronoStartLabel !== this.lastChronoStartLabel) {
       this.chronoStartBtn.textContent = chronoStartLabel;
       this.lastChronoStartLabel = chronoStartLabel;
@@ -786,7 +814,7 @@ export class Panel {
     this.nightSilenceBtn.classList.toggle('active', app.striking.config.nightSilence);
 
     this.alarmEnabledBtn.classList.toggle('active', app.alarm.enabled);
-    const alarmEnabledLabel = app.alarm.enabled ? '알람 켜짐' : '알람 꺼짐';
+    const alarmEnabledLabel = app.alarm.enabled ? t('alarmOn') : t('alarmOff');
     if (alarmEnabledLabel !== this.lastAlarmEnabledLabel) {
       this.alarmEnabledBtn.textContent = alarmEnabledLabel;
       this.lastAlarmEnabledLabel = alarmEnabledLabel;

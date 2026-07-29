@@ -12,6 +12,7 @@ export interface GregorianInfo {
   /** ISO 8601 요일. 1=월 ... 7=일. */
   dayOfWeek: number;
   dayOfWeekKo: string;
+  dayOfWeekEn: string;
   monthNameKo: string;
   isLeapYear: boolean;
   /** 윤년 4년 주기 내 위치. 윤년이 4번째. */
@@ -22,6 +23,7 @@ export interface GregorianInfo {
 }
 
 const DAY_OF_WEEK_KO = ['월', '화', '수', '목', '금', '토', '일'] as const;
+const DAY_OF_WEEK_EN = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'] as const;
 
 /** 연도가 0~99여도 정확한 UTC 자정 밀리초를 만든다. */
 function utcMidnight(year: number, month: number, day: number): number {
@@ -84,6 +86,7 @@ export function gregorianInfo(date: Date, timeZone: string): GregorianInfo {
     day,
     dayOfWeek,
     dayOfWeekKo: DAY_OF_WEEK_KO[dayOfWeek - 1],
+    dayOfWeekEn: DAY_OF_WEEK_EN[dayOfWeek - 1],
     monthNameKo: `${month}월`,
     isLeapYear: isLeapYear(year),
     leapCycleYear,

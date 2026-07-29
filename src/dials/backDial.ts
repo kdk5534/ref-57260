@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { WatchMaterials, CUTAWAY_PLANES } from '../scene/materials';
 import { AppState } from '../appState';
 import { createHand, valueToAngleDeg, HandStyle } from '../geometry/hands';
+import { getLang } from '../core/i18n';
 import type { CalendarReadout } from '../movement/modules/perpetualCalendar';
 import { initialCalendarReadout } from '../movement/modules/perpetualCalendar';
 import type { AstroReadout } from '../movement/modules/astro';
@@ -41,6 +42,8 @@ const ZODIAC_C = { x: -17, y: -28, r: 5 };
 
 const ZODIAC_SYMBOLS = ['♈', '♉', '♊', '♋', '♌', '♍', '♎', '♏', '♐', '♑', '♒', '♓'];
 const SEASON_LABELS_KO = ['봄', '여름', '가을', '겨울'];
+const SEASON_LABELS_EN = ['SPRING', 'SUMMER', 'AUTUMN', 'WINTER'];
+const MONTH_NAMES_EN = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
 function pivotHand(
   parent: THREE.Object3D, cx: number, cy: number, z: number,
@@ -92,7 +95,7 @@ function starProject(raHours: number, decDeg: number): [number, number] {
 }
 
 /** 별자리 원판(회전 디스크) 캔버스를 한 번만 그린다. 정적이라 재드로우가 필요 없다. */
-function drawStarDisc(c: DialCanvas): void {
+function drawStarDisc(c: DialCanvas, lang: string): void {
   const ctx = c.ctx;
   ctx.clearRect(0, 0, c.sizePx, c.sizePx);
   ctx.fillStyle = '#0c1230';
@@ -112,9 +115,10 @@ function drawStarDisc(c: DialCanvas): void {
   }
   // 4계절 라벨.
   const seasonAngles = [45, 135, 225, 315];
+  const seasonLabels = lang === 'en' ? SEASON_LABELS_EN : SEASON_LABELS_KO;
   seasonAngles.forEach((a, i) => {
     const [x, y] = polarMM(0, 0, STAR_R * 0.65, a);
-    drawText(c, x, y, SEASON_LABELS_KO[i], { font: `${Math.round(c.sizePx * 0.02)}px sans-serif`, color: '#8a97c9' });
+    drawText(c, x, y, seasonLabels[i], { font: `${Math.round(c.sizePx * 0.02)}px sans-serif`, color: '#8a97c9' });
   });
   // 분점/지점 경계 눈금.
   drawTicks(c, 0, 0, STAR_R, STAR_R - 1.1, 0, 270, 3, true, { color: '#c9a227', lineWidth: 0.3 });
@@ -167,7 +171,7 @@ export function createBackDial(mats: WatchMaterials, _app: AppState, canvasScale
 
   // ── 2. 별자리 회전 디스크 (정적 텍스처, 회전만 매 프레임) ─────────────
   const starCanvas = createDialCanvas(Math.round(STAR_PX * canvasScale), STAR_R);
-  drawStarDisc(starCanvas);
+  drawStarDisc(starCanvas, getLang());
   const starTexture = makeTexture(starCanvas);
   const starGeo = new THREE.CircleGeometry(STAR_R, 96);
   remapDiskUV(starGeo, STAR_R);
@@ -202,6 +206,7 @@ export function createBackDial(mats: WatchMaterials, _app: AppState, canvasScale
   function redraw(): void {
     const c = mainCanvas;
     const ctx = c.ctx;
+    const lang = getLang();
     ctx.clearRect(0, 0, c.sizePx, c.sizePx);
     ctx.fillStyle = '#141a33';
     ctx.fillRect(0, 0, c.sizePx, c.sizePx);
@@ -231,8 +236,10 @@ export function createBackDial(mats: WatchMaterials, _app: AppState, canvasScale
     drawText(c, SUNSET_C.x, SUNSET_C.y + SUNSET_C.r + 1.6, 'COUCHER', { font: `${Math.round(c.sizePx * 0.0068)}px sans-serif`, color: '#8a97c9' });
     drawText(c, SUNSET_C.x, SUNSET_C.y - SUNSET_C.r - 1.6, fmtHM(astro.sunsetHours), { font: `${Math.round(c.sizePx * 0.0075)}px sans-serif`, color: '#d8b84a' });
 
-    drawText(c, SUNRISE_C.x, SUNRISE_C.y - SUNRISE_C.r - 4.4, `낮 ${fmtLength(dayLen)}`, { font: `${Math.round(c.sizePx * 0.0068)}px sans-serif`, color: '#c9d0f0' });
-    drawText(c, SUNSET_C.x, SUNSET_C.y - SUNSET_C.r - 4.4, `밤 ${fmtLength(24 - dayLen)}`, { font: `${Math.round(c.sizePx * 0.0068)}px sans-serif`, color: '#c9d0f0' });
+    const dayLabel = lang === 'en' ? 'Day' : '낮';
+    const nightLabel = lang === 'en' ? 'Night' : '밤';
+    drawText(c, SUNRISE_C.x, SUNRISE_C.y - SUNRISE_C.r - 4.4, `${dayLabel} ${fmtLength(dayLen)}`, { font: `${Math.round(c.sizePx * 0.0068)}px sans-serif`, color: '#c9d0f0' });
+    drawText(c, SUNSET_C.x, SUNSET_C.y - SUNSET_C.r - 4.4, `${nightLabel} ${fmtLength(24 - dayLen)}`, { font: `${Math.round(c.sizePx * 0.0068)}px sans-serif`, color: '#c9d0f0' });
 
     // [52-54] 황도·계절 서브다이얼. 눈금은 균등 30도가 아니라 태양이 실제로 궁 경계에 닿는
     // 연간 휠 위상(ZODIAC_BOUNDARY_PHASES)에 새긴다 — 그래서 분점·지점에서 바늘이 정확히 경계를 가리킨다.
@@ -252,7 +259,8 @@ export function createBackDial(mats: WatchMaterials, _app: AppState, canvasScale
       const [sx, sy] = polarMM(ZODIAC_C.x, ZODIAC_C.y, ZODIAC_C.r * 0.68, (a0 + a1) / 2);
       drawText(c, sx, sy, ZODIAC_SYMBOLS[i], { font: `${Math.round(c.sizePx * 0.007)}px sans-serif`, color: '#d8b84a' });
     }
-    drawText(c, ZODIAC_C.x, ZODIAC_C.y - ZODIAC_C.r - 1.6, SEASON_LABELS_KO[astro.seasonIndex], { font: `${Math.round(c.sizePx * 0.0068)}px sans-serif`, color: '#c9d0f0' });
+    const seasonLabels = lang === 'en' ? SEASON_LABELS_EN : SEASON_LABELS_KO;
+    drawText(c, ZODIAC_C.x, ZODIAC_C.y - ZODIAC_C.r - 1.6, seasonLabels[astro.seasonIndex], { font: `${Math.round(c.sizePx * 0.0068)}px sans-serif`, color: '#c9d0f0' });
 
     // [46-49] 그레고리력 아치. 창 3개는 별자리 원판(반지름 16, 중심 0,11)과 겹치지 않게 반지름 32 자리에 둔다.
     // 값은 전부 퍼페추얼 캘린더 스타 휠 각도에서 온다(mechanical).
@@ -263,9 +271,11 @@ export function createBackDial(mats: WatchMaterials, _app: AppState, canvasScale
     const [moX, moY] = polarMM(0, 0, 32, 0);
     const [lcX, lcY] = polarMM(0, 0, 32, 22);
     drawCircle(c, wdX, wdY, 2.6, { color: '#c9a227', lineWidth: 0.22 });
-    drawText(c, wdX, wdY, g.dayOfWeekKo, { font: `${Math.round(c.sizePx * 0.009)}px sans-serif`, color: '#f2f4ff' });
+    const dayOfWeekText = lang === 'en' ? g.dayOfWeekEn : g.dayOfWeekKo;
+    drawText(c, wdX, wdY, dayOfWeekText, { font: `${Math.round(c.sizePx * 0.009)}px sans-serif`, color: '#f2f4ff' });
     drawCircle(c, moX, moY, 2.6, { color: '#c9a227', lineWidth: 0.22 });
-    drawText(c, moX, moY, `${g.month}월`, { font: `${Math.round(c.sizePx * 0.008)}px sans-serif`, color: '#f2f4ff' });
+    const monthText = lang === 'en' ? MONTH_NAMES_EN[g.month - 1] : `${g.month}월`;
+    drawText(c, moX, moY, monthText, { font: `${Math.round(c.sizePx * 0.008)}px sans-serif`, color: '#f2f4ff' });
     drawCircle(c, lcX, lcY, 2.6, { color: '#c9a227', lineWidth: 0.22 });
     for (let i = 1; i <= 4; i += 1) {
       const a = -130 + i * 20;

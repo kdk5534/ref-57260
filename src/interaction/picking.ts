@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { SceneHandle } from '../scene/scene';
 import { MovementHandle, PartEntry } from '../movement/assembly';
+import { partName, partDescription } from '../i18n/parts';
 
 /** pointermove 레이캐스트 스로틀 간격(ms). */
 const HOVER_THROTTLE_MS = 50;
@@ -167,10 +168,10 @@ export class PartPicker {
     this.tooltip.innerHTML = '';
     const title = document.createElement('div');
     title.className = 'rc-tooltip-title';
-    title.textContent = part.nameKo;
+    title.textContent = partName(part);
     const desc = document.createElement('div');
     desc.className = 'rc-tooltip-desc';
-    desc.textContent = part.description;
+    desc.textContent = partDescription(part);
     this.tooltip.appendChild(title);
     this.tooltip.appendChild(desc);
     this.tooltip.style.display = 'block';

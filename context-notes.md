@@ -563,3 +563,14 @@
 - 테스트 402개(기존 397 + `cutaway` 반전 회귀 1 + `stencilCap` 신규 4) + `npm run build`(`tsc --noEmit` 포함) 통과.
 - 브라우저 검증(Chrome MCP)에서 **저품질 부팅 크래시 1건 추가 발견·수정**: `main.ts`의 cutaway `onChange` 콜백이 저품질 DoubleSide 폴백 분기에서 `cutaway.enabled`를 참조하는데, `CutawayController` 생성자가 `sync()`로 이 콜백을 즉시 부르므로 `const cutaway`가 TDZ 상태에서 ReferenceError가 났다(고품질에서는 해당 분기가 실행되지 않아 드러나지 않았다). 활성 여부를 공유 배열 `CUTAWAY_PLANES.length > 0`으로 판정하도록 고쳤다. 이후 고품질 단면 채움·법선 반전 제자리 유지·다이얼 클리핑·저품질 DoubleSide 폴백 모두 육안 확인, 드로우콜 실측 단면 OFF 891(기존 동일) / ON 약 2,412(캡 대상 전면 확장의 대가, OFF 시 비용 0).
 
+## 2026-07-29 P12: 부품 이름/설명 영어 지원
+
+- **접근**: 12개 모듈 파일(`assembly.ts` + `modules/*.ts` 11개)에서 `add(id, object, nameKo, description, ...)` 호출을 병렬 서브에이전트 5개로 전수 추출(id/nameKo/description 원문 그대로, 번역 없이)한 뒤, 직접 영어로 번역해 `src/i18n/parts.en.ts`에 카탈로그로 모았다. 소스 12개 파일의 add() 호출·nameKo 필드는 스펙대로 손대지 않았다.
+- **동적 id 6곳 실제 생성 id**: `columnWheel0/1/2`(assembly.ts columnNames 배열), `screws`/`jewels`(개수 81·158을 설명에 하드코딩), `clickBarrelASpring`/`clickBarrelBSpring`/`clickStrikingSpring`/`clickAlarmSpring`(keyless.ts `${spec.id}Spring` — spec.id는 assembly.ts clickSpecs 4개), `prMovementSun/Carrier/Ring`·`prStrikingSun/Carrier/Ring`·`prAlarmSun/Carrier/Ring`(powerReserve.ts `${id}Sun/Carrier/Ring`), `sonnerieLiftLever1~4`(sonnerie.ts `MELODY_GONGS = [1,2,3,4]` 루프 — 공 번호 1~4, 0번은 별도 `sonnerieHourStrikePin`/`sonnerieHourLiftLever`). 전부 카탈로그에 개별 항목으로 등재했다.
+- **assembly.ts의 clickSpecs 4개(clickBarrelA/B, clickStriking, clickAlarm)**: nameKo·description은 assembly.ts에 있지만 실제 `add()` 호출은 keyless.ts의 `buildKeylessWorks`가 대신 실행한다. 소스는 건드리지 않고 카탈로그에만 영어 항목을 추가했다.
+- **총 카탈로그 항목 227개** (assembly.ts 41 + astro.ts 24 + equation.ts 3 + chronograph.ts 28 + motionWorks.ts 4 + perpetualCalendar.ts 24 + hebrewCalendar.ts 23 + repeater.ts 23 + sonnerie.ts 19 + keyless.ts 15(내부 11 + 클릭 스프링 4) + clickSpecs 4 + alarm.ts 7 + powerReserve.ts 12). 목표 문서의 "~205개"보다 많은 건 세부 부품(점퍼 스프링, 감속 마디 등)까지 개별 id로 센 실측치라 문제 없다.
+- **hebProgramWheel(235슬롯 메토닉 프로그램 휠)**: 235슬롯은 하나의 BufferGeometry(235회 루프로 링 외곽·홀 생성)로 구워 넣은 단일 그룹 부품이다. `add()` 호출 자체는 1건이라 카탈로그에도 id 1개만 등재했다.
+- **소비처**: `src/interaction/picking.ts`의 툴팁(`title.textContent`/`desc.textContent`)만 `part.nameKo`/`part.description`을 직접 노출했다. `grep -rn "\.nameKo\b" src`로 전수 확인한 결과 `groupSolo.ts`·`viewModes.ts`는 PartEntry 타입만 참조할 뿐 nameKo를 UI에 노출하지 않아 수정 대상이 아니었다. `dials/frontDial.ts`·`ui/panel.ts`의 nameKo는 WORLD_CITIES(도시)용으로 별개 데이터라 범위 밖이다.
+- **헬퍼**: `src/i18n/parts.ts`의 `partName`/`partDescription`은 `getLang() === 'en'`일 때만 `PARTS_EN[id]`를 찾고, 카탈로그에 없으면(있을 수 없지만) nameKo/description으로 폴백한다.
+- **검증**: `tests/partsCatalog.test.ts`가 `createMovement()`로 실제 조립해 얻은 모든 `PartEntry.id`가 `PARTS_EN`에 존재하고 name/description이 비어있지 않은지(정방향), `PARTS_EN` 키 중 실제 부품에 없는 고아 키가 있는지(역방향) 둘 다 검증한다. 첫 실행에 바로 통과 — 서브에이전트 추출이 정확했다는 뜻이다.
+- **테스트 413개** + `npm run build`(`tsc --noEmit` 포함) 통과.

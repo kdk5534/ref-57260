@@ -1,0 +1,944 @@
+// 부품 id별 영어 이름·설명 카탈로그 (nameKo/description 소스는 12개 모듈 파일, 여기서는 번역만 관리)
+
+export interface PartTranslation {
+  name: string;
+  description: string;
+}
+
+export const PARTS_EN: Record<string, PartTranslation> = {
+  // ── src/movement/assembly.ts ──────────────────────────────────────────
+  frontPlate: {
+    name: 'Front main plate',
+    description: 'The front support plate of the movement. Large skeleton cutouts expose the gears and barrels.',
+  },
+  backPlate: {
+    name: 'Back main plate',
+    description: 'The rear support plate of the movement. A large lower aperture exposes the triple-axis tourbillon.',
+  },
+  barrelA: {
+    name: 'Movement barrel 1',
+    description: 'The left barrel of the twin-barrel pair. The mainspring winding and unwinding is visible through the translucent drum. Full wind lasts 60 hours.',
+  },
+  barrelB: {
+    name: 'Movement barrel 2',
+    description: 'The right barrel of the twin-barrel pair. The two barrels drive the center pinion in parallel to deliver torque evenly.',
+  },
+  strikingBarrel: {
+    name: 'Striking barrel',
+    description: "A barrel dedicated to the sonnerie/repeater striking train. It stores 30 hours' worth of chiming power at full wind.",
+  },
+  alarmBarrel: {
+    name: 'Alarm barrel',
+    description: 'A barrel dedicated to the alarm train. At 24 hours of full-wind capacity, it is the smallest of the three barrels.',
+  },
+  centerWheel: {
+    name: 'Center wheel',
+    description: 'The reference gear that turns exactly once per hour. It receives torque from the twin barrels and sets the time base for the whole train.',
+  },
+  centerPinion: {
+    name: 'Center pinion',
+    description: 'A 10-tooth pinion coaxial with the center wheel. It meshes with both barrel great wheels at once.',
+  },
+  barrelWheelA: {
+    name: 'Barrel great wheel 1',
+    description: 'The 26-tooth great wheel on the floor of the left barrel. It drives the center pinion, passing power into the train.',
+  },
+  barrelWheelB: {
+    name: 'Barrel great wheel 2',
+    description: 'The 26-tooth great wheel on the floor of the right barrel. The barrel turns once every 2.6 hours or so.',
+  },
+  thirdPinion: {
+    name: 'Third pinion',
+    description: 'A 6-tooth pinion meshing with the center wheel. It steps up the speed 5x.',
+  },
+  thirdWheel: {
+    name: 'Third wheel',
+    description: 'A 28-tooth wheel coaxial with the third pinion. It turns 5 times per hour, driving the fourth pinion.',
+  },
+  fourthPinion: {
+    name: 'Fourth pinion',
+    description: 'A 7-tooth pinion meshing with the third wheel. It steps up the speed another 4x.',
+  },
+  fourthWheel: {
+    name: 'Fourth wheel',
+    description: 'A 24-tooth wheel coaxial with the fourth pinion. It turns 20 times per hour, feeding into the tourbillon pinion.',
+  },
+  tourbillonPinion: {
+    name: 'Tourbillon pinion',
+    description: 'The final 8-tooth pinion of the train. It turns exactly once per minute, driving the tourbillon carriage.',
+  },
+  barrelBridge: {
+    name: 'Barrel bridge',
+    description: 'A bridge that clamps the upper pivots of the twin barrels arbors. Finished with a curved outline and anglage bevels.',
+  },
+  trainBridge: {
+    name: 'Train bridge',
+    description: 'A bridge that holds the rear pivots of the center, third, and fourth wheels together. Three jewels are set into it.',
+  },
+  tourbillonCock: {
+    name: 'Tourbillon bridge',
+    description: 'A cock that clamps the triple-axis tourbillon carriage from the front. Placed on the front side so it does not block the view from the back.',
+  },
+  strikingBridge: {
+    name: 'Striking bridge',
+    description: 'A bridge covering the striking barrel and the sonnerie rack lever. It is the starting point of the striking train that leads to the gongs.',
+  },
+  chronoBridge: {
+    name: 'Chronograph bridge',
+    description: 'A bridge holding the three column wheels and the rattrapante lever. It distributes the operating actions of the double retrograde chronograph.',
+  },
+  dateWheel: {
+    name: 'Date wheel',
+    description: 'A ring gear turning just behind the dial. Coaxial with the 31-tooth date star, it jumps one step every midnight.',
+  },
+  dayWheel: {
+    name: 'Day wheel',
+    description: 'A display wheel coaxial with the 7-tooth day-of-week star. The date finger advances it one step each midnight along with the date.',
+  },
+  monthWheel: {
+    name: 'Month wheel',
+    description: 'A display wheel coaxial with the 12-step month star. The same arbor carries the 12-month snail cam and the 48-month cam advance finger.',
+  },
+  hebrewWheel: {
+    name: 'Hebrew calendar wheel',
+    description: "A wheel that turns according to the Hebrew calendar's month lengths (29/30 days). It drives the Hebrew perpetual calendar display of the Ref. 57260.",
+  },
+  moonDisc: {
+    name: 'Moon phase disc',
+    description: 'A rotating disc with two moons mounted 180 degrees apart. It turns half a revolution per 29.53-day synodic month to complete one cycle.',
+  },
+  tourbillon: {
+    name: 'Triple-axis tourbillon',
+    description: 'A triple-nested armillary spherical carriage. The inner cage rotates every 60 s, the middle every 120 s, and the outer every 300 s, housing a spherical hairspring escapement.',
+  },
+  gongs: {
+    name: '5 chime gongs',
+    description: "Five circular gongs running around the movement's perimeter. They sound the five notes of the Westminster chime.",
+  },
+  hammers: {
+    name: '5 hammers',
+    description: 'A set of hammers that strike the gongs. Arranged fan-wise, each hammer strikes its own dedicated gong.',
+  },
+  columnWheel0: {
+    name: 'Start/stop column wheel',
+    description: 'A 6-column wheel that distributes chronograph start/stop actions. It advances one step (30 degrees) each time it is operated.',
+  },
+  columnWheel1: {
+    name: 'Split column wheel',
+    description: 'A column wheel responsible for locking and releasing the rattrapante (split) hand.',
+  },
+  columnWheel2: {
+    name: 'Reset column wheel',
+    description: "A column wheel responsible for the chronograph's reset. It returns even the elapsed-time counter to zero in one action.",
+  },
+  screws: {
+    name: 'Fixing screw set',
+    description: '81 slotted screws that fasten the plates, bridges, levers, and jumper pivots. Drawn all at once via instancing.',
+  },
+  jewels: {
+    name: 'Ruby jewel bearing set',
+    description: '158 ruby jewels set top and bottom into the rotating arbors. Held in gold chatons.',
+  },
+  caseBand: {
+    name: 'Case band',
+    description: 'A 98 mm diameter white gold pocket watch case band that encloses the entire movement.',
+  },
+  frontBezel: {
+    name: 'Front bezel',
+    description: 'A bezel ring that grips the front sapphire crystal.',
+  },
+  backBezel: {
+    name: 'Back bezel',
+    description: 'A bezel ring that grips the back sapphire crystal.',
+  },
+  frontSapphire: {
+    name: 'Front sapphire crystal',
+    description: 'A domed sapphire crystal covering the front dial.',
+  },
+  backSapphire: {
+    name: 'Back sapphire crystal',
+    description: 'A domed sapphire crystal covering the back dial and the tourbillon aperture.',
+  },
+  pendant: {
+    name: 'Pendant',
+    description: 'The neck section connecting the crown to the case.',
+  },
+  crown: {
+    name: 'Winding crown',
+    description: "The crown at the 12 o'clock position. In the winding position it winds the three barrels; pulled out, it switches to time setting.",
+  },
+  bow: {
+    name: 'Bow',
+    description: "The ring for attaching a chain, mounted above the 12 o'clock crown.",
+  },
+  clickBarrelA: {
+    name: 'Barrel 1 click',
+    description: 'A click (pawl) that engages the ratchet teeth of movement barrel 1. It rides over the teeth only while winding and catches on the way back, so the mainspring cannot unwind.',
+  },
+  clickBarrelB: {
+    name: 'Barrel 2 click',
+    description: "A click that engages the ratchet of movement barrel 2. Mounted on the same arbor as the ratchet wheel, it blocks reverse rotation.",
+  },
+  clickStriking: {
+    name: 'Striking barrel click',
+    description: "A click that engages the striking barrel's ratchet. It keeps the chiming power from running backward.",
+  },
+  clickAlarm: {
+    name: 'Alarm barrel click',
+    description: 'A click that engages the alarm barrel\'s ratchet. The alarm barrel is wound separately from the crown, but the click mechanism is the same.',
+  },
+
+  // ── src/movement/modules/motionWorks.ts ───────────────────────────────
+  cannonPinion: {
+    name: 'Cannon pinion',
+    description: 'A 10-tooth pinion friction-fitted to the center wheel arbor. It turns once per hour, driving the minute hand directly, and slips on the arbor when setting the time.',
+  },
+  minuteWheel: {
+    name: 'Minute wheel',
+    description: 'A 30-tooth wheel meshing with the cannon pinion. It reduces the speed to one third here.',
+  },
+  minutePinion: {
+    name: 'Minute pinion',
+    description: 'An 8-tooth pinion coaxial with the minute wheel. It drives the hour wheel, reducing the speed to one quarter again.',
+  },
+  hourWheel: {
+    name: 'Hour wheel',
+    description: "A 32-tooth wheel fitted coaxially over the cannon pinion's pipe. It turns once every 12 hours, driving the hour hand.",
+  },
+
+  // ── src/movement/modules/keyless.ts ───────────────────────────────────
+  windingStem: {
+    name: 'Winding stem',
+    description: 'The squared stem running from the crown into the movement. Turning the crown turns this shaft; pulling it slides it axially into setting mode.',
+  },
+  windingPinion: {
+    name: 'Winding pinion',
+    description: 'A pinion that free-spins on the stem. It meshes with the clutch only in the winding position, passing power to the crown wheel.',
+  },
+  slidingClutch: {
+    name: 'Sliding clutch (castle wheel)',
+    description: 'A clutch keyed to the squared stem, turning with it. Pulling the crown makes the yoke push it, sliding it toward the setting wheel.',
+  },
+  yoke: {
+    name: 'Yoke (bascule)',
+    description: "A two-pronged fork wrapping the clutch's neck. Pushed by the setting lever, it pivots and shifts the clutch along the stem's axis.",
+  },
+  yokeSpring: {
+    name: 'Yoke spring',
+    description: 'A leaf spring that presses the yoke toward the winding position. Pushing the crown back in lets this spring return the clutch.',
+  },
+  settingLever: {
+    name: 'Setting lever',
+    description: "A lever engaging the groove on the stem's neck. Pulling the crown pivots this lever first, and its force is passed to the yoke.",
+  },
+  crownWheel: {
+    name: 'Crown wheel',
+    description: 'A wheel meshing at right angles with the winding pinion. Power passes toward the barrels only when the crown is turned in the winding direction.',
+  },
+  intermediateWindingWheel: {
+    name: 'Winding intermediate wheel',
+    description: "A transfer wheel linking the crown wheel to the ratchet wheel. Since the crown sits at 12 o'clock, far from the barrels, an extra stage was needed.",
+  },
+  ratchetWheel: {
+    name: 'Ratchet wheel',
+    description: "A ratchet wheel fixed to movement barrel 2's arbor. Being on the same axis as the barrel's own ratchet and click, the mainspring tightens exactly as much as it is wound.",
+  },
+  settingWheel1: {
+    name: 'Setting wheel 1',
+    description: 'A setting wheel meshing with the clutch. A long arbor links the z-layer of the stem to the dial-side motion works layer.',
+  },
+  settingWheel2: {
+    name: 'Setting wheel 2',
+    description: 'A wheel linking setting wheel 1 to the minute wheel. Turning the crown in setting mode drives the motion works in reverse through this wheel.',
+  },
+  clickBarrelASpring: {
+    name: 'Barrel 1 click spring',
+    description: 'A leaf spring pressing the click against the ratchet\'s teeth. It flexes back each time the click rides over a tooth.',
+  },
+  clickBarrelBSpring: {
+    name: 'Barrel 2 click spring',
+    description: 'A leaf spring pressing the click against the ratchet\'s teeth. It flexes back each time the click rides over a tooth.',
+  },
+  clickStrikingSpring: {
+    name: 'Striking barrel click spring',
+    description: 'A leaf spring pressing the click against the ratchet\'s teeth. It flexes back each time the click rides over a tooth.',
+  },
+  clickAlarmSpring: {
+    name: 'Alarm barrel click spring',
+    description: 'A leaf spring pressing the click against the ratchet\'s teeth. It flexes back each time the click rides over a tooth.',
+  },
+
+  // ── src/movement/modules/perpetualCalendar.ts ─────────────────────────
+  calendarTransferWheel: {
+    name: 'Calendar transfer wheel',
+    description: 'An inter-layer transfer wheel that takes power from the motion works hour wheel down into the calendar layer. With 20 teeth above and 5 below, it reduces the 24-hour wheel by exactly 2:1.',
+  },
+  twentyFourHourWheel: {
+    name: '24-hour wheel',
+    description: 'A wheel that turns exactly once per day. Reduced 2:1 from the hour wheel, it carries the date finger to the midnight position.',
+  },
+  dateFinger: {
+    name: 'Date finger',
+    description: 'An advance finger riveted to the 24-hour wheel. Just before midnight it pushes the date star and the day star at once, advancing each by one step.',
+  },
+  dateStar: {
+    name: '31-tooth date star',
+    description: "A 31-tooth star wheel coaxial with the date ring. It advances one step each midnight, and at month's end the grande bascule pushes it several steps at once.",
+  },
+  dateJumper: {
+    name: 'Date jumper',
+    description: "A jumper seated in the date star's tooth valleys. It snaps into place the instant the star advances, so the date never stops halfway.",
+  },
+  dateJumperSpring: {
+    name: 'Date jumper spring',
+    description: 'A leaf spring that presses the date jumper into the tooth valleys.',
+  },
+  dayStar: {
+    name: '7-tooth day star',
+    description: 'A 7-tooth star coaxial with the day wheel. The date finger advances it one step at the same midnight as the date.',
+  },
+  dayJumper: {
+    name: 'Day jumper',
+    description: 'A jumper that locks the day star into its tooth valleys.',
+  },
+  dayJumperSpring: {
+    name: 'Day jumper spring',
+    description: 'A leaf spring that presses the day jumper into place.',
+  },
+  monthTransferFinger: {
+    name: 'Month advance finger',
+    description: "A long finger attached to the date star's arbor. When the date completes its 31-step circuit and rolls over to the 1st, it advances the month wheel one step.",
+  },
+  monthStar: {
+    name: '12-step month wheel',
+    description: 'A 12-tooth star coaxial with the month display wheel. It turns once a year, carrying the 12-month snail cam and the 48-month cam advance finger along with it.',
+  },
+  monthJumper: {
+    name: 'Month jumper',
+    description: 'A jumper that locks the month wheel into its tooth valleys.',
+  },
+  monthJumperSpring: {
+    name: 'Month jumper spring',
+    description: 'A leaf spring that presses the month jumper into place.',
+  },
+  weekAdvanceFinger: {
+    name: 'Week number advance finger',
+    description: "A finger attached to the day star's arbor that advances the week-number wheel one step every Monday midnight.",
+  },
+  weekStar: {
+    name: '53-tooth ISO week wheel',
+    description: 'A 53-tooth wheel displaying the ISO 8601 week number. It can hold a 53-week year, and in a 52-week year a correction finger pushes it one extra step at year end to reset it to W01.',
+  },
+  weekCorrectionFinger: {
+    name: 'Week number correction finger',
+    description: "A once-a-year correction finger attached to the month wheel's arbor. It resets the week wheel to W01 at the midnight the ISO week-year changes.",
+  },
+  weekJumper: {
+    name: 'Week number jumper',
+    description: 'A jumper that locks the week wheel into its tooth valleys.',
+  },
+  weekJumperSpring: {
+    name: 'Week number jumper spring',
+    description: 'A leaf spring that presses the week number jumper into place.',
+  },
+  monthSnail: {
+    name: '12-month snail cam',
+    description: 'A stepped cam coaxial with the month wheel. 31-day months sit shallow, 30-day months deeper, and the February step is deepest of all. The grande bascule reads this depth to set the month-end advance amount.',
+  },
+  grandeBascule: {
+    name: 'Grande bascule',
+    description: "A large lever that reads the snail cam's depth with a ruby roller and pushes the date star several steps at once at month's end. It is this lever's job that makes March 1 follow February 28.",
+  },
+  leapCamFinger: {
+    name: 'Leap year cam advance finger',
+    description: "A finger attached to the month wheel's arbor that advances the 48-month cam one step every month.",
+  },
+  leapStar: {
+    name: '48-month cam star',
+    description: 'A 48-tooth star that turns once every four years. It advances one step each month, carrying the leap-year cam disc with it.',
+  },
+  leapCam: {
+    name: '48-month leap year cam',
+    description: "A four-year, 48-step cam. Only one of the four February steps is shallow, giving that year's February 29 days. Being a purely mechanical 4-year-cycle cam, just like the real thing, it gets years divisible by 4 that are not leap years wrong -- such as 2100 -- displaying 2100-02-29.",
+  },
+  leapCamLever: {
+    name: 'Leap year lever',
+    description: "A lever that reads the depth of the 48-month cam's February step and tells the grande bascule whether that February has 28 or 29 days.",
+  },
+
+  // ── src/movement/modules/hebrewCalendar.ts ────────────────────────────
+  hebTransferPinion: {
+    name: 'Hebrew transfer pinion',
+    description: "A 5-tooth pinion extending the perpetual calendar's transfer arbor up into the Hebrew calendar layer. It brings the 16-tooth Hebrew 24-hour wheel to exactly one revolution per day.",
+  },
+  hebDayWheel: {
+    name: 'Hebrew 24-hour wheel',
+    description: "A wheel that turns exactly once per day. The Hebrew calendar's date changes at sunset, but as is conventional for real watches, this advances at midnight.",
+  },
+  hebDayFinger: {
+    name: 'Hebrew day advance finger',
+    description: 'An advance finger set into the Hebrew 24-hour wheel. Just before midnight it pushes the 30-tooth Hebrew date star forward one step (two at month\'s end).',
+  },
+  hebDateStar: {
+    name: '30-tooth Hebrew date star',
+    description: "A 30-tooth star coaxial with the Hebrew calendar wheel. In a 29-day month it jumps two steps at once at month's end, skipping the 30th position. A long arbor runs through the front plate down to the display disc.",
+  },
+  hebDateJumper: {
+    name: 'Hebrew date jumper',
+    description: 'A jumper that locks the Hebrew date star into its tooth valleys.',
+  },
+  hebDateJumperSpring: {
+    name: 'Hebrew date jumper spring',
+    description: 'A leaf spring that presses the Hebrew date jumper into the tooth valleys.',
+  },
+  hebMonthFinger: {
+    name: 'Hebrew month advance finger',
+    description: "A finger attached to the Hebrew date star's arbor. It advances the month wheel on the night the date rolls over to the 1st.",
+  },
+  hebMonthStar: {
+    name: '13-step Hebrew month wheel',
+    description: 'A month wheel with 13 positions from Tishrei to Elul. In a common year it skips the Adar I position with a two-step advance; in a leap year it passes one step at a time, displaying both Adar I and Adar II.',
+  },
+  hebMonthJumper: {
+    name: 'Hebrew month jumper',
+    description: 'A jumper that locks the Hebrew month wheel into its tooth valleys.',
+  },
+  hebMonthJumperSpring: {
+    name: 'Hebrew month jumper spring',
+    description: 'A leaf spring that presses the Hebrew month jumper into place.',
+  },
+  hebProgramFinger: {
+    name: 'Program wheel advance finger',
+    description: "A long finger attached to the Hebrew date star's arbor. It advances the Metonic program wheel one step every time the lunar month changes.",
+  },
+  hebProgramWheel: {
+    name: '235-slot Metonic program wheel',
+    description: "A large ring with one step engraved for each of the 235 lunar months of the 19-year Metonic cycle. The advance finger pushes on the inner 235 teeth, while a radial step on the outer rim encodes that month's length (29-day slots are 0.4 mm deeper). It turns once every 19 years, and, just like the real mechanism, needs to be reset once it runs outside its window (years 5777-5795).",
+  },
+  hebProgramJumper: {
+    name: 'Program wheel jumper',
+    description: "A jumper that presses into the program wheel's inner teeth, keeping the slot from stopping halfway.",
+  },
+  hebProgramJumperSpring: {
+    name: 'Program wheel jumper spring',
+    description: 'A leaf spring that presses the program wheel jumper into place.',
+  },
+  hebMonthLengthLever: {
+    name: 'Month-length switch lever',
+    description: "A lever that reads the step on the program wheel's outer rim with a ruby roller to decide whether that month has 29 or 30 days. On a 29-day step it pushes the date star two steps, skipping the 30th position.",
+  },
+  hebGoldenFinger: {
+    name: 'Golden number advance finger',
+    description: "A finger attached to the Hebrew month wheel's arbor that advances the golden number wheel one step at each Rosh Hashanah (1 Tishrei).",
+  },
+  hebGoldenStar: {
+    name: '19-step golden number wheel',
+    description: 'A 19-tooth wheel showing the position within the 19-year Metonic cycle. Since years 3, 6, 8, 11, 14, 17, and 19 are 13-month leap years, this wheel doubles as the leap-year indicator.',
+  },
+  hebGoldenJumper: {
+    name: 'Golden number jumper',
+    description: 'A jumper that locks the golden number wheel into its tooth valleys.',
+  },
+  hebYearFinger: {
+    name: 'Hebrew year advance finger',
+    description: "A finger attached to the golden number wheel's arbor that advances the year counter one step at every Rosh Hashanah.",
+  },
+  hebYearCounter: {
+    name: 'Hebrew year counter',
+    description: "A year counter wheel that steps up once at every Rosh Hashanah. The dial's numeral display, such as year 5786, comes from this counter's accumulated rotation.",
+  },
+  hebYomKippurCam: {
+    name: 'Yom Kippur annual cam',
+    description: "A 19-slot cam coaxial with the golden number wheel. It encodes that year's length (353-385 days) in its radius, absorbing the variation from the Hebrew calendar's postponement rules (dechiyot).",
+  },
+  hebYomKippurLever: {
+    name: 'Yom Kippur cam lever',
+    description: "A lever that reads the annual cam's year length and passes that year's reference value to the Yom Kippur pointer.",
+  },
+  hebYomKippurRack: {
+    name: 'Yom Kippur countdown pointer',
+    description: "A retrograde pointer that combines the annual cam (that year's length) and the date star (progress through the month) to show the days remaining to the next Yom Kippur (10 Tishrei). It flies back a full year's worth the day after Yom Kippur.",
+  },
+
+  // ── src/movement/modules/chronograph.ts ───────────────────────────────
+  chronoDriveWheel: {
+    name: 'Chronograph drive wheel',
+    description: 'A 30-tooth wheel mounted coaxially on the fourth wheel arbor. It steps up the 20-rpm-per-hour seconds train 3x through a 10-tooth transfer pinion to give the chronograph center wheel one revolution per minute.',
+  },
+  chronoTransmissionA: {
+    name: 'Chronograph transmission wheel 1',
+    description: 'A transfer stage carrying a 10-tooth pinion meshing with the drive wheel and a 16-tooth wheel on one shaft. This is where the 60-rpm-per-hour (one revolution per minute) rate is completed.',
+  },
+  chronoTransmissionC: {
+    name: 'Chronograph transmission wheel 2',
+    description: "A 16-tooth idler that carries the seconds train's rotation down under the chronograph bridge. Since the tooth counts match, the speed passes through unchanged.",
+  },
+  chronoTransmissionD: {
+    name: 'Chronograph transmission wheel 3',
+    description: 'The last idler in the transfer train. It drives the driving wheel that carries the clutch carrier.',
+  },
+  chronoDrivingWheel: {
+    name: 'Clutch driving wheel',
+    description: "The clutch carrier pivots about this wheel's arbor. Whichever way the carrier swings, the clutch wheel stays meshed with this wheel.",
+  },
+  chronoClutchWheel: {
+    name: 'Clutch wheel',
+    description: 'A 12-tooth wheel mounted on a stud at the end of the carrier. On start it engages the chronograph center wheel to connect the seconds train; on stop it disengages.',
+  },
+  chronoClutchCarrier: {
+    name: 'Clutch carrier lever',
+    description: "A lever that rides up and down the start/stop column wheel's columns, pushing the clutch wheel into or out of mesh with the chronograph center wheel. The driving wheel's arbor is its pivot.",
+  },
+  chronoCenterWheel: {
+    name: 'Chronograph center wheel',
+    description: 'A 16-tooth wheel that counts chronograph seconds. It turns exactly once per minute, and a pin on its rim advances the minute counter one step every minute.',
+  },
+  chronoSecondsHeartCam: {
+    name: 'Seconds heart cam',
+    description: "A heart-shaped cam coaxial with the chronograph center wheel. Wherever the hammer presses, the cam's spiral face is always pushed back toward zero, returning the seconds hand to flyback.",
+  },
+  chronoMainRackPinion: {
+    name: 'Main retrograde rack pinion',
+    description: 'An 8-tooth pinion on the chronograph center arbor. Meshing 4:1 with the 32-tooth retrograde rack, it converts one wheel revolution into 90 degrees of rack travel.',
+  },
+  chronoSplitWheel: {
+    name: 'Split wheel',
+    description: 'A 20-tooth wheel loosely fitted on the chronograph center arbor, normally turning with it. When the clamps grip its rim, only the split hand stops.',
+  },
+  chronoSplitHeartCam: {
+    name: 'Split heart cam',
+    description: 'A heart cam coaxial with the split wheel. When the clamps release, the roller lever rides down its spiral, returning the split wheel to the main hand\'s position.',
+  },
+  chronoSplitRackPinion: {
+    name: 'Split retrograde rack pinion',
+    description: 'An 8-tooth pinion on the split wheel arbor. It drives the second retrograde rack, moving the split seconds hand across the opposite sector.',
+  },
+  chronoMainRack: {
+    name: 'Main retrograde rack',
+    description: 'A 32-tooth rack that forms the double retrograde sector for the chronograph seconds hand. It sweeps 90 degrees over 0-60 seconds, then snaps back instantly at the 60-second boundary under spring pull.',
+  },
+  chronoSplitRack: {
+    name: 'Split retrograde rack',
+    description: "The second retrograde rack, for the split seconds hand. With the same 4:1 mesh, its scale lines up exactly with the main sector.",
+  },
+  chronoClampLeft: {
+    name: 'Split clamp (left)',
+    description: "A clamp that, once released by the split column wheel, grips the split wheel's rim under spring force. Paired with the opposite clamp, it holds the wheel without side-loading the arbor.",
+  },
+  chronoClampRight: {
+    name: 'Split clamp (right)',
+    description: 'A clamp symmetric with the left one, gripping the split wheel. Both clamps must touch simultaneously for the split hand to stop without a jolt.',
+  },
+  chronoSplitRoller: {
+    name: 'Split roller lever',
+    description: "A lever with a ruby roller at its tip. When the clamps release, the roller slides along the split heart cam's spiral, pushing the split wheel back into phase with the main hand.",
+  },
+  chronoIsolator: {
+    name: 'Isolator',
+    description: 'A lever that breaks the frictional coupling between the split wheel and the chronograph center wheel the instant the clamps grip. This means the split can be held stopped indefinitely without loading the main gear train.',
+  },
+  chronoMinuteStar: {
+    name: 'Minute counter wheel',
+    description: "A 60-tooth star wheel. The chronograph center wheel's advance pin pushes it one step every minute, turning the 60-minute counter hand.",
+  },
+  chronoMinuteHeartCam: {
+    name: 'Minute counter heart cam',
+    description: "A heart cam coaxial with the minute counter. The hammer's second face presses this cam so the minute counter also returns to zero.",
+  },
+  chronoMinuteJumper: {
+    name: 'Minute counter jumper',
+    description: "A jumper that seats in the star's tooth valleys, keeping the counter from stopping halfway between steps. It rides up over the tooth backs while advancing.",
+  },
+  chronoHourFinger: {
+    name: 'Hour counter advance finger',
+    description: "An advance finger attached to the minute counter's arbor. Each time the minute counter completes a revolution (60 minutes), it pushes the 12-tooth hour counter one step -- this is the 60:1 reduction.",
+  },
+  chronoHourStar: {
+    name: '12-hour counter wheel',
+    description: 'A 12-tooth star wheel. Since each step reduced 60:1 from the minute counter equals one hour, it turns once every 12 hours.',
+  },
+  chronoHourHeartCam: {
+    name: 'Hour counter heart cam',
+    description: "A heart cam coaxial with the hour counter. The hammer's third face presses it, returning even the 12-hour counter to zero in one motion.",
+  },
+  chronoHourJumper: {
+    name: 'Hour counter jumper',
+    description: "A jumper that presses into the 12-tooth star's valleys, keeping the hour counter hand seated exactly on a scale mark.",
+  },
+  chronoResetHammer: {
+    name: 'Reset hammer (3-faced)',
+    description: 'A three-faced hammer that presses the seconds, minute, and hour heart cams simultaneously. When the reset column wheel releases its foot, a spring drives the hammer against the cams, returning all three counters to zero at once.',
+  },
+  chronoBrake: {
+    name: 'Brake lever',
+    description: "A blocking lever that presses against the chronograph center wheel's rim on stop. It engages the instant the clutch disengages, preventing the seconds hand from drifting on its own inertia.",
+  },
+
+  // ── src/movement/modules/astro.ts ─────────────────────────────────────
+  astroCenterArbor: {
+    name: 'Astronomical transfer arbor',
+    description: "Extends the center wheel's arbor past the back plate. Carries the one-revolution-per-hour drive straight through to the back astronomical layer.",
+  },
+  astroCenterPinion: {
+    name: 'Astronomical drive pinion',
+    description: 'A 15-tooth pinion at the end of the astronomical transfer arbor. It is the drive source for the whole astronomical layer, turning once per hour.',
+  },
+  astroDayReduction: {
+    name: 'Astronomical 24-hour reduction wheel',
+    description: 'A reduction stage combining a 90-tooth wheel and a 15-tooth pinion on one arbor. Together with the next 60-tooth wheel it makes an exact 24:1 ratio.',
+  },
+  astroSolarDayWheel: {
+    name: 'Mean solar day wheel',
+    description: 'A 60-tooth wheel that turns exactly once per mean solar day. The sidereal time, moon phase, and annual cam trains all branch off from here.',
+  },
+  astroSiderealPinion1: {
+    name: 'Sidereal time 51-tooth wheel',
+    description: 'A 51-tooth wheel coaxial with the mean solar day wheel. Together with the following 49/79/82-tooth wheels it produces the sidereal ratio 1.002737680 (error 0.02 s/day).',
+  },
+  astroSiderealStack: {
+    name: 'Sidereal time intermediate wheel',
+    description: 'An intermediate stage of the sidereal time train, carrying a 49-tooth wheel and a 79-tooth wheel on one arbor.',
+  },
+  astroSiderealDayWheel: {
+    name: 'Sidereal day wheel',
+    description: 'An 82-tooth wheel that turns once per sidereal day (23h 56m 4s). It directly drives the back-side star chart disc and the sidereal-time hour hand.',
+  },
+  astroSiderealMinutePinion1: {
+    name: 'Sidereal minute step-up wheel',
+    description: 'A 60-tooth wheel coaxial with the sidereal day wheel. Together with the following 15/90/15-tooth wheels it steps up 24x to drive the sidereal-time minute hand.',
+  },
+  astroSiderealMinuteStack: {
+    name: 'Sidereal minute intermediate wheel',
+    description: 'A step-up stage carrying a 15-tooth wheel and a 90-tooth wheel on one arbor.',
+  },
+  astroSiderealHourWheel: {
+    name: 'Sidereal hour wheel',
+    description: 'A 15-tooth wheel that turns once per sidereal hour. It drives the minute hand of the back-side sidereal time subdial.',
+  },
+  astroAnnualPinion1: {
+    name: 'Annual reduction pinion 1',
+    description: 'A 12-tooth pinion coaxial with the mean solar day wheel. It is the first link of a three-stage reduction continuing through 89/97/99 teeth.',
+  },
+  astroAnnualStack1: {
+    name: 'Annual reduction wheel 1',
+    description: 'A reduction stage carrying an 89-tooth wheel and a 13-tooth pinion on one arbor.',
+  },
+  astroAnnualStack2: {
+    name: 'Annual reduction wheel 2',
+    description: 'A reduction stage carrying a 97-tooth wheel and a 15-tooth pinion on one arbor.',
+  },
+  astroAnnualWheel: {
+    name: 'Annual wheel',
+    description: 'A 99-tooth wheel that turns exactly once per tropical year (365.2422 days). The sunrise/sunset cams and the equation-of-time kidney cam are mounted on this arbor.',
+  },
+  astroSunriseCam: {
+    name: 'Sunrise annual cam',
+    description: "An annual cam machined with a year's worth of sunrise times for the owner city's latitude/longitude. Changing the city re-cuts and re-fits the cam, just as on the real watch.",
+  },
+  astroSunriseFollower: {
+    name: 'Sunrise rack follower',
+    description: "A rack that reads the sunrise cam's profile with a ruby roller and turns the back-side sunrise hand.",
+  },
+  astroSunriseSpring: {
+    name: 'Sunrise rack return spring',
+    description: "A leaf spring that keeps the sunrise rack's roller pressed against the cam surface.",
+  },
+  astroSunsetCam: {
+    name: 'Sunset annual cam',
+    description: "An annual cam machined with a year's worth of sunset times for the owner city.",
+  },
+  astroSunsetFollower: {
+    name: 'Sunset rack follower',
+    description: "A rack that reads the sunset cam's profile and turns the back-side sunset hand.",
+  },
+  astroSunsetSpring: {
+    name: 'Sunset rack return spring',
+    description: "A leaf spring that keeps the sunset rack's roller pressed against the cam surface.",
+  },
+  astroMoonPinion1: {
+    name: 'Moon phase drive pinion',
+    description: 'A 14-tooth pinion coaxial with the mean solar day wheel. From here, four stages down to the moon disc produce one revolution per 59.0611562 days.',
+  },
+  astroMoonReductionWheel: {
+    name: 'Moon phase reduction wheel',
+    description: 'A moon-phase reduction stage carrying a 123-tooth wheel and a 13-tooth pinion on one arbor.',
+  },
+  astroMoonTransferArbor: {
+    name: 'Moon phase transfer arbor',
+    description: 'A transfer shaft running 28 mm from the back astronomical layer up to the front calendar layer. At radius 27 it is the only vertical path that clears the chime gongs (innermost 28.1), barrels, and bridges.',
+  },
+  astroMoonIdler: {
+    name: 'Moon phase idler',
+    description: 'A 96-tooth idler wheel linking the transfer arbor to the moon ring. It has no effect on the gear ratio and only reverses the direction of rotation.',
+  },
+  astroMoonRing: {
+    name: 'Moon ring gear',
+    description: 'A 60-tooth ring gear riveted onto the moon-phase disc. Its 6.9 mm bore clears the two moon domes.',
+  },
+
+  // ── src/movement/modules/equation.ts ──────────────────────────────────
+  equationKidneyCam: {
+    name: 'Equation of time kidney cam',
+    description: "A kidney-shaped cam fixed to the annual wheel. Its radius is machined for a full year so that it is exactly proportional to that day's equation of time (apparent solar time minus mean solar time).",
+  },
+  equationFollower: {
+    name: 'Equation of time rack follower',
+    description: "A rack that reads the kidney cam's radius with a ruby roller and turns the +/-16-minute hand.",
+  },
+  equationReturnSpring: {
+    name: 'Equation of time return spring',
+    description: "A leaf spring that keeps the follower's roller pressed against the kidney cam face at all times. It supplies the force that returns the rack as the cam recedes.",
+  },
+
+  // ── src/movement/modules/repeater.ts ──────────────────────────────────
+  repeaterDriveWheel: {
+    name: 'Repeater drive wheel',
+    description: 'A 34-tooth wheel press-fitted to the center arbor (one revolution per hour). Being on the same shaft as the cannon pinion, the whole snail series stays exactly in step with the time.',
+  },
+  repeaterQuarterArborWheel: {
+    name: 'Quarter arbor wheel',
+    description: 'A 34-tooth wheel meshing 1:1 with the drive wheel, turning once per hour. The quarter snail and minute snail are mounted coaxially on this arbor.',
+  },
+  repeaterHourIndexPinion: {
+    name: 'Hour index pinion',
+    description: 'A 16-tooth pinion coaxial with the quarter arbor. It passes rotation to the hour index wheel, reversing the direction.',
+  },
+  repeaterHourIndexWheel: {
+    name: 'Hour index wheel',
+    description: 'A 16-tooth wheel that turns once per hour. A finger set into it advances the hour snail star one step at every hour on the hour.',
+  },
+  repeaterHourIndexFinger: {
+    name: 'Hour index finger',
+    description: 'An advance finger riveted to the hour index wheel. Every hour on the hour it advances the 12-tooth star one step, moving the hour snail forward.',
+  },
+  repeaterHourStar: {
+    name: 'Hour snail star',
+    description: 'A 12-tooth star wheel carrying the hour snail. It jumps one step at every hour on the hour, so the snail always presents the correct hour step to the rack.',
+  },
+  repeaterHourStarJumper: {
+    name: 'Hour star jumper',
+    description: "A jumper and leaf spring that press into the 12-tooth star's valleys, seating the snail exactly on each step. It prevents the snail from stopping mid-step.",
+  },
+  repeaterHourSnail: {
+    name: 'Hour snail',
+    description: "A 12-step snail cam. From 1 o'clock (shallowest step) to 12 o'clock (deepest step), the step depth directly gives the number of strikes.",
+  },
+  repeaterQuarterSnail: {
+    name: 'Quarter snail',
+    description: 'A 4-step snail cam. Mounted coaxially on the quarter arbor and turning once per hour, it records the number of quarters elapsed (0-3) as step depth.',
+  },
+  repeaterMinuteSnail: {
+    name: 'Minute snail',
+    description: 'A snail cam whose 15-step lobe repeats four times per revolution. Coaxial with the quarter snail, it reads the minutes elapsed (0-14) within the current quarter.',
+  },
+  repeaterSurprisePiece: {
+    name: 'Surprise piece',
+    description: "A small piece riding on top of the minute snail. It jumps along with the quarter's changeover, covering the 14-minute step so the minute rack cannot misread the old value just before the boundary.",
+  },
+  repeaterHourRack: {
+    name: 'Hour rack',
+    description: 'A rack that drops onto the hour snail when actuated, recording the number of strikes. Its 12 teeth are gathered one at a time, per strike, by the gathering pallet.',
+  },
+  repeaterQuarterRack: {
+    name: 'Quarter rack',
+    description: 'A rack that drops onto the quarter snail, recording how many times the two-note ding-dong should sound. It has at most 3 teeth.',
+  },
+  repeaterMinuteRack: {
+    name: 'Minute rack',
+    description: 'A rack that drops onto the minute snail, recording the minutes elapsed since the last quarter (0-14). With 14 teeth, it is the finest-pitched rack in the repeater.',
+  },
+  repeaterHourRackSpring: {
+    name: 'Hour rack spring',
+    description: "A leaf spring that presses the rack against the snail's steps. It keeps contact at all times, even as the rack retreats by however much the gathering pallet has gathered.",
+  },
+  repeaterQuarterRackSpring: {
+    name: 'Quarter rack spring',
+    description: "A leaf spring that presses the rack against the snail's steps. It keeps contact at all times, even as the rack retreats by however much the gathering pallet has gathered.",
+  },
+  repeaterMinuteRackSpring: {
+    name: 'Minute rack spring',
+    description: "A leaf spring that presses the rack against the snail's steps. It keeps contact at all times, even as the rack retreats by however much the gathering pallet has gathered.",
+  },
+  repeaterHourPallet: {
+    name: 'Hour gathering pallet',
+    description: 'A pallet that turns exactly once per strike, gathering one hour-rack tooth at a time. When the rack is fully gathered, the striking stops.',
+  },
+  repeaterQuarterPallet: {
+    name: 'Quarter gathering pallet',
+    description: 'A pallet that gathers one quarter-rack tooth for each ding-dong pair.',
+  },
+  repeaterMinutePallet: {
+    name: 'Minute gathering pallet',
+    description: 'A pallet that gathers one minute-rack tooth for each high-note strike.',
+  },
+  repeaterSlide: {
+    name: 'Repeater slide',
+    description: "The actuating slide pushed by the panel's minute repeater button. It must be pushed all the way to release the striking train, and it eases back to its resting position as the striking proceeds.",
+  },
+  repeaterTriggerLever: {
+    name: 'Repeater trigger lever',
+    description: 'A lever that distributes the slide\'s motion to the three racks and the gathering train.',
+  },
+  repeaterAllOrNothing: {
+    name: 'All-or-nothing piece',
+    description: 'A safety device that holds the striking train back entirely unless the slide is pushed all the way. It rules out any chance of a half-hearted push striking the wrong time.',
+  },
+
+  // ── src/movement/modules/sonnerie.ts ──────────────────────────────────
+  sonnerieBarrelWheel: {
+    name: 'Striking barrel great wheel',
+    description: "A 28-tooth great wheel where the striking barrel's arbor rises up into the front striking layer and meshes. It is the starting point of the striking power shared by the sonnerie and repeater.",
+  },
+  sonnerieIntermediateWheel: {
+    name: 'Striking train intermediate wheel',
+    description: 'An intermediate stage carrying an 8-tooth pinion meshing with the great wheel and a 24-tooth wheel feeding the drum, on one arbor. It steps up the speed 10.5x from the barrel to the pin drum.',
+  },
+  sonneriePinDrum: {
+    name: 'Westminster pin drum',
+    description: 'A cylinder with all 40 notes of the four-quarter melody set as pins. One hour\'s worth of chiming is exactly one revolution, and as the pins pass they raise and release the hammer lifting levers\' tails.',
+  },
+  sonnerieDrumFlyWheel: {
+    name: 'Drum fly drive wheel',
+    description: "A 60-tooth wheel above the pin drum's arbor. From here to the governor the speed is stepped up 80x to regulate the striking rate.",
+  },
+  sonnerieFlyIntermediate: {
+    name: 'Fly step-up wheel',
+    description: 'A step-up stage carrying a 6-tooth pinion meshing with the drum fly drive wheel and a 48-tooth wheel feeding the governor, on one arbor.',
+  },
+  sonnerieGovernor: {
+    name: 'Centrifugal governor',
+    description: 'A centrifugal governor that holds the striking rate steady. As striking begins and speed builds, two weights fly outward under centrifugal force, and air resistance regulates the speed.',
+  },
+  sonnerieLiftLever1: {
+    name: 'Gong 1 lifting lever',
+    description: "A lever whose tail is raised and released by the pins on the pin drum's track 1. The instant it is released, the hammer falls and strikes gong 1.",
+  },
+  sonnerieLiftLever2: {
+    name: 'Gong 2 lifting lever',
+    description: "A lever whose tail is raised and released by the pins on the pin drum's track 2. The instant it is released, the hammer falls and strikes gong 2.",
+  },
+  sonnerieLiftLever3: {
+    name: 'Gong 3 lifting lever',
+    description: "A lever whose tail is raised and released by the pins on the pin drum's track 3. The instant it is released, the hammer falls and strikes gong 3.",
+  },
+  sonnerieLiftLever4: {
+    name: 'Gong 4 lifting lever',
+    description: "A lever whose tail is raised and released by the pins on the pin drum's track 4. The instant it is released, the hammer falls and strikes gong 4.",
+  },
+  sonnerieHourStrikePin: {
+    name: 'Hour strike pin',
+    description: 'A pin mounted on the same arbor as the gathering pallet that gathers the hour rack. Each time the pallet turns once (= one tooth gathered), it raises and releases the lowest-note hammer once.',
+  },
+  sonnerieHourLiftLever: {
+    name: 'Lowest-note lifting lever',
+    description: 'A lever raised and released by the hour strike pin. It drops the lowest-note (gong 0) hammer once for every hour strike.',
+  },
+  sonnerieQuarterTrip: {
+    name: 'Quarter trip lever',
+    description: 'A sonnerie-only trip lever pushed by the quarter arbor every 15 minutes. This is where the striking train releases and the pin drum and governor begin to turn.',
+  },
+  sonnerieRackHook: {
+    name: 'Sonnerie rack hook',
+    description: 'A hook that releases the hour rack once the melody ends, starting the hour strike. The hour rack itself is shared with the minute repeater.',
+  },
+  sonnerieModeLever: {
+    name: 'Sonnerie mode selector lever',
+    description: "A selector lever moving among three positions: grande sonnerie, petite sonnerie, silent. It always points to the same state as the panel's sonnerie mode.",
+  },
+  sonnerieModeCam: {
+    name: 'Sonnerie mode display cam',
+    description: "A 3-notch cam turned by the selector. The notch position determines the front dial's GS/PS/silent indication.",
+  },
+  sonnerieNightWheel: {
+    name: 'Night silence 24-hour wheel',
+    description: 'A 24-tooth wheel reduced 2:1 from the motion works hour wheel, turning once a day. The AM/PM phase is set by hand at assembly.',
+  },
+  sonnerieNightCam: {
+    name: 'Night silence cam',
+    description: 'A 24-hour cam with a larger radius only across the 10-hour span from 22:00 to 08:00. In this range the sensing lever is pushed up, blocking automatic striking.',
+  },
+  sonnerieNightLever: {
+    name: 'Night silence sensing lever',
+    description: "A lever that rides the night silence cam's step. When the cam presents its raised side, the lever is tipped and holds back the sonnerie release.",
+  },
+
+  // ── src/movement/modules/alarm.ts ─────────────────────────────────────
+  alarmSettingDisc: {
+    name: 'Alarm setting disc',
+    description: 'A disc that expresses the alarm time set on the panel as a 12-hour snail cam angle. When the setting changes, it turns slowly with easing.',
+  },
+  alarmReleaseLever: {
+    name: 'Alarm release lever',
+    description: "A lever that drops into a notch and releases the alarm the instant the setting disc's phase matches the current time (hour wheel).",
+  },
+  alarmOnOffLever: {
+    name: 'Alarm on/off lever',
+    description: "A lever that directly indicates the panel's alarm on/off state. In the off position, the release train cannot engage.",
+  },
+  alarmBarrelWheel: {
+    name: 'Alarm barrel great wheel',
+    description: "A great wheel where the alarm barrel's arbor rises up into this layer and meshes. It turns only while the alarm is sounding.",
+  },
+  alarmReduction1: {
+    name: 'Alarm reduction gear 1',
+    description: 'The first reduction stage, carrying a pinion meshing with the great wheel and a wheel feeding the next stage, on one arbor.',
+  },
+  alarmReduction2: {
+    name: 'Alarm reduction gear 2',
+    description: "The second reduction stage, just before the governor. Together the two reduction gears step up the governor through a much smaller train than the sonnerie's.",
+  },
+  alarmGovernor: {
+    name: 'Alarm small centrifugal governor',
+    description: "A small governor at the end of the alarm hammer train. It applies the same principle as the sonnerie governor at a smaller scale, keeping the alarm's striking rate steady.",
+  },
+
+  // ── src/movement/modules/powerReserve.ts ──────────────────────────────
+  prMovementSun: {
+    name: 'Movement PR differential sun gear',
+    description: 'Part of the twin-barrel power reserve planetary differential set. The sun gear that receives the accumulated rotation from the winding (ratchet) side.',
+  },
+  prMovementCarrier: {
+    name: 'Movement PR differential planet carrier',
+    description: 'Part of the twin-barrel power reserve planetary differential set. The planet carrier that receives the accumulated rotation from the unwinding barrel side. It carries three planet gears.',
+  },
+  prMovementRing: {
+    name: 'Movement PR differential ring gear',
+    description: 'Part of the twin-barrel power reserve planetary differential set. The output ring gear that directly yields (wind minus unwind)/2. This angle is the single source for the power reserve display.',
+  },
+  prStrikingSun: {
+    name: 'Striking PR differential sun gear',
+    description: 'Part of the striking barrel power reserve planetary differential set. The sun gear that receives the accumulated rotation from the winding (ratchet) side.',
+  },
+  prStrikingCarrier: {
+    name: 'Striking PR differential planet carrier',
+    description: 'Part of the striking barrel power reserve planetary differential set. The planet carrier that receives the accumulated rotation from the unwinding barrel side. It carries three planet gears.',
+  },
+  prStrikingRing: {
+    name: 'Striking PR differential ring gear',
+    description: 'Part of the striking barrel power reserve planetary differential set. The output ring gear that directly yields (wind minus unwind)/2. This angle is the single source for the power reserve display.',
+  },
+  prAlarmSun: {
+    name: 'Alarm PR differential sun gear',
+    description: 'Part of the alarm barrel power reserve planetary differential set. The sun gear that receives the accumulated rotation from the winding (ratchet) side.',
+  },
+  prAlarmCarrier: {
+    name: 'Alarm PR differential planet carrier',
+    description: 'Part of the alarm barrel power reserve planetary differential set. The planet carrier that receives the accumulated rotation from the unwinding barrel side. It carries three planet gears.',
+  },
+  prAlarmRing: {
+    name: 'Alarm PR differential ring gear',
+    description: 'Part of the alarm barrel power reserve planetary differential set. The output ring gear that directly yields (wind minus unwind)/2. This angle is the single source for the power reserve display.',
+  },
+  crownPositionCam: {
+    name: 'Crown position indicator cam',
+    description: "A cam that indicates the keyless works' crown position (winding/time-setting) in the same state as the panel display.",
+  },
+  incablocTop: {
+    name: 'Incabloc shock protection (top)',
+    description: 'Shock-absorbing support at the top of the tourbillon balance staff. A lyre spring presses the cap jewel to absorb impact from drops.',
+  },
+  incablocBottom: {
+    name: 'Incabloc shock protection (bottom)',
+    description: 'Shock-absorbing support at the bottom of the tourbillon balance staff. Symmetric with the top, it protects both ends of the staff.',
+  },
+};

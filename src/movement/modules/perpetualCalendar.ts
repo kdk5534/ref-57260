@@ -1203,6 +1203,7 @@ export interface CalendarReadout {
   /** ISO 요일 1=월 … 7=일. 요일 스타 각도. */
   dayOfWeek: number;
   dayOfWeekKo: string;
+  dayOfWeekEn: string;
   /** 1~12. 월 휠 각도. */
   month: number;
   /** 4년 주기 표시 칸 1~4. 48개월 캠 각도. */
@@ -1218,6 +1219,7 @@ export interface CalendarReadout {
 }
 
 const DAY_OF_WEEK_KO = ['월', '화', '수', '목', '금', '토', '일'] as const;
+const DAY_OF_WEEK_EN = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'] as const;
 
 /**
  * 그래프 출력(스타 각도)에서 다이얼 표시값을 되읽는다.
@@ -1239,6 +1241,7 @@ export function readCalendar(out: ReadonlyMap<string, number>, year: number): Ca
     day: dayStep + 1,
     dayOfWeek: dowStep + 1,
     dayOfWeekKo: DAY_OF_WEEK_KO[dowStep],
+    dayOfWeekEn: DAY_OF_WEEK_EN[dowStep],
     month: monthStep + 1,
     leapCycleYear: (cyclePos + 1) as 1 | 2 | 3 | 4,
     isLeapCamYear: LEAP_CAM_FEBRUARY[cyclePos] === 29,
@@ -1251,7 +1254,7 @@ export function readCalendar(out: ReadonlyMap<string, number>, year: number): Ca
 /** 초기값(그래프가 아직 한 번도 평가되지 않았을 때). */
 export function initialCalendarReadout(): CalendarReadout {
   return {
-    day: 1, dayOfWeek: 1, dayOfWeekKo: '월', month: 1,
+    day: 1, dayOfWeek: 1, dayOfWeekKo: '월', dayOfWeekEn: 'MON', month: 1,
     leapCycleYear: 1, isLeapCamYear: false, isoWeek: 1, daysInMonth: 31,
     year: CYCLE_ANCHOR_YEAR,
   };

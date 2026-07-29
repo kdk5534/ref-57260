@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { createScene } from './scene/scene';
 import { resolveQualityLevel, buildQualityConfig, storeQualityLevel, DeviceHint, QualityLevel } from './core/quality';
+import { resolveLang, initLang } from './core/i18n';
 
 const container = document.getElementById('app')!;
 
@@ -11,6 +12,11 @@ const deviceHint: DeviceHint = {
 };
 const qualityLevel = resolveQualityLevel(window.localStorage, deviceHint);
 const quality = buildQualityConfig(qualityLevel, deviceHint);
+
+const lang = resolveLang(window.localStorage, navigator.language);
+initLang(lang);
+document.title = lang === 'ko' ? 'Ref. 57260 — 3D 인터랙티브 시계' : 'Ref. 57260 — Interactive 3D Watch';
+
 const handle = createScene(container, quality);
 
 if (location.search.includes('showcase')) {
