@@ -45,12 +45,12 @@ export function ringSteps(radius: number): number {
   return Math.max(10, 2 * Math.round(17 * Math.sqrt(radius) * curveDetail));
 }
 
-/** 원점 중심 원 위의 점 n개(반시계). */
-export function circlePoints(radius: number, n: number): THREE.Vector2[] {
+/** (cx, cy) 중심 원 위의 점 n개(반시계). 중심을 생략하면 원점이다. */
+export function circlePoints(radius: number, n: number, cx = 0, cy = 0): THREE.Vector2[] {
   const pts: THREE.Vector2[] = [];
   for (let s = 0; s < n; s++) {
     const a = (s / n) * Math.PI * 2;
-    pts.push(new THREE.Vector2(radius * Math.cos(a), radius * Math.sin(a)));
+    pts.push(new THREE.Vector2(cx + radius * Math.cos(a), cy + radius * Math.sin(a)));
   }
   return pts;
 }
@@ -98,10 +98,13 @@ export class SolidBuilder {
 }
 
 /**
- * (r, z) 단면 꺾은선을 Z축 둘레로 돌린 면을 쌓는다. 진행 방향의 오른쪽(r을 오른쪽, z를 위로 놓았을 때)이
- * 솔리드 바깥이다. 구간마다 법선이 따로라 구간 사이 모서리는 날이 서고, 둘레 방향은 매끈하다.
+ * (r, z) 단면 꺾은선을 (cx, cy)를 지나는 Z축 평행선 둘레로 돌린 면을 쌓는다. 진행 방향의 오른쪽(r을 오른쪽,
+ * z를 위로 놓았을 때)이 솔리드 바깥이다. 구간마다 법선이 따로라 구간 사이 모서리는 날이 서고, 둘레 방향은 매끈하다.
+ * 축 위(r = 0)에서 시작하거나 끝나는 구간은 한 점으로 모이는 부채가 된다.
  */
-export function pushRevolved(b: SolidBuilder, profile: ReadonlyArray<readonly [number, number]>, segments: number): void {
+export function pushRevolved(
+  b: SolidBuilder, profile: ReadonlyArray<readonly [number, number]>, segments: number, cx = 0, cy = 0,
+): void {
   for (let i = 0; i + 1 < profile.length; i++) {
     const [r0, z0] = profile[i];
     const [r1, z1] = profile[i + 1];
@@ -114,13 +117,13 @@ export function pushRevolved(b: SolidBuilder, profile: ReadonlyArray<readonly [n
       const a = (s / segments) * Math.PI * 2;
       const c = Math.cos(a);
       const sn = Math.sin(a);
-      ringA.push(b.vertex(r0 * c, r0 * sn, z0, nr * c, nr * sn, nz));
-      ringB.push(b.vertex(r1 * c, r1 * sn, z1, nr * c, nr * sn, nz));
+      ringA.push(b.vertex(cx + r0 * c, cy + r0 * sn, z0, nr * c, nr * sn, nz));
+      ringB.push(b.vertex(cx + r1 * c, cy + r1 * sn, z1, nr * c, nr * sn, nz));
     }
     for (let s = 0; s < segments; s++) {
       const t = (s + 1) % segments;
-      b.triangle(ringA[s], ringA[t], ringB[s]);
-      b.triangle(ringA[t], ringB[t], ringB[s]);
+      if (r0 !== 0) b.triangle(ringA[s], ringA[t], ringB[s]);
+      if (r1 !== 0) b.triangle(ringA[t], ringB[t], ringB[s]);
     }
   }
 }
@@ -130,6 +133,15 @@ export interface PlateLoop {
   points: readonly THREE.Vector2[];
   /** 위·아래 모서리 모따기의 가로 폭(mm). 0이면 날모서리다. */
   chamfer: number;
+}
+
+/** 캡에서만 비워 두는 윤곽(소켓) 목록. */
+export type PlateSockets = ReadonlyArray<readonly THREE.Vector2[]>;
+
+/** 면마다 따로 주는 소켓. top은 z1 쪽 캡, bottom은 z0 쪽 캡에 뚫린다. */
+export interface PlateFaceSockets {
+  top?: PlateSockets;
+  bottom?: PlateSockets;
 }
 
 interface PreparedLoop {
@@ -187,6 +199,26 @@ function prepareLoop(loop: PlateLoop, outer: boolean, thickness: number): Prepar
 }
 
 /**
+ * 닫힌 윤곽을 바깥으로 d만큼 민 윤곽(변마다 평행 이동, 꼭짓점은 마이터). 감는 방향은 어느 쪽이든 된다.
+ * pushPlate의 모따기는 윤곽에서 살 쪽으로 깎으므로, 평면 캡의 가장자리를 준 윤곽에 맞추려면 모따기 폭만큼
+ * 민 윤곽을 측벽으로 넘긴다.
+ */
+export function offsetLoop(points: readonly THREE.Vector2[], d: number): THREE.Vector2[] {
+  const n = points.length;
+  const outward = THREE.ShapeUtils.area(points as THREE.Vector2[]) > 0 ? 1 : -1;
+  const normal = (i: number): THREE.Vector2 => {
+    const a = points[i];
+    const b = points[(i + 1) % n];
+    return new THREE.Vector2(b.y - a.y, a.x - b.x).normalize().multiplyScalar(outward);
+  };
+  return points.map((p, i) => {
+    const n0 = normal((i + n - 1) % n);
+    const bisector = n0.clone().add(normal(i)).normalize();
+    return p.clone().addScaledVector(bisector, d * Math.min(1 / bisector.dot(n0), MITER_LIMIT));
+  });
+}
+
+/**
  * 윤곽을 따라 위 링(zA)과 아래 링(zB)을 잇는 띠를 쌓는다. inset이면 그 링은 들인 윤곽을 쓴다.
  * 법선은 (윤곽 법선 × kxy, kz)다.
  */
@@ -229,11 +261,12 @@ function pushBand(
  * (측벽 위치)는 준 그대로다.
  *
  * sockets는 벽 없이 캡에서만 비워 두는 윤곽이다 — 그 자리에는 다른 솔리드 조각(허브 보스 등)이 같은
- * 정점으로 이어져야 닫힌 면이 된다.
+ * 정점으로 이어져야 닫힌 면이 된다. 배열로 주면 위·아래 캡에 똑같이 뚫고, { top, bottom }으로 주면 면마다
+ * 따로 뚫는다(한쪽 면에서만 파는 자리).
  */
 export function pushPlate(
   b: SolidBuilder, outer: PlateLoop, holes: readonly PlateLoop[], z0: number, z1: number,
-  sockets: ReadonlyArray<readonly THREE.Vector2[]> = [],
+  sockets: PlateSockets | PlateFaceSockets = [],
 ): void {
   const thickness = z1 - z0;
   const loops = [prepareLoop(outer, true, thickness), ...holes.map((h) => prepareLoop(h, false, thickness))];
@@ -247,24 +280,102 @@ export function pushPlate(
     }
   }
 
-  // 평면 캡: 들인 윤곽을 한 번 삼각분할해 위·아래에 같이 쓴다.
+  // 평면 캡: 들인 윤곽을 삼각분할한다. 위·아래 소켓이 같으면 한 번만 나눠 같이 쓴다.
   const rims = loops.map((L) => L.qx.map((x, i) => new THREE.Vector2(x, L.qy[i])));
-  const contour = rims[0];
-  const capHoles = [...rims.slice(1), ...sockets.map((s) => [...s])];
-  const all = contour.concat(...capHoles);
-  const faces = THREE.ShapeUtils.triangulateShape(contour, capHoles);
-  const top = all.map((p) => b.vertex(p.x, p.y, z1, 0, 0, 1));
-  const bottom = all.map((p) => b.vertex(p.x, p.y, z0, 0, 0, -1));
-  for (const [i, j, k] of faces) {
-    const ccw = (all[j].x - all[i].x) * (all[k].y - all[i].y) - (all[j].y - all[i].y) * (all[k].x - all[i].x) > 0;
-    if (ccw) {
-      b.triangle(top[i], top[j], top[k]);
-      b.triangle(bottom[i], bottom[k], bottom[j]);
-    } else {
-      b.triangle(top[i], top[k], top[j]);
-      b.triangle(bottom[i], bottom[j], bottom[k]);
+  const capOf = (socketLoops: PlateSockets): { all: THREE.Vector2[]; faces: number[][] } => {
+    const capHoles = [...rims.slice(1), ...socketLoops.map((s) => [...s])];
+    return { all: rims[0].concat(...capHoles), faces: THREE.ShapeUtils.triangulateShape(rims[0], capHoles) };
+  };
+  const pushCap = (cap: { all: THREE.Vector2[]; faces: number[][] }, z: number, up: boolean): void => {
+    const { all } = cap;
+    const v = all.map((p) => b.vertex(p.x, p.y, z, 0, 0, up ? 1 : -1));
+    for (const [i, j, k] of cap.faces) {
+      const ccw = (all[j].x - all[i].x) * (all[k].y - all[i].y) - (all[j].y - all[i].y) * (all[k].x - all[i].x) > 0;
+      if (ccw === up) b.triangle(v[i], v[j], v[k]);
+      else b.triangle(v[i], v[k], v[j]);
     }
+  };
+  const byFace: PlateFaceSockets = Array.isArray(sockets)
+    ? { top: sockets, bottom: sockets } : sockets as PlateFaceSockets;
+  const topSockets = byFace.top ?? [];
+  const bottomSockets = byFace.bottom ?? [];
+  const topCap = capOf(topSockets);
+  pushCap(topCap, z1, true);
+  pushCap(bottomSockets === topSockets ? topCap : capOf(bottomSockets), z0, false);
+}
+
+/**
+ * 판 위에 솟은 돌기: 윤곽을 z0에서 z1까지 세운 측벽과 윗모서리 모따기, 윗면을 쌓는다. 밑은 열려 있다 —
+ * 같은 윤곽(같은 점들)을 pushPlate의 윗면 소켓으로 넘겨 판과 한 몸으로 이어야 닫힌 면이 된다.
+ */
+export function pushBoss(b: SolidBuilder, loop: PlateLoop, z0: number, z1: number): void {
+  // 모따기 깊이 한도(두께의 35%)는 돌기 높이 기준으로 본다(prepareLoop는 위·아래 두 모따기를 가정한다).
+  const L = prepareLoop(loop, true, z1 - z0);
+  if (L.depth > 0) {
+    pushBand(b, L, z1, true, z1 - L.depth, false, CHAMFER_NXY, CHAMFER_NZ);
+    pushBand(b, L, z1 - L.depth, false, z0, false, 1, 0);
+  } else {
+    pushBand(b, L, z1, false, z0, false, 1, 0);
   }
+  const rim = L.qx.map((x, i) => new THREE.Vector2(x, L.qy[i]));
+  const top = rim.map((p) => b.vertex(p.x, p.y, z1, 0, 0, 1));
+  for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(rim, [])) {
+    const ccw = (rim[j].x - rim[i].x) * (rim[k].y - rim[i].y) - (rim[j].y - rim[i].y) * (rim[k].x - rim[i].x) > 0;
+    if (ccw) b.triangle(top[i], top[j], top[k]);
+    else b.triangle(top[i], top[k], top[j]);
+  }
+}
+
+/** 판에 파는 둥근 자리 하나(판 로컬 좌표). 보석·샤통이 앉는 카운터보어나 나사 머리 카운터싱크다. */
+export interface PlateSeat {
+  x: number; y: number;
+  /** 자리가 열리는 면. +1이면 윗면(+Z), −1이면 아랫면이다. */
+  side: 1 | -1;
+  /** 자리 반지름(mm). */
+  radius: number;
+  /** 자리 바닥의 z. 앉는 부품의 밑면이 여기에 닿는다. */
+  floor: number;
+  /** 바닥 가운데를 반대쪽 면까지 뚫는 구멍의 반지름(mm). 피벗이나 나사 축부가 지난다. */
+  holeRadius: number;
+}
+
+/** 자리의 관통 구멍이 반대쪽 면으로 나오는 모서리의 모따기 폭(mm). */
+const SEAT_EXIT_CHAMFER = 0.04;
+
+/**
+ * 반지름 radius인 자리의 둘레 다각형이 실제로 닿는 반지름. 자리는 외접 다각형으로 돌리므로(boreLoop와 같은 이유 —
+ * 어디서도 준 반지름보다 좁아지지 않는다) 꼭짓점은 radius보다 조금 바깥에 놓인다.
+ */
+export function seatReach(radius: number): number {
+  return radius / Math.cos(Math.PI / ringSteps(radius));
+}
+
+/**
+ * z0~z1 판에 파는 둥근 자리의 안쪽 면(가장자리 모따기 → 벽 → 바닥 → 관통 구멍 벽 → 반대쪽 모따기)을 쌓고,
+ * 그 자리가 두 면에 내는 구멍 윤곽을 돌려준다. 윤곽은 pushPlate의 면별 소켓으로 넘겨야 닫힌 면이 된다 —
+ * open은 자리가 열리는 면, back은 반대쪽 면의 것이다. chamfer는 자리 가장자리 모따기의 가로 폭이다.
+ */
+export function pushSeat(
+  b: SolidBuilder, seat: PlateSeat, chamfer: number, z0: number, z1: number,
+): { open: THREE.Vector2[]; back: THREE.Vector2[] } {
+  const n = ringSteps(seat.radius);
+  const rp = seatReach(seat.radius);
+  const rh = (seat.holeRadius * rp) / seat.radius;
+  const zOpen = seat.side > 0 ? z1 : z0;
+  const zBack = seat.side > 0 ? z0 : z1;
+  // 모따기가 자리 깊이를 다 먹지 않게 줄인다(벽이 절반 넘게 남는다).
+  const c = Math.min(chamfer, (Math.abs(zOpen - seat.floor) * 0.45) / CHAMFER_SLOPE);
+  const e = Math.min(SEAT_EXIT_CHAMFER, chamfer);
+  // 열린 면에서 반대쪽 면으로 가는 단면. 윗면에서 여는 자리는 이 순서가 곧 "오른쪽이 바깥"이다.
+  const profile: Array<[number, number]> = [
+    [rp + c, zOpen], [rp, zOpen - seat.side * c * CHAMFER_SLOPE], [rp, seat.floor], [rh, seat.floor],
+    [rh, zBack + seat.side * e * CHAMFER_SLOPE], [rh + e, zBack],
+  ];
+  if (seat.side < 0) profile.reverse();
+  // 모따기가 0이면 겹치는 점이 생긴다 — 길이 0인 구간은 뺀다.
+  const distinct = profile.filter((p, i) => i === 0 || p[0] !== profile[i - 1][0] || p[1] !== profile[i - 1][1]);
+  pushRevolved(b, distinct, n, seat.x, seat.y);
+  return { open: circlePoints(rp + c, n, seat.x, seat.y), back: circlePoints(rh + e, n, seat.x, seat.y) };
 }
 
 /** 판 두께에서 정하는 기본 모따기 폭(mm). */

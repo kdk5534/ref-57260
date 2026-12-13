@@ -99,7 +99,7 @@ export function buildShowcase(handle: SceneHandle, variant?: string | null): voi
   // 2) 태엽 배럴 (감김 레벨 왕복 애니메이션)
   const barrel = createBarrel({
     outerRadius: 14, height: 7,
-    material: mats.wheel, springMaterial: mats.mainspring, drumMaterial: mats.drumGlass,
+    material: mats.wheel, springMaterial: mats.mainspring,
     arborMaterial: mats.pinion, ratchetMaterial: mats.ratchet,
   });
   barrel.group.position.set(-20, 30, 0);
@@ -148,7 +148,7 @@ export function buildShowcase(handle: SceneHandle, variant?: string | null): voi
   gongs.group.position.set(-15, -10, 0);
   scene.add(gongs.group);
   for (let i = 0; i < 5; i++) {
-    const hammer = createHammer(6, mats);
+    const hammer = createHammer(6, mats.polishedSteel);
     hammer.position.set(-22 + i * 3.5, -10, 1.5);
     hammer.rotation.z = -0.5;
     scene.add(hammer);

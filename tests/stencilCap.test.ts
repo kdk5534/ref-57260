@@ -61,25 +61,23 @@ describe('collectStencilCapTargets', () => {
 
   const allMeshes = targets.flatMap((t) => t.meshes);
 
-  it('유리 계열(glass·drumGlass)과 투명한 다이아몬드 메시는 포함되지 않는다', () => {
+  it('유리(glass)와 투명한 다이아몬드 메시는 포함되지 않는다', () => {
     for (const mesh of allMeshes) {
       expect(mesh.material).not.toBe(mats.glass);
-      expect(mesh.material).not.toBe(mats.drumGlass);
       expect(mesh.material).not.toBe(mats.diamond);
     }
   });
 
-  it('캡 목록은 유리 계열을 뺀 불투명 슬롯 전부다', () => {
+  it('캡 목록은 유리를 뺀 불투명 슬롯 전부다', () => {
     const caps = cappedMaterials(mats);
     expect(caps).not.toContain(mats.glass);
-    expect(caps).not.toContain(mats.drumGlass);
     expect(caps).not.toContain(mats.diamond);
     expect(caps).toContain(mats.plate);
     expect(caps).toContain(mats.springSteel);
     expect(caps).toContain(mats.mainspring);
   });
 
-  it('noStencilCap 플래그가 붙은 메시(보우·공 튜브·문페이즈 돔·헤어스프링·태엽)는 포함되지 않는다', () => {
+  it('noStencilCap 플래그가 붙은 메시(보우·문페이즈 돔·헤어스프링)는 포함되지 않는다', () => {
     for (const mesh of allMeshes) {
       expect(mesh.userData.noStencilCap).not.toBe(true);
     }

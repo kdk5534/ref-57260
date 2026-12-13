@@ -115,6 +115,10 @@ export const SCREW_SIZES = {
   pivot: { headRadius: 0.5, headHeight: 0.24, shankRadius: 0.22, length: 1.0 },
   /** 샤통 고정 나사. */
   chaton: { headRadius: 0.34, headHeight: 0.16, shankRadius: 0.15, length: 0.6 },
+  /** 래칫 휠을 배럴 아버 보스에 고정하는 나사. */
+  ratchet: { headRadius: 0.36, headHeight: 0.18, shankRadius: 0.16, length: 0.62 },
+  /** 공 블록(힐)을 플레이트에 고정하는 나사. */
+  gongBlock: { headRadius: 0.6, headHeight: 0.32, shankRadius: 0.28, length: 2.4 },
 } as const satisfies Record<string, ScrewDims>;
 
 export type ScrewSize = keyof typeof SCREW_SIZES;

@@ -289,7 +289,7 @@ export interface WatchMaterials {
   leverSteel: FinishedMaterial;     // 레버·랙·요크·점퍼·핑거·해머 팔: 스틸 스트레이트 그레인
   polishedSteel: FinishedMaterial;  // 캠·스네일·컬럼 휠·나사 머리: 미러(블랙) 폴리시
   springSteel: FinishedMaterial;    // 판스프링·리턴 스프링
-  mainspring: FinishedMaterial;     // 태엽(양면 스트립)
+  mainspring: FinishedMaterial;     // 태엽
   gong: FinishedMaterial;           // 차임 공: 폴리시드 스틸 와이어
   bluedSteel: FinishedMaterial;     // 열처리 블루 스틸: 바늘·헤어스프링 등 실물이 파란 부품
   // ── 보석·귀금속 ──
@@ -304,7 +304,6 @@ export interface WatchMaterials {
   whiteGold: FinishedMaterial;      // 케이스: 폴리시드 화이트골드
   dial: FinishedMaterial;           // 다이얼 원판 템플릿: 은색 오팔린(다이얼이 클론해 캔버스 맵을 얹는다)
   glass: FinishedMaterial;          // 사파이어 글라스
-  drumGlass: FinishedMaterial;      // 배럴 투시용 반투명 벽
 }
 
 export interface MaterialOptions {
@@ -357,7 +356,7 @@ export function createMaterials(options: MaterialOptions = {}): WatchMaterials {
     // 미러 폴리시지만 0.1 아래로 내리면 스튜디오 환경광의 어두운 쪽만 비쳐 검은 플라스틱처럼 읽힌다.
     polishedSteel: plain({ color: POLISHED_STEEL, metalness: 1, roughness: 0.14 }),
     springSteel: plain({ color: 0xa3aab4, metalness: 1, roughness: 0.3 }),
-    mainspring: plain({ color: 0x8f96a3, metalness: 0.95, roughness: 0.36, side: THREE.DoubleSide }),
+    mainspring: plain({ color: 0x8f96a3, metalness: 0.95, roughness: 0.36 }),
     gong: plain({ color: POLISHED_STEEL, metalness: 1, roughness: 0.1 }),
     bluedSteel: plain({ color: 0x2541a6, metalness: 1, roughness: 0.16 }),
     ruby: plain({
@@ -387,15 +386,11 @@ export function createMaterials(options: MaterialOptions = {}): WatchMaterials {
       transparent: true, depthWrite: false,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     }, { kind: 'glass', anisotropy: 0, wallRoughness: 0, linePitch: 0, alpha: 0.04 }),
-    drumGlass: plain({
-      color: 0xd8c9a0, metalness: 0.6, roughness: 0.2,
-      transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false,
-    }),
   };
 }
 
-/** 단면으로 자르지 않는 슬롯 — 잘린 사파이어·투시벽은 부자연스럽다. */
-const UNCLIPPED_SLOTS: ReadonlySet<keyof WatchMaterials> = new Set(['glass', 'drumGlass']);
+/** 단면으로 자르지 않는 슬롯 — 잘린 사파이어는 부자연스럽다. */
+const UNCLIPPED_SLOTS: ReadonlySet<keyof WatchMaterials> = new Set(['glass']);
 
 /** 단면 클리핑 대상 재질. 팔레트에서 파생하므로 슬롯이 늘어도 빠지지 않는다. */
 export function clippedMaterials(mats: WatchMaterials): THREE.Material[] {

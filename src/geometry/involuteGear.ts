@@ -135,7 +135,7 @@ function toothOutline(params: GearParams): THREE.Vector2[] {
   return pts;
 }
 
-interface Crossing {
+export interface Crossing {
   /** 스포크 사이 창 윤곽들. */
   windows: THREE.Vector2[][];
   /** 림 쪽 스포크 반폭. */
@@ -146,7 +146,9 @@ interface Crossing {
  * 스포크 사이 창(크로싱). 스포크는 허브 쪽이 넓고 림 쪽이 좁은 곧은 팔이고, 창의 네 모서리는 필렛으로 굴린다.
  * 스포크 s의 중심선은 s × 2π/spokes에 놓인다.
  */
-function crossing(params: GearParams, hubOuter: number, rimInner: number): Crossing {
+export function crossing(
+  params: Pick<GearParams, 'spokes' | 'spokeWidthRatio'>, hubOuter: number, rimInner: number,
+): Crossing {
   const spokes = params.spokes!;
   const sector = (2 * Math.PI) / spokes;
   const spokeHalfAngle = ((params.spokeWidthRatio ?? 0.22) * Math.PI) / spokes;

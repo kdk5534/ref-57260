@@ -1,10 +1,11 @@
-// 기어·판재 부품 지오메트리의 워터타이트성·면 방향·치수 계약(피치·이끝·이뿌리·위상·외곽) 검증
+// 기어·판재 부품·브릿지·플레이트 지오메트리의 워터타이트성·면 방향·치수 계약(피치·이끝·이뿌리·위상·외곽·자리) 검증
 import { describe, it, expect, afterEach } from 'vitest';
 import * as THREE from 'three';
 import { createGearGeometry, createPinionGeometry, gearInfo, type GearParams } from '../src/geometry/involuteGear';
 import {
-  createFlatPartGeometry, eyeArmShape, setPartDetail, PIVOT_EYE_RADIUS, PIVOT_HOLE_RADIUS,
+  createFlatPartGeometry, eyeArmShape, setPartDetail, PIVOT_EYE_RADIUS, PIVOT_HOLE_RADIUS, type PlateSeat,
 } from '../src/geometry/flatPart';
+import { createBridgeGeometry, createMainPlateGeometry, bridgeFaceOffset } from '../src/geometry/parts';
 import { SCREW_SIZES } from '../src/geometry/hardware';
 import { createMaterials } from '../src/scene/materials';
 import { createMovement } from '../src/movement/assembly';
@@ -313,6 +314,114 @@ describe('판재 부품 압출', () => {
   });
 });
 
+describe('브릿지·메인 플레이트', () => {
+  afterEach(() => setPartDetail(1));
+
+  const outline: Array<[number, number]> = [[-8, -4], [0, -5], [8, -4], [9, 3], [0, 6], [-9, 3]];
+  /** 위에서 판 보석 자리(샤통 지름), 아래에서 판 나사 자리, 외곽에 바짝 붙은 자리. */
+  const seats: PlateSeat[] = [
+    { x: -3, y: 0, side: 1, radius: 2.1, floor: 0.9, holeRadius: 0.9 },
+    { x: 4, y: 1, side: -1, radius: 0.82, floor: -1.1, holeRadius: 0.38 },
+    { x: 0, y: -3.9, side: 1, radius: 0.82, floor: 1.1, holeRadius: 0.38 },
+  ];
+  const hitZ = (geo: THREE.BufferGeometry, x: number, y: number, from: 1 | -1): number | null => {
+    const raycaster = new THREE.Raycaster(new THREE.Vector3(x, y, from * 10), new THREE.Vector3(0, 0, -from));
+    const hit = raycaster.intersectObject(new THREE.Mesh(geo, new THREE.MeshBasicMaterial()))[0];
+    return hit ? hit.point.z : null;
+  };
+
+  for (const detail of [1, 0.5]) {
+    it(`구멍·양면 자리가 섞여도 워터타이트이고 면이 바깥을 향한다 (품질 배율 ${detail})`, () => {
+      setPartDetail(detail);
+      const bridge = createBridgeGeometry({ outline, thickness: 2, holes: [{ x: 5, y: -2, r: 1 }], seats });
+      const plate = createMainPlateGeometry(12, 1.6, [{ x: 0, y: 0, r: 4 }, { x: 7, y: 0, r: 2.5 }], [
+        { x: -8, y: 0, side: 1, radius: 0.97, floor: 0.55, holeRadius: 0.44 },
+        { x: 0, y: 8, side: -1, radius: 0.97, floor: -0.55, holeRadius: 0.44 },
+      ]);
+      for (const geo of [bridge, plate]) {
+        expect(boundaryEdgeCount(geo)).toBe(0);
+        expect(flippedNormalCount(geo)).toBe(0);
+        expect(signedVolume(geo)).toBeGreaterThan(0);
+      }
+    });
+  }
+
+  it('브릿지: 면은 ±bridgeFaceOffset에 있고, 평면의 가장자리가 외곽선이며 측벽은 앙글라주 폭만큼 바깥에 선다', () => {
+    const t = 2;
+    const geo = createBridgeGeometry({ outline: [[-5, -3], [5, -3], [5, 3], [-5, 3]], thickness: t, rounded: false });
+    geo.computeBoundingBox();
+    const face = bridgeFaceOffset(t);
+    expect(geo.boundingBox!.max.toArray().map((v) => +v.toFixed(5))).toEqual([5 + 0.22 * t, 3 + 0.22 * t, +face.toFixed(5)]);
+    expect(geo.boundingBox!.min.toArray().map((v) => +v.toFixed(5))).toEqual([-5 - 0.22 * t, -3 - 0.22 * t, -face.toFixed(5)]);
+    // 외곽선 안쪽은 평면, 바깥쪽은 앙글라주 빗면이다.
+    expect(hitZ(geo, 4.95, 0, 1)).toBeCloseTo(face, 6);
+    expect(hitZ(geo, 5.2, 0, 1)!).toBeLessThan(face - 0.2);
+    // 앙글라주 법선은 마감 셰이더의 무늬 임계(|n.z| 0.55)보다 누워 있어 폴리시로 칠해진다.
+    const nor = geo.getAttribute('normal');
+    let anglage = 0;
+    for (let i = 0; i < nor.count; i++) {
+      const nz = Math.abs(nor.getZ(i));
+      if (nz > 1e-6 && nz < 0.999) {
+        expect(nz).toBeLessThan(0.55);
+        anglage++;
+      }
+    }
+    expect(anglage).toBeGreaterThan(0);
+  });
+
+  it('자리는 한쪽 면에서만 파이고 바닥이 남으며, 바닥 가운데 구멍은 판을 관통한다', () => {
+    const geo = createBridgeGeometry({ outline, thickness: 2, seats });
+    const face = bridgeFaceOffset(2);
+    const [jewel, screw] = seats;
+    // 위에서 판 자리: 위에서 보면 바닥, 아래에서 보면 구멍 밖은 아랫면 그대로다.
+    expect(hitZ(geo, jewel.x + 1.5, jewel.y, 1)).toBeCloseTo(jewel.floor, 6);
+    expect(hitZ(geo, jewel.x + 1.5, jewel.y, -1)).toBeCloseTo(-face, 6);
+    expect(hitZ(geo, jewel.x, jewel.y, 1)).toBeNull();
+    // 자리와 구멍은 어디서도 준 반지름보다 좁지 않다(외접 다각형).
+    for (let k = 0; k < 24; k++) {
+      const a = (k / 24) * Math.PI * 2;
+      expect(hitZ(geo, jewel.x + (jewel.radius - 1e-3) * Math.cos(a), jewel.y + (jewel.radius - 1e-3) * Math.sin(a), 1))
+        .toBeCloseTo(jewel.floor, 6);
+      expect(hitZ(geo, jewel.x + (jewel.holeRadius - 1e-3) * Math.cos(a), jewel.y + (jewel.holeRadius - 1e-3) * Math.sin(a), 1))
+        .toBeNull();
+    }
+    // 아래에서 판 자리
+    expect(hitZ(geo, screw.x + 0.6, screw.y, -1)).toBeCloseTo(screw.floor, 6);
+    expect(hitZ(geo, screw.x + 0.6, screw.y, 1)).toBeCloseTo(face, 6);
+    expect(hitZ(geo, screw.x, screw.y, -1)).toBeNull();
+  });
+
+  it('얇은 벽: 구멍끼리, 구멍과 자리, 자리와 외곽이 바짝 붙어도 모따기를 줄여 캡이 깨지지 않는다', () => {
+    for (const detail of [1, 0.5]) {
+      setPartDetail(detail);
+      // 컷아웃 사이 살 0.2mm, 컷아웃에서 0.06mm 떨어진 자리, 외곽에서 0.1mm 떨어진 자리
+      const plate = createMainPlateGeometry(12, 1.6, [{ x: -3.1, y: 0, r: 3 }, { x: 3.1, y: 0, r: 3 }], [
+        { x: 0, y: 4.2, side: 1, radius: 0.97, floor: 0.55, holeRadius: 0.44 },
+        { x: 0, y: -10.93, side: -1, radius: 0.97, floor: -0.55, holeRadius: 0.44 },
+        { x: 7.1, y: 0, side: 1, radius: 0.94, floor: 0.55, holeRadius: 0.44 },
+      ]);
+      expect(boundaryEdgeCount(plate)).toBe(0);
+      expect(flippedNormalCount(plate)).toBe(0);
+      expect(signedVolume(plate)).toBeGreaterThan(0);
+      // 두 컷아웃 사이의 얇은 살에도 평면이 남아 있다.
+      expect(hitZ(plate, 0, 0, 1)).toBeCloseTo(0.8, 6);
+    }
+  });
+
+  it('메인 플레이트: 외곽 반지름과 두께가 그대로이고 컷아웃은 관통한다', () => {
+    const geo = createMainPlateGeometry(36, 1.6, [{ x: 0, y: 0, r: 15 }, { x: 0, y: 25, r: 9 }]);
+    geo.computeBoundingBox();
+    expect(radialRange(geo).max).toBeCloseTo(36, 5);
+    expect(geo.boundingBox!.max.z).toBeCloseTo(0.8, 6);
+    expect(geo.boundingBox!.min.z).toBeCloseTo(-0.8, 6);
+    expect(hitZ(geo, 0, 14.9, 1)).toBeNull();
+    expect(hitZ(geo, 0, 25, 1)).toBeNull();
+    // 두 컷아웃 사이의 살(폭 1mm)과 외곽 테두리
+    expect(hitZ(geo, 0, 15.5, 1)).toBeCloseTo(0.8, 6);
+    expect(hitZ(geo, 30, 0, 1)).toBeCloseTo(0.8, 6);
+  });
+});
+
 describe('무브먼트에 조립된 기어·판재 부품', () => {
   afterEach(() => setPartDetail(1));
 
@@ -343,6 +452,22 @@ describe('무브먼트에 조립된 기어·판재 부품', () => {
       });
       expect(offenders).toEqual([]);
       expect(seen.size).toBeGreaterThan(120);
+    });
+
+    it(`플레이트 2장과 브릿지 5개가 자리를 판 채로 워터타이트이고 면이 바깥을 향한다 (품질 배율 ${detail})`, () => {
+      const movement = createMovement(createMaterials(), { partDetail: detail });
+      const ids = ['frontPlate', 'backPlate', 'barrelBridge', 'trainBridge', 'tourbillonCock', 'strikingBridge', 'chronoBridge'];
+      const offenders: string[] = [];
+      for (const id of ids) {
+        const { geometry } = movement.parts.find((p) => p.id === id)!.object as THREE.Mesh;
+        const boundary = boundaryEdgeCount(geometry);
+        const flipped = flippedNormalCount(geometry);
+        const volume = signedVolume(geometry);
+        if (boundary > 0 || flipped > 0 || !(volume > 0)) {
+          offenders.push(`${id}: 경계 간선 ${boundary}, 뒤집힌 법선 ${flipped}, 부피 ${volume.toFixed(4)}`);
+        }
+      }
+      expect(offenders).toEqual([]);
     });
   }
 });

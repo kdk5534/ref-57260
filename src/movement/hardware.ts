@@ -8,6 +8,7 @@ import {
   createPinGeometry, createPillarGeometry, createStudGeometry, createWasherGeometry,
   type ScrewSize,
 } from '../geometry/hardware';
+import type { PlateSeat } from '../geometry/flatPart';
 import type { HardwareSpec, ArborSpec, JewelSetting, GroupId, Axis } from './modules/hardware';
 
 export type HardwareKind = 'screw' | 'jewel' | 'chaton' | 'arbor' | 'steadyPin' | 'pillar' | 'stud' | 'washer';
@@ -20,6 +21,13 @@ export const CHATON_SCREW_MIN_RADIUS = 1.4;
 const SCREW_PULL_OUT = 1.5;
 /** 좌표 비교 단위(mm). 이보다 가까운 좌표는 같은 자리로 본다. */
 const COORD_STEP = 0.01;
+
+/** 자리(카운터보어·관통 구멍)와 거기 앉는 하드웨어 사이의 반지름 틈(mm). 맞닿은 면이 겹쳐 보이지 않는 값. */
+const SEAT_FIT_CLEARANCE = 0.02;
+/** 보석 자리 바닥에 뚫는 관통 구멍의 반지름(보석 반지름 대비). 오일 싱크(0.58)가 구멍으로 다 보인다. */
+const SEAT_HOLE_RATIO = 0.62;
+/** 관통 구멍과 그 안을 지나는 아버 몸통 사이의 반지름 틈(mm). */
+const SEAT_ARBOR_CLEARANCE = 0.1;
 
 const q = (v: number): number => Math.round(v / COORD_STEP);
 
@@ -53,6 +61,8 @@ export interface ResolvedHardware {
   scale: number;
   /** 분해 뷰에서 축 방향으로 더 빠지는 거리(mm). 나사만 0이 아니다. */
   pullOut: number;
+  /** 머리 절반이 owner 면 아래 자리에 묻히는 나사인지(나사만). */
+  sunk?: boolean;
 }
 
 /** 배치가 끝난 하드웨어 인스턴스. mesh의 index번째 인스턴스가 이 부품이다. */
@@ -262,7 +272,7 @@ export function resolveHardware(
         // 묻힌 나사는 머리 높이의 절반만 표면 위로 남긴다(홈 바닥이 표면보다 위에 있어야 홈이 그대로 보인다).
         const seat = new THREE.Vector3(s.x, s.y, s.z).addScaledVector(axis, s.sunk ? -dims.headHeight / 2 : 0);
         const owner = partOf(s.owner);
-        out.push(screwAt(seat, axis, s.size, owner, owner, groupOf(s), s.material ?? 'polishedSteel'));
+        out.push({ ...screwAt(seat, axis, s.size, owner, owner, groupOf(s), s.material ?? 'polishedSteel'), sunk: s.sunk });
         break;
       }
       case 'steadyPin':
@@ -327,6 +337,45 @@ function screwAt(
 }
 
 /**
+ * 판(플레이트·브릿지) partId에 박힌 하드웨어가 앉을 자리를 판 로컬 좌표로 뽑는다. zCenter는 판 두께 중심의 z다.
+ * - 그 판에 mount된 보석: 샤통이 있으면 샤통, 없으면 스톤 지름의 카운터보어. 바닥은 스톤 밑면이고, 바닥 가운데를
+ *   피벗 구멍(그 축의 아버 몸통이 지나면 그 굵기에 맞춘다)으로 뚫는다. 판 중심면에서 보석이 놓인 쪽 면으로 연다.
+ * - 그 판이 owner인 묻힌(sunk) 나사: 머리 지름의 카운터싱크. 바닥은 머리 밑면이고 축부 구멍이 판을 관통한다.
+ */
+export function plateSeats(resolved: readonly ResolvedHardware[], partId: string, zCenter: number): PlateSeat[] {
+  const seats = new Map<string, PlateSeat>();
+  for (const h of resolved) {
+    if ((h.kind === 'jewel' || h.kind === 'chaton') && h.mount.id === partId) {
+      const { x, y, z } = h.position;
+      const side = z >= zCenter ? 1 : -1;
+      const arbor = resolved.find((a) => a.kind === 'arbor' && q(a.position.x) === q(x) && q(a.position.y) === q(y)
+        && Math.abs(a.position.z - z) <= a.length / 2 + COORD_STEP);
+      const key = `${q(x)},${q(y)},${q(z)}`;
+      const radius = h.diameter / 2 + SEAT_FIT_CLEARANCE;
+      const prev = seats.get(key);
+      // 보석과 샤통이 같은 자리에 앉는다 — 큰 쪽(샤통) 지름으로 판다.
+      if (prev) prev.radius = Math.max(prev.radius, radius);
+      else {
+        seats.set(key, {
+          x, y, side, radius,
+          floor: z - zCenter - side * JEWEL_PROPORTIONS.halfThickness * h.scale,
+          holeRadius: Math.max(SEAT_HOLE_RATIO * h.scale, arbor ? arbor.diameter / 2 + SEAT_ARBOR_CLEARANCE : 0),
+        });
+      }
+    } else if (h.kind === 'screw' && h.sunk && h.owner.id === partId) {
+      const dims = SCREW_SIZES[h.screwSize!];
+      seats.set(`${q(h.position.x)},${q(h.position.y)},${q(h.position.z)}`, {
+        x: h.position.x, y: h.position.y, side: h.axis.z > 0 ? 1 : -1,
+        radius: dims.headRadius + SEAT_FIT_CLEARANCE,
+        floor: h.position.z - zCenter,
+        holeRadius: dims.shankRadius + SEAT_FIT_CLEARANCE,
+      });
+    }
+  }
+  return [...seats.values()];
+}
+
+/**
  * 하드웨어 배치 세트 하나. 스펙의 좌표는 group의 로컬 좌표다.
  * 정적 세트의 group은 무브먼트 그룹에, 로컬 세트의 group은 움직이는 부모 오브젝트에 붙는다.
  */
@@ -368,6 +417,8 @@ export class HardwareRegistry {
   private readonly geometries = new Map<string, THREE.BufferGeometry>();
   private readonly placements: Placement[] = [];
   private readonly itemsByMesh = new Map<THREE.Object3D, HardwareItem[]>();
+  /** build()가 풀어 낸 정적 세트의 인스턴스 목록(자리 유도용). */
+  private staticResolved: ResolvedHardware[] = [];
 
   constructor(
     private readonly mats: WatchMaterials,
@@ -404,7 +455,9 @@ export class HardwareRegistry {
 
     for (const set of this.sets) {
       const groups = new Map<string, ResolvedHardware[]>();
-      for (const r of resolveHardware(set.specs, partOf)) {
+      const resolved = resolveHardware(set.specs, partOf);
+      if (set === this.staticSet) this.staticResolved = resolved;
+      for (const r of resolved) {
         const key = `${r.kind}|${r.geometryKey}|${r.material}|${r.groupId}`;
         const list = groups.get(key) ?? [];
         list.push(r);
@@ -443,6 +496,14 @@ export class HardwareRegistry {
         this.batches.push({ mesh, kind: first.kind, groupId: first.groupId });
       }
     }
+  }
+
+  /**
+   * build() 이후: 판(플레이트·브릿지) partId에 박힌 하드웨어가 앉을 자리(판 로컬 좌표). zCenter는 판 두께 중심의 z다.
+   * 판 형상은 이 자리를 파야 하므로 build() 뒤에 만든다.
+   */
+  seatsOf(partId: string, zCenter: number): PlateSeat[] {
+    return plateSeats(this.staticResolved, partId, zCenter);
   }
 
   /** 레이캐스트 결과(object, instanceId)에 해당하는 하드웨어 인스턴스. 하드웨어가 아니면 undefined. */

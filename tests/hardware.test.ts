@@ -4,11 +4,11 @@ import * as THREE from 'three';
 import { createMaterials } from '../src/scene/materials';
 import { createMovement, type PartEntry } from '../src/movement/assembly';
 import {
-  HardwareRegistry, resolveHardware, jewelSeatZ, CHATON_MIN_RADIUS, CHATON_SCREW_MIN_RADIUS,
+  HardwareRegistry, resolveHardware, plateSeats, jewelSeatZ, CHATON_MIN_RADIUS, CHATON_SCREW_MIN_RADIUS,
   type HardwareItem, type ResolvedHardware,
 } from '../src/movement/hardware';
 import { arborJewels, pivotScrews, type HardwareSpec } from '../src/movement/modules/hardware';
-import { SCREW_SIZES, CHATON_PROPORTIONS } from '../src/geometry/hardware';
+import { SCREW_SIZES, CHATON_PROPORTIONS, JEWEL_PROPORTIONS } from '../src/geometry/hardware';
 import { GroupSoloController } from '../src/interaction/groupSolo';
 import { hardwareName, hardwareDescription } from '../src/i18n/hardware';
 
@@ -315,6 +315,52 @@ describe('resolveHardware — 샤통과 나사 자리', () => {
   });
 });
 
+describe('plateSeats — 판에 파는 자리', () => {
+  const wheel = fakePart('wheel', 'A');
+  const bridge = fakePart('bridge', 'base');
+
+  it('판에 mount된 보석은 스톤(샤통이 있으면 샤통) 지름의 자리가 되고, 바닥은 스톤 밑면이다', () => {
+    const out = resolve([
+      // 아버 아래 끝이 브릿지 아랫면(z 0 − 1)에서 0.1r 안쪽에 박힌다. 아버 몸통이 구멍을 지난다.
+      { kind: 'arbor', owner: 'wheel', x: 3, y: 4, zTop: 6, zBottom: -0.85, r: 1.5, arborRadius: 1.2, bottom: { mount: 'bridge' } },
+      // 윗면에 박힌 작은 보석(샤통 없음). 이 축에는 아버가 없다.
+      { kind: 'jewel', owner: 'wheel', x: -5, y: 0, z: 0.9, r: 1.0, mount: 'bridge' },
+      // 다른 부품에 박힌 보석은 이 판의 자리가 아니다.
+      { kind: 'jewel', owner: 'wheel', x: 9, y: 9, z: 0.9, r: 1.0 },
+    ], wheel, bridge);
+    const seats = plateSeats(out, 'bridge', 0).sort((a, b) => a.x - b.x);
+    expect(seats).toHaveLength(2);
+    const [small, big] = seats;
+    expect(small).toMatchObject({ x: -5, y: 0, side: 1 });
+    expect(small.radius).toBeCloseTo(1.0 + 0.02, 9);
+    expect(small.floor).toBeCloseTo(0.9 - JEWEL_PROPORTIONS.halfThickness, 9);
+    expect(small.holeRadius).toBeCloseTo(0.62, 9);
+    expect(big).toMatchObject({ x: 3, y: 4, side: -1 });
+    expect(big.radius).toBeCloseTo(CHATON_PROPORTIONS.outerRadius * 1.5 + 0.02, 9);
+    expect(big.floor).toBeCloseTo(-0.85 + JEWEL_PROPORTIONS.halfThickness * 1.5, 9);
+    // 구멍은 아버 몸통(1.2)이 지나갈 만큼 넓고, 스톤(1.5)보다 좁아 바닥이 남는다.
+    expect(big.holeRadius).toBeCloseTo(1.3, 9);
+    expect(big.holeRadius).toBeLessThan(1.5);
+  });
+
+  it('판이 owner인 묻힌 나사는 머리 지름의 자리가 되고, 묻히지 않은 나사는 자리가 없다', () => {
+    const out = resolve([
+      { kind: 'screw', owner: 'bridge', size: 'bridge', x: 1, y: 2, z: 5, sunk: true },
+      { kind: 'screw', owner: 'bridge', size: 'plate', x: 3, y: 2, z: 3, sunk: true, back: true },
+      { kind: 'screw', owner: 'bridge', size: 'bridge', x: 5, y: 2, z: 5 },
+      { kind: 'screw', owner: 'wheel', size: 'bridge', x: 7, y: 2, z: 5, sunk: true },
+    ], wheel, bridge);
+    const seats = plateSeats(out, 'bridge', 4).sort((a, b) => a.x - b.x);
+    expect(seats).toHaveLength(2);
+    expect(seats[0]).toMatchObject({ x: 1, y: 2, side: 1 });
+    expect(seats[0].radius).toBeCloseTo(SCREW_SIZES.bridge.headRadius + 0.02, 9);
+    expect(seats[0].floor).toBeCloseTo(1 - SCREW_SIZES.bridge.headHeight / 2, 9);
+    expect(seats[0].holeRadius).toBeCloseTo(SCREW_SIZES.bridge.shankRadius + 0.02, 9);
+    expect(seats[1]).toMatchObject({ x: 3, y: 2, side: -1 });
+    expect(seats[1].floor).toBeCloseTo(-1 + SCREW_SIZES.plate.headHeight / 2, 9);
+  });
+});
+
 describe('모듈 배치 헬퍼', () => {
   it('arborJewels는 축마다 owner id를 단 아버 스펙을 만든다', () => {
     const specs = arborJewels({ wheelA: { x: 1, y: 2 }, wheelB: { x: 3, y: 4 } }, 5, 3, { r: 0.7 });
@@ -537,11 +583,11 @@ describe('무브먼트의 하드웨어 배치', () => {
     expect(chatons).toEqual(big);
   });
 
-  it('플레이트·브릿지 나사는 owner 면에 반쯤 묻히고 머리 전체가 그 면 위에 올라앉는다', () => {
+  it('플레이트·브릿지 나사는 owner에 파인 카운터싱크에 머리 절반이 묻혀 앉는다', () => {
     const raycaster = new THREE.Raycaster();
     const offenders: string[] = [];
     const screws = hardware.items.filter((i) => i.screwSize === 'plate' || i.screwSize === 'bridge');
-    expect(screws.length).toBe(16 + 18);
+    expect(screws.length).toBe(16 + 16);
     for (const item of screws) {
       const dims = SCREW_SIZES[item.screwSize!];
       const axis = instanceAxis(item);
@@ -549,18 +595,72 @@ describe('무브먼트의 하드웨어 배치', () => {
       const surface = instancePosition(item).addScaledVector(axis, dims.headHeight / 2);
       const u = new THREE.Vector3(1, 0, 0);
       const v = new THREE.Vector3().crossVectors(axis, u);
-      const probes: Array<[number, number]> = [[0, 0]];
-      for (let k = 0; k < 8; k++) {
-        const a = (k / 8) * Math.PI * 2;
-        probes.push([dims.headRadius * Math.cos(a), dims.headRadius * Math.sin(a)]);
-      }
-      for (const [du, dv] of probes) {
+      /** 표면 위 3mm에서 축을 따라 내려다본 owner까지의 거리(없으면 null). */
+      const depthAt = (du: number, dv: number): number | null => {
         const origin = surface.clone().addScaledVector(u, du).addScaledVector(v, dv).addScaledVector(axis, 3);
         raycaster.set(origin, axis.clone().negate());
         const hit = raycaster.intersectObject(item.owner.object, true)[0];
-        if (!hit || Math.abs(hit.distance - 3) > 0.02) {
-          offenders.push(`${item.owner.id}@${at(item)} (${du.toFixed(2)},${dv.toFixed(2)}): ${hit ? hit.distance.toFixed(3) : '빗나감'}`);
-        }
+        return hit ? hit.distance - 3 : null;
+      };
+      const report = (what: string, got: number | null): void => {
+        offenders.push(`${item.owner.id}@${at(item)} ${what}: ${got === null ? '빗나감' : got.toFixed(3)}`);
+      };
+      // 가운데는 축부가 지나는 관통 구멍이다.
+      const center = depthAt(0, 0);
+      if (center !== null) report('가운데(구멍이어야 한다)', center);
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        // 머리 밑(축부 구멍 밖 ~ 머리 가장자리)은 살이 비어 있고, 머리 높이의 절반 깊이에 바닥이 남아 있다.
+        const under = (dims.shankRadius + dims.headRadius) / 2;
+        const floor = depthAt(under * Math.cos(a), under * Math.sin(a));
+        if (floor === null || Math.abs(floor - dims.headHeight / 2) > 0.02) report('자리 바닥', floor);
+        // 자리 둘레에는 표면이 그대로 남아 있다(자리가 가장자리 모따기와 겹치지 않는다).
+        const around = dims.headRadius + 0.12;
+        const face = depthAt(around * Math.cos(a), around * Math.sin(a));
+        if (face === null || Math.abs(face) > 0.02) report('자리 둘레 면', face);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it('브릿지에 박힌 보석·샤통은 그 브릿지에 파인 자리에 앉고, 자리 바닥에는 피벗 구멍만 뚫려 있다', () => {
+    const raycaster = new THREE.Raycaster();
+    const offenders: string[] = [];
+    const seated = hardware.items.filter((i) => i.kind === 'jewel' && i.mount !== i.owner);
+    // 트레인 브릿지 3 + 배럴 브릿지 6(배럴 2·표시 휠 3·문 디스크 1) + 타격 브릿지 1 + 크로노그래프 브릿지 3
+    expect(seated.length).toBe(13);
+    for (const item of seated) {
+      const c = instancePosition(item);
+      const r = item.diameter / 2;
+      const chaton = hardware.items.some((i) => i.kind === 'chaton' && instancePosition(i).distanceTo(c) < 1e-6);
+      const outer = chaton ? CHATON_PROPORTIONS.outerRadius * r : r;
+      const plate = item.mount.object as THREE.Mesh;
+      plate.geometry.computeBoundingBox();
+      // 보석은 판 중심면에서 자기 쪽 면에 박힌다.
+      const side = c.z > plate.position.z ? 1 : -1;
+      const faceZ = plate.position.z + side * plate.geometry.boundingBox!.max.z;
+      /** 그 면 밖 3mm에서 판을 내려다봤을 때 처음 닿는 z(없으면 null). */
+      const hitZ = (rho: number, a: number): number | null => {
+        raycaster.set(
+          new THREE.Vector3(c.x + rho * Math.cos(a), c.y + rho * Math.sin(a), faceZ + side * 3),
+          new THREE.Vector3(0, 0, -side),
+        );
+        const hit = raycaster.intersectObject(plate, false)[0];
+        return hit ? hit.point.z : null;
+      };
+      const report = (what: string, got: number | null): void => {
+        offenders.push(`${item.mount.id}←${item.owner.id} ${what}: ${got === null ? '빗나감' : got.toFixed(3)}`);
+      };
+      const center = hitZ(0, 0);
+      if (center !== null) report('가운데(피벗 구멍이어야 한다)', center);
+      // 스톤 밑면이 닿는 높이. 자리의 살은 여기까지 비어 있고 바닥은 남아 있다.
+      const floorZ = c.z - side * JEWEL_PROPORTIONS.halfThickness * r;
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        const floor = hitZ(outer * 0.9, a);
+        if (floor === null || Math.abs(floor - floorZ) > 0.02) report(`자리 바닥(${floorZ.toFixed(3)})`, floor);
+        const face = hitZ(outer + 0.15, a);
+        if (face === null || Math.abs(face - faceZ) > 0.02) report(`자리 둘레 면(${faceZ.toFixed(3)})`, face);
       }
     }
     expect(offenders).toEqual([]);
@@ -575,7 +675,8 @@ describe('무브먼트의 하드웨어 배치', () => {
     for (const item of screws) {
       const axis = instanceAxis(item);
       const surface = instancePosition(item);
-      const u = new THREE.Vector3(1, 0, 0);
+      // 해머 피벗 나사는 축이 누워 있다 — 축에 수직인 기준을 고른다.
+      const u = Math.abs(axis.z) > 0.5 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1);
       const v = new THREE.Vector3().crossVectors(axis, u);
       // 가운데는 축부가 지나는 피벗 구멍이다. 머리 밑면이 닿는 고리(구멍 밖 ~ 머리 가장자리)를 두 바퀴로 본다.
       const probes: Array<[number, number]> = [];
@@ -586,10 +687,11 @@ describe('무브먼트의 하드웨어 배치', () => {
         }
       }
       for (const [du, dv] of probes) {
-        const origin = surface.clone().addScaledVector(u, du).addScaledVector(v, dv).addScaledVector(axis, 3);
+        // 해머는 3.3mm 간격으로 나란히 서 있다 — 옆 해머 속에서 출발하지 않게 1mm 위에서 쏜다.
+        const origin = surface.clone().addScaledVector(u, du).addScaledVector(v, dv).addScaledVector(axis, 1);
         raycaster.set(origin, axis.clone().negate());
         const hit = raycaster.intersectObject(item.owner.object, true)[0];
-        if (!hit || Math.abs(hit.distance - 3) > 0.02) {
+        if (!hit || Math.abs(hit.distance - 1) > 0.02) {
           offenders.push(`${item.owner.id}@${at(item)} (${du.toFixed(2)},${dv.toFixed(2)}): ${hit ? hit.distance.toFixed(3) : '빗나감'}`);
         }
       }
@@ -694,14 +796,18 @@ describe('무브먼트의 하드웨어 배치', () => {
     ]);
     expect(mountOf('thirdWheel', (z) => z < -9)).toEqual(['chaton:trainBridge', 'jewel:trainBridge']);
     expect(mountOf('fourthWheel', (z) => z < -9)).toEqual(['chaton:trainBridge', 'jewel:trainBridge']);
-    expect(new Set(mountOf('barrelA', () => true))).toEqual(new Set(['chaton:barrelBridge', 'jewel:barrelBridge', 'screw:barrelBridge']));
+    // 배럴에는 아버 보스에 래칫 휠을 고정하는 래칫 나사(owner·mount 모두 배럴)도 딸려 있다.
+    expect(new Set(mountOf('barrelA', () => true))).toEqual(
+      new Set(['chaton:barrelBridge', 'jewel:barrelBridge', 'screw:barrelBridge', 'screw:barrelA']),
+    );
     expect(new Set(mountOf('strikingBarrel', () => true))).toEqual(
-      new Set(['chaton:strikingBridge', 'jewel:strikingBridge', 'screw:strikingBridge']),
+      new Set(['chaton:strikingBridge', 'jewel:strikingBridge', 'screw:strikingBridge', 'screw:strikingBarrel']),
     );
     expect(mountOf('dayWheel', (z) => z < 10.5)).toEqual(['jewel:barrelBridge']);
     expect(mountOf('hebrewWheel', (z) => z < 10.5)).toEqual(['jewel:barrelBridge']);
     expect(mountOf('moonDisc', (z) => z < 10.5)).toEqual(['jewel:barrelBridge']);
-    expect(mountOf('columnWheel0', () => true)).toEqual(['jewel:chronoBridge']);
+    // 컬럼 휠: 브릿지 쪽 보석 1 + 밑에서 받치는 숄더 나사 1(owner·mount 모두 컬럼 휠).
+    expect(mountOf('columnWheel0', () => true)).toEqual(['jewel:chronoBridge', 'screw:columnWheel0']);
     // 받쳐 줄 면이 없는 끝(센터 휠 위 끝)은 owner를 따른다.
     expect(mountOf('centerWheel', (z) => z > 0)).toEqual(['chaton:centerWheel', 'jewel:centerWheel']);
   });

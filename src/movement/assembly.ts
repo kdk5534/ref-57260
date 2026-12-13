@@ -8,8 +8,8 @@ import { createBarrel, BarrelAssembly } from '../geometry/mainspring';
 import { createTourbillon, TourbillonHandle } from '../geometry/tourbillon';
 import {
   createBridgeGeometry, bridgeFaceOffset, createMainPlateGeometry,
-  createHammer, createGongs, createColumnWheel, createCrown, createCaseBand,
-  createBezel, createSapphire, createBow,
+  createHammer, hammerEyeHalfThickness, createGongs, createColumnWheel, columnWheelSeatFloor,
+  createCrown, createCaseBand, createBezel, createSapphire, createBow,
 } from '../geometry/parts';
 import { buildMotionWorks, MotionWorksHandle } from './modules/motionWorks';
 import { buildKeylessWorks, KeylessHandle, ClickSpec } from './modules/keyless';
@@ -24,7 +24,7 @@ import { buildAlarm, AlarmHandle } from './modules/alarm';
 import { buildPowerReserve, PowerReserveHandle } from './modules/powerReserve';
 import { DEFAULT_OWNER_CITY } from '../core/cities';
 import { HardwareRegistry, jewelSeatZ } from './hardware';
-import { arborBore, DISPLAY_JEWEL_RADIUS } from './modules/hardware';
+import { arborBore, DISPLAY_JEWEL_RADIUS, type ScrewSpec } from './modules/hardware';
 
 export interface PartEntry {
   id: string;
@@ -131,17 +131,32 @@ const M = 0.9;
 const CENTER_ARBOR_RADIUS = 0.9;
 /** 3번·4번 휠 아버의 보석 반지름(mm). */
 const TRAIN_JEWEL_RADIUS = 1.2;
+/** 트윈 배럴 아버 위 끝을 받는 배럴 브릿지 보석의 반지름(mm). */
+const BARREL_JEWEL_RADIUS = 1.6;
+/** 타격 배럴 아버 위 끝을 받는 타격 브릿지 보석의 반지름(mm). */
+const STRIKING_JEWEL_RADIUS = 1.5;
+/** 알람 배럴 아버 위 끝 보석의 중심 z(mm). 받쳐 줄 브릿지가 아직 없다. */
+const ALARM_JEWEL_Z = -3.4;
 
 /** 무브먼트 반지름 (mm). */
 const MOVEMENT_R = 36;
+/** 타격 해머의 길이(피벗에서 머리 중심까지, mm). */
+const HAMMER_LENGTH = 9;
+/** 컬럼 휠의 반지름(래칫 이끝, mm). */
+const COLUMN_WHEEL_RADIUS = 3.5;
+/** 컬럼 휠 아버의 보석 반지름(mm). */
+const COLUMN_JEWEL_RADIUS = 1.1;
 
 /** 브릿지 나사 중심이 브릿지 외곽 변에서 떨어지는 거리(mm). 나사 머리 반지름 0.8 + 여유. */
 const BRIDGE_SCREW_CLEARANCE = 1.25;
 
 /** 플레이트 둘레 나사가 놓이는 반지름(mm). */
 const PLATE_SCREW_RADIUS = 34;
-/** 플레이트 나사 중심이 스켈레톤 컷아웃 가장자리에서 떨어지는 거리(mm). 나사 머리 반지름 0.95 + 여유. */
-const PLATE_SCREW_CLEARANCE = 1.25;
+/**
+ * 플레이트 나사 중심이 스켈레톤 컷아웃 가장자리에서 떨어지는 거리(mm). 나사 머리 반지름 0.95에
+ * 카운터싱크 모따기와 컷아웃 앙글라주(0.3)가 겹치지 않을 여유를 더했다.
+ */
+const PLATE_SCREW_CLEARANCE = 1.45;
 
 // ── 주요 부품 중심 좌표 (XY, mm). 축간거리는 피치 반지름 합과 정확히 일치한다. ──
 const P_CENTER = new THREE.Vector2(0, 0);
@@ -224,7 +239,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   };
 
   // ── 1. 메인 플레이트 2장 ──────────────────────────────────────────────
-  // 컷아웃 원들은 서로 겹치지 않게 잡았다 (ExtrudeGeometry의 hole 삼각분할이 겹침을 허용하지 않는다).
+  // 컷아웃 원들은 서로 겹치지 않게 잡았다 (캡 삼각분할이 겹침을 허용하지 않는다).
   const frontCutouts = [
     { x: 0, y: 0, r: 15 }, { x: 0, y: 25, r: 9 },
     { x: -24, y: 14, r: 7 }, { x: 24, y: 14, r: 7 },
@@ -237,9 +252,11 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     { x: -25, y: -8, r: 7 }, { x: 25, y: -8, r: 7 },
     { x: 0, y: 28, r: 6.5 },
   ];
-  const frontPlate = new THREE.Mesh(createMainPlateGeometry(MOVEMENT_R, 1.6, frontCutouts), mats.plate);
+  // 플레이트·브릿지 형상은 자기에게 박힌 하드웨어(보석·샤통·묻힌 나사)의 자리를 파야 하므로,
+  // 하드웨어가 풀리는 맨 끝(hardware.build 뒤)에서 만들어 넣는다.
+  const frontPlate = new THREE.Mesh(undefined, mats.plate);
   frontPlate.position.z = 14;
-  const backPlate = new THREE.Mesh(createMainPlateGeometry(MOVEMENT_R, 1.6, backCutouts), mats.plate);
+  const backPlate = new THREE.Mesh(undefined, mats.plate);
   backPlate.position.z = -14;
   group.add(frontPlate, backPlate);
   add('frontPlate', frontPlate, '앞 메인 플레이트',
@@ -264,27 +281,88 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     );
   }
 
+  // ── 브릿지 정의 ───────────────────────────────────────────────────────
+  // 배럴 아버가 브릿지 보석 높이까지 올라가므로 브릿지 치수를 배럴보다 먼저 정한다(메시는 4절에서 만든다).
+  interface BridgeDef {
+    id: string; nameKo: string; description: string; z: number; thickness: number;
+    outline: Array<[number, number]>;
+    explode: [number, number, number];
+    /** 자유면(받치는 부품의 반대쪽 면) 방향. 나사를 이 면에서 조이고 보석 샤통도 이 면에 보인다. */
+    side: 1 | -1;
+    /** 고정 나사를 박을 외곽 꼭짓점 번호. 생략하면 꼭짓점 셋마다 하나씩 박는다. */
+    screws?: number[];
+  }
+  const bridgeFace = (def: BridgeDef): number => def.z + def.side * bridgeFaceOffset(def.thickness);
+  const bridgeDefs: BridgeDef[] = [
+    {
+      id: 'barrelBridge', nameKo: '배럴 브릿지',
+      description: '트윈 배럴의 아버 상단을 눌러 잡는 브릿지다. 곡선 외곽과 앙글라주 베벨로 마감했다.',
+      z: 9, thickness: 1.6, explode: [0, 8, 20], side: 1,
+      // 꼭대기 꼭짓점(0, 28) 바로 밑에는 문 디스크 보석(0, 25)이 박혀 나사 자리를 낼 수 없다 — 그 옆 꼭짓점에 박는다.
+      screws: [0, 4, 6, 9],
+      outline: [[-27, 6], [-25, 17], [-16, 25], [0, 28], [16, 25], [25, 17], [27, 6], [20, 1], [8, -2], [-8, -2], [-20, 1]],
+    },
+    {
+      id: 'trainBridge', nameKo: '트레인 브릿지',
+      description: '센터·3번·4번 휠의 뒤쪽 피벗을 한 번에 잡는 브릿지다. 보석 3개가 박혀 있다.',
+      z: -9.5, thickness: 1.6, explode: [8, -6, -20], side: -1,
+      outline: [[-8, 6], [6, 9], [18, 7], [24, -2], [22, -14], [14, -22], [2, -24], [-5, -16], [-7, -4]],
+    },
+    {
+      id: 'tourbillonCock', nameKo: '투르비용 브릿지',
+      description: '3축 투르비용 케이지를 앞쪽에서 눌러 잡는 코크다. 뒷면 시야를 막지 않도록 앞쪽에 두었다.',
+      z: 12.5, thickness: 1.2, explode: [0, -10, 22], side: 1,
+      // 초승달이 가늘어 셋마다 박으면 나사 자리끼리 겹친다 — 양 끝 발에 하나씩만 박는다.
+      screws: [0, 4],
+      outline: [[-17, -10], [-9, -15], [0, -17], [9, -15], [17, -10], [15, -14], [8, -19], [0, -21], [-8, -19], [-15, -14]],
+    },
+    {
+      id: 'strikingBridge', nameKo: '타격 브릿지',
+      description: '타격 배럴과 소네리 랙 레버를 덮는 브릿지다. 공으로 이어지는 타격 트레인의 기점이다.',
+      z: -3.5, thickness: 1.4, explode: [-14, -6, -14], side: 1,
+      outline: [[-33, -3], [-26, -1], [-17, -5], [-14, -13], [-19, -20], [-28, -21], [-33, -13]],
+    },
+    {
+      id: 'chronoBridge', nameKo: '크로노그래프 브릿지',
+      description: '컬럼 휠 3개와 라트라팡트 레버를 잡는 브릿지다. 더블 역행 크로노그래프의 조작을 분배한다.',
+      z: -5.5, thickness: 1.4, explode: [0, 12, -14], side: 1,
+      outline: [[-20, 20], [-11, 28], [0, 32], [11, 28], [20, 20], [15, 17], [6, 24], [0, 26], [-6, 24], [-15, 17]],
+    },
+  ];
+  /** 브릿지 bridgeId의 자유면에 박는 반지름 r짜리 보석의 중심 z. */
+  const seat = (bridgeId: string, r: number): number => {
+    const def = bridgeDefs.find((d) => d.id === bridgeId)!;
+    return jewelSeatZ(bridgeFace(def), def.side, r);
+  };
+
   // ── 2. 트윈 무브먼트 배럴 + 타격/알람 배럴 ────────────────────────────
+  // jewelZ는 아버 위 끝 피벗이 꽂히는 보석의 중심 z(무브먼트 좌표)다 — 보석 스펙(4-b)과 같은 값을 준다.
   const makeBarrel = (
-    outerRadius: number, height: number, pos: THREE.Vector2, z: number, coils: number,
+    id: string, outerRadius: number, height: number, pos: THREE.Vector2, z: number, coils: number, jewelZ: number,
   ): BarrelAssembly => {
     const b = createBarrel({
-      outerRadius, height, coils,
-      material: mats.wheel, springMaterial: mats.mainspring, drumMaterial: mats.drumGlass,
+      outerRadius, height, coils, arborTop: jewelZ - z,
+      material: mats.wheel, springMaterial: mats.mainspring,
       arborMaterial: mats.pinion, ratchetMaterial: mats.ratchet,
     });
     b.group.position.set(pos.x, pos.y, z);
     group.add(b.group);
+    // 래칫 나사는 래칫 휠과 함께 돈다 — 래칫에 붙는 로컬 세트에 넣는다.
+    hardware.localSet(b.ratchet).add(...b.ratchetScrews.map((s): ScrewSpec => (
+      { kind: 'screw', owner: id, size: 'ratchet', ...s }
+    )));
     return b;
   };
 
-  const barrelA = makeBarrel(11, 6, P_BARREL_A, 4, 11);
-  const barrelB = makeBarrel(11, 6, P_BARREL_B, 4, 11);
-  const strikingBarrel = makeBarrel(9, 5, new THREE.Vector2(-24, -10), -7, 10);
-  const alarmBarrel = makeBarrel(7, 4, new THREE.Vector2(25, -8), -7, 9);
+  const barrelA = makeBarrel('barrelA', 11, 6, P_BARREL_A, 4, 11, seat('barrelBridge', BARREL_JEWEL_RADIUS));
+  const barrelB = makeBarrel('barrelB', 11, 6, P_BARREL_B, 4, 11, seat('barrelBridge', BARREL_JEWEL_RADIUS));
+  const strikingBarrel = makeBarrel(
+    'strikingBarrel', 9, 5, new THREE.Vector2(-24, -10), -7, 10, seat('strikingBridge', STRIKING_JEWEL_RADIUS),
+  );
+  const alarmBarrel = makeBarrel('alarmBarrel', 7, 4, new THREE.Vector2(25, -8), -7, 9, ALARM_JEWEL_Z);
 
   add('barrelA', barrelA.group, '무브먼트 배럴 1',
-    '트윈 배럴 중 왼쪽. 반투명 드럼 안에서 태엽이 감기고 풀리는 모습이 그대로 보인다. 만충 60시간이다.', [-12, 10, 16], 'A');
+    '트윈 배럴 중 왼쪽. 오픈워크 덮개의 창으로 태엽이 감기고 풀리는 모습이 보인다. 만충 60시간이다.', [-12, 10, 16], 'A');
   add('barrelB', barrelB.group, '무브먼트 배럴 2',
     '트윈 배럴 중 오른쪽. 두 배럴이 병렬로 센터 피니언을 밀어 토크를 고르게 공급한다.', [12, 10, 16], 'A');
   add('strikingBarrel', strikingBarrel.group, '타격 배럴',
@@ -319,8 +397,8 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   const tourbillonPinion = makeGear(8, 7, mats.pinion);
   tourbillonPinion.position.set(P_TOURBILLON.x, P_TOURBILLON.y, -10);
 
-  // 배럴 휠은 레지스트리 아버가 아니라 배럴 자체의 아버(원기둥)에 끼운다.
-  const barrelBore = (barrelA.arbor.geometry as THREE.CylinderGeometry).parameters.radiusTop + ARBOR_FIT_CLEARANCE;
+  // 배럴 휠은 레지스트리 아버가 아니라 배럴 자체의 아버 몸통에 끼운다.
+  const barrelBore = barrelA.arborRadius + ARBOR_FIT_CLEARANCE;
   const barrelWheelA = makeGear(26, 1.4, mats.wheel, { spokes: 6, bore: barrelBore });
   barrelWheelA.position.set(P_BARREL_A.x, P_BARREL_A.y, 0.6);
   const barrelWheelB = makeGear(26, 1.4, mats.wheel, { spokes: 6, bore: barrelBore });
@@ -361,60 +439,15 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     '트레인 마지막 8날 피니언이다. 정확히 1분에 한 바퀴 돌아 투르비용 케이지를 구동한다.', [0, -22, -12], 'A');
 
   // ── 4. 브릿지 5개 ─────────────────────────────────────────────────────
-  interface BridgeDef {
-    id: string; nameKo: string; description: string; z: number; thickness: number;
-    outline: Array<[number, number]>; holes?: Array<{ x: number; y: number; r: number }>;
-    explode: [number, number, number];
-    /** 자유면(받치는 부품의 반대쪽 면) 방향. 나사를 이 면에서 조이고 보석 샤통도 이 면에 보인다. */
-    side: 1 | -1;
-  }
-  const bridgeFace = (def: BridgeDef): number => def.z + def.side * bridgeFaceOffset(def.thickness);
-  const bridgeDefs: BridgeDef[] = [
-    {
-      id: 'barrelBridge', nameKo: '배럴 브릿지',
-      description: '트윈 배럴의 아버 상단을 눌러 잡는 브릿지다. 곡선 외곽과 앙글라주 베벨로 마감했다.',
-      z: 9, thickness: 1.6, explode: [0, 8, 20], side: 1,
-      outline: [[-27, 6], [-25, 17], [-16, 25], [0, 28], [16, 25], [25, 17], [27, 6], [20, 1], [8, -2], [-8, -2], [-20, 1]],
-      holes: [{ x: P_BARREL_A.x, y: P_BARREL_A.y, r: 1.9 }, { x: P_BARREL_B.x, y: P_BARREL_B.y, r: 1.9 }],
-    },
-    {
-      id: 'trainBridge', nameKo: '트레인 브릿지',
-      description: '센터·3번·4번 휠의 뒤쪽 피벗을 한 번에 잡는 브릿지다. 보석 3개가 박혀 있다.',
-      z: -9.5, thickness: 1.6, explode: [8, -6, -20], side: -1,
-      outline: [[-8, 6], [6, 9], [18, 7], [24, -2], [22, -14], [14, -22], [2, -24], [-5, -16], [-7, -4]],
-      holes: [{ x: 0, y: 0, r: 2.2 }, { x: P_THIRD.x, y: P_THIRD.y, r: 1.7 }, { x: P_FOURTH.x, y: P_FOURTH.y, r: 1.7 }],
-    },
-    {
-      id: 'tourbillonCock', nameKo: '투르비용 브릿지',
-      description: '3축 투르비용 케이지를 앞쪽에서 눌러 잡는 코크다. 뒷면 시야를 막지 않도록 앞쪽에 두었다.',
-      z: 12.5, thickness: 1.2, explode: [0, -10, 22], side: 1,
-      outline: [[-17, -10], [-9, -15], [0, -17], [9, -15], [17, -10], [15, -14], [8, -19], [0, -21], [-8, -19], [-15, -14]],
-    },
-    {
-      id: 'strikingBridge', nameKo: '타격 브릿지',
-      description: '타격 배럴과 소네리 랙 레버를 덮는 브릿지다. 공으로 이어지는 타격 트레인의 기점이다.',
-      z: -3.5, thickness: 1.4, explode: [-14, -6, -14], side: 1,
-      outline: [[-33, -3], [-26, -1], [-17, -5], [-14, -13], [-19, -20], [-28, -21], [-33, -13]],
-      holes: [{ x: -24, y: -10, r: 1.7 }],
-    },
-    {
-      id: 'chronoBridge', nameKo: '크로노그래프 브릿지',
-      description: '컬럼 휠 3개와 라트라팡트 레버를 잡는 브릿지다. 더블 역행 크로노그래프의 조작을 분배한다.',
-      z: -5.5, thickness: 1.4, explode: [0, 12, -14], side: 1,
-      outline: [[-20, 20], [-11, 28], [0, 32], [11, 28], [20, 20], [15, 17], [6, 24], [0, 26], [-6, 24], [-15, 17]],
-      holes: [{ x: -14, y: 24, r: 1.3 }, { x: 0, y: 30, r: 1.3 }, { x: 14, y: 24, r: 1.3 }],
-    },
-  ];
+  const bridgeMeshes: THREE.Mesh[] = [];
   for (const def of bridgeDefs) {
-    const mesh = new THREE.Mesh(
-      createBridgeGeometry({ outline: def.outline, holes: def.holes, thickness: def.thickness }),
-      mats.bridge,
-    );
+    const mesh = new THREE.Mesh(undefined, mats.bridge);
     mesh.position.z = def.z;
     group.add(mesh);
+    bridgeMeshes.push(mesh);
     add(def.id, mesh, def.nameKo, def.description, def.explode, 'base');
     // 브릿지 고정 나사: 외곽 꼭짓점 셋마다 하나씩, 머리가 브릿지 면 안에 다 들어오도록 안쪽으로 물려 박는다.
-    for (let i = 0; i < def.outline.length; i += 3) {
+    for (const i of def.screws ?? def.outline.map((_, k) => k).filter((k) => k % 3 === 0)) {
       const p = insetVertex(def.outline, i, BRIDGE_SCREW_CLEARANCE);
       hardware.add({
         kind: 'screw', owner: def.id, size: 'bridge', x: p.x, y: p.y, z: bridgeFace(def),
@@ -424,11 +457,8 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   }
 
   // ── 4-b. 트레인·배럴 회전축 하드웨어 ───────────────────────────────────
-  // 브릿지 구멍 자리의 보석은 그 브릿지 자유면에 샤통 가장자리가 오도록 묻고, 그 브릿지에 박힌 것으로 둔다(mount).
-  const seat = (bridgeId: string, r: number): number => {
-    const def = bridgeDefs.find((d) => d.id === bridgeId)!;
-    return jewelSeatZ(bridgeFace(def), def.side, r);
-  };
+  // 브릿지에 박히는 보석은 그 브릿지 자유면에 샤통 가장자리가 오도록 묻고, 그 브릿지에 박힌 것으로 둔다(mount).
+  // 보석이 앉는 카운터보어와 피벗 구멍은 브릿지 형상을 만들 때 이 mount에서 유도해 판다.
   hardware.add(
     // 센터·3번·4번 아버: 아래 끝은 트레인 브릿지에 박힌다. 센터 위 끝 보석은 받쳐 줄 면이 없어 샤통 나사를 달지 않는다.
     {
@@ -445,16 +475,19 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     },
     // 배럴은 자체 아버가 있어 브릿지 쪽 보석만 놓는다(브릿지 구멍 자리).
     {
-      kind: 'jewel', owner: 'barrelA', x: P_BARREL_A.x, y: P_BARREL_A.y, z: seat('barrelBridge', 1.6), r: 1.6,
-      mount: 'barrelBridge',
+      kind: 'jewel', owner: 'barrelA', x: P_BARREL_A.x, y: P_BARREL_A.y,
+      z: seat('barrelBridge', BARREL_JEWEL_RADIUS), r: BARREL_JEWEL_RADIUS, mount: 'barrelBridge',
     },
     {
-      kind: 'jewel', owner: 'barrelB', x: P_BARREL_B.x, y: P_BARREL_B.y, z: seat('barrelBridge', 1.6), r: 1.6,
-      mount: 'barrelBridge',
+      kind: 'jewel', owner: 'barrelB', x: P_BARREL_B.x, y: P_BARREL_B.y,
+      z: seat('barrelBridge', BARREL_JEWEL_RADIUS), r: BARREL_JEWEL_RADIUS, mount: 'barrelBridge',
     },
-    { kind: 'jewel', owner: 'strikingBarrel', x: -24, y: -10, z: seat('strikingBridge', 1.5), r: 1.5, mount: 'strikingBridge' },
+    {
+      kind: 'jewel', owner: 'strikingBarrel', x: -24, y: -10,
+      z: seat('strikingBridge', STRIKING_JEWEL_RADIUS), r: STRIKING_JEWEL_RADIUS, mount: 'strikingBridge',
+    },
     // 알람 배럴·투르비용 피니언 보석은 받쳐 줄 브릿지가 없어 기존 자리에 둔다.
-    { kind: 'jewel', owner: 'alarmBarrel', x: 25, y: -8, z: -3.4, r: 1.3 },
+    { kind: 'jewel', owner: 'alarmBarrel', x: 25, y: -8, z: ALARM_JEWEL_Z, r: 1.3 },
     {
       kind: 'jewel', owner: 'tourbillonPinion', x: P_TOURBILLON.x, y: P_TOURBILLON.y, z: -12.6, r: 1.8,
       back: true, chatonScrews: false,
@@ -534,6 +567,10 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   group.add(gongSet.group);
   add('gongs', gongSet.group, '차임 공 5개',
     '무브먼트 둘레를 도는 원형 공 5개다. 웨스트민스터 차임의 5음을 낸다.', [0, 0, -32], 'G');
+  // 공 블록(힐) 고정 나사 2개: 블록 윗면에서 뒤 플레이트 쪽으로 조인다.
+  hardware.add(...gongSet.blockScrews.map((p): ScrewSpec => (
+    { kind: 'screw', owner: 'gongs', size: 'gongBlock', x: p.x, y: p.y, z: p.z + gongSet.group.position.z }
+  )));
 
   const hammers: THREE.Group[] = [];
   const hammerRoot = new THREE.Group();
@@ -543,10 +580,17 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     const mount = new THREE.Group();
     mount.position.set(21 * Math.cos(a), 21 * Math.sin(a), -11);
     mount.rotation.z = a - Math.PI / 2;
-    const hammer = createHammer(9, mats);
+    const hammer = createHammer(HAMMER_LENGTH, mats.polishedSteel);
     mount.add(hammer);
     hammerRoot.add(mount);
     hammers.push(hammer);
+    // 피벗 나사: 해머는 로컬 X축(무브먼트에서는 접선 방향)으로 흔들린다 — 그 축을 따라 눈 옆면에 박는다.
+    const axis = [Math.sin(a), -Math.cos(a), 0] as const;
+    const flank = hammerEyeHalfThickness(HAMMER_LENGTH);
+    hardware.add({
+      kind: 'screw', owner: 'hammers', size: 'pivot', axis,
+      x: mount.position.x + axis[0] * flank, y: mount.position.y + axis[1] * flank, z: mount.position.z,
+    });
   }
   group.add(hammerRoot);
   add('hammers', hammerRoot, '해머 5개',
@@ -562,16 +606,21 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   ];
   const columnWheels: THREE.Group[] = [];
   columnPositions.forEach(([x, y], i) => {
-    const cw = createColumnWheel(3.5, 6, mats.polishedSteel);
+    const cw = createColumnWheel(COLUMN_WHEEL_RADIUS, 6, mats.polishedSteel, arborBore({ r: COLUMN_JEWEL_RADIUS }));
     cw.position.set(x, y, -8.5);
     group.add(cw);
     columnWheels.push(cw);
     add(`columnWheel${i}`, cw, columnNames[i], columnDescs[i], [x * 0.4, y * 0.4, -24], 'F');
-    // 컬럼 휠 축: 휠 밑면에서 크로노그래프 브릿지 구멍의 보석까지. 아래 끝은 보석 없이 휠 안에서 끝난다.
-    hardware.add({
-      kind: 'arbor', owner: `columnWheel${i}`, x, y, zTop: seat('chronoBridge', 1.1), zBottom: -8.5,
-      r: 1.1, top: { mount: 'chronoBridge' }, bottom: false,
-    });
+    // 컬럼 휠 축: 크로노그래프 브릿지의 보석에서 휠 밑동에 파인 자리까지. 아래 끝은 보석 없이 밑동 안에서 끝나고,
+    // 밑에서 숄더 나사가 받친다(휠은 이 나사의 어깨 위에서 돈다).
+    hardware.add(
+      {
+        kind: 'arbor', owner: `columnWheel${i}`, x, y,
+        zTop: seat('chronoBridge', COLUMN_JEWEL_RADIUS), zBottom: -8.5 + columnWheelSeatFloor(COLUMN_WHEEL_RADIUS),
+        r: COLUMN_JEWEL_RADIUS, top: { mount: 'chronoBridge' }, bottom: false,
+      },
+      { kind: 'screw', owner: `columnWheel${i}`, size: 'pivot', x, y, z: -8.5, back: true },
+    );
   });
 
   // ── 8-b. 모션 웍스 (앞 플레이트와 앞 다이얼 사이의 다이얼 쪽 층) ───────
@@ -713,6 +762,19 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
 
   // 하드웨어 owner는 부품 id로 찾으므로 부품 목록이 다 찬 뒤에 인스턴스를 만든다.
   hardware.build(parts);
+
+  // 플레이트·브릿지: 박힌 보석·샤통과 묻힌 나사가 앉을 자리를 레지스트리에서 받아 판다.
+  frontPlate.geometry = createMainPlateGeometry(
+    MOVEMENT_R, 1.6, frontCutouts, hardware.seatsOf('frontPlate', frontPlate.position.z),
+  );
+  backPlate.geometry = createMainPlateGeometry(
+    MOVEMENT_R, 1.6, backCutouts, hardware.seatsOf('backPlate', backPlate.position.z),
+  );
+  bridgeDefs.forEach((def, i) => {
+    bridgeMeshes[i].geometry = createBridgeGeometry({
+      outline: def.outline, thickness: def.thickness, seats: hardware.seatsOf(def.id, def.z),
+    });
+  });
 
   return {
     group,

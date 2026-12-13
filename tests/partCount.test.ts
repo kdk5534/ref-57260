@@ -52,12 +52,12 @@ describe('물리 부품 수 집계', () => {
     hardwareByKind.set(item.kind, (hardwareByKind.get(item.kind) ?? 0) + 1);
   }
 
-  // 실측값(2026-12-13 Q4a, context-notes.md Q4a 절에 표로 기록).
+  // 실측값(2026-12-13 Q4c, context-notes.md Q4c 절에 표로 기록).
   // 부품 배치를 바꾸면 이 값도 바뀐다 — 실패하면 숫자를 그대로 갱신하고 표도 함께 갱신할 것(조작 금지, 실측 반영).
   const EXPECTED_BY_GROUP: Record<GroupId, number> = {
-    A: 99, B: 59, C: 58, D: 86, E: 7, F: 120, G: 144, H: 37, I: 70, case: 7, base: 41,
+    A: 103, B: 59, C: 58, D: 86, E: 7, F: 105, G: 143, H: 39, I: 70, case: 7, base: 39,
   };
-  const EXPECTED_TOTAL = 728;
+  const EXPECTED_TOTAL = 716;
 
   it('그룹별 물리 부품 수가 실측값과 일치한다', () => {
     const rows = GROUP_ORDER.map((g) => `${g}: ${byGroup.get(g)}`).join(', ');
@@ -126,7 +126,7 @@ describe('물리 부품 수 집계', () => {
     console.log(`[보석] ${jewels}개, [샤통] ${chatons}개, [나사] ${screws}개, [아버] ${arbors}개`);
     expect(jewels).toBe(152);
     expect(chatons).toBe(11);
-    expect(screws).toBe(93);
+    expect(screws).toBe(109);
     expect(arbors).toBe(73);
     // 목표 범위: 실물 칼리버 3750은 보석 242개다. 나사는 Q8에서 브릿지·코크와 함께 크게 늘 예정이라 상한을 넉넉히 둔다.
     expect(jewels).toBeGreaterThanOrEqual(100);

@@ -29,25 +29,6 @@ const BLOOM_THRESHOLD = 2.0;
 type MaterialSlot = THREE.Material | THREE.Material[];
 
 /**
- * G-버퍼 법선을 화면 미분으로 구한 기하 법선(항상 카메라를 향함) 쪽으로 뒤집는다.
- * 감김 방향과 법선이 어긋난 DoubleSide 메시(예: 태엽 스트립)는 뒷면 플립 후 법선이 카메라 반대를
- * 향해 GTAO가 완전 차폐(검은 얼룩)로 계산한다. 정상 메시는 두 법선이 같은 반구라 바뀌지 않는다.
- */
-function orientNormalsToViewer(shader: THREE.WebGLProgramParametersWithUniforms): void {
-  shader.vertexShader = shader.vertexShader
-    .replace('void main() {', 'varying vec3 vGViewPosition;\nvoid main() {')
-    .replace('#include <project_vertex>', '#include <project_vertex>\n\tvGViewPosition = - mvPosition.xyz;');
-  shader.fragmentShader = shader.fragmentShader
-    .replace('void main() {', 'varying vec3 vGViewPosition;\nvoid main() {')
-    .replace(
-      'gl_FragColor = vec4( normalize( normal ) * 0.5 + 0.5, diffuseColor.a );',
-      'vec3 gGeoNormal = normalize( cross( dFdx( vGViewPosition ), dFdy( vGViewPosition ) ) );\n'
-        + '\tnormal = dot( normal, gGeoNormal ) < 0.0 ? - normal : normal;\n'
-        + '\tgl_FragColor = vec4( normalize( normal ) * 0.5 + 0.5, diffuseColor.a );',
-    );
-}
-
-/**
  * 법선·깊이 G-버퍼를 원본 재질 상태대로 그리는 GTAOPass.
  *
  * 기본 GTAOPass는 scene.overrideMaterial(MeshNormalMaterial 하나)로 G-버퍼를 그려
@@ -55,7 +36,7 @@ function orientNormalsToViewer(shader: THREE.WebGLProgramParametersWithUniforms)
  * (2) 투명한 유리·X-ray 클론·스텐실 캡 평면까지 깊이에 들어간다.
  * 그래서 G-버퍼 렌더(three 0.185 내부 메서드 `_renderOverride`)만 바꿔, 메시마다 원본 재질의
  * side·클리핑·스텐실·깊이 상태를 그대로 옮긴 MeshNormalMaterial 변형으로 그린다.
- * - 투명 재질 메시(사파이어·배럴 투시벽·X-ray/고스트 클론·기즈모)는 G-버퍼에서 숨긴다.
+ * - 투명 재질 메시(사파이어·X-ray/고스트 클론·기즈모)는 G-버퍼에서 숨긴다.
  * - colorWrite=false 스텐실 기록 메시는 원본 재질 그대로 그려 스텐실을 쌓고, 캡 평면은
  *   스텐실 테스트를 복사한 변형으로 그려 단면 채움면도 AO를 받는다.
  * (공개 API setGBuffer로 외부 G-버퍼를 주는 경로는 0.185에서 normalRenderTarget 미생성으로 예외가 난다.)
@@ -78,7 +59,6 @@ class WatchGTAOPass extends GTAOPass {
     if (!v) {
       v = new THREE.MeshNormalMaterial();
       v.blending = THREE.NoBlending;
-      v.onBeforeCompile = orientNormalsToViewer;
       this.variants.set(src, v);
     }
     if (v.side !== src.side) {

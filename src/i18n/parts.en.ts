@@ -17,7 +17,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   barrelA: {
     name: 'Movement barrel 1',
-    description: 'The left barrel of the twin-barrel pair. The mainspring winding and unwinding is visible through the translucent drum. Full wind lasts 60 hours.',
+    description: 'The left barrel of the twin-barrel pair. The mainspring winding and unwinding is visible through the windows of the openworked cover. Full wind lasts 60 hours.',
   },
   barrelB: {
     name: 'Movement barrel 2',
