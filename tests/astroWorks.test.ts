@@ -259,8 +259,9 @@ describe('기구 배치·조립', () => {
     expect(movement.equationWorks.parts).toHaveLength(3);
     for (const p of movement.equationWorks.parts) expect(p.groupId).toBe('E');
     // P7 히브리력 23개, P8 리피터/소네리 42개, P9 알람/파워리저브 19개가 더해져 228이었고,
-    // Q4a에서 나사·보석 세트 항목 2개가 인스턴스 하드웨어 레지스트리로 옮겨 가 226이다.
-    expect(movement.parts).toHaveLength(226);
+    // Q4a에서 나사·보석 세트 항목 2개가 인스턴스 하드웨어 레지스트리로 옮겨 가 226이 됐다.
+    // Q5에서 투르비용 부품 7개(고정 크라운 휠, 중간·안쪽 케이지, 밸런스 휠, 헤어스프링, 이스케이프 휠, 팔레트 포크)가 더해져 233이다.
+    expect(movement.parts).toHaveLength(233);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
     for (const id of ['astroCenterPinion', 'astroSolarDayWheel', 'astroSiderealDayWheel',

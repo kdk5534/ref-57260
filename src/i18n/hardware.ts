@@ -13,6 +13,8 @@ function kindLabel(item: HardwareItem, en: boolean): string {
         case 'chaton': return en ? 'Chaton screw' : '샤통 나사';
         case 'ratchet': return en ? 'Ratchet screw' : '래칫 나사';
         case 'gongBlock': return en ? 'Gong block screw' : '공 블록 나사';
+        case 'cage': return en ? 'Cage screw' : '케이지 나사';
+        case 'timing': return en ? 'Timing screw' : '타이밍 나사';
         default: return en ? 'Pivot screw' : '피벗 나사';
       }
     case 'jewel': return en ? 'Jewel' : '보석';
@@ -31,6 +33,7 @@ function roleLabel(item: HardwareItem, owner: string, en: boolean): string {
     case 'screw':
       if (item.screwSize === 'chaton') return en ? `holds the chaton of ${owner}` : `${owner} 샤통 고정`;
       if (item.screwSize === 'ratchet') return en ? `holds the ratchet of ${owner}` : `${owner} 래칫 고정`;
+      if (item.screwSize === 'timing') return en ? `trims the inertia of ${owner}` : `${owner} 관성 조정`;
       return en ? `secures ${owner}` : `${owner} 고정`;
     case 'jewel': return en ? `bearing for ${owner}` : `${owner} 피벗 받침`;
     case 'chaton': return en ? `jewel setting for ${owner}` : `${owner} 보석 세팅`;

@@ -119,6 +119,10 @@ export const SCREW_SIZES = {
   ratchet: { headRadius: 0.36, headHeight: 0.18, shankRadius: 0.16, length: 0.62 },
   /** 공 블록(힐)을 플레이트에 고정하는 나사. */
   gongBlock: { headRadius: 0.6, headHeight: 0.32, shankRadius: 0.28, length: 2.4 },
+  /** 투르비용 케이지의 프레임·브릿지·고정 휠을 조이는 나사. */
+  cage: { headRadius: 0.2, headHeight: 0.1, shankRadius: 0.09, length: 0.4 },
+  /** 밸런스 림에 반지름 방향으로 박는 타이밍 나사(머리가 관성 추다). */
+  timing: { headRadius: 0.17, headHeight: 0.15, shankRadius: 0.07, length: 0.3 },
 } as const satisfies Record<string, ScrewDims>;
 
 export type ScrewSize = keyof typeof SCREW_SIZES;

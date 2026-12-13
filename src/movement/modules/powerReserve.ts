@@ -194,8 +194,11 @@ export const PR_CENTERS = {
 const CROWN_CAM_POS = new THREE.Vector2(2, 20);
 const CROWN_CAM_RADIUS = 2.4;
 
-/** 인카블록 완충 지지 2개(투르비용 케이지 로컬 z 상/하). 정적 장식 — 그룹은 A(탈진기)로 등록한다. */
-const INCABLOC_LOCAL_Z = 9.0;
+/**
+ * 인카블록 완충 지지 2개. 투르비용 안쪽 케이지의 받침 그룹(TourbillonHandle.incablocMount, 배율 0.5) 로컬 z 상/하로,
+ * 밸런스 스태프 양 끝 피벗이 닿는 프레임 안쪽 면 자리다. 그룹은 A(탈진기)로 등록한다.
+ */
+const INCABLOC_LOCAL_Z = 5.0;
 
 export interface PowerReserveHandle {
   group: THREE.Group;
@@ -284,14 +287,14 @@ export function buildPowerReserve(mats: WatchMaterials, tourbillonGroup: THREE.G
   tourbillonGroup.add(incTop);
   add('incablocTop', incTop, '인카블록 완충 지지(상)',
     '투르비용 밸런스 축 상단의 충격 완충 지지대다. 리라 스프링이 캡 주얼을 눌러 낙하 충격을 흡수한다.',
-    [0, 0, 6], 'A');
+    [0, 0, 20], 'A');
 
   const incBottom = incablocMesh(mats);
   incBottom.position.set(0, 0, -INCABLOC_LOCAL_Z);
   tourbillonGroup.add(incBottom);
   add('incablocBottom', incBottom, '인카블록 완충 지지(하)',
     '투르비용 밸런스 축 하단의 충격 완충 지지대다. 상단과 대칭으로 축 양끝을 보호한다.',
-    [0, 0, -6], 'A');
+    [0, 0, -8], 'A');
 
   // 회전 아버 4개(차동 3세트 + 크라운 캠)와 상하 보석. 차동 세트는 태양·유성·링이 동축이라
   // 스택 전체를 하나의 아버로 보고 위아래에 보석 1개씩 둔다.

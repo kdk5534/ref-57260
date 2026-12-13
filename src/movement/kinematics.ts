@@ -89,6 +89,8 @@ export class MovementKinematics {
   private readonly hammerStates: HammerState[];
   /** 기어 트레인 노드 그래프. 반복 주기는 잇수비에서 자동 산출된다(현 구성 13시간). */
   private readonly trainGraph: MechanismGraph;
+  /** 투르비용 피니언. 바깥 케이지가 이 피니언과 한 몸이라 트레인이 정한 회전각을 그대로 케이지에 넘긴다. */
+  private readonly tourbillonPinion: THREE.Object3D;
   /**
    * 모션 웍스 노드 그래프(주기 12시간).
    * 트레인과 분리한 이유는 시간 기준이 달라서다 — 트레인은 에폭 UTC(위상이 표시와 무관),
@@ -148,6 +150,7 @@ export class MovementKinematics {
     this.movement = movement;
     this.hammerStates = movement.hammers.map(() => ({ remaining: 0 }));
     this.trainGraph = buildTrainGraph(movement.train).graph;
+    this.tourbillonPinion = movement.train.find((g) => g.id === 'tourbillonPinion')!.mesh;
     this.motionGraph = buildMotionWorksGraph(movement.motionWorks);
     // 미닛 리피터 스네일은 바늘과 같은 벽시계 시:분:초를 읽어야 하므로 모션 웍스 그래프에 얹는다.
     registerRepeater(this.motionGraph, movement.repeater);
@@ -187,7 +190,7 @@ export class MovementKinematics {
     this.updateCalendar(input.now, input.displayTimeZone);
     this.updateAstro(input.now);
     this.updateBarrels(input);
-    this.updateTourbillon(input);
+    this.updateTourbillon();
     this.updateColumnWheels(input.chronograph);
     this.updateChronograph(input);
     this.updateHammers(input.dtSeconds);
@@ -439,8 +442,8 @@ export class MovementKinematics {
     }
   }
 
-  private updateTourbillon(input: KinematicsInput): void {
-    this.movement.tourbillon.update(input.elapsedSeconds, input.running);
+  private updateTourbillon(): void {
+    this.movement.tourbillon.update(this.tourbillonPinion.rotation.z);
   }
 
   private updateColumnWheels(chrono: Chronograph): void {

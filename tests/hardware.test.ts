@@ -587,7 +587,8 @@ describe('무브먼트의 하드웨어 배치', () => {
     const raycaster = new THREE.Raycaster();
     const offenders: string[] = [];
     const screws = hardware.items.filter((i) => i.screwSize === 'plate' || i.screwSize === 'bridge');
-    expect(screws.length).toBe(16 + 16);
+    // 플레이트 16 + 브릿지 16 + 고정 크라운 휠을 투르비용 코크에 매다는 브릿지 나사 2
+    expect(screws.length).toBe(16 + 16 + 2);
     for (const item of screws) {
       const dims = SCREW_SIZES[item.screwSize!];
       const axis = instanceAxis(item);
@@ -627,8 +628,9 @@ describe('무브먼트의 하드웨어 배치', () => {
     const raycaster = new THREE.Raycaster();
     const offenders: string[] = [];
     const seated = hardware.items.filter((i) => i.kind === 'jewel' && i.mount !== i.owner);
-    // 트레인 브릿지 3 + 배럴 브릿지 6(배럴 2·표시 휠 3·문 디스크 1) + 타격 브릿지 1 + 크로노그래프 브릿지 3
-    expect(seated.length).toBe(13);
+    // 트레인 브릿지 4(센터·3번·4번·투르비용 피니언) + 배럴 브릿지 6(배럴 2·표시 휠 3·문 디스크 1) + 타격 브릿지 1
+    // + 크로노그래프 브릿지 3 + 투르비용 코크 1(케이지 앞 피벗)
+    expect(seated.length).toBe(15);
     for (const item of seated) {
       const c = instancePosition(item);
       const r = item.diameter / 2;

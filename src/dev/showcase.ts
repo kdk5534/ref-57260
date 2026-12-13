@@ -5,7 +5,7 @@ import { createMaterials } from '../scene/materials';
 import { createGearGeometry, gearInfo } from '../geometry/involuteGear';
 import { createBarrel } from '../geometry/mainspring';
 import { createTourbillon } from '../geometry/tourbillon';
-import { createEscapement } from '../geometry/escapement';
+import { createEscapement, BEAT_HZ } from '../geometry/escapement';
 import {
   createBridgeGeometry, createHammer,
   createGongs, createColumnWheel, createCrown, createCaseBand, createBezel,
@@ -44,6 +44,8 @@ import {
   buildPowerReserve, registerPowerReserve, PowerReserveDriver, type PowerReserveState,
 } from '../movement/modules/powerReserve';
 import { MechanismGraph } from '../movement/graph';
+import { HardwareRegistry } from '../movement/hardware';
+import type { HardwareSpec } from '../movement/modules/hardware';
 import { DEFAULT_OWNER_CITY } from '../core/cities';
 import { Chronograph } from '../core/chronograph';
 import { StrikingEngine, AlarmEngine } from '../core/striking';
@@ -105,19 +107,28 @@ export function buildShowcase(handle: SceneHandle, variant?: string | null): voi
   barrel.group.position.set(-20, 30, 0);
   scene.add(barrel.group);
 
-  // 3) 3축 투르비용
-  const tourbillon = createTourbillon({
-    outerRadius: 12,
-    materials: mats,
-  });
-  tourbillon.group.position.set(20, 30, 0);
+  // 3) 3축 투르비용 (실치수는 반지름 6.5mm다 — 여기서는 1.8배로 키워 구 중심을 z = 0에 둔다)
+  const tourbillon = createTourbillon({ materials: mats });
+  tourbillon.group.scale.setScalar(1.8);
+  tourbillon.group.position.set(20, 30, -8.1);
   scene.add(tourbillon.group);
+  // 케이지의 나사·보석·필러는 조립과 같은 레지스트리로 놓는다(부품 목록은 케이지 하나).
+  const cageHardware = new HardwareRegistry(mats);
+  for (const sites of Object.values(tourbillon.sites)) {
+    const size = sites === tourbillon.sites.balance ? 'timing' : 'cage';
+    cageHardware.localSet(sites.parent).add(
+      ...sites.screws.map((site): HardwareSpec => ({ kind: 'screw', owner: 'tourbillon', size, ...site })),
+      ...sites.jewels.map((site): HardwareSpec => ({ kind: 'jewel', owner: 'tourbillon', ...site })),
+      ...sites.pillars.map((site): HardwareSpec => ({ kind: 'pillar', owner: 'tourbillon', ...site })),
+    );
+  }
+  cageHardware.build([{
+    id: 'tourbillon', object: tourbillon.group, nameKo: '', description: '', explodeOffset: new THREE.Vector3(), groupId: 'A',
+  }]);
 
-  // 4) 탈진기 단독
-  const esc = createEscapement({
-    balanceRadius: 6, sphericalHairspring: false,
-    materials: mats,
-  });
+  // 4) 탈진기 단독 (실치수는 밸런스 반지름 2.6mm다 — 2.3배로 키운다)
+  const esc = createEscapement({ materials: mats });
+  esc.group.scale.setScalar(2.3);
   esc.group.position.set(60, 36, 0);
   scene.add(esc.group);
 
@@ -190,8 +201,8 @@ export function buildShowcase(handle: SceneHandle, variant?: string | null): voi
     gearB.rotation.z = Math.PI / gB.teeth + Math.PI - (elapsed * 0.5) * (gA.teeth / gB.teeth);
     barrel.mainspring.setWindLevel(0.5 + 0.5 * Math.sin(elapsed * 0.6));
     barrel.ratchet.rotation.z = elapsed * 0.3;
-    tourbillon.update(elapsed, true);
-    esc.update(elapsed, true);
+    tourbillon.update((elapsed / 60) * Math.PI * 2);
+    esc.update(elapsed * 2 * BEAT_HZ);
     colWheel.rotation.z = Math.floor(elapsed) * (Math.PI / 8);
   });
 

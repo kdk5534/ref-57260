@@ -85,7 +85,7 @@ describe('collectStencilCapTargets', () => {
 
   it('인스턴스 하드웨어 배치(나사 polishedSteel, 보석 ruby, 샤통 polishedGold, 아버 pinion)가 전부 포함된다', () => {
     // 배치는 종류·형상·재질·그룹별로 나뉘므로, 재질별 캡 대상에 든 InstancedMesh의 인스턴스 합이
-    // 레지스트리의 그 종류 인스턴스 수와 같아야 한다(빠진 배치가 없다).
+    // 레지스트리의 그 재질 배치 인스턴스 합과 같아야 한다(빠진 배치가 없다).
     const instancesIn = (mat: THREE.Material): number => {
       const target = findTarget(targets, mat);
       expect(target).toBeDefined();
@@ -94,10 +94,15 @@ describe('collectStencilCapTargets', () => {
         .reduce((sum, m) => sum + (m as THREE.InstancedMesh).count, 0);
     };
     const countOf = (kind: string): number => movement.hardware.items.filter((i) => i.kind === kind).length;
-    expect(instancesIn(mats.polishedSteel)).toBe(countOf('screw'));
+    const batched = (mat: THREE.Material, kinds: string[]): number => movement.hardware.batches
+      .filter((b) => b.mesh.material === mat && kinds.includes(b.kind))
+      .reduce((sum, b) => sum + b.mesh.count, 0);
+    // 재질과 종류는 일대일이 아니다: 밸런스 타이밍 나사는 금이고, 케이지 필러는 아버와 같은 강재다.
+    expect(instancesIn(mats.polishedSteel)).toBe(batched(mats.polishedSteel, ['screw']));
     expect(instancesIn(mats.ruby)).toBe(countOf('jewel'));
-    expect(instancesIn(mats.polishedGold)).toBe(countOf('chaton'));
-    expect(instancesIn(mats.pinion)).toBe(countOf('arbor'));
+    expect(instancesIn(mats.polishedGold)).toBe(countOf('chaton') + batched(mats.polishedGold, ['screw']));
+    expect(instancesIn(mats.pinion)).toBe(countOf('arbor') + countOf('pillar'));
+    expect(batched(mats.polishedSteel, ['screw']) + batched(mats.polishedGold, ['screw'])).toBe(countOf('screw'));
     expect(countOf('screw')).toBeGreaterThan(0);
     expect(countOf('jewel')).toBeGreaterThan(0);
     expect(countOf('chaton')).toBeGreaterThan(0);

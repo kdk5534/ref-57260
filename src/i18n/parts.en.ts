@@ -65,7 +65,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   tourbillonPinion: {
     name: 'Tourbillon pinion',
-    description: 'The final 8-tooth pinion of the train. It turns exactly once per minute, driving the tourbillon carriage.',
+    description: 'The final 8-tooth pinion of the train. It turns exactly once per minute, and its arbor plugs into the rear pole of the outer cage so the cage turns with it.',
   },
   barrelBridge: {
     name: 'Barrel bridge',
@@ -73,11 +73,11 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   trainBridge: {
     name: 'Train bridge',
-    description: 'A bridge that holds the rear pivots of the center, third, and fourth wheels together. Three jewels are set into it.',
+    description: 'A bridge that holds the rear pivots of the center, third, and fourth wheels and the tourbillon pinion together. Four jewels are set into it.',
   },
   tourbillonCock: {
     name: 'Tourbillon bridge',
-    description: 'A cock that clamps the triple-axis tourbillon carriage from the front. Placed on the front side so it does not block the view from the back.',
+    description: 'A cock whose jewel carries the front pivot of the triple-axis tourbillon cage. The fixed crown wheel that turns the middle cage hangs from its underside.',
   },
   strikingBridge: {
     name: 'Striking bridge',
@@ -108,8 +108,36 @@ export const PARTS_EN: Record<string, PartTranslation> = {
     description: 'A rotating disc with two moons mounted 180 degrees apart. It turns half a revolution per 29.53-day synodic month to complete one cycle.',
   },
   tourbillon: {
-    name: 'Triple-axis tourbillon',
-    description: 'A triple-nested armillary spherical carriage. The inner cage rotates every 60 s, the middle every 120 s, and the outer every 300 s, housing a spherical hairspring escapement.',
+    name: 'Tourbillon outer cage',
+    description: 'The outer cage of the triple-axis armillary tourbillon. Two Maltese crosses joined by four equatorial bridges form a spherical frame that is one with the tourbillon pinion and turns once every 60 s.',
+  },
+  tourbillonFixedWheel: {
+    name: 'Fixed crown wheel',
+    description: 'A 32-tooth crown wheel hung from the underside of the tourbillon cock; it does not turn. As the outer cage rotates, the 16-leaf pinion of the middle cage rolls on it and turns the middle cage once every 30 s (the 30 s figure is an assumption).',
+  },
+  tourbillonMiddleCage: {
+    name: 'Tourbillon middle cage',
+    description: 'A gimbal ring carried by two jewels in the equatorial bridges of the outer cage. It turns once every 30 s (assumed) on an axis perpendicular to the outer cage, and carries the pivots of the inner cage and the fixed fourth wheel.',
+  },
+  tourbillonInnerCage: {
+    name: 'Tourbillon inner cage',
+    description: 'The carriage that holds the escapement. Its upper and lower frames are joined by three pillars, and its 16-leaf pinion rolls on the 32-tooth crown wheel of the outer cage, turning it once every 15 s.',
+  },
+  balanceWheel: {
+    name: 'Balance wheel',
+    description: 'A variable-inertia balance with six gold timing screws on its rim. It beats 18,000 times per hour (2.5 Hz), and the impulse jewel set in the roller table under the staff trades impulses with the pallet fork.',
+  },
+  hairspring: {
+    name: 'Spherical hairspring',
+    description: 'A hairspring wound into the shape of a ball. Its inner end is held by the collet on the staff and its outer end by the stud on the cage frame, and it contracts and expands without shifting its centre in any position.',
+  },
+  escapeWheel: {
+    name: 'Escape wheel',
+    description: 'An escape wheel with 15 club teeth. The 10-leaf pinion on its arbor rolls on the 25-tooth fourth wheel fixed to the middle cage, turning it once every 6 s and advancing 12° per beat.',
+  },
+  palletFork: {
+    name: 'Pallet fork',
+    description: 'A Swiss lever that alternately locks and releases the escape wheel with two diamond pallet stones. The horns of the fork catch the impulse jewel to pass the impulse to the balance, and the guard pin works with the safety roller to prevent overbanking.',
   },
   gongs: {
     name: '5 chime gongs',
