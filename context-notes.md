@@ -606,3 +606,61 @@
 - 기존 57개 표시의 기구 구동과 표시값은 바꾸지 않는다(테스트 413개가 회귀 게이트).
 - 단계 순서·모델 배분은 `checklist.md` Q0~Q11. 렌더(Q2~Q3)를 먼저 해 이후 지오메트리 작업을 제대로 된 조명에서 검수한다. 간섭 감사(Q8 전반)를 구조 부품 확충보다 먼저 만들어 확충 작업의 게이트로 쓴다.
 - 커밋은 사용자 요청 시에만. 단계 사이 되돌림 지점은 `git diff` 패치를 세션 스크래치패드에 저장해 둔다.
+
+## 2026-12-13 Q2(렌더링 파이프라인) 구현 결정
+
+### 구성
+- `src/scene/studio.ts`(신규)는 외부 HDR 없이 셰이더 패널 8장(천장·키·필 소프트박스, 좌우 후방 스트립, 후방 헤어 스트립, 전면 디퓨저, 바닥 반사)과 거의 검정인 돔을 PMREM(size 512, sigma 0.015)으로 굽는다. 패널은 smoothstep 가장자리 감쇠라 유광 케이스에 각진 블록이 비치지 않는다.
+- 스튜디오는 카메라 공간 기준이다. 매 프레임 `scene.environmentRotation`을 카메라 쿼터니언에 맞추고(0.185 셰이더는 R(euler)의 전치를 쓰므로 그대로 넣으면 카메라 공간 env가 된다), 키 라이트 리그도 카메라 회전·`controls.target`을 따른다. 뒷면·투르비용 클로즈업도 같은 조명을 받는다. 시계를 손에 들고 돌려 보는 촬영대 느낌이고, 궤도를 돌아도 하이라이트 위치는 고정된다.
+- 조명은 그림자용 DirectionalLight 키 하나(2.0)만 남겼다. 기존 fill·rim·ambient는 환경광 패널이 대신한다.
+- 톤매핑은 PBR Neutral, 노출 0.9로 정했다. 같은 조명에서 ACES는 플레이트가 옅은 노랑으로 뜨고 은 다이얼 대비가 줄었고, AgX는 금이 베이지로 탈색됐다.
+- 배경은 화면 공간 CanvasTexture 방사형 비네트(중앙 #26272b → 가장자리 #070708, ±1 LSB 디더)다. three는 sRGB 배경 텍스처를 직접 렌더(low)에서는 톤매핑하지 않지만, 컴포저 경로(high)에서는 OutputPass가 배경까지 톤매핑해 Neutral 토가 어두운 배경을 거의 검정·푸른빛으로 누른다. 그래서 high에서는 토 역변환을 미리 걸어 둔다(색별 캐시로 추가 비용 ~9ms, 시작 시 1회). 두 프리셋 화면 픽셀이 1 LSB 안에서 같은 것을 확인했다.
+
+### 그림자
+- PCFShadowMap에 `radius 2.5`를 쓴다(PCFSoft는 0.185에서 deprecated). 맵 2048, 직교 ±75mm(케이스 반지름 49 + 보우), near/far = 160∓130mm로 분해 뷰를 덮는다. 분해 0.6에서는 모든 부품이 범위 안이고, 1.0에서는 뒤 사파이어(유리라 그림자 없음) 하나만 벗어난다.
+- `bias -0.0002`, `normalBias 0.035`(텍셀 0.073mm의 절반 이하)로 서브mm 부품의 피터패닝을 막았다. 무브먼트·투르비용 뷰에서 아크네는 보이지 않았다.
+- `syncShadowFlags`가 매 프레임(메시 1,233개 ≈ 0.1ms) 재질 상태로 플래그를 다시 잡는다. 투명 재질(사파이어, 배럴 투시벽, X-ray/고스트 클론, 기즈모)은 그림자를 드리우지 않고, stencilWrite 메시(캡 3패스)는 대상에서 제외한다. clippingPlanes가 있는 재질은 `clipShadows`를 켠다. 그래서 조립 이후 추가된 메시도 자동으로 들어간다. 호버 tintClone은 불투명 재질이라 그림자가 유지된다.
+- `shadowMap.autoUpdate=false` + 프레임당 `needsUpdate=true`로 둔다. GTAO G-버퍼 렌더가 그림자를 두 번 굽지 않게 하려는 것이다.
+
+### 후처리(high 전용, `src/scene/postprocessing.ts`)
+- 체인은 RenderPass → GTAO → UnrealBloom → OutputPass다. 씬 타깃은 HalfFloat, MSAA 4, stencilBuffer이며, 캔버스 antialias는 껐다.
+- MSAA 타깃에 `resolveDepthBuffer/resolveStencilBuffer=false`를 준다. 후속 패스는 색만 읽는다. D3D(ANGLE)에서 깊이·스텐실 resolve가 매우 느려 이 설정 하나로 프레임 GPU가 125ms에서 17ms로 줄었다.
+- 스텐실 캡은 씬 타깃의 스텐실 버퍼에서 그대로 동작한다(단면 +X에서 캡 확인).
+- GTAOPass는 서브클래스로 G-버퍼 렌더(`_renderOverride`)를 바꿨다. 기본 구현은 `scene.overrideMaterial` 하나로 그려서 재질별 clippingPlanes가 무시돼 잘린 부품이 AO 유령으로 남고, 유리·X-ray 클론도 깊이에 들어간다. 바꾼 구현은 다음과 같다.
+  - 투명 재질 메시는 숨긴다.
+  - 스텐실 기록 메시는 원본 재질로 그린다.
+  - 나머지는 원본의 side·clippingPlanes(공유 배열 참조)·depth·stencil 상태를 복사한 MeshNormalMaterial 변형으로 그린다.
+  - 공개 경로 `setGBuffer`는 0.185에서 `normalRenderTarget` 미생성 예외가 나서 쓰지 못한다.
+- 태엽(mainspring)은 DoubleSide에 감김과 법선이 어긋나 G-버퍼 법선이 카메라 반대를 향해 배럴 중앙이 검게 찍혔다. 그래서 G-버퍼 셰이더에서 화면 미분 기하 법선 쪽으로 법선을 뒤집는다(`orientNormalsToViewer`).
+- AO 파라미터는 radius 4mm, thickness 3, distanceExponent 1.6, scale 1.2, samples 16, 디노이즈 radius 6, blend 1이다. 2.2/1.6은 무브먼트 뷰에서 차이가 거의 안 보였다. AO는 CSS 픽셀 해상도(`aoScale = 1/pixelRatio`)로 계산한다.
+- 블룸은 strength 0.08, radius 0.15, threshold 2.0(선형 HDR)이다. 금속 정반사 하이라이트만 살짝 번진다. 0.18/0.35/1.6은 베젤 광택이 뿌옇게 퍼졌다.
+- 리사이즈 시 `post.setSize(w, h, pixelRatio)`로 컴포저 픽셀비와 모든 패스 타깃을 다시 맞춘다(1200×800 전환으로 확인).
+
+### 품질 프리셋
+- `QualityConfig`에 `postProcessing`, `msaaSamples`, `shadowMapSize`를 추가했다.
+- low는 false / 0 / 0으로, 캔버스에 직접 그리고 그림자도 없다.
+- high는 true / 4 / 2048이고, `antialias`를 false로 바꿨다. 컴포저 MSAA가 대신한다.
+
+### 성능 (Arc B390 iGPU, high, 1500×950 @ dpr 2 = 3000×1900, 정면 뷰)
+- 측정 방법: `renderer.info.autoReset=false`로 두고 루프 첫머리에서 `info.reset()`을 호출해 한 프레임 전체(모든 패스)를 합산했다.
+- GPU 시간은 두 가지로 쟀다. 하나는 애니메이션 루프를 멈추고 프레임 함수를 반복 호출해 매번 `readPixels`로 동기화한 벽시계 중앙값이고, 다른 하나는 `EXT_disjoint_timer_query_webgl2`다. CPU 제출은 같은 반복에서 동기화 직전까지 잰 값이다.
+- 드로우콜/삼각형(Q2 전 891 / 1,065,516 → 후 1,791 / 2,125,678):
+  - 씬 894 / 1.07M
+  - 그림자 440 / 530k
+  - GTAO G-버퍼 444 / 530k
+  - 블룸·출력 13
+  - low는 893 / 1.05M이다.
+- GPU(같은 세션 상태):
+  - Q2 전 ~9.5ms(타이머) / 11.0ms(동기화), Q2 후 17.4ms(동기화)다.
+  - 증분은 MSAA+출력 +2.3, 그림자 +2.3, GTAO +3.2, 블룸 +1.7ms다.
+  - 나중 세션에서는 GPU 클럭 상태가 달라 직접 렌더 15.7ms 대비 33.8ms로 측정됐다. 비율로는 약 2배다.
+- CPU 제출: Q2 전 renderer.render 2.3ms → Q2 후 composer.render 4.3ms(같은 상태). 나중 세션은 5.0 대비 7.4~9.3ms였다.
+- 실제 루프 fps는 측정하지 못했다. 브라우저 패널이 숨겨진 상태라 rAF가 30Hz로 스로틀됐다(low도 33.3ms 간격). 고정 dpr 2 iGPU에서 high는 60fps 예산(16.7ms)을 약간 넘는 것으로 추정한다.
+
+### Q3·Q6에 넘길 메모
+- 베젤 ExtrudeGeometry(bevelSegments 2, curveSegments 48)의 다각 면이 부드러워진 반사에서 더 잘 보인다. 지오메트리 단계(Q6) 대상이다.
+- 태엽 법선/감김 불일치는 G-버퍼에서만 보정했다. 실제 셰이딩도 영향을 받는다.
+- frontDial `ringMat`이 `transparent: true`라 그림자·AO에서 빠진다. 재질 단계에서 불필요한 transparent를 정리하면 자동으로 들어간다(syncShadowFlags·GTAO 모두 재질의 transparent만 본다).
+- 스틸 부품이 평평한 회색으로 읽힌다(재질 단계).
+- 유리 transmission(0.6)은 불투명 객체를 한 번 더 그리는 transmission 패스를 만든다(씬 894콜에 포함).
+- 성능 여유가 필요하면 블룸 끄기(-1.7ms), MSAA 2(-2ms 안팎), AO samples 축소를 먼저 검토한다.

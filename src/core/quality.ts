@@ -5,8 +5,14 @@ export interface QualityConfig {
   level: QualityLevel;
   /** renderer.setPixelRatio에 넘길 값. */
   pixelRatio: number;
-  /** WebGLRenderer antialias 옵션. */
+  /** WebGLRenderer antialias 옵션(캔버스 기본 프레임버퍼 MSAA). 후처리를 쓰면 컴포저 MSAA가 대신한다. */
   antialias: boolean;
+  /** EffectComposer 후처리(MSAA 렌더타깃·GTAO·블룸·OutputPass) 사용 여부. false면 캔버스에 직접 그린다. */
+  postProcessing: boolean;
+  /** 후처리 렌더타깃 MSAA 샘플 수. */
+  msaaSamples: number;
+  /** 키 라이트 그림자 맵 한 변(px). 0이면 그림자를 끈다. */
+  shadowMapSize: number;
   /** 헤어스프링 TubeGeometry 세그먼트 수 (escapement.ts). */
   hairspringTubeSegments: number;
   /** 차임 공(gong) TubeGeometry 세그먼트 수 (geometry/parts.ts). */
@@ -73,6 +79,9 @@ export function buildQualityConfig(level: QualityLevel, hint: DeviceHint): Quali
       level,
       pixelRatio: 1,
       antialias: false,
+      postProcessing: false,
+      msaaSamples: 0,
+      shadowMapSize: 0,
       hairspringTubeSegments: 80,
       gongTubeSegments: 60,
       dialCanvasScale: 0.5,
@@ -83,7 +92,10 @@ export function buildQualityConfig(level: QualityLevel, hint: DeviceHint): Quali
   return {
     level,
     pixelRatio: Math.min(hint.devicePixelRatio, 2),
-    antialias: true,
+    antialias: false,
+    postProcessing: true,
+    msaaSamples: 4,
+    shadowMapSize: 2048,
     hairspringTubeSegments: 220,
     gongTubeSegments: 120,
     dialCanvasScale: 1,
