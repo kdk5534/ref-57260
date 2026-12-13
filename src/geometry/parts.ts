@@ -1,6 +1,5 @@
-// 무브먼트/케이스 공용 부품 제너레이터 (브릿지, 해머, 공, 컬럼 휠, 케이스류)
+// 무브먼트 공용 부품 제너레이터 (브릿지, 해머, 공, 컬럼 휠)
 import * as THREE from 'three';
-import { mergeGeometries as mergeGeometriesUtil } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   SolidBuilder, pushPlate, pushSeat, pushBoss, seatReach, offsetLoop, circlePoints, boreLoop, ringSteps, detailSteps,
   createFlatPartGeometry, arcLineTo, defaultChamfer, PIVOT_EYE_RADIUS, PIVOT_HOLE_RADIUS, type PlateSeat,
@@ -344,94 +343,4 @@ export function createColumnWheel(radius: number, columns: number, mat: THREE.Ma
   geo.userData.boreRadius = arborBore;
   g.add(new THREE.Mesh(geo, mat));
   return g;
-}
-
-/** 와인딩 크라운: 널링(세로 홈) 처리된 원통. 축이 +Y */
-export function createCrown(radius: number, height: number, mat: THREE.Material): THREE.Group {
-  const g = new THREE.Group();
-  const bodyGeo = new THREE.CylinderGeometry(radius, radius * 0.92, height, 24);
-  const ridgeGeo = new THREE.BoxGeometry(radius * 0.12, height * 0.95, radius * 0.14);
-  const ridges = 22;
-  // 널링 리지 22개 + 본체 원통을 지오메트리 1개로 합쳐 드로우콜을 줄인다 (재질이 모두 동일).
-  const partGeos: THREE.BufferGeometry[] = [bodyGeo];
-  for (let i = 0; i < ridges; i++) {
-    const a = (i / ridges) * Math.PI * 2;
-    const rg = ridgeGeo.clone();
-    rg.rotateY(-a);
-    rg.translate(radius * Math.cos(a), 0, radius * Math.sin(a));
-    partGeos.push(rg);
-  }
-  const bodyMerged = mergeGeometriesUtil(partGeos);
-  const body = new THREE.Mesh(bodyMerged, mat);
-  // 바닥이 열린 반구 대신 완전한 구를 쓴다 — 하반부는 본체 안에 숨어 보이지 않는다.
-  const cap = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.95, 24, 12), mat);
-  cap.position.y = height / 2;
-  g.add(body, cap);
-  return g;
-}
-
-/** 회중시계 케이스 밴드: 프로파일 회전체(Lathe). 속이 빈 링이 되도록 외벽+내벽을 폐루프로 잇는다. */
-export function createCaseBand(outerRadius: number, height: number, mat: THREE.Material): THREE.Mesh {
-  const h2 = height / 2;
-  const wallThickness = 3;
-  // 옆에서 본 단면: 살짝 볼록한 배럴 형태
-  const steps = 14;
-  const outerPts: THREE.Vector2[] = [];
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps;
-    const z = -h2 + height * t;
-    const bulge = Math.sin(t * Math.PI) * outerRadius * 0.035;
-    outerPts.push(new THREE.Vector2(outerRadius + bulge, z));
-  }
-  // 내벽: 외벽과 같은 곡선을 반지름만 줄여 역순으로 이어 붙인다(위→아래) — 벽 두께가 생긴 채
-  // 첫 점으로 되돌아오는 폐루프가 되므로 Lathe가 속이 찬 회전체(관 모양)를 만든다.
-  const pts: THREE.Vector2[] = [...outerPts];
-  for (let i = steps; i >= 0; i--) {
-    const p = outerPts[i];
-    pts.push(new THREE.Vector2(p.x - wallThickness, p.y));
-  }
-  pts.push(outerPts[0].clone());
-  const geo = new THREE.LatheGeometry(pts, 96);
-  geo.rotateX(Math.PI / 2); // Lathe는 Y축 회전체 → 시계 축(Z)에 맞춤
-  return new THREE.Mesh(geo, mat);
-}
-
-/** 베젤 링 (앞/뒤 글라스 둘레) */
-export function createBezel(outerRadius: number, innerRadius: number, thickness: number, mat: THREE.Material): THREE.Mesh {
-  const shape = new THREE.Shape();
-  shape.absarc(0, 0, outerRadius, 0, Math.PI * 2, false);
-  const hole = new THREE.Path();
-  hole.absarc(0, 0, innerRadius, 0, Math.PI * 2, true);
-  shape.holes.push(hole);
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: thickness, bevelEnabled: true, bevelThickness: thickness * 0.3,
-    bevelSize: thickness * 0.3, bevelSegments: 2, curveSegments: 48,
-  });
-  geo.translate(0, 0, -thickness / 2);
-  return new THREE.Mesh(geo, mat);
-}
-
-/** 사파이어 글라스 (살짝 돔형). 림이 z=0 평면, 돔이 +Z 방향, 림 반지름 = radius */
-export function createSapphire(radius: number, mat: THREE.Material): THREE.Mesh {
-  const height = radius * 0.12;
-  const pts: THREE.Vector2[] = [];
-  const steps = 16;
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps;
-    // 림(radius, 0)에서 정점(0, height)으로 가는 타원 단면
-    pts.push(new THREE.Vector2(radius * Math.cos((t * Math.PI) / 2), height * Math.sin((t * Math.PI) / 2)));
-  }
-  const geo = new THREE.LatheGeometry(pts, 64);
-  geo.rotateX(Math.PI / 2);
-  return new THREE.Mesh(geo, mat);
-}
-
-/** 회중시계 보우(고리) + 펜던트 */
-export function createBow(radius: number, tube: number, mat: THREE.Material): THREE.Mesh {
-  const geo = new THREE.TorusGeometry(radius, tube, 12, 48, Math.PI * 1.25);
-  geo.rotateZ(Math.PI * (1 - 1.25) / 2 + Math.PI / 2 - Math.PI * 0.125);
-  const mesh = new THREE.Mesh(geo, mat);
-  // 부분 토러스(열린 원호)라 단면 스텐실 캡 대상에서 제외한다.
-  mesh.userData.noStencilCap = true;
-  return mesh;
 }

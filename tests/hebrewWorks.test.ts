@@ -336,8 +336,8 @@ describe('배치와 조립', () => {
 
   it('무브먼트 조립에 히브리력 기구가 포함되고 히브리 휠이 기구 각도로 돈다', () => {
     const movement = createMovement(mats);
-    // Q5에서 투르비용 부품 7개가 따로 등록돼 226 → 233이다.
-    expect(movement.parts).toHaveLength(233);
+    // Q5에서 투르비용 부품 7개가 따로 등록돼 226 → 233이다. Q6에서 케이스 외장 부품 9개가 더해져 242다.
+    expect(movement.parts).toHaveLength(242);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
     expect(ids.has('hebProgramWheel')).toBe(true);

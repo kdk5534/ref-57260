@@ -56,10 +56,12 @@ describe('물리 부품 수 집계', () => {
   // 부품 배치를 바꾸면 이 값도 바뀐다 — 실패하면 숫자를 그대로 갱신하고 표도 함께 갱신할 것(조작 금지, 실측 반영).
   // Q5: 투르비용이 메시 34 → 28개, 케이지 하드웨어 47개(나사 34·보석 8·필러 5), 케이지 앞뒤 아버 2개와 그 보석 2개가
   // 더해지고 묻혀 있던 피니언 보석·샤통 2개가 빠져 A가 103 → 146, 고정 크라운 휠 나사 2개로 base가 39 → 41이 됐다.
+  // Q6: 크라운이 메시 2개(몸통+캡) → 1개가 되고 모노푸셔가 case로 등록돼 I가 70 → 69, 케이스에 크라운 튜브·모노푸셔·
+  // 크라운 위치 창 지시판·라트라팡트 푸셔·리피터 밴드 슬라이드·셀렉터 3개·알람 크라운 9개가 더해져 case가 7 → 16이다.
   const EXPECTED_BY_GROUP: Record<GroupId, number> = {
-    A: 146, B: 59, C: 58, D: 86, E: 7, F: 105, G: 143, H: 39, I: 70, case: 7, base: 41,
+    A: 146, B: 59, C: 58, D: 86, E: 7, F: 105, G: 143, H: 39, I: 69, case: 16, base: 41,
   };
-  const EXPECTED_TOTAL = 761;
+  const EXPECTED_TOTAL = 769;
 
   it('그룹별 물리 부품 수가 실측값과 일치한다', () => {
     const rows = GROUP_ORDER.map((g) => `${g}: ${byGroup.get(g)}`).join(', ');
@@ -75,12 +77,12 @@ describe('물리 부품 수 집계', () => {
   it('하드웨어는 배치의 인스턴스 수로 세고, 레지스트리 항목 수와 일치한다', () => {
     const instances = movement.hardware.batches.reduce((sum, b) => sum + b.mesh.count, 0);
     expect(instances).toBe(movement.hardware.items.length);
-    // 하드웨어를 뺀 나머지(일반 메시)는 Mesh 1개 = 1로 센다.
+    // 하드웨어를 뺀 나머지(일반 메시)는 Mesh 1개 = 1로 센다. 시각 보조 메시(Q6 각인 덧면)는 세지 않는다.
     let plainMeshes = 0;
     const batchMeshes = new Set<THREE.Object3D>(movement.hardware.batches.map((b) => b.mesh));
     for (const root of [movement.group, movement.caseGroup]) {
       root.traverse((o) => {
-        if ((o as THREE.Mesh).isMesh && !batchMeshes.has(o)) plainMeshes += 1;
+        if ((o as THREE.Mesh).isMesh && !batchMeshes.has(o) && !o.userData.visualHelper) plainMeshes += 1;
       });
     }
     expect(total).toBe(plainMeshes + instances);

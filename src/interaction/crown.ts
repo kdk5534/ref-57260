@@ -15,7 +15,7 @@ const SPIN_DECAY = 6;
 
 /**
  * 크라운 인터랙션.
- * 실제 지오메트리(geometry/parts.ts createCrown)는 원통 축이 로컬 +Y라 회전은 Y축을 쓴다
+ * 실제 지오메트리(geometry/caseParts.ts createCrownGeometry)는 원통 축이 로컬 +Y라 회전은 Y축을 쓴다
  * (스펙 문구는 z축 스핀이었지만, Y축이어야 손으로 크라운을 돌리는 실제 동작처럼 보인다 —
  * context-notes.md 6단계 절 참고).
  */

@@ -9,7 +9,6 @@ import { createTourbillon, TourbillonHandle, TOURBILLON_DIMENSIONS, FIXED_WHEEL_
 import {
   createBridgeGeometry, bridgeFaceOffset, createMainPlateGeometry,
   createHammer, hammerEyeHalfThickness, createGongs, createColumnWheel, columnWheelSeatFloor,
-  createCrown, createCaseBand, createBezel, createSapphire, createBow,
 } from '../geometry/parts';
 import { buildMotionWorks, MotionWorksHandle } from './modules/motionWorks';
 import { buildKeylessWorks, KeylessHandle, ClickSpec } from './modules/keyless';
@@ -22,6 +21,7 @@ import { buildRepeater, RepeaterHandle } from './modules/repeater';
 import { buildSonnerie, SonnerieHandle } from './modules/sonnerie';
 import { buildAlarm, AlarmHandle } from './modules/alarm';
 import { buildPowerReserve, PowerReserveHandle } from './modules/powerReserve';
+import { buildCaseExterior, CaseExteriorHandle } from './modules/caseExterior';
 import { DEFAULT_OWNER_CITY } from '../core/cities';
 import { HardwareRegistry, jewelSeatZ } from './hardware';
 import { arborBore, DISPLAY_JEWEL_RADIUS, type ScrewSpec, type JewelSpec, type PillarSpec } from './modules/hardware';
@@ -60,7 +60,7 @@ export interface TrainGear {
 export interface MovementHandle {
   /** 무브먼트 전체 (케이스 제외). */
   group: THREE.Group;
-  /** 케이스(밴드/베젤/사파이어 앞뒤/보우/크라운). */
+  /** 케이스(밴드/베젤/사파이어 앞뒤/펜던트/크라운/보우/밴드 조작부). */
   caseGroup: THREE.Group;
   /** 분해/라벨 대상 전 부품. */
   parts: PartEntry[];
@@ -74,7 +74,10 @@ export interface MovementHandle {
   alarmBarrel: BarrelAssembly;
   /** 크로노그래프 컬럼 휠 3개. */
   columnWheels: THREE.Group[];
+  /** 크라운 스핀·당김 그룹. 로컬 Y 회전이 스템 각이다(CrownController·키네마틱스). */
   crown: THREE.Group;
+  /** 케이스 외장(조작부 자세·각인 재질). */
+  caseExterior: CaseExteriorHandle;
   /** 문페이즈 디스크 (달 돔 2개가 180°로 붙은 회전 원판). */
   moonDisc: THREE.Group;
   calendarWheels: {
@@ -786,44 +789,10 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   // 스펙은 위 구역과 각 모듈에서 모았다. 인스턴스는 부품 목록이 확정되는 맨 끝에서 만든다(hardware.build).
   group.add(hardware.staticSet.group);
 
-  // ── 10. 케이스 ────────────────────────────────────────────────────────
-  const band = createCaseBand(49, 30, mats.whiteGold);
-  caseGroup.add(band);
-  add('caseBand', band, '케이스 밴드',
-    '직경 98mm 화이트골드 회중시계 케이스 밴드다. 무브먼트 전체를 감싼다.', [0, 0, -46], 'case');
-
-  const frontBezel = createBezel(49, 40, 4, mats.whiteGold);
-  frontBezel.position.z = 17;
-  const backBezel = createBezel(49, 40, 4, mats.whiteGold);
-  backBezel.position.z = -17;
-  caseGroup.add(frontBezel, backBezel);
-  add('frontBezel', frontBezel, '앞 베젤', '앞면 사파이어 글라스를 물어 잡는 베젤 링이다.', [0, 0, 54], 'case');
-  add('backBezel', backBezel, '뒤 베젤', '뒷면 사파이어 글라스를 물어 잡는 베젤 링이다.', [0, 0, -74], 'case');
-
-  const frontSapphire = createSapphire(40, mats.glass);
-  frontSapphire.position.z = 19.5;
-  frontSapphire.renderOrder = 10;
-  const backSapphire = createSapphire(40, mats.glass);
-  backSapphire.position.z = -19.5;
-  backSapphire.rotation.x = Math.PI;
-  backSapphire.renderOrder = 10;
-  caseGroup.add(frontSapphire, backSapphire);
-  add('frontSapphire', frontSapphire, '앞 사파이어 글라스',
-    '앞면 다이얼을 덮는 돔형 사파이어 글라스다.', [0, 0, 72], 'case');
-  add('backSapphire', backSapphire, '뒤 사파이어 글라스',
-    '뒷면 다이얼과 투르비용 개구부를 덮는 돔형 사파이어 글라스다.', [0, 0, -92], 'case');
-
-  const pendant = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 6.5, 8, 24), mats.whiteGold);
-  pendant.position.y = 51;
-  const crown = createCrown(6, 8, mats.whiteGold);
-  crown.position.y = 52;
-  const bow = createBow(9, 1.8, mats.whiteGold);
-  bow.position.y = 58;
-  caseGroup.add(pendant, crown, bow);
-  add('pendant', pendant, '펜던트', '크라운과 케이스를 잇는 목 부분이다.', [0, 10, 0], 'case');
-  add('crown', crown, '와인딩 크라운',
-    '12시 방향 크라운이다. 감기 위치에서 세 배럴을 감고, 당기면 시각 세팅으로 바뀐다.', [0, 26, 0], 'I');
-  add('bow', bow, '보우', '체인을 거는 고리다. 12시 방향 크라운 위에 붙는다.', [0, 34, 0], 'case');
+  // ── 10. 케이스 외장(밴드·베젤·사파이어·펜던트·크라운·보우·밴드 조작부·각인) ──
+  const caseExterior = buildCaseExterior(mats);
+  caseGroup.add(caseExterior.group);
+  parts.push(...caseExterior.parts);
 
   // 하드웨어 owner는 부품 id로 찾으므로 부품 목록이 다 찬 뒤에 인스턴스를 만든다.
   hardware.build(parts);
@@ -852,7 +821,8 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     strikingBarrel,
     alarmBarrel,
     columnWheels,
-    crown,
+    crown: caseExterior.crown,
+    caseExterior,
     moonDisc,
     calendarWheels: { dateWheel, dayWheel, monthWheel, hebrewWheel },
     train,

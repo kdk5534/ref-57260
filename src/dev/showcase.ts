@@ -8,9 +8,11 @@ import { createTourbillon } from '../geometry/tourbillon';
 import { createEscapement, BEAT_HZ } from '../geometry/escapement';
 import {
   createBridgeGeometry, createHammer,
-  createGongs, createColumnWheel, createCrown, createCaseBand, createBezel,
-  createSapphire, createBow,
+  createGongs, createColumnWheel,
 } from '../geometry/parts';
+import { createCrownGeometry } from '../geometry/caseParts';
+import { buildCaseExterior } from '../movement/modules/caseExterior';
+import { paintCaseEngraving } from '../scene/engravingTexture';
 import {
   SCREW_SIZES, createScrewGeometry, createJewelGeometry, createChatonGeometry,
 } from '../geometry/hardware';
@@ -168,8 +170,8 @@ export function buildShowcase(handle: SceneHandle, variant?: string | null): voi
   // 7) 컬럼 휠 + 크라운
   const colWheel = createColumnWheel(4, 8, mats.polishedSteel);
   colWheel.position.set(15, -10, 0);
-  const crown = createCrown(5, 6, mats.whiteGold);
-  crown.position.set(30, -10, 0);
+  const crown = new THREE.Mesh(createCrownGeometry(), mats.whiteGold);
+  crown.position.set(30, -13, 0);
   scene.add(colWheel, crown);
 
   // 8) 바늘 5종
@@ -180,19 +182,12 @@ export function buildShowcase(handle: SceneHandle, variant?: string | null): voi
     scene.add(hand);
   });
 
-  // 9) 케이스: 밴드 + 베젤 + 사파이어 + 보우
-  const caseGroup = new THREE.Group();
-  caseGroup.add(createCaseBand(20, 10, mats.whiteGold));
-  const bez = createBezel(20, 17, 2, mats.whiteGold);
-  bez.position.z = 6;
-  const sap = createSapphire(17, mats.glass);
-  sap.position.z = 7;
-  const bow = createBow(6, 1, mats.whiteGold);
-  bow.position.y = 24;
-  caseGroup.add(bez, sap, bow);
-  caseGroup.position.set(60, -14, 0);
-  caseGroup.scale.setScalar(0.8);
-  scene.add(caseGroup);
+  // 9) 케이스 외장 전체(실치수 직경 98mm를 0.2배로): 밴드·조작부·베젤·사파이어·펜던트·크라운·보우·각인
+  const caseExterior = buildCaseExterior(mats);
+  paintCaseEngraving(caseExterior.engraving);
+  caseExterior.group.position.set(62, -32, 0);
+  caseExterior.group.scale.setScalar(0.2);
+  scene.add(caseExterior.group);
 
   // 애니메이션
   handle.onFrame((dt, elapsed) => {

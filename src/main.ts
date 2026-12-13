@@ -40,6 +40,7 @@ if (location.search.includes('showcase')) {
   const { Panel } = await import('./ui/panel');
   const { StrikingWiring } = await import('./striking/wiring');
   const { ChimePlayer } = await import('./audio/westminster');
+  const { paintCaseEngraving } = await import('./scene/engravingTexture');
 
   const mats = createMaterials({ surfaceFinish: quality.surfaceFinish });
   applyClippingPlanes(mats, CUTAWAY_PLANES);
@@ -49,6 +50,8 @@ if (location.search.includes('showcase')) {
     hardwareSegments: quality.hardwareSegments,
     partDetail: quality.partDetail,
   });
+  // 케이스 각인 아틀라스(캔버스)는 브라우저에서만 그린다 — 페이더가 재질을 복제하기 전에 맵을 단다.
+  paintCaseEngraving(movement.caseExterior.engraving);
   const kinematics = new MovementKinematics(movement);
   const appState = createAppState();
   const { engine, chrono: chronograph } = appState;
@@ -157,6 +160,14 @@ if (location.search.includes('showcase')) {
     });
     frontDial.update(appState, dt, kinematics.regulatorHands, kinematics.calendarReadout, kinematics.chronoReadout, kinematics.astroReadout, kinematics.equationMinutes, kinematics.hebrewReadout, kinematics.powerReserveReadout, kinematics.alarmSettingRad);
     backDial.update(appState, dt, kinematics.regulatorHands, kinematics.calendarReadout, kinematics.chronoReadout, kinematics.astroReadout, kinematics.equationMinutes, kinematics.hebrewReadout, kinematics.powerReserveReadout, kinematics.alarmSettingRad);
+    // 케이스 조작부는 기존 상태만 따른다(크라운 당김·위치 창, 알람 해치, 소네리·그랑/쁘띠·알람음 셀렉터).
+    movement.caseExterior.setPose({
+      crownPosition: engine.crownPosition,
+      alarmHatchOpen: engine.alarmHatchOpen,
+      sonnerieMode: appState.striking.config.mode,
+      nightSilence: appState.striking.config.nightSilence,
+      alarmSound: appState.alarm.sound,
+    }, dt);
     view.update(dt);
     crown.update(dt);
     picker.update();

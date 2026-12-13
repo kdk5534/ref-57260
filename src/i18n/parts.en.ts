@@ -161,35 +161,71 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   caseBand: {
     name: 'Case band',
-    description: 'A 98 mm diameter white gold pocket watch case band that encloses the entire movement.',
+    description: 'A 98 mm diameter white gold pocket watch case band. Its section is a rounded pebble curve; inner steps seat the movement and the dials, and the control recesses and holes are cut into it.',
   },
   frontBezel: {
     name: 'Front bezel',
-    description: 'A bezel ring that grips the front sapphire crystal.',
+    description: 'A bezel that grips the flange of the front sapphire crystal in its inner groove. Its skirt snaps into a groove in the case band.',
   },
   backBezel: {
     name: 'Back bezel',
-    description: 'A bezel ring that grips the back sapphire crystal.',
+    description: "A bezel that grips the back sapphire crystal. Hallmarks (750 · 18K) are engraved inside its bore at 6 o'clock.",
   },
   frontSapphire: {
     name: 'Front sapphire crystal',
-    description: 'A domed sapphire crystal covering the front dial.',
+    description: 'A 1 mm thick box-and-dome sapphire crystal covering the front dial. Its edge flange sits in the bezel groove.',
   },
   backSapphire: {
     name: 'Back sapphire crystal',
-    description: 'A domed sapphire crystal covering the back dial and the tourbillon aperture.',
+    description: 'A box-and-dome sapphire crystal covering the back dial and the tourbillon aperture.',
   },
   pendant: {
     name: 'Pendant',
-    description: 'The neck section connecting the crown to the case.',
+    description: 'The neck rising from the band around the crown tube. The bow pivots sit in the ears on either side.',
+  },
+  crownTube: {
+    name: 'Crown tube',
+    description: 'A tube fitted into the band hole and the pendant bore. The stem runs inside it, and the crown slides over it between the winding and setting positions.',
   },
   crown: {
     name: 'Winding crown',
-    description: "The crown at the 12 o'clock position. In the winding position it winds the three barrels; pulled out, it switches to time setting.",
+    description: "The fluted crown at the 12 o'clock position. In the winding position it winds the three barrels; pulled out, it switches to time setting.",
+  },
+  monopusher: {
+    name: 'Monopusher',
+    description: 'A pusher coaxial with the crown. Each press starts, stops or resets the chronograph.',
   },
   bow: {
     name: 'Bow',
-    description: "The ring for attaching a chain, mounted above the 12 o'clock crown.",
+    description: 'The ring for attaching a chain. Pins at both ends pivot in the ears of the pendant.',
+  },
+  crownPositionIndicator: {
+    name: 'Crown position indicator',
+    description: 'The R·C·M plate inside the band window. It slides along a channel in the band as the crown is pulled or pushed, showing the current position (R winding, M time setting).',
+  },
+  rattrapantePusher: {
+    name: 'Rattrapante pusher',
+    description: "The band pusher at 11 o'clock. It stops the split seconds hand; pressed again, the hand catches up with the chronograph seconds hand.",
+  },
+  repeaterBandSlide: {
+    name: 'Repeater band slide',
+    description: "The slide knob in the band groove between 8 and 9 o'clock. Pushed to its end, it drives the inner repeater slide so the watch strikes the hours, quarters and minutes.",
+  },
+  sonnerieSelector: {
+    name: 'Sonnerie selector',
+    description: "A three-position selector at 7 o'clock: S silence, N night silence, C chime.",
+  },
+  strikeModeSelector: {
+    name: 'Grande/petite sonnerie selector',
+    description: "A two-position selector between 6 and 7 o'clock: G grande sonnerie (hours at every quarter), P petite sonnerie (quarters only).",
+  },
+  alarmSoundSelector: {
+    name: 'Alarm sound selector',
+    description: "A two-position selector between 5 and 6 o'clock choosing the alarm sound: N single gong or C Westminster chime.",
+  },
+  alarmCrown: {
+    name: 'Alarm winding crown',
+    description: "A crown hidden in the band at 4 o'clock. When the alarm hatch is opened it pops out to wind the alarm barrel and set the alarm time.",
   },
   clickBarrelA: {
     name: 'Barrel 1 click',
