@@ -3,12 +3,15 @@ import * as THREE from 'three';
 import { WatchMaterials } from '../../scene/materials';
 import { createGearGeometry } from '../../geometry/involuteGear';
 import {
+  starWheelGeometry, camGeometry, fingerGeometry, jumperGeometry, bladeGeometry,
+} from '../../geometry/flatPart';
+import {
   MechanismGraph, SourceNode, GearNode, CamFollowerNode, rational,
   requireInput, followerAngle,
   type CamProfile, type EvalContext, type MechanismNode, type OutputChannel,
 } from '../graph';
 import type { PartEntry } from '../assembly';
-import { arborJewels, pivotScrews, type HardwareSpec } from './hardware';
+import { arborJewels, arborBore, pivotScrews, DISPLAY_JEWEL_RADIUS, type HardwareSpec } from './hardware';
 
 const TWO_PI = Math.PI * 2;
 const MS_PER_DAY = 86400000;
@@ -531,98 +534,6 @@ export const leapCamProfile: CamProfile = (phi) => {
 // 5. 지오메트리 헬퍼
 // ────────────────────────────────────────────────────────────────────────────
 
-function boreHole(shape: THREE.Shape, radius: number): void {
-  if (radius <= 0) return;
-  const hole = new THREE.Path();
-  hole.absarc(0, 0, radius, 0, TWO_PI, true);
-  shape.holes.push(hole);
-}
-
-/** 뾰족한 이끝과 골이 번갈아 나오는 스타 휠. 잇수만큼 골이 있어 점퍼가 자리를 잡는다. */
-function starWheelGeometry(
-  teeth: number, tipRadius: number, rootRadius: number, thickness: number, bore: number,
-): THREE.BufferGeometry {
-  const shape = new THREE.Shape();
-  const pitch = TWO_PI / teeth;
-  for (let i = 0; i < teeth; i += 1) {
-    const aRoot = i * pitch;
-    const aTip = (i + 0.5) * pitch;
-    const p = i === 0 ? shape.moveTo.bind(shape) : shape.lineTo.bind(shape);
-    p(rootRadius * Math.cos(aRoot), rootRadius * Math.sin(aRoot));
-    shape.lineTo(tipRadius * Math.cos(aTip), tipRadius * Math.sin(aTip));
-  }
-  shape.closePath();
-  boreHole(shape, bore);
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false });
-  geo.translate(0, 0, -thickness / 2);
-  return geo;
-}
-
-/** 극좌표 프로파일 함수 그대로 잘라낸 캠 원판. CamFollowerNode와 같은 함수를 받는다. */
-function camGeometry(
-  profile: CamProfile, thickness: number, bore: number, samples = 480,
-): THREE.BufferGeometry {
-  const shape = new THREE.Shape();
-  for (let i = 0; i < samples; i += 1) {
-    const phi = (i / samples) * TWO_PI;
-    const r = profile(phi);
-    const x = r * Math.cos(phi);
-    const y = r * Math.sin(phi);
-    if (i === 0) shape.moveTo(x, y);
-    else shape.lineTo(x, y);
-  }
-  shape.closePath();
-  boreHole(shape, bore);
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false });
-  geo.translate(0, 0, -thickness / 2);
-  return geo;
-}
-
-/** 허브 + 방사형 팔 하나로 이루어진 이송 핑거. 팔 끝이 reach 반지름에 닿는다. */
-function fingerGeometry(
-  hubRadius: number, reach: number, width: number, thickness: number, bore: number,
-): THREE.BufferGeometry {
-  const shape = new THREE.Shape();
-  const half = width / 2;
-  shape.absarc(0, 0, hubRadius, Math.asin(Math.min(1, half / hubRadius)), TWO_PI - Math.asin(Math.min(1, half / hubRadius)), false);
-  shape.lineTo(reach - half, -half);
-  shape.absarc(reach - half, 0, half, -Math.PI / 2, Math.PI / 2, false);
-  shape.closePath();
-  boreHole(shape, bore);
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false });
-  geo.translate(0, 0, -thickness / 2);
-  return geo;
-}
-
-/** 점퍼·르비에 레버: 피벗 허브에서 뻗어 나가 V자 끝으로 톱니 골을 누르는 팔. */
-function leverGeometry(armLength: number, thickness: number): THREE.BufferGeometry {
-  const s = new THREE.Shape();
-  const w = 0.42;
-  s.moveTo(-w, -w);
-  s.lineTo(-w * 0.8, armLength - 0.5);
-  s.lineTo(0, armLength);
-  s.lineTo(w * 0.8, armLength - 0.5);
-  s.lineTo(w, -w);
-  s.absarc(0, -w, w, 0, Math.PI, true);
-  s.closePath();
-  const geo = new THREE.ExtrudeGeometry(s, { depth: thickness, bevelEnabled: false });
-  geo.translate(0, 0, -thickness / 2);
-  return geo;
-}
-
-/** 점퍼를 톱니 골로 눌러 붙이는 판스프링. */
-function bladeGeometry(length: number, width: number, thickness: number): THREE.BufferGeometry {
-  const s = new THREE.Shape();
-  s.moveTo(0, -width / 2);
-  s.quadraticCurveTo(length * 0.5, -width * 1.6, length, -width * 0.3);
-  s.lineTo(length, width * 0.3);
-  s.quadraticCurveTo(length * 0.5, -width * 0.6, 0, width / 2);
-  s.closePath();
-  const geo = new THREE.ExtrudeGeometry(s, { depth: thickness, bevelEnabled: false });
-  geo.translate(0, 0, -thickness / 2);
-  return geo;
-}
-
 function makeCalendarGear(teeth: number, thickness: number, mat: THREE.Material, bore = 0): THREE.Mesh {
   return new THREE.Mesh(createGearGeometry({
     module: CAL_MODULE, teeth, thickness, boreRadius: bore, spokes: 0,
@@ -693,7 +604,7 @@ function makeLever(
 ): THREE.Group {
   const pivot = new THREE.Group();
   pivot.position.set(pos.x, pos.y, z);
-  const lever = new THREE.Mesh(leverGeometry(armLength, CAL_THICKNESS), mat);
+  const lever = new THREE.Mesh(jumperGeometry(armLength, CAL_THICKNESS, 0.42), mat);
   // 팔의 로컬 +Y를 기준으로 만들었으므로 -90° 돌려 +X 기준으로 맞춘다.
   lever.rotation.z = -Math.PI / 2;
   pivot.add(lever);
@@ -708,6 +619,10 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
   const P = CAL_POS;
   const R = CAL_RADIUS;
   const S = CAL_SLICE;
+  // 아버에 끼우는 휠·스타·캠·핑거의 보어(아래 arborJewels와 같은 축 길이). 요일·월 스타 축은 표시 휠 아버
+  // (assembly.ts)와 하나로 합쳐지므로 그 굵기를 따른다.
+  const shaftBore = arborBore({ span: S.s6 - S.s1 + 2 * CAL_THICKNESS });
+  const displayBore = arborBore({ r: DISPLAY_JEWEL_RADIUS });
 
   const add = (
     id: string, object: THREE.Object3D, nameKo: string, description: string,
@@ -719,9 +634,9 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
   // ── 층간 전달 휠 (아워 휠 → 24시간 휠, 합계 2:1 감속) ────────────────────
   const transferRise = CAL_TRANSFER_UPPER_Z - S.s3;
   const transferWheel = new THREE.Group();
-  const transferUpper = makeCalendarGear(CAL_TEETH.transferUpper, 0.55, mats.wheel, 0.9);
+  const transferUpper = makeCalendarGear(CAL_TEETH.transferUpper, 0.55, mats.wheel, shaftBore);
   transferUpper.position.z = transferRise;
-  const transferLower = makeCalendarGear(CAL_TEETH.transferLower, CAL_THICKNESS, mats.pinion);
+  const transferLower = makeCalendarGear(CAL_TEETH.transferLower, CAL_THICKNESS, mats.pinion, shaftBore);
   const transferArbor = new THREE.Mesh(
     new THREE.CylinderGeometry(0.35, 0.35, transferRise, 10), mats.pinion,
   );
@@ -737,7 +652,7 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
   // ── 24시간 휠 + 날짜/요일 핑거 ──────────────────────────────────────────
   // 휠은 전달 피니언과 같은 슬라이스(s3), 핑거는 두 스타와 같은 슬라이스(s1)라 아버로 잇는다.
   const twentyFourHourWheel = new THREE.Group();
-  const twentyFourGear = makeCalendarGear(CAL_TEETH.twentyFourHour, CAL_THICKNESS, mats.wheel, 0.8);
+  const twentyFourGear = makeCalendarGear(CAL_TEETH.twentyFourHour, CAL_THICKNESS, mats.wheel, shaftBore);
   const twentyFourArbor = new THREE.Mesh(
     new THREE.CylinderGeometry(0.35, 0.35, S.s3 - S.s1, 10), mats.pinion,
   );
@@ -751,7 +666,7 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
     [6, 6, 14]);
 
   const dateFinger = new THREE.Mesh(
-    fingerGeometry(1.2, R.dateFinger, 0.9, CAL_THICKNESS, 0.7), mats.leverSteel,
+    fingerGeometry(1.2, R.dateFinger, 0.9, CAL_THICKNESS, shaftBore), mats.leverSteel,
   );
   dateFinger.position.set(P.twentyFourHour.x, P.twentyFourHour.y, S.s1);
   group.add(dateFinger);
@@ -761,7 +676,7 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
 
   // ── 31치 날짜 스타 + 점퍼 ───────────────────────────────────────────────
   const dateStar = new THREE.Mesh(
-    starWheelGeometry(CAL_TEETH.dateStar, R.dateStarTip, R.dateStarRoot, CAL_THICKNESS, 1.2), mats.steelWheel,
+    starWheelGeometry(CAL_TEETH.dateStar, R.dateStarTip, R.dateStarRoot, CAL_THICKNESS, shaftBore), mats.steelWheel,
   );
   dateStar.position.set(P.dateStar.x, P.dateStar.y, S.s1);
   group.add(dateStar);
@@ -785,7 +700,7 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
 
   // ── 7치 요일 스타 + 점퍼 ────────────────────────────────────────────────
   const dayStar = new THREE.Mesh(
-    starWheelGeometry(CAL_TEETH.dayStar, R.dayStarTip, R.dayStarRoot, CAL_THICKNESS, 1.0), mats.steelWheel,
+    starWheelGeometry(CAL_TEETH.dayStar, R.dayStarTip, R.dayStarRoot, CAL_THICKNESS, displayBore), mats.steelWheel,
   );
   dayStar.position.set(P.dayStar.x, P.dayStar.y, S.s1);
   group.add(dayStar);
@@ -807,7 +722,7 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
 
   // ── 월 이송 핑거 + 12스텝 월 휠 + 점퍼 ───────────────────────────────────
   const monthTransferFinger = new THREE.Mesh(
-    fingerGeometry(2.2, R.monthFinger, 1.0, CAL_THICKNESS, 1.2), mats.leverSteel,
+    fingerGeometry(2.2, R.monthFinger, 1.0, CAL_THICKNESS, shaftBore), mats.leverSteel,
   );
   monthTransferFinger.position.set(P.dateStar.x, P.dateStar.y, S.s2);
   group.add(monthTransferFinger);
@@ -816,7 +731,7 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
     [0, 0, 24]);
 
   const monthStar = new THREE.Mesh(
-    starWheelGeometry(CAL_TEETH.monthStar, R.monthStarTip, R.monthStarRoot, CAL_THICKNESS, 1.0), mats.steelWheel,
+    starWheelGeometry(CAL_TEETH.monthStar, R.monthStarTip, R.monthStarRoot, CAL_THICKNESS, displayBore), mats.steelWheel,
   );
   monthStar.position.set(P.monthStar.x, P.monthStar.y, S.s2);
   group.add(monthStar);
@@ -839,7 +754,7 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
 
   // ── 53치 ISO 주차 휠 + 주 1회 이송 + 연 1회 보정 ─────────────────────────
   const weekAdvanceFinger = new THREE.Mesh(
-    fingerGeometry(1.6, R.weekFinger, 0.8, CAL_THICKNESS, 1.0), mats.leverSteel,
+    fingerGeometry(1.6, R.weekFinger, 0.8, CAL_THICKNESS, displayBore), mats.leverSteel,
   );
   weekAdvanceFinger.position.set(P.dayStar.x, P.dayStar.y, S.s3);
   group.add(weekAdvanceFinger);
@@ -847,7 +762,7 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
     '요일 스타 아버에 붙어 월요일 자정마다 주차 휠을 한 칸 미는 핑거다.', [-2, 12, 22]);
 
   const weekStar = new THREE.Mesh(
-    starWheelGeometry(CAL_TEETH.weekStar, R.weekStarTip, R.weekStarRoot, CAL_THICKNESS, 1.0), mats.steelWheel,
+    starWheelGeometry(CAL_TEETH.weekStar, R.weekStarTip, R.weekStarRoot, CAL_THICKNESS, shaftBore), mats.steelWheel,
   );
   weekStar.position.set(P.weekStar.x, P.weekStar.y, S.s3);
   group.add(weekStar);
@@ -856,7 +771,7 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
     [-12, 16, 22]);
 
   const weekCorrectionFinger = new THREE.Mesh(
-    fingerGeometry(1.5, R.yearFinger, 0.8, CAL_THICKNESS, 1.0), mats.leverSteel,
+    fingerGeometry(1.5, R.yearFinger, 0.8, CAL_THICKNESS, displayBore), mats.leverSteel,
   );
   weekCorrectionFinger.position.set(P.monthStar.x, P.monthStar.y, S.s3);
   group.add(weekCorrectionFinger);
@@ -879,7 +794,7 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
 
   // ── 12개월 스네일 캠 + 그랑 르비에 ──────────────────────────────────────
   const monthSnail = new THREE.Mesh(
-    camGeometry(monthSnailProfile, CAL_THICKNESS, 1.0), mats.polishedSteel,
+    camGeometry(monthSnailProfile, CAL_THICKNESS, displayBore, 480), mats.polishedSteel,
   );
   monthSnail.position.set(P.monthStar.x, P.monthStar.y, S.s4);
   group.add(monthSnail);
@@ -902,7 +817,7 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
 
   // ── 48개월 윤년 캠 계열 ─────────────────────────────────────────────────
   const leapCamFinger = new THREE.Mesh(
-    fingerGeometry(1.5, R.leapFinger, 0.8, CAL_THICKNESS, 1.0), mats.leverSteel,
+    fingerGeometry(1.5, R.leapFinger, 0.8, CAL_THICKNESS, displayBore), mats.leverSteel,
   );
   leapCamFinger.position.set(P.monthStar.x, P.monthStar.y, S.s5);
   group.add(leapCamFinger);
@@ -910,14 +825,14 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
     '월 휠 아버에 붙어 매달 48개월 캠을 한 칸씩 미는 핑거다.', [-18, 4, 20]);
 
   const leapStar = new THREE.Mesh(
-    starWheelGeometry(CAL_TEETH.leapStar, R.leapStarTip, R.leapStarRoot, CAL_THICKNESS, 1.0), mats.steelWheel,
+    starWheelGeometry(CAL_TEETH.leapStar, R.leapStarTip, R.leapStarRoot, CAL_THICKNESS, shaftBore), mats.steelWheel,
   );
   leapStar.position.set(P.leapStar.x, P.leapStar.y, S.s5);
   group.add(leapStar);
   add('leapStar', leapStar, '48개월 캠 스타',
     '4년에 한 바퀴 도는 48날 스타다. 매달 한 칸씩 전진해 윤년 캠 원판을 데리고 돈다.', [-14, -4, 20]);
 
-  const leapCam = new THREE.Mesh(camGeometry(leapCamProfile, CAL_THICKNESS, 1.0), mats.polishedSteel);
+  const leapCam = new THREE.Mesh(camGeometry(leapCamProfile, CAL_THICKNESS, shaftBore, 480), mats.polishedSteel);
   leapCam.position.set(P.leapStar.x, P.leapStar.y, S.s6);
   group.add(leapCam);
   add('leapCam', leapCam, '48개월 윤년 캠',

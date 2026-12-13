@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { WatchMaterials } from '../scene/materials';
 import type { PartEntry } from './assembly';
 import {
-  SCREW_SIZES, JEWEL_PROPORTIONS, CHATON_PROPORTIONS, ARBOR_BODY_RATIO, DEFAULT_HARDWARE_SEGMENTS,
+  SCREW_SIZES, JEWEL_PROPORTIONS, CHATON_PROPORTIONS, ARBOR_BODY_RATIO, JEWEL_RADIUS_PER_SPAN, DEFAULT_HARDWARE_SEGMENTS,
   createScrewGeometry, createJewelGeometry, createChatonGeometry, createArborGeometry,
   createPinGeometry, createPillarGeometry, createStudGeometry, createWasherGeometry,
   type ScrewSize,
@@ -16,8 +16,6 @@ export type HardwareKind = 'screw' | 'jewel' | 'chaton' | 'arbor' | 'steadyPin' 
 export const CHATON_MIN_RADIUS = 1.2;
 /** 이 반지름(mm) 이상인 보석의 샤통은 샤통 나사 3개로 고정한다. */
 export const CHATON_SCREW_MIN_RADIUS = 1.4;
-/** 보석 반지름은 축 길이(두 보석 중심 거리)의 이 배율을 넘지 않는다 — 얇은 층에서 두 보석이 겹치지 않게. */
-const JEWEL_RADIUS_PER_SPAN = 0.9;
 /** 분해 뷰에서 나사가 자기 전체 길이의 몇 배만큼 축 방향으로 더 빠지는지. */
 const SCREW_PULL_OUT = 1.5;
 /** 좌표 비교 단위(mm). 이보다 가까운 좌표는 같은 자리로 본다. */

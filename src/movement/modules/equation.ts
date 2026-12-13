@@ -3,10 +3,11 @@ import * as THREE from 'three';
 import { WatchMaterials } from '../../scene/materials';
 import { MechanismGraph, CamFollowerNode, GearNode } from '../graph';
 import type { PartEntry } from '../assembly';
+import { camGeometry } from '../../geometry/flatPart';
 import {
-  ASTRO_IDS, ASTRO_POS, ASTRO_SLICE_Z, ASTRO_THICKNESS, ASTRO_TEETH,
+  ASTRO_IDS, ASTRO_POS, ASTRO_SLICE_Z, ASTRO_THICKNESS, ASTRO_TEETH, ASTRO_ARBOR_BORE,
   EQUATION_FOLLOWER, EQUATION_CAM_SAMPLES, EQUATION_CAM_K, CAM_BASE_RADIUS,
-  annualCamProfile, camGeometry, camRadiusFromFollower, makeFollower, returnSpringGeometry,
+  annualCamProfile, camRadiusFromFollower, makeFollower, returnSpringGeometry,
 } from './astro';
 import { arborJewels, pivotScrews, type HardwareSpec } from './hardware';
 
@@ -53,7 +54,7 @@ export function buildEquationWorks(mats: WatchMaterials): EquationWorksHandle {
     parts.push({ id, object, nameKo, description, explodeOffset: new THREE.Vector3(...ex), groupId: 'E' });
   };
 
-  const kidneyCam = new THREE.Mesh(camGeometry(kidneyCamProfile, th, 1.1), mats.polishedSteel);
+  const kidneyCam = new THREE.Mesh(camGeometry(kidneyCamProfile, th, ASTRO_ARBOR_BORE, 240), mats.polishedSteel);
   kidneyCam.position.set(ASTRO_POS.annual.x, ASTRO_POS.annual.y, z);
   group.add(kidneyCam);
   add('equationKidneyCam', kidneyCam, '시간방정식 키드니 캠',
@@ -65,7 +66,7 @@ export function buildEquationWorks(mats: WatchMaterials): EquationWorksHandle {
   add('equationFollower', follower, '시간방정식 랙 팔로워',
     '루비 롤러로 키드니 캠 반지름을 읽어 ±16분 바늘을 돌리는 랙이다.', [30, 0, -28]);
 
-  const spring = new THREE.Mesh(returnSpringGeometry(4.2, 0.5, th), mats.springSteel);
+  const spring = new THREE.Mesh(returnSpringGeometry(4.2, 0.5, th, true), mats.springSteel);
   spring.position.set(ASTRO_POS.equationFollower.x + 1.7, ASTRO_POS.equationFollower.y + 1.5, z);
   spring.rotation.z = -1.4;
   group.add(spring);

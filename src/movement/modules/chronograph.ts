@@ -3,13 +3,17 @@ import * as THREE from 'three';
 import { WatchMaterials } from '../../scene/materials';
 import { createGearGeometry } from '../../geometry/involuteGear';
 import {
+  createFlatPartGeometry, armGeometry, camGeometry, fingerGeometry, starWheelGeometry,
+  PIVOT_EYE_RADIUS, PIVOT_HOLE_RADIUS,
+} from '../../geometry/flatPart';
+import {
   MechanismGraph, GearNode, CamFollowerNode, StateLeverNode, smoothStep,
   requireInput, type CamProfile, type EvalContext, type MechanismNode, type OutputChannel,
 } from '../graph';
 import { JumperLeverNode } from './perpetualCalendar';
 import type { PartEntry } from '../assembly';
 import type { Chronograph } from '../../core/chronograph';
-import { arborJewels, pivotScrews, type HardwareSpec } from './hardware';
+import { arborJewels, arborBore, pivotScrews, type HardwareSpec } from './hardware';
 
 const TWO_PI = Math.PI * 2;
 const DEG2RAD = Math.PI / 180;
@@ -705,53 +709,6 @@ export const SPLIT_ROLLER_GEOMETRY = {
 // 7. 지오메트리 헬퍼
 // ────────────────────────────────────────────────────────────────────────────
 
-function boreHole(shape: THREE.Shape, radius: number): void {
-  if (radius <= 0) return;
-  const hole = new THREE.Path();
-  hole.absarc(0, 0, radius, 0, TWO_PI, true);
-  shape.holes.push(hole);
-}
-
-function extrude(shape: THREE.Shape, thickness: number): THREE.BufferGeometry {
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false });
-  geo.translate(0, 0, -thickness / 2);
-  return geo;
-}
-
-/** 극좌표 프로파일 그대로 잘라낸 캠 원판. 팔로워와 같은 함수를 받는다. */
-function camDiscGeometry(profile: CamProfile, thickness: number, bore: number, samples = 360): THREE.BufferGeometry {
-  const shape = new THREE.Shape();
-  for (let i = 0; i < samples; i += 1) {
-    const phi = (i / samples) * TWO_PI;
-    const r = profile(phi);
-    const x = r * Math.cos(phi);
-    const y = r * Math.sin(phi);
-    if (i === 0) shape.moveTo(x, y);
-    else shape.lineTo(x, y);
-  }
-  shape.closePath();
-  boreHole(shape, bore);
-  return extrude(shape, thickness);
-}
-
-/** 뾰족한 이끝과 골이 번갈아 나오는 스타 휠. */
-function starWheelGeometry(
-  teeth: number, tipRadius: number, rootRadius: number, thickness: number, bore: number,
-): THREE.BufferGeometry {
-  const shape = new THREE.Shape();
-  const pitch = TWO_PI / teeth;
-  for (let i = 0; i < teeth; i += 1) {
-    const aRoot = i * pitch;
-    const aTip = (i + 0.5) * pitch;
-    if (i === 0) shape.moveTo(rootRadius * Math.cos(aRoot), rootRadius * Math.sin(aRoot));
-    else shape.lineTo(rootRadius * Math.cos(aRoot), rootRadius * Math.sin(aRoot));
-    shape.lineTo(tipRadius * Math.cos(aTip), tipRadius * Math.sin(aTip));
-  }
-  shape.closePath();
-  boreHole(shape, bore);
-  return extrude(shape, thickness);
-}
-
 /**
  * 역행 랙: 피벗에서 뻗어 나간 부채꼴 + 바깥 호에 새긴 이.
  * 로컬 +X가 부채꼴 중심선(= 크로노 휠을 향하는 방향)이다.
@@ -792,32 +749,7 @@ function rackSectorGeometry(
   shape.lineTo(...pt(rimIn, -half));
   arc(rimIn, -half, -rimHalf);
   shape.closePath();
-  boreHole(shape, bore);
-  return extrude(shape, thickness);
-}
-
-/** 레버 팔: 허브에서 로컬 +X로 뻗어 끝이 둥근 막대. */
-function armGeometry(length: number, width: number, thickness: number): THREE.BufferGeometry {
-  const shape = new THREE.Shape();
-  const h = width / 2;
-  shape.absarc(0, 0, h * 1.6, Math.PI / 2, -Math.PI / 2, false);
-  shape.lineTo(length - h, -h);
-  shape.absarc(length - h, 0, h, -Math.PI / 2, Math.PI / 2, false);
-  shape.closePath();
-  return extrude(shape, thickness);
-}
-
-/** 이송 핑거: 허브 + 반지름 reach까지 뻗은 팔 하나. */
-function fingerGeometry(reach: number, width: number, thickness: number, bore: number): THREE.BufferGeometry {
-  const shape = new THREE.Shape();
-  const h = width / 2;
-  const hub = Math.max(h * 1.8, bore + 0.35);
-  shape.absarc(0, 0, hub, Math.asin(Math.min(1, h / hub)), TWO_PI - Math.asin(Math.min(1, h / hub)), false);
-  shape.lineTo(reach - h, -h);
-  shape.absarc(reach - h, 0, h, -Math.PI / 2, Math.PI / 2, false);
-  shape.closePath();
-  boreHole(shape, bore);
-  return extrude(shape, thickness);
+  return createFlatPartGeometry(shape, thickness, { bore });
 }
 
 function makeGear(teeth: number, thickness: number, mat: THREE.Material, bore = 0, spokes = 0): THREE.Mesh {
@@ -835,16 +767,20 @@ interface ArmSpec {
 
 /**
  * 피벗 그룹 + 팔 여러 개. 회전은 그룹의 rotation.z가 맡고, 팔의 기준 방향은 지오메트리에 굽는다.
+ * 팔마다 밑동에 피벗 눈과 구멍(bore: 기본은 피벗 나사 구멍, 아버에 얹히는 레버는 아버 보어)이 있다.
  * foot을 주면 마지막 팔 끝에 컬럼 휠 기둥까지 올라가는 발(수직 포스트 + 부리)을 붙인다.
  */
 function makeLever(
   pos: THREE.Vector2, z: number, mat: THREE.Material, arms: ArmSpec[],
-  foot?: { arm: number; toward: THREE.Vector2 },
+  foot?: { arm: number; toward: THREE.Vector2 }, bore = PIVOT_HOLE_RADIUS,
 ): THREE.Group {
   const pivot = new THREE.Group();
   pivot.position.set(pos.x, pos.y, z);
   arms.forEach((a) => {
-    const mesh = new THREE.Mesh(armGeometry(a.length, a.width ?? 0.8, CHRONO_THICKNESS), mat);
+    const width = a.width ?? 0.8;
+    const mesh = new THREE.Mesh(
+      armGeometry(a.length, width, CHRONO_THICKNESS, Math.max(width * 0.8, PIVOT_EYE_RADIUS), bore), mat,
+    );
     mesh.rotation.z = a.angle;
     pivot.add(mesh);
   });
@@ -859,7 +795,7 @@ function makeLever(
     pivot.add(post);
     // 부리: 기둥 꼭대기에서 컬럼 휠 중심 쪽으로 뻗어 기둥 이에 닿는다.
     const beakLen = COLUMN_POST_R - COLUMN_BEAK_R;
-    const beak = new THREE.Mesh(armGeometry(beakLen, 0.7, 0.35), mat);
+    const beak = new THREE.Mesh(armGeometry(beakLen, 0.7, 0.35, 0.7 * 0.8, 0), mat);
     beak.position.set(tipX, tipY, rise);
     beak.rotation.z = Math.atan2(
       foot.toward.y - (pos.y + tipY), foot.toward.x - (pos.x + tipX),
@@ -958,6 +894,8 @@ export function buildChronographWorks(mats: WatchMaterials): ChronographHandle {
   const S = CHRONO_SLICE;
   const T = CHRONO_TEETH;
   const R = CHRONO_RADIUS;
+  // 아버에 끼우는 휠·피니언·캠·스타·랙의 보어(아래 arborJewels와 같은 축 길이).
+  const bore = arborBore({ span: S.s1 - S.s6 + 2 * CHRONO_THICKNESS });
 
   const add = (
     id: string, object: THREE.Object3D, nameKo: string, description: string,
@@ -967,7 +905,7 @@ export function buildChronographWorks(mats: WatchMaterials): ChronographHandle {
   };
 
   // ── 전달 트레인 (4번 휠 → 3배 증속 → 크로노 층) ─────────────────────────
-  const driveWheel = makeGear(T.driveWheel, CHRONO_THICKNESS, mats.wheel, 0.9, 4);
+  const driveWheel = makeGear(T.driveWheel, CHRONO_THICKNESS, mats.wheel, bore, 4);
   driveWheel.position.set(P.fourthArbor.x, P.fourthArbor.y, S.s5);
   group.add(driveWheel);
   add('chronoDriveWheel', driveWheel, '크로노 구동 휠',
@@ -975,8 +913,8 @@ export function buildChronographWorks(mats: WatchMaterials): ChronographHandle {
     [8, -10, -14]);
 
   const transmissionA = new THREE.Group();
-  const transPinion = makeGear(T.transmissionPinion, CHRONO_THICKNESS, mats.pinion);
-  const transUpper = makeGear(T.transmission, CHRONO_THICKNESS, mats.wheel, 0.6);
+  const transPinion = makeGear(T.transmissionPinion, CHRONO_THICKNESS, mats.pinion, bore);
+  const transUpper = makeGear(T.transmission, CHRONO_THICKNESS, mats.wheel, bore);
   transUpper.position.z = S.s6 - S.s5;
   const transArbor = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, S.s5 - S.s6, 8), mats.pinion);
   transArbor.rotation.x = Math.PI / 2;
@@ -988,9 +926,9 @@ export function buildChronographWorks(mats: WatchMaterials): ChronographHandle {
     '구동 휠에 물리는 10날 피니언과 16날 휠을 한 축에 세운 전달 마디다. 여기서 시간당 60회전(1분/회전)이 완성된다.',
     [6, -8, -14]);
 
-  const transmissionC = makeGear(T.transmission, CHRONO_THICKNESS, mats.wheel, 0.6);
+  const transmissionC = makeGear(T.transmission, CHRONO_THICKNESS, mats.wheel, bore);
   transmissionC.position.set(P.transmissionC.x, P.transmissionC.y, S.s6);
-  const transmissionD = makeGear(T.transmission, CHRONO_THICKNESS, mats.wheel, 0.6);
+  const transmissionD = makeGear(T.transmission, CHRONO_THICKNESS, mats.wheel, bore);
   transmissionD.position.set(P.transmissionD.x, P.transmissionD.y, S.s6);
   group.add(transmissionC, transmissionD);
   add('chronoTransmissionC', transmissionC, '크로노 전달 휠 2',
@@ -999,7 +937,7 @@ export function buildChronographWorks(mats: WatchMaterials): ChronographHandle {
   add('chronoTransmissionD', transmissionD, '크로노 전달 휠 3',
     '전달 트레인의 마지막 아이들러다. 클러치 캐리어가 얹힌 구동 휠을 민다.', [2, -4, -14]);
 
-  const drivingWheel = makeGear(T.drivingWheel, CHRONO_THICKNESS, mats.wheel, 0.7);
+  const drivingWheel = makeGear(T.drivingWheel, CHRONO_THICKNESS, mats.wheel, bore);
   drivingWheel.position.set(P.drivingArbor.x, P.drivingArbor.y, S.s6);
   group.add(drivingWheel);
   add('chronoDrivingWheel', drivingWheel, '클러치 구동 휠',
@@ -1007,7 +945,7 @@ export function buildChronographWorks(mats: WatchMaterials): ChronographHandle {
     [0, -2, -14]);
 
   // ── 수평 클러치 (캐리어 + 클러치 휠) ────────────────────────────────────
-  const clutchWheel = makeGear(T.clutch, CHRONO_THICKNESS, mats.steelWheel, 0.5);
+  const clutchWheel = makeGear(T.clutch, CHRONO_THICKNESS, mats.steelWheel, bore);
   clutchWheel.position.set(P.clutchWheel.x, P.clutchWheel.y, S.s6);
   group.add(clutchWheel);
   add('chronoClutchWheel', clutchWheel, '클러치 휠',
@@ -1019,7 +957,7 @@ export function buildChronographWorks(mats: WatchMaterials): ChronographHandle {
     armTo(P.drivingArbor, P.clutchFoot),
   ];
   const clutchCarrier = makeLever(P.drivingArbor, S.s5, mats.leverSteel, carrierArms,
-    { arm: 1, toward: COLUMN_WHEEL_POS[0] });
+    { arm: 1, toward: COLUMN_WHEEL_POS[0] }, bore);
   group.add(clutchCarrier);
   add('chronoClutchCarrier', clutchCarrier, '클러치 캐리어 레버',
     '시작/정지 컬럼 휠의 기둥을 타고 오르내리며 클러치 휠을 크로노 센터 휠에 밀어 넣거나 빼는 레버다. 구동 휠 아버가 곧 피벗이다.',
@@ -1027,7 +965,7 @@ export function buildChronographWorks(mats: WatchMaterials): ChronographHandle {
 
   // ── 크로노 센터 아버 (센터 휠 · 하트캠 · 메인 랙 피니언) ────────────────
   const chronoCenter = new THREE.Group();
-  const centerWheel = makeGear(T.chronoCenter, CHRONO_THICKNESS, mats.wheel, 0.7);
+  const centerWheel = makeGear(T.chronoCenter, CHRONO_THICKNESS, mats.wheel, bore);
   const drivePin = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, CHRONO_THICKNESS * 2.2, 8), mats.pinion);
   drivePin.rotation.x = Math.PI / 2;
   drivePin.position.set(R.minuteDrivePin, 0, 0);
@@ -1038,14 +976,14 @@ export function buildChronographWorks(mats: WatchMaterials): ChronographHandle {
     '크로노그래프 초를 세는 16날 휠이다. 정확히 1분에 한 바퀴 돌고, 테두리의 이송 핀이 1분마다 분 카운터를 한 칸 민다.',
     [0, 6, -18]);
 
-  const secondsHeart = new THREE.Mesh(camDiscGeometry(heartCamProfile, CHRONO_THICKNESS, 0.7), mats.polishedSteel);
+  const secondsHeart = new THREE.Mesh(camGeometry(heartCamProfile, CHRONO_THICKNESS, bore, 360), mats.polishedSteel);
   secondsHeart.position.set(P.chronoCenter.x, P.chronoCenter.y, S.s5);
   group.add(secondsHeart);
   add('chronoSecondsHeartCam', secondsHeart, '초 하트캠',
     '크로노 센터 휠과 동축인 하트 곡선 캠이다. 해머가 어느 각도에서 눌러도 캠의 나선면이 항상 0점 쪽으로 밀려 초침이 귀령한다.',
     [-2, 6, -18]);
 
-  const mainRackPinion = makeGear(T.rackPinion, CHRONO_THICKNESS, mats.pinion, 0.5);
+  const mainRackPinion = makeGear(T.rackPinion, CHRONO_THICKNESS, mats.pinion, bore);
   mainRackPinion.position.set(P.chronoCenter.x, P.chronoCenter.y, S.s4);
   group.add(mainRackPinion);
   add('chronoMainRackPinion', mainRackPinion, '메인 역행 랙 피니언',
@@ -1053,21 +991,21 @@ export function buildChronographWorks(mats: WatchMaterials): ChronographHandle {
     [-4, 6, -18]);
 
   // ── 스플릿 아버 (스플릿 휠 · 하트캠 · 스플릿 랙 피니언) ──────────────────
-  const splitWheel = makeGear(T.splitWheel, CHRONO_THICKNESS, mats.wheel, 0.7);
+  const splitWheel = makeGear(T.splitWheel, CHRONO_THICKNESS, mats.wheel, bore);
   splitWheel.position.set(P.chronoCenter.x, P.chronoCenter.y, S.s3);
   group.add(splitWheel);
   add('chronoSplitWheel', splitWheel, '스플릿 휠',
     '크로노 센터 아버에 헐겁게 끼워져 평소에는 함께 도는 20날 휠이다. 집게가 이 휠의 테를 물면 스플릿 바늘만 멈춘다.',
     [2, 8, -18]);
 
-  const splitHeart = new THREE.Mesh(camDiscGeometry(heartCamProfile, CHRONO_THICKNESS, 0.7), mats.polishedSteel);
+  const splitHeart = new THREE.Mesh(camGeometry(heartCamProfile, CHRONO_THICKNESS, bore, 360), mats.polishedSteel);
   splitHeart.position.set(P.chronoCenter.x, P.chronoCenter.y, S.s2);
   group.add(splitHeart);
   add('chronoSplitHeartCam', splitHeart, '스플릿 하트캠',
     '스플릿 휠과 동축인 하트캠이다. 집게를 풀면 롤러 레버가 이 캠의 나선을 타고 내려가며 스플릿 휠을 메인 바늘 위치까지 되돌린다.',
     [4, 8, -18]);
 
-  const splitRackPinion = makeGear(T.rackPinion, CHRONO_THICKNESS, mats.pinion, 0.5);
+  const splitRackPinion = makeGear(T.rackPinion, CHRONO_THICKNESS, mats.pinion, bore);
   splitRackPinion.position.set(P.chronoCenter.x, P.chronoCenter.y, S.s1);
   group.add(splitRackPinion);
   add('chronoSplitRackPinion', splitRackPinion, '스플릿 역행 랙 피니언',
@@ -1078,7 +1016,7 @@ export function buildChronographWorks(mats: WatchMaterials): ChronographHandle {
   const makeRack = (pos: THREE.Vector2, z: number): THREE.Group => {
     const pivot = new THREE.Group();
     const sector = new THREE.Mesh(
-      rackSectorGeometry(R.rackSector, T.rackSector, RACK_SWEEP * 1.35, CHRONO_THICKNESS, 0.45),
+      rackSectorGeometry(R.rackSector, T.rackSector, RACK_SWEEP * 1.35, CHRONO_THICKNESS, bore),
       mats.leverSteel,
     );
     // 부채꼴 중심선이 크로노 센터 아버를 향하게 굽는다.
@@ -1140,10 +1078,10 @@ export function buildChronographWorks(mats: WatchMaterials): ChronographHandle {
 
   // ── 분 카운터 ───────────────────────────────────────────────────────────
   const minuteStar = new THREE.Mesh(
-    starWheelGeometry(T.minuteStar, R.minuteStarTip, R.minuteStarRoot, CHRONO_THICKNESS, 0.7), mats.steelWheel,
+    starWheelGeometry(T.minuteStar, R.minuteStarTip, R.minuteStarRoot, CHRONO_THICKNESS, bore), mats.steelWheel,
   );
   minuteStar.position.set(P.minuteCounter.x, P.minuteCounter.y, S.s6);
-  const minuteHeart = new THREE.Mesh(camDiscGeometry(heartCamProfile, CHRONO_THICKNESS, 0.7), mats.polishedSteel);
+  const minuteHeart = new THREE.Mesh(camGeometry(heartCamProfile, CHRONO_THICKNESS, bore, 360), mats.polishedSteel);
   minuteHeart.position.set(P.minuteCounter.x, P.minuteCounter.y, S.s5);
   group.add(minuteStar, minuteHeart);
   add('chronoMinuteStar', minuteStar, '분 카운터 휠',
@@ -1159,7 +1097,7 @@ export function buildChronographWorks(mats: WatchMaterials): ChronographHandle {
     '스타 톱니 골에 눌러 앉아 카운터가 어중간한 자리에 서지 않게 잡는 점퍼다. 이송 중에는 톱니 등을 타고 젖혀진다.',
     [10, 2, -18]);
 
-  const hourFinger = new THREE.Mesh(fingerGeometry(R.hourFinger, 0.9, CHRONO_THICKNESS, 0.5), mats.leverSteel);
+  const hourFinger = new THREE.Mesh(fingerGeometry(0.85, R.hourFinger, 0.9, CHRONO_THICKNESS, bore), mats.leverSteel);
   hourFinger.position.set(P.minuteCounter.x, P.minuteCounter.y, S.s4);
   group.add(hourFinger);
   add('chronoHourFinger', hourFinger, '시 카운터 이송 핑거',
@@ -1168,10 +1106,10 @@ export function buildChronographWorks(mats: WatchMaterials): ChronographHandle {
 
   // ── 12시간 카운터 ───────────────────────────────────────────────────────
   const hourStar = new THREE.Mesh(
-    starWheelGeometry(T.hourStar, R.hourStarTip, R.hourStarRoot, CHRONO_THICKNESS, 0.6), mats.steelWheel,
+    starWheelGeometry(T.hourStar, R.hourStarTip, R.hourStarRoot, CHRONO_THICKNESS, bore), mats.steelWheel,
   );
   hourStar.position.set(P.hourCounter.x, P.hourCounter.y, S.s4);
-  const hourHeart = new THREE.Mesh(camDiscGeometry(heartCamProfile, CHRONO_THICKNESS, 0.6), mats.polishedSteel);
+  const hourHeart = new THREE.Mesh(camGeometry(heartCamProfile, CHRONO_THICKNESS, bore, 360), mats.polishedSteel);
   hourHeart.position.set(P.hourCounter.x, P.hourCounter.y, S.s5);
   group.add(hourStar, hourHeart);
   add('chronoHourStar', hourStar, '12시간 카운터 휠',

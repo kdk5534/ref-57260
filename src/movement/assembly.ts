@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { WatchMaterials } from '../scene/materials';
 import { createGearGeometry } from '../geometry/involuteGear';
+import { setPartDetail } from '../geometry/flatPart';
+import { ARBOR_FIT_CLEARANCE } from '../geometry/hardware';
 import { createBarrel, BarrelAssembly } from '../geometry/mainspring';
 import { createTourbillon, TourbillonHandle } from '../geometry/tourbillon';
 import {
@@ -22,6 +24,7 @@ import { buildAlarm, AlarmHandle } from './modules/alarm';
 import { buildPowerReserve, PowerReserveHandle } from './modules/powerReserve';
 import { DEFAULT_OWNER_CITY } from '../core/cities';
 import { HardwareRegistry, jewelSeatZ } from './hardware';
+import { arborBore, DISPLAY_JEWEL_RADIUS } from './modules/hardware';
 
 export interface PartEntry {
   id: string;
@@ -118,10 +121,16 @@ export interface AssemblyQualityOptions {
   gongSegments?: number;
   /** 인스턴스 하드웨어(나사·보석·아버 등) 둘레 세그먼트 수. */
   hardwareSegments?: number;
+  /** 기어·판재 부품의 곡선 분할 수 배율(1 = 전체). 치형 플랭크·필렛·호·보어 둘레에 곱해진다. */
+  partDetail?: number;
 }
 
 /** 트레인 공통 모듈 (mm). 잇수 × M / 2 = 피치 반지름. */
 const M = 0.9;
+/** 센터 아버 몸통 반지름(mm). 센터 휠·센터 피니언 보어가 여기에 맞는다. */
+const CENTER_ARBOR_RADIUS = 0.9;
+/** 3번·4번 휠 아버의 보석 반지름(mm). */
+const TRAIN_JEWEL_RADIUS = 1.2;
 
 /** 무브먼트 반지름 (mm). */
 const MOVEMENT_R = 36;
@@ -205,6 +214,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   const caseGroup = new THREE.Group();
   const parts: PartEntry[] = [];
   const hardware = new HardwareRegistry(mats, quality.hardwareSegments);
+  setPartDetail(quality.partDetail ?? 1);
 
   const add = (
     id: string, object: THREE.Object3D, nameKo: string, description: string,
@@ -287,28 +297,33 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   //         → 4번 휠(24) → 투르비용 피니언(8) ×3.  총 60배 = 1시간/회전 → 1분/회전.
   const train: TrainGear[] = [];
 
-  const centerWheel = makeGear(30, 1.6, mats.wheel, { spokes: 5, bore: 1.6 });
+  // 휠·피니언 보어는 그 축 아버 몸통에 끼워 맞춘다(아버 스펙은 아래 hardware.add 참고).
+  const centerBore = arborBore({ arborRadius: CENTER_ARBOR_RADIUS });
+  const trainBore = arborBore({ r: TRAIN_JEWEL_RADIUS });
+  const centerWheel = makeGear(30, 1.6, mats.wheel, { spokes: 5, bore: centerBore });
   centerWheel.position.set(P_CENTER.x, P_CENTER.y, -1);
-  const centerPinion = makeGear(10, 8, mats.pinion, { bore: 0.9 });
+  const centerPinion = makeGear(10, 8, mats.pinion, { bore: centerBore });
   centerPinion.position.set(P_CENTER.x, P_CENTER.y, 0.3);
 
-  const thirdPinion = makeGear(6, 3, mats.pinion);
+  const thirdPinion = makeGear(6, 3, mats.pinion, { bore: trainBore });
   thirdPinion.position.set(P_THIRD.x, P_THIRD.y, -1);
-  const thirdWheel = makeGear(28, 1.6, mats.wheel, { spokes: 4, bore: 1.4 });
+  const thirdWheel = makeGear(28, 1.6, mats.wheel, { spokes: 4, bore: trainBore });
   thirdWheel.position.set(P_THIRD.x, P_THIRD.y, -4.2);
 
-  const fourthPinion = makeGear(7, 3, mats.pinion);
+  const fourthPinion = makeGear(7, 3, mats.pinion, { bore: trainBore });
   fourthPinion.position.set(P_FOURTH.x, P_FOURTH.y, -4.2);
-  const fourthWheel = makeGear(24, 1.6, mats.wheel, { spokes: 6, bore: 1.4 });
+  const fourthWheel = makeGear(24, 1.6, mats.wheel, { spokes: 6, bore: trainBore });
   fourthWheel.position.set(P_FOURTH.x, P_FOURTH.y, -7.4);
 
   // 투르비용 구동 피니언은 케이지 아래까지 내려가는 긴 피니언이다.
   const tourbillonPinion = makeGear(8, 7, mats.pinion);
   tourbillonPinion.position.set(P_TOURBILLON.x, P_TOURBILLON.y, -10);
 
-  const barrelWheelA = makeGear(26, 1.4, mats.wheel, { spokes: 6, bore: 2 });
+  // 배럴 휠은 레지스트리 아버가 아니라 배럴 자체의 아버(원기둥)에 끼운다.
+  const barrelBore = (barrelA.arbor.geometry as THREE.CylinderGeometry).parameters.radiusTop + ARBOR_FIT_CLEARANCE;
+  const barrelWheelA = makeGear(26, 1.4, mats.wheel, { spokes: 6, bore: barrelBore });
   barrelWheelA.position.set(P_BARREL_A.x, P_BARREL_A.y, 0.6);
-  const barrelWheelB = makeGear(26, 1.4, mats.wheel, { spokes: 6, bore: 2 });
+  const barrelWheelB = makeGear(26, 1.4, mats.wheel, { spokes: 6, bore: barrelBore });
   barrelWheelB.position.set(P_BARREL_B.x, P_BARREL_B.y, 0.6);
 
   group.add(centerWheel, centerPinion, thirdPinion, thirdWheel, fourthPinion, fourthWheel,
@@ -418,15 +433,15 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     // 센터·3번·4번 아버: 아래 끝은 트레인 브릿지에 박힌다. 센터 위 끝 보석은 받쳐 줄 면이 없어 샤통 나사를 달지 않는다.
     {
       kind: 'arbor', owner: 'centerWheel', x: P_CENTER.x, y: P_CENTER.y, zTop: 5, zBottom: seat('trainBridge', 1.4),
-      r: 1.4, arborRadius: 0.9, top: { chatonScrews: false }, bottom: { mount: 'trainBridge' },
+      r: 1.4, arborRadius: CENTER_ARBOR_RADIUS, top: { chatonScrews: false }, bottom: { mount: 'trainBridge' },
     },
     {
-      kind: 'arbor', owner: 'thirdWheel', x: P_THIRD.x, y: P_THIRD.y, zTop: 0.8, zBottom: seat('trainBridge', 1.2),
-      r: 1.2, bottom: { mount: 'trainBridge' },
+      kind: 'arbor', owner: 'thirdWheel', x: P_THIRD.x, y: P_THIRD.y, zTop: 0.8, zBottom: seat('trainBridge', TRAIN_JEWEL_RADIUS),
+      r: TRAIN_JEWEL_RADIUS, bottom: { mount: 'trainBridge' },
     },
     {
-      kind: 'arbor', owner: 'fourthWheel', x: P_FOURTH.x, y: P_FOURTH.y, zTop: -2.4, zBottom: seat('trainBridge', 1.2),
-      r: 1.2, bottom: { mount: 'trainBridge' },
+      kind: 'arbor', owner: 'fourthWheel', x: P_FOURTH.x, y: P_FOURTH.y, zTop: -2.4, zBottom: seat('trainBridge', TRAIN_JEWEL_RADIUS),
+      r: TRAIN_JEWEL_RADIUS, bottom: { mount: 'trainBridge' },
     },
     // 배럴은 자체 아버가 있어 브릿지 쪽 보석만 놓는다(브릿지 구멍 자리).
     {
@@ -450,11 +465,12 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   const CAL_Z = 11;
   const dateWheel = makeGear(56, 1.2, mats.calendarDisc, { bore: 21 });
   dateWheel.position.set(0, 0, 12.5);
-  const dayWheel = makeGear(14, 1.2, mats.wheel, { module: 1.0, spokes: 3, bore: 1.1 });
+  const displayBore = arborBore({ r: DISPLAY_JEWEL_RADIUS });
+  const dayWheel = makeGear(14, 1.2, mats.wheel, { module: 1.0, spokes: 3, bore: displayBore });
   dayWheel.position.set(0, 10, CAL_Z);
-  const monthWheel = makeGear(12, 1.2, mats.wheel, { module: 1.1, spokes: 3, bore: 1.1 });
+  const monthWheel = makeGear(12, 1.2, mats.wheel, { module: 1.1, spokes: 3, bore: displayBore });
   monthWheel.position.set(-15, 6, CAL_Z);
-  const hebrewWheel = makeGear(15, 1.2, mats.wheel, { module: 1.0, spokes: 5, bore: 1.1 });
+  const hebrewWheel = makeGear(15, 1.2, mats.wheel, { module: 1.0, spokes: 5, bore: displayBore });
   hebrewWheel.position.set(15, 6, CAL_Z);
   group.add(dateWheel, dayWheel, monthWheel, hebrewWheel);
 
@@ -471,7 +487,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   for (const [owner, wheel] of [['dayWheel', dayWheel], ['monthWheel', monthWheel], ['hebrewWheel', hebrewWheel]] as const) {
     hardware.add({
       kind: 'arbor', owner, x: wheel.position.x, y: wheel.position.y,
-      zTop: 11.9, zBottom: seat('barrelBridge', 1.1), r: 1.1, bottom: { mount: 'barrelBridge' },
+      zTop: 11.9, zBottom: seat('barrelBridge', DISPLAY_JEWEL_RADIUS), r: DISPLAY_JEWEL_RADIUS, bottom: { mount: 'barrelBridge' },
     });
   }
 

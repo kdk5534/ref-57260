@@ -1,6 +1,6 @@
 // 각 기구 모듈이 자신의 회전축·레버 피벗 좌표에서 하드웨어(보석·아버·나사·핀·필러·스터드·와셔) 배치 스펙을 뽑아내는 공용 헬퍼.
 import type { PartEntry } from '../assembly';
-import type { ScrewSize } from '../../geometry/hardware';
+import { ARBOR_BODY_RATIO, ARBOR_FIT_CLEARANCE, JEWEL_RADIUS_PER_SPAN, type ScrewSize } from '../../geometry/hardware';
 import type { WatchMaterials } from '../../scene/materials';
 
 export type GroupId = PartEntry['groupId'];
@@ -125,6 +125,20 @@ export function arborJewels(
   return Object.entries(sites).map(([owner, p]) => ({
     kind: 'arbor', owner, x: p.x, y: p.y, zTop: zA, zBottom: zB, r: opts.r ?? 1.0, arborRadius: opts.arborRadius,
   }));
+}
+
+/** 표시 휠(요일·월·히브리) 아버의 보석 반지름(mm). 같은 축에 얹히는 캘린더 모듈 부품의 보어도 이 아버에 맞춘다. */
+export const DISPLAY_JEWEL_RADIUS = 1.1;
+
+/**
+ * 아버에 끼울 휠·피니언·캠의 보어 반지름(그 아버의 몸통 반지름 + 틈). 인자는 그 축의 아버 스펙과 같게 준다:
+ * r은 보석 반지름(arborJewels 기본 1.0), span은 두 보석 중심 거리(|zA − zB|), arborRadius는 명시한 몸통 반지름.
+ * 축이 보석 반지름보다 충분히 길면 span은 생략해도 된다. 같은 축에서 다른 모듈의 아버와 합쳐지는 자리는
+ * 합쳐진 아버의 값(전체 길이, 큰 쪽 보석 반지름)을 줘야 한다 — 어긋나면 tests/hardware.test.ts의 보어 맞춤 테스트가 잡는다.
+ */
+export function arborBore(spec: { r?: number; span?: number; arborRadius?: number } = {}): number {
+  const r = Math.min(spec.r ?? 1.0, (spec.span ?? Infinity) * JEWEL_RADIUS_PER_SPAN);
+  return (spec.arborRadius ?? r * ARBOR_BODY_RATIO) + ARBOR_FIT_CLEARANCE;
 }
 
 /**

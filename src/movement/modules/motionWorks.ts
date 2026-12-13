@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { WatchMaterials } from '../../scene/materials';
 import { createGearGeometry } from '../../geometry/involuteGear';
-import { arborJewels, type HardwareSpec } from './hardware';
+import { arborJewels, arborBore, type HardwareSpec } from './hardware';
 import { MechanismGraph, SourceNode, GearNode, meshedAngle, rational } from '../graph';
 import type { PartEntry } from '../assembly';
 
@@ -115,19 +115,21 @@ export function buildMotionWorks(mats: WatchMaterials): MotionWorksHandle {
   const parts: PartEntry[] = [];
   const c = MOTION_WORKS_CENTER;
   const m = MOTION_WORKS_MINUTE_ARBOR;
+  // 아버에 끼우는 휠·피니언의 보어(아래 arborJewels와 같은 축 길이).
+  const bore = arborBore({ span: MOTION_WORKS_Z_BAND.top - MOTION_WORKS_Z_BAND.bottom });
 
   // 캐논 피니언: 센터 휠 아버에 마찰 결합되는 긴 피니언. 분침을 직접 물고 돈다.
-  const cannonPinion = makeGear(MOTION_WORKS_TEETH.cannonPinion, 1.6, mats.pinion);
+  const cannonPinion = makeGear(MOTION_WORKS_TEETH.cannonPinion, 1.6, mats.pinion, { bore });
   cannonPinion.position.set(c.x, c.y, MOTION_WORKS_Z.cannonPinion);
 
   // 아워 휠: 캐논 피니언 파이프에 동축으로 끼워지는 링 휠. 보어가 캐논 피니언 이끝보다 커야 한다.
   const hourWheel = makeGear(MOTION_WORKS_TEETH.hourWheel, 0.55, mats.wheel, { spokes: 4, bore: 3.2 });
   hourWheel.position.set(c.x, c.y, MOTION_WORKS_Z.hourWheel);
 
-  const minuteWheel = makeGear(MOTION_WORKS_TEETH.minuteWheel, 0.55, mats.wheel, { spokes: 4, bore: 1.1 });
+  const minuteWheel = makeGear(MOTION_WORKS_TEETH.minuteWheel, 0.55, mats.wheel, { spokes: 4, bore });
   minuteWheel.position.set(m.x, m.y, MOTION_WORKS_Z.minuteWheel);
 
-  const minutePinion = makeGear(MOTION_WORKS_TEETH.minutePinion, 1.3, mats.pinion);
+  const minutePinion = makeGear(MOTION_WORKS_TEETH.minutePinion, 1.3, mats.pinion, { bore });
   minutePinion.position.set(m.x, m.y, MOTION_WORKS_Z.minutePinion);
 
   group.add(cannonPinion, hourWheel, minuteWheel, minutePinion);

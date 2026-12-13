@@ -264,6 +264,10 @@ export interface ArborDims {
 
 /** 아버 기본 몸통 반지름 = 보석 반지름 × 이 값. 휠 보어·허브를 아버에 맞출 때 쓴다. */
 export const ARBOR_BODY_RATIO = 0.42;
+/** 보석 반지름은 축 길이(두 보석 중심 거리)의 이 배율을 넘지 않는다 — 얇은 층에서 두 보석이 겹치지 않게. */
+export const JEWEL_RADIUS_PER_SPAN = 0.9;
+/** 휠 보어와 아버 몸통 사이의 반지름 틈(mm). 끼워 맞춘 축으로 읽히되 두 면이 겹치지 않는 값. */
+export const ARBOR_FIT_CLEARANCE = 0.02;
 
 /**
  * 아버: 원점이 중앙, 축이 Z인 회전체. 몸통 → 45° 원추 → 어깨(평면) → 가는 피벗 순으로 줄어든다.

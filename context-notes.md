@@ -909,3 +909,111 @@ cageHardware.add({ kind: 'screw', owner: 'tourbillon', size: 'pivot', x, y, z })
 - 규칙(`resolvePick`, `src/interaction/picking.ts`): 가까운 순서로 훑으며 단면에 잘린 교차, 불투명도 0.5 미만으로 흐려진 면, 유리 마감(`finish.kind === 'glass'`)은 통과한다. 처음 만난 불투명한 면이 부품이면 그것을, 부품이 아니면(다이얼) 그 앞의 보이는 유리를 고른다.
 - 다이얼 그룹은 피킹 대상이 아니라 가림막(occluder)으로만 넣었다. 빼면 정면 뷰에서 다이얼 뒤에 숨은 부품이 잡힌다. 다이얼·바늘을 부품으로 등록하는 일은 Q7 몫이다.
 - 남은 것: 케이스를 흐려도 케이스 단면 캡은 불투명하게 남는다(그룹 솔로의 캡과 같은 기존 동작).
+
+## 2026-12-13 Q4b(기어·판재 부품 형상 정밀화) 구현 결정
+
+### 구조
+- `src/geometry/flatPart.ts`(새 파일)가 판재 솔리드의 공용 빌더다. `SolidBuilder`(위치·법선을 직접 쌓는 인덱스 지오메트리), `pushPlate`(윤곽 + 구멍 → 위·아래 모서리에 모따기가 든 판), `pushRevolved`(회전 단면), `createFlatPartGeometry`(Shape → 판)와 형상 헬퍼(`armGeometry`, `jumperGeometry`, `bladeGeometry`, `starWheelGeometry`, `camGeometry`, `fingerGeometry`, `weightArmGeometry`, `eyeArmShape`, `arcLineTo`)가 있다.
+- `src/geometry/involuteGear.ts`도 같은 빌더로 세운다. 기어·레버·캠·랙·점퍼·스프링은 이제 ExtrudeGeometry를 쓰지 않는다.
+- 모듈(keyless, perpetualCalendar, chronograph, hebrewCalendar, repeater, sonnerie, astro, equation, alarm)에 흩어져 있던 로컬 `extrude`·`boreHole`·`arcLineTo`·`leverGeometry`·`armGeometry`·`starWheelGeometry`·`camGeometry`·`fingerGeometry`·`bladeGeometry` 사본을 지우고 공용 헬퍼를 쓴다. 남은 ExtrudeGeometry는 이번 범위 밖(다이얼, 탈진기, 바늘, 태엽 래칫, `geometry/parts.ts`의 브릿지·플레이트·해머·컬럼 휠)이다.
+
+### 판 빌더 규칙(`pushPlate`)
+- 모따기는 살 쪽으로 깎는다. 윤곽 좌표가 곧 수직 측벽 위치라서 기능 치수(캠 반지름, 스네일 계단, 랙 톱니, 점퍼 코, 기어 이끝·이뿌리)는 준 그대로다. 위·아래 면은 ±thickness/2의 평면이고 무늬는 그 면에만 나온다.
+- 모따기 기울기는 `CHAMFER_SLOPE = 1.6`(면 법선 |n.z| ≈ 0.53)이다. Q3 마감 셰이더가 |n.z| < 0.55인 면에는 무늬를 그리지 않으므로, 모따기가 측벽과 같은 폴리시로 칠해져 앙글라주로 읽힌다. 세로 깊이는 두께의 35%를 넘지 않아 가운데에 수직 측벽이 남는다.
+- 기본 폭은 `defaultChamfer(t) = min(0.2t, 0.07)`mm다. 폭이 좁은 판스프링(`bladeGeometry`, astro `returnSpringGeometry`)은 `min(기본, 폭 × 0.1)`로 줄였다.
+- 윤곽 꼭짓점이 40° 미만으로 꺾이면 곡선의 한 점으로 보고 법선을 잇고, 그보다 크게 꺾이면 날을 세운다. 마이터는 모따기 폭의 2.5배에서 자른다(뾰족한 이끝에서 들인 윤곽이 반대편을 넘지 않게).
+- 보어는 외접 다각형(`boreLoop`)이다. 변의 가운데가 보어 반지름에 닿아, 같은 반지름 기준으로 만든 아버·나사 축부(내접 다각형)와 어디서도 겹치지 않는다.
+- 캡은 들인 윤곽을 한 번 삼각분할해(`ShapeUtils.triangulateShape`) 위·아래에 같이 쓴다. 결과는 전부 워터타이트(1e-4 양자화 경계 간선 0, 부호 있는 부피 양수)라서 스텐실 캡 대상이다. 소네리의 중간 피니언(옛 캡 삼각분할이 비폐곡면이던 자리)과 레버 7종(리프팅 레버, 시 타격 핀, 시 레버, 쿼터 트립, 랙 훅, 모드 레버, 야간 레버)에 붙어 있던 `noStencilCap` 8개를 뗐다.
+- 얇은 벽에서 두 윤곽의 모따기가 서로 넘으면 캡이 깨진다(아워 휠의 허브 벽 0.15mm에서 경계 간선 62개로 드러났다). 기어는 창·보어 모따기를 벽 두께 × 0.3으로 묶었다. 새 윤곽을 만들 때 구멍과 바깥 윤곽 사이 벽이 모따기 폭 합보다 좁으면 `chamfer`를 직접 줄여야 한다.
+
+### 기어
+- 치형은 이뿌리 필렛, 이끝 모서리 라운드(`tipRound`, 휠 0.35·피니언 0.9), 인벌류트 구간 5분할(품질 배율 적용)이다. 기초원 아래는 방사 직선이라 점을 두지 않는다.
+- 스포크는 허브 쪽이 넓고 림 쪽이 좁은 곧은 팔이고, 창의 네 모서리는 필렛이다. 창·림 모따기(`min(0.2t, 0.14)`mm)가 이 모따기(`min(0.2t, 0.08m)`)보다 굵다.
+- 허브 보스는 양 끝 면에서 0.08t 솟은 칼라와 보어를 한 회전 단면으로 만들어 판 캡의 소켓(`pushPlate`의 `sockets`)에 같은 정점으로 잇는다. 메시는 그대로 하나다. 보어가 없거나, 보어가 허브 반지름의 절반 이상(링 기어)이거나, 벽이 0.1mm 미만이면 생기지 않는다.
+- 피니언(스포크 없이 잇수 12 이하)은 이끝을 크게 굴린 잎 모양이고 보스가 없다.
+- 계약은 그대로다. `gearInfo`, 잇수, 모듈, 위상(잇 k 중심선 = k × 2π/z), 원점 = 축. `GearParams`에는 선택 필드 `tipRound`, `boss`만 더했다. 옛 지오메트리는 ExtrudeGeometry 베벨(`bevelSize` 0.06m, `bevelThickness` 0.08t)이 윤곽 바깥과 두께 방향으로 더해져 있었고, 지금은 이끝 반지름과 두께가 치수 그대로다.
+- 모듈 0.25 미만의 잔 이는 이 모서리에 모따기를 내지 않는다(`SHARP_TOOTH_MODULE`). 모따기 폭이 0.02mm에 못 미쳐 화면에서 읽히지 않는데, 윤곽점마다 측벽 삼각형이 2개에서 6개로 늘기 때문이다. 이 규칙 전에는 씬 삼각형이 +34.9%였고(천문 층 모듈 0.2 휠이 대부분), 넣은 뒤 +18.6%다.
+- `createGearGeometry`는 캐시한다. 같은 파라미터·같은 품질 배율이면 같은 지오메트리 인스턴스를 돌려주므로, 받은 지오메트리를 제자리에서 변형하거나 dispose하면 안 된다.
+
+### 보어·아버 맞춤
+- 아버는 건드리지 않고 보어를 아버에서 유도했다. 아버 치수를 바꾸면 배치 키(종류·형상·재질·그룹)가 갈려 InstancedMesh, 곧 드로우 콜이 늘기 때문이다.
+- `arborBore({ r?, span?, arborRadius? })`(`movement/modules/hardware.ts`)가 그 축 아버의 몸통 반지름 + `ARBOR_FIT_CLEARANCE`(0.02mm)를 돌려준다. 인자는 그 축의 아버 스펙과 같게 준다(`r`은 보석 반지름, `span`은 두 보석 중심 거리). 같은 축에서 다른 모듈의 아버와 합쳐지는 자리는 합쳐진 아버의 값을 줘야 한다.
+- 축 띠와 보어를 모듈 상수로 묶었다. `REP_ARBOR_Z`·`REP_ARBOR_BORE`(repeater), `SON_ARBOR_Z`·`SON_ARBOR_BORE`(sonnerie), `ASTRO_ARBOR_BORE`·`MOON_ARBOR_RADIUS`(astro), `CENTER_ARBOR_RADIUS`·`TRAIN_JEWEL_RADIUS`(assembly), `DISPLAY_JEWEL_RADIUS`(modules/hardware).
+- 모든 지오메트리가 `userData.boreRadius`(없으면 0)를 남긴다. `tests/hardware.test.ts`의 보어 맞춤 테스트가 레지스트리 아버 축 위에 놓인 메시 118개를 전수로 본다. 보어 ≥ 아버 몸통, 틈 ≤ 0.05mm, 보어 바로 밖(보어 + 0.03mm, 8방향)에 살이 있어야 한다.
+- 맞추지 않은 예외(테스트의 예외 목록에 사유와 함께 있고, 죽은 항목이 남으면 테스트가 실패한다).
+  - 링 7개는 보어가 다른 부품의 바깥을 돈다. `hourWheel`(캐논 피니언 바깥), `dateWheel`, `astroMoonRing`, `hebProgramWheel`(안쪽 테 톱니), `prMovementRing`·`prStrikingRing`·`prAlarmRing`.
+  - 일체형 피니언 2개는 보어가 0이다. `sonnerieFlyIntermediate`·`sonnerieGovernor`의 6잎 × 모듈 0.2 피니언은 이뿌리 반지름(0.35)이 아버 몸통(0.42)보다 가늘어 구멍을 낼 수 없다. 아버에서 깎아 낸 잎으로 본다.
+- 레지스트리 아버 축이 아니라서 테스트가 보지 않는 자리. PR 유성 기어(보어 0.25, 캐리어 핀 없음), 배럴 휠(배럴 자체 아버 기준), 리피터 구동 기어(모듈 자체 막대 r 0.5 + 0.02), 문 전달 휠·톱 피니언(`MOON_ARBOR_RADIUS` 0.4 + 0.02), `tourbillonPinion`(보어 없음, Q5).
+
+### 피벗 눈
+- 레버·랙·점퍼의 원점(피벗)에 눈과 피벗 구멍을 만들었다. `PIVOT_EYE_RADIUS` 0.62(나사 머리 반지름 0.5 + 0.12), `PIVOT_HOLE_RADIUS` 0.24(축부 0.22 + 0.02)다. 눈이 더 큰 부품은 제 치수를 쓴다(리피터 랙 팔 1.2, 소네리 리프팅 레버 0.9·레버 팔 0.95, 크로노 레버는 `max(폭 × 0.8, 0.62)`).
+- `tests/hardware.test.ts`의 피벗 눈 테스트가 피벗 나사 전부(30개 초과)에 대해 머리 밑 고리(축부와 머리 가장자리의 중간, 머리 가장자리, 각 8방향)에 owner 부품의 살이 있는지 레이캐스트로 본다. 변환 전에는 실패했고 지금은 예외 없이 통과한다.
+- 피벗 구멍 55개 가운데 나사도 아버도 지나지 않는 자리는 `repeaterHourStarJumper` 하나다(Q4a에서 피벗 나사가 빠졌다). 부품 수를 바꾸지 않으려고 그대로 뒀다.
+- astro 일출·일몰 리턴 스프링은 고정 나사가 없어 고정단 눈을 만들지 않았다(equation 리턴 스프링만 `foot`).
+
+### 품질
+- `QualityConfig.partDetail`(high 1, low 0.5)이 치형 플랭크·필렛·호·보어 둘레의 분할 수 배율이다. `createMovement`가 조립 전에 `setPartDetail()`로 맞추므로 모듈의 build 함수는 품질 인자를 받지 않는다. 헬퍼 안에서는 `detailSteps(기준, 최소)`·`ringSteps(반지름)`로 읽는다.
+
+### 새 API 쓰는 법(Q4c·Q5·Q8)
+
+```ts
+import { createFlatPartGeometry, armGeometry, arcLineTo, PIVOT_EYE_RADIUS, PIVOT_HOLE_RADIUS } from '../../geometry/flatPart';
+import { arborJewels, arborBore } from './hardware';
+
+// 축에 끼우는 휠: 보어는 그 축의 아버 스펙에서 유도한다(arborJewels 기본 보석 반지름 1.0).
+const bore = arborBore({ span: zTop - zBottom });
+createGearGeometry({ module: 0.3, teeth: 60, thickness: 0.4, boreRadius: bore, spokes: 5 }); // tipRound, boss는 선택
+...arborJewels({ myWheel: POS.myWheel }, zBottom, zTop),
+
+// 판재: Shape 좌표가 측벽 위치다. 원점 = 피벗(또는 축), 두께 중심 z = 0, 무늬 면 = 로컬 ±Z.
+createFlatPartGeometry(shape, 0.4, { bore: PIVOT_HOLE_RADIUS });   // chamfer: 0이면 날모서리, 생략하면 defaultChamfer
+armGeometry(length, width, 0.4);                                   // 피벗 눈 + 피벗 구멍이 기본값
+camGeometry((phi) => radiusAt(phi), 0.4, bore, 240);               // 팔로워 노드와 같은 프로파일 함수
+```
+
+- 눈을 직접 그릴 때는 `arcLineTo(shape, 0, 0, PIVOT_EYE_RADIUS, a0, a1)`로 원점을 감싼다. 현재 점이 호의 시작점이어야 한다.
+- 판과 회전체를 한 솔리드로 이으려면 `SolidBuilder`에 `pushPlate(b, outer, holes, z0, z1, sockets)`와 `pushRevolved(b, 단면, n)`를 같이 쌓는다. 소켓 원과 회전 단면의 분할 수·반지름이 같아야 닫힌다(기어 보스가 예다). 소켓은 위·아래 캡에 똑같이 뚫리므로, 한쪽 면만 파는 카운터싱크·보석 자리(Q4c)는 캡을 면별로 나누는 확장이 필요하다.
+- Q5의 케이지 프레임·팔레트 포크·이스케이프 휠도 이 빌더로 만들면 워터타이트·모따기·품질 배율이 따라온다. `tourbillonPinion`은 지금 보어가 없으니 케이지 축을 새로 잡을 때 `arborBore`로 맞춘다.
+
+### 전후 수치(high, 같은 세션)
+
+| 항목 | 전 | 후 |
+|---|---|---|
+| 드로우 콜(정면 / 무브먼트 뷰) | 1,477 / 1,369 | 1,477 / 1,369 |
+| 삼각형, 패스 3개 합(정면 / 무브먼트 뷰) | 1,807,438 / 1,766,322 | 2,141,206(+18.5%) / 2,100,090(+18.9%) |
+| 씬 삼각형(node, 패스 1개) | 598,404 | 709,660(+18.6%), 그중 기어·판재 237메시가 499,696 |
+| 메시 / PartEntry / 물리 부품 | 445 / 226 / 728 | 445 / 226 / 728 |
+| CPU 제출 중앙값(정면·뒷면·무브먼트) | 10.7~12.1ms(최소 6.9~7.1) | 10.9·9.9·10.2ms(최소 7.1·6.6·6.5) |
+| `createMovement`(브라우저) | 310~389ms | 189~291ms(7회, 첫 회 291), 지오메트리 캐시가 찬 뒤 88~92ms |
+| 테스트 | 29파일 502개 | 30파일 537개(flatPart 33, hardware +2) |
+
+- 삼각형은 목표(+30%) 안쪽이다. 늘어난 몫은 모따기 띠(윤곽점당 측벽 삼각형 2 → 6)와 필렛·라운드 점이다. 캠은 삼각형이 약 2배가 됐다.
+- low는 `partDetail: 0.5`에서 정면 495콜·466,788삼각형, 무브먼트 뷰 491콜·464,652삼각형이다. low의 이전 값은 재지 않았다. node에서 같은 세그먼트로 배율만 바꾸면 씬 삼각형이 709,660 → 550,820이다.
+- 생성 시간이 준 것은 ExtrudeGeometry(비인덱스 + 베벨)를 인덱스 빌더로 바꾸고 같은 기어를 공유한 결과다. node는 첫 호출 472ms(JIT 예열 포함), 이후 캐시가 빈 상태로 232~269ms, 캐시가 찬 뒤 97~123ms다. node 기준선 279ms는 첫 호출인지 반복인지 기록이 없어 비교가 약하다.
+- 측정 조건. 브라우저 패널이 숨겨진 상태라 RAF를 가로채 프레임 함수를 직접 돌렸고, 이번 측정은 DPR 1이었다(Q4a 표는 DPR 2). 드로우 콜·삼각형·CPU 제출 시간은 DPR과 무관하지만 readPixels 동기 시간(17.0~19.6ms)은 Q4a 표와 견줄 수 없다. 실제 루프 fps와 GPU 시간은 재지 않았다.
+
+### 브라우저에서 확인한 것(high, 1500×950, 그룹별로 다른 그룹·케이스·다이얼을 숨기고 근접)
+- A: 3번 휠 둘레에서 둥근 이끝·이뿌리 필렛·이 모따기, 테이퍼 스포크와 창 모서리 필렛·앙글라주 띠, 잎 모양 피니언, 허브 보스 칼라와 그 안으로 들어가는 아버를 봤다. 축을 지나는 단면(x = 16.2)에서 휠 단면이 아버 단면 위아래에 틈 없이 붙어 보였다.
+- B: 날짜 점퍼(피벗 눈 위의 나사 머리, V자 끝), 스네일·스타 휠. C: 프로그램 링 안쪽 톱니, 스타 휠, 핑거, 욤 키푸르 레버의 눈과 나사. D·E: 스포크 휠, 잔 이 톱니, 이퀘이션 팔로워와 일출 팔로워의 눈과 나사, 리턴 스프링.
+- F: 크로노 휠 열과 레버 피벗. G: 거버너 피니언·웨이트 팔, 양 끝이 눈인 리프팅 레버, 시 랙의 피벗 눈과 나사, 스네일·팔레트. H: 알람 해제 레버(눈, 나사, 모따기), 세팅 디스크, 거버너. I: 요크·세팅 레버, PR 차동(태양·유성·링), 배럴 클릭.
+- 무브먼트 전체 앞뒤, 분해 0.6, 단면 +X(오프셋 0, −9.8, 2, 16.2)에서 기어·레버 캡이 온전했다(`noStencilCap`을 뗀 소네리 리프팅 레버 포함). low 품질 전체와 근접 한 곳도 봤다. 깨진 면·구멍·뒤집힌 면은 보이지 않았다. high·low 모두 현재 로드의 콘솔 오류는 없었다(THREE.Clock 폐기 경고는 원래 있던 것이다).
+- `?showcase` 페이지도 열어 스포크 휠·피니언이 그려지고 콘솔 오류가 없는 것을 봤다(`src/dev/showcase.ts`는 API가 바뀌지 않아 수정하지 않았다).
+
+### 남은 문제와 다음 단계 메모
+- Q4c
+  - 브릿지·플레이트는 ExtrudeGeometry 그대로라 앙글라주·카운터싱크·보석 자리가 없다. 위의 소켓 확장이 필요하다.
+  - 배럴·태엽·래칫, 해머·공·컬럼 휠은 손대지 않았다. 래칫(`mainspring.ts`)은 `createFlatPartGeometry`로 바로 옮길 수 있다.
+- Q5
+  - `geometry/escapement.ts`의 이스케이프 휠·팔레트는 ExtrudeGeometry 그대로다. `tourbillonPinion`에 보어가 없다.
+- Q8
+  - 모듈 로컬 CylinderGeometry 막대(astro `makeStack` r 0.3, `astroCenterArbor` r 0.5, 리피터 구동 r 0.5 등)가 레지스트리 아버와 같은 축에 겹쳐 있다. 보어는 레지스트리 아버에 맞췄으므로 막대를 정리해야 끼움이 하나로 읽힌다.
+  - PR 유성 기어는 캐리어 핀·캐리어 판이 없다(보어 0.25만 뚫려 있다). PR 태양 기어(z 9.77~9.95)가 아버 아래 끝 보석(z 9.86)과 겹친다.
+  - `repeaterHourStarJumper`에 피벗 나사가 없다(빈 피벗 구멍). astro 일출·일몰 리턴 스프링에 고정 나사가 없다.
+- Q10
+  - 크로노 다중 팔 레버는 팔마다 메시가 따로라 피벗 눈이 같은 자리에 겹친다(원래 구조). 한 윤곽으로 합치면 메시와 드로우 콜이 준다.
+- 손대지 않은 기존 코드
+  - `createPinionGeometry`는 호출처가 없다(원래부터). 지우지 않았다.
+- 확인하지 못한 것
+  - 실제 루프 fps, GPU 시간, DPR 2에서의 화면.
+  - 부품 하나하나를 전부 근접해서 보지는 않았다(그룹마다 2~4곳). `repeaterHourStarJumper`의 빈 피벗 구멍은 스네일에 가려 화면으로 보지 못했고 진단 스크립트로만 확인했다.
+  - 뒤쪽(−Z)에서 본 강철 레버는 조명이 어두워 모따기가 잘 드러나지 않았다(재질·조명은 이번 범위가 아니다).

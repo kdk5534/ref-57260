@@ -19,6 +19,8 @@ export interface QualityConfig {
   gongTubeSegments: number;
   /** 인스턴스 하드웨어(나사·보석·아버 등) 둘레 세그먼트 수 (geometry/hardware.ts). */
   hardwareSegments: number;
+  /** 기어·판재 부품의 곡선 분할 수 배율 — 치형 플랭크·필렛·호·보어 둘레 (geometry/flatPart.ts). 1이면 전체. */
+  partDetail: number;
   /** 다이얼 캔버스 해상도 배율 (1이면 현행 2048/1536/1024px 그대로). */
   dialCanvasScale: number;
   /** ui/panel.ts Panel.update() 스로틀 주기(ms). */
@@ -89,6 +91,7 @@ export function buildQualityConfig(level: QualityLevel, hint: DeviceHint): Quali
       hairspringTubeSegments: 80,
       gongTubeSegments: 60,
       hardwareSegments: 10,
+      partDetail: 0.5,
       dialCanvasScale: 0.5,
       panelThrottleMs: 500,
       stencilCutawayCaps: false,
@@ -105,6 +108,7 @@ export function buildQualityConfig(level: QualityLevel, hint: DeviceHint): Quali
     hairspringTubeSegments: 220,
     gongTubeSegments: 120,
     hardwareSegments: 24,
+    partDetail: 1,
     dialCanvasScale: 1,
     panelThrottleMs: 100,
     stencilCutawayCaps: true,

@@ -2,13 +2,14 @@
 import * as THREE from 'three';
 import { WatchMaterials } from '../../scene/materials';
 import { createGearGeometry } from '../../geometry/involuteGear';
+import { armGeometry, camGeometry, weightArmGeometry } from '../../geometry/flatPart';
 import {
   MechanismGraph, GearNode, StateLeverNode, smoothStep,
   type EvalContext, type MechanismNode,
 } from '../graph';
 import type { PartEntry } from '../assembly';
 import type { StrikeEvent } from '../../core/striking';
-import { arborJewels, pivotScrews, type HardwareSpec } from './hardware';
+import { arborJewels, arborBore, pivotScrews, type HardwareSpec } from './hardware';
 
 const TWO_PI = Math.PI * 2;
 
@@ -265,52 +266,13 @@ function makeGear(teeth: number, thickness: number, mat: THREE.Material, bore = 
   return new THREE.Mesh(createGearGeometry({ module: ALARM_MODULE, teeth, thickness, boreRadius: bore }), mat);
 }
 
-function extrude(shape: THREE.Shape, thickness: number): THREE.BufferGeometry {
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false, curveSegments: 6 });
-  geo.translate(0, 0, -thickness / 2);
-  return geo;
-}
-
-/** 피벗 허브 + 로컬 +X 팔. keyless.ts의 클릭 팔과 같은 성격의 단순 레버 형상. */
-function armShape(length: number, width: number): THREE.Shape {
-  const s = new THREE.Shape();
-  const half = width / 2;
-  s.absarc(0, 0, 0.5, Math.PI / 2, -Math.PI / 2, true);
-  s.lineTo(length - half, -half);
-  s.absarc(length - half, 0, half, -Math.PI / 2, Math.PI / 2, false);
-  s.closePath();
-  return s;
-}
-
-/** 원심 웨이트 팔(피벗에서 뻗어 끝에 추가 달림). */
-function weightArmShape(arm: number, weightRadius: number): THREE.Shape {
-  const s = new THREE.Shape();
-  s.absarc(0, 0, 0.22, Math.PI / 2, -Math.PI / 2, true);
-  s.lineTo(arm - weightRadius, -0.14);
-  s.absarc(arm - weightRadius, 0, weightRadius, -Math.PI / 2, Math.PI / 2, false);
-  s.closePath();
-  return s;
-}
-
 /** 12스텝 스네일 캠(반지름만 변하는 장식 프로파일 — 릴리즈는 phase 비교로 판정하므로 이 지오메트리를 직접 읽지 않는다). */
-function snailCamGeometry(baseR: number, deepR: number, thickness: number): THREE.BufferGeometry {
-  const s = new THREE.Shape();
+function snailCamGeometry(baseR: number, deepR: number, thickness: number, bore: number): THREE.BufferGeometry {
   const steps = 12;
-  const samples = 96;
-  for (let i = 0; i <= samples; i += 1) {
-    const t = i / samples;
-    const a = t * TWO_PI;
-    const step = Math.floor((t * steps) % steps);
-    const r = deepR + ((baseR - deepR) * step) / (steps - 1);
-    const x = r * Math.cos(a);
-    const y = r * Math.sin(a);
-    if (i === 0) s.moveTo(x, y); else s.lineTo(x, y);
-  }
-  s.closePath();
-  const hole = new THREE.Path();
-  hole.absarc(0, 0, 0.5, 0, TWO_PI, true);
-  s.holes.push(hole);
-  return extrude(s, thickness);
+  return camGeometry((a) => {
+    const step = Math.floor(((a / TWO_PI) * steps + 1e-9) % steps);
+    return deepR + ((baseR - deepR) * step) / (steps - 1);
+  }, thickness, bore, 96);
 }
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -381,8 +343,14 @@ export function buildAlarm(mats: WatchMaterials): AlarmHandle {
     parts.push({ id, object, nameKo, description, explodeOffset: new THREE.Vector3(...ex), groupId: 'H' });
   };
 
+  // 알람 층 아버에 끼우는 휠·피니언의 보어(아래 arborJewels와 같은 축 길이).
+  const bore = arborBore({ span: ALARM_Z.lever - ALARM_Z.cam + 2 * TH });
+
   // ── 세팅 디스크(12h 스네일) ────────────────────────────────────────────
-  const settingDisc = new THREE.Mesh(snailCamGeometry(ALARM_CAM_RADIUS, ALARM_CAM_RADIUS * 0.55, TH), mats.polishedSteel);
+  // 이 축은 같은 자리의 크라운 위치 캠 아버(powerReserve.ts, z 9.86~10.46)와 하나로 합쳐져 조금 더 굵다.
+  const settingDisc = new THREE.Mesh(
+    snailCamGeometry(ALARM_CAM_RADIUS, ALARM_CAM_RADIUS * 0.55, TH, arborBore({ span: 0.6 })), mats.polishedSteel,
+  );
   settingDisc.position.set(P_CAM.x, P_CAM.y, ALARM_Z.cam);
   group.add(settingDisc);
   add('alarmSettingDisc', settingDisc, '알람 세팅 디스크',
@@ -391,7 +359,7 @@ export function buildAlarm(mats: WatchMaterials): AlarmHandle {
 
   // ── 릴리즈 레버 ─────────────────────────────────────────────────────────
   const release = makePivot(P_RELEASE, ALARM_Z.lever, angleBetween(P_RELEASE, P_CAM));
-  const releaseArm = new THREE.Mesh(extrude(armShape(RELEASE_ARM, 0.7), TH), mats.leverSteel);
+  const releaseArm = new THREE.Mesh(armGeometry(RELEASE_ARM, 0.7, TH), mats.leverSteel);
   release.driven.add(releaseArm);
   group.add(release.mount);
   add('alarmReleaseLever', release.mount, '알람 릴리즈 레버',
@@ -400,7 +368,7 @@ export function buildAlarm(mats: WatchMaterials): AlarmHandle {
 
   // ── 온/오프 레버 ─────────────────────────────────────────────────────────
   const onOff = makePivot(P_ONOFF, ALARM_Z.lever, angleBetween(P_ONOFF, P_CAM));
-  const onOffArm = new THREE.Mesh(extrude(armShape(ONOFF_ARM, 0.8), TH), mats.leverSteel);
+  const onOffArm = new THREE.Mesh(armGeometry(ONOFF_ARM, 0.8, TH), mats.leverSteel);
   onOff.driven.add(onOffArm);
   group.add(onOff.mount);
   add('alarmOnOffLever', onOff.mount, '알람 온/오프 레버',
@@ -408,15 +376,15 @@ export function buildAlarm(mats: WatchMaterials): AlarmHandle {
     [-4, 8, 10]);
 
   // ── 해머 트레인(대기어→감속 기어 2개→거버너) ────────────────────────────
-  const barrelWheel = makeGear(ALARM_TEETH.barrelWheel, TH, mats.wheel, 0.6);
+  const barrelWheel = makeGear(ALARM_TEETH.barrelWheel, TH, mats.wheel, bore);
   barrelWheel.position.set(ALARM_BARREL_XY.x, ALARM_BARREL_XY.y, ALARM_Z.train);
   group.add(barrelWheel);
   add('alarmBarrelWheel', barrelWheel, '알람 배럴 대기어',
     '알람 배럴 아버가 이 층까지 올라와 물고 있는 대기어다. 알람이 울리는 동안에만 돈다.', [18, -4, 10]);
 
   const int1 = new THREE.Group();
-  const int1Pinion = makeGear(ALARM_TEETH.int1Pinion, TH, mats.pinion, 0.3);
-  const int1Wheel = makeGear(ALARM_TEETH.int1Wheel, TH, mats.wheel, 0.5);
+  const int1Pinion = makeGear(ALARM_TEETH.int1Pinion, TH, mats.pinion, bore);
+  const int1Wheel = makeGear(ALARM_TEETH.int1Wheel, TH, mats.wheel, bore);
   int1Wheel.position.z = TH;
   int1.add(int1Pinion, int1Wheel);
   int1.position.set(P_INT1.x, P_INT1.y, ALARM_Z.train);
@@ -425,8 +393,8 @@ export function buildAlarm(mats: WatchMaterials): AlarmHandle {
     '대기어에 물리는 피니언과 다음 단으로 넘기는 휠이 한 아버에 실린 첫 번째 감속 마디다.', [16, -2, 10]);
 
   const int2 = new THREE.Group();
-  const int2Pinion = makeGear(ALARM_TEETH.int2Pinion, TH, mats.pinion, 0.3);
-  const int2Wheel = makeGear(ALARM_TEETH.int2Wheel, TH, mats.wheel, 0.5);
+  const int2Pinion = makeGear(ALARM_TEETH.int2Pinion, TH, mats.pinion, bore);
+  const int2Wheel = makeGear(ALARM_TEETH.int2Wheel, TH, mats.wheel, bore);
   int2Wheel.position.z = TH;
   int2.add(int2Pinion, int2Wheel);
   int2.position.set(P_INT2.x, P_INT2.y, ALARM_Z.train);
@@ -437,7 +405,7 @@ export function buildAlarm(mats: WatchMaterials): AlarmHandle {
 
   // ── 소형 원심 거버너 ────────────────────────────────────────────────────
   const governor = new THREE.Group();
-  const governorPinion = makeGear(ALARM_TEETH.governorPinion, TH, mats.pinion, 0.2);
+  const governorPinion = makeGear(ALARM_TEETH.governorPinion, TH, mats.pinion, bore);
   governor.add(governorPinion);
   const governorWeights: [THREE.Group, THREE.Group] = [new THREE.Group(), new THREE.Group()];
   governorWeights.forEach((pivot, i) => {
@@ -445,7 +413,7 @@ export function buildAlarm(mats: WatchMaterials): AlarmHandle {
     pivot.position.set(GOV_PIVOT_R * Math.cos(dir), GOV_PIVOT_R * Math.sin(dir), 0);
     const holder = new THREE.Group();
     holder.rotation.z = dir;
-    const arm = new THREE.Mesh(extrude(weightArmShape(GOV_ARM, 0.32), TH), mats.leverSteel);
+    const arm = new THREE.Mesh(weightArmGeometry(GOV_ARM, 0.32, 0.22, 0.14, TH), mats.leverSteel);
     holder.add(arm);
     pivot.add(holder);
     governor.add(pivot);

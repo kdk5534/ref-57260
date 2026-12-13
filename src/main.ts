@@ -47,6 +47,7 @@ if (location.search.includes('showcase')) {
     hairspringSegments: quality.hairspringTubeSegments,
     gongSegments: quality.gongTubeSegments,
     hardwareSegments: quality.hardwareSegments,
+    partDetail: quality.partDetail,
   });
   const kinematics = new MovementKinematics(movement);
   const appState = createAppState();

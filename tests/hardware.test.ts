@@ -566,6 +566,116 @@ describe('무브먼트의 하드웨어 배치', () => {
     expect(offenders).toEqual([]);
   });
 
+  it('피벗 나사 머리 밑 고리 전체에 owner 부품의 살(피벗 눈)이 있다', () => {
+    const raycaster = new THREE.Raycaster();
+    const offenders: string[] = [];
+    const screws = hardware.items.filter((i) => i.screwSize === 'pivot');
+    expect(screws.length).toBeGreaterThan(30);
+    const dims = SCREW_SIZES.pivot;
+    for (const item of screws) {
+      const axis = instanceAxis(item);
+      const surface = instancePosition(item);
+      const u = new THREE.Vector3(1, 0, 0);
+      const v = new THREE.Vector3().crossVectors(axis, u);
+      // 가운데는 축부가 지나는 피벗 구멍이다. 머리 밑면이 닿는 고리(구멍 밖 ~ 머리 가장자리)를 두 바퀴로 본다.
+      const probes: Array<[number, number]> = [];
+      for (const r of [(dims.shankRadius + dims.headRadius) / 2, dims.headRadius]) {
+        for (let k = 0; k < 8; k++) {
+          const a = (k / 8) * Math.PI * 2;
+          probes.push([r * Math.cos(a), r * Math.sin(a)]);
+        }
+      }
+      for (const [du, dv] of probes) {
+        const origin = surface.clone().addScaledVector(u, du).addScaledVector(v, dv).addScaledVector(axis, 3);
+        raycaster.set(origin, axis.clone().negate());
+        const hit = raycaster.intersectObject(item.owner.object, true)[0];
+        if (!hit || Math.abs(hit.distance - 3) > 0.02) {
+          offenders.push(`${item.owner.id}@${at(item)} (${du.toFixed(2)},${dv.toFixed(2)}): ${hit ? hit.distance.toFixed(3) : '빗나감'}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it('아버에 얹힌 휠·피니언·판재 부품의 보어가 아버 몸통에 겹치지도 헐겁지도 않게 맞는다', () => {
+    // 아버에 끼우지 않는 고리. 보어가 다른 부품의 바깥을 돈다.
+    const rings = new Map<string, string>([
+      ['hourWheel', '캐논 피니언 이끝 바깥을 도는 아워 휠'],
+      ['dateWheel', '무브먼트 가장자리를 도는 날짜 링'],
+      ['astroMoonRing', '문 디스크 둘레의 내경 큰 링'],
+      ['hebProgramWheel', '안쪽 테에 톱니 235개가 난 프로그램 링'],
+      ['prMovementRing', '유성 기어열을 감싸는 링 기어'],
+      ['prStrikingRing', '유성 기어열을 감싸는 링 기어'],
+      ['prAlarmRing', '유성 기어열을 감싸는 링 기어'],
+    ]);
+    // 이뿌리가 아버 몸통보다 가늘어 구멍을 낼 수 없는 피니언. 아버에서 깎아 낸 일체형 잎이라 보어가 0이다.
+    const integral = new Map<string, string>([
+      ['sonnerieFlyIntermediate', '6잎·모듈 0.2 플라이 피니언(이뿌리 반지름 0.35 < 아버 0.42)'],
+      ['sonnerieGovernor', '6잎·모듈 0.2 거버너 피니언(이뿌리 반지름 0.35 < 아버 0.42)'],
+    ]);
+    const idOf = new Map<THREE.Object3D, string>(movement.parts.map((p) => [p.object, p.id]));
+    const ownerId = (o: THREE.Object3D): string => {
+      for (let a: THREE.Object3D | null = o; a; a = a.parent) {
+        const id = idOf.get(a);
+        if (id) return id;
+      }
+      return '?';
+    };
+    const batchMeshes = new Set<THREE.Object3D>(hardware.batches.map((b) => b.mesh));
+    const riders: THREE.Mesh[] = [];
+    movement.group.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh && !batchMeshes.has(mesh) && mesh.geometry.userData.boreRadius !== undefined) riders.push(mesh);
+    });
+
+    const offenders: string[] = [];
+    const skipped = new Set<string>();
+    let checked = 0;
+    const wp = new THREE.Vector3();
+    const raycaster = new THREE.Raycaster();
+    const down = new THREE.Vector3(0, 0, -1);
+    for (const arbor of hardware.items.filter((i) => i.kind === 'arbor')) {
+      const p = instancePosition(arbor);
+      const body = arbor.diameter / 2;
+      for (const mesh of riders) {
+        wp.setFromMatrixPosition(mesh.matrixWorld);
+        if (Math.hypot(wp.x - p.x, wp.y - p.y) > 0.02) continue;
+        if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+        const box = mesh.geometry.boundingBox!;
+        if (wp.z + box.max.z < p.z - arbor.length / 2 + 1e-3 || wp.z + box.min.z > p.z + arbor.length / 2 - 1e-3) continue;
+        const id = ownerId(mesh);
+        if (rings.has(id)) {
+          skipped.add(id);
+          continue;
+        }
+        const bore = mesh.geometry.userData.boreRadius as number;
+        if (bore === 0 && integral.has(id)) {
+          skipped.add(id);
+          continue;
+        }
+        checked++;
+        const gap = bore - body;
+        if (gap < -1e-9 || gap > 0.05) {
+          offenders.push(`${id}@${at(arbor)}: 보어 ${bore.toFixed(3)} / 아버 ${body.toFixed(3)}`);
+        }
+        // 보어 바로 밖에는 살이 있어야 한다(보어가 이뿌리·허브를 뚫고 나가지 않는다).
+        for (let k = 0; k < 8; k++) {
+          const a = (k / 8) * Math.PI * 2;
+          const r = bore + 0.03;
+          raycaster.set(new THREE.Vector3(wp.x + r * Math.cos(a), wp.y + r * Math.sin(a), wp.z + 5), down);
+          if (raycaster.intersectObject(mesh, false).length === 0) {
+            offenders.push(`${id}@${at(arbor)}: 보어 ${bore.toFixed(3)} 둘레에 살이 없다`);
+            break;
+          }
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+    expect(checked).toBeGreaterThan(100);
+    // 예외 목록에 죽은 항목이 남지 않게 한다.
+    expect([...skipped].sort()).toEqual([...rings.keys(), ...integral.keys()].sort());
+  });
+
   it('레이캐스트로 맞은 인스턴스 하나를 되찾는다(피킹 경로)', () => {
     const target = hardware.items.find((i) => i.screwSize === 'plate' && i.owner.id === 'frontPlate')!;
     const p = instancePosition(target);

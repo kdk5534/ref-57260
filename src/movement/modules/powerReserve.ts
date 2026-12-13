@@ -8,7 +8,7 @@ import {
 } from '../graph';
 import type { PartEntry } from '../assembly';
 import type { CrownPosition } from '../../core/timeEngine';
-import { arborJewels, type HardwareSpec } from './hardware';
+import { arborJewels, arborBore, type HardwareSpec } from './hardware';
 
 const TWO_PI = Math.PI * 2;
 
@@ -147,7 +147,10 @@ export interface DifferentialAssembly {
 function buildDifferential(mats: WatchMaterials, thickness: number): DifferentialAssembly {
   const group = new THREE.Group();
 
-  const sun = gearMesh(PR_TEETH.sun, thickness, mats.pinion, 0.35);
+  // 태양 기어는 스택을 꿰는 아버(buildPowerReserve의 arborJewels와 같은 축 길이)에 끼운다.
+  const sun = gearMesh(
+    PR_TEETH.sun, thickness, mats.pinion, arborBore({ span: PR_Z.ring - PR_Z.sun + 2 * PR_THICKNESS }),
+  );
   sun.position.z = -thickness;
   group.add(sun);
 

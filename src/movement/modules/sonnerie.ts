@@ -4,12 +4,15 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WatchMaterials } from '../../scene/materials';
 import { createGearGeometry } from '../../geometry/involuteGear';
 import {
+  createFlatPartGeometry, arcLineTo, armGeometry, camGeometry, weightArmGeometry, PIVOT_HOLE_RADIUS,
+} from '../../geometry/flatPart';
+import {
   MechanismGraph, GearNode, StateLeverNode, smoothStep,
   type EvalContext, type MechanismNode,
 } from '../graph';
 import type { PartEntry } from '../assembly';
 import {
-  RepeaterRackNode, RepeaterPalletNode, REP_IDS, REP_POS, REP_SLICE, REP_THICKNESS,
+  RepeaterRackNode, RepeaterPalletNode, REP_IDS, REP_POS, REP_SLICE, REP_THICKNESS, REP_ARBOR_BORE,
   RACK_SECTOR_RADIUS, RACK_TEETH, RACK_TOOTH,
   type RepeaterDrive, type RepeaterSchedule, type RepeaterHandle,
 } from './repeater';
@@ -17,7 +20,7 @@ import {
   westminsterQuarter,
   type GongIndex, type SonnerieMode, type StrikeEvent, type StrikeSequence,
 } from '../../core/striking';
-import { arborJewels, pivotScrews, type HardwareSpec } from './hardware';
+import { arborJewels, arborBore, pivotScrews, type HardwareSpec } from './hardware';
 
 const TWO_PI = Math.PI * 2;
 const DEG = Math.PI / 180;
@@ -645,6 +648,9 @@ export const SON_THICKNESS = REP_THICKNESS;
  * 리피터 층 위로 한 장 더 올렸다. 윗면 11.66은 날짜 링 아랫면 11.9 아래다.
  */
 export const SON_SLICE_TOP = 11.57;
+/** 소네리 회전 아버의 양 끝 z(두 보석 중심)와, 그 아버에 끼우는 휠·피니언·캠의 보어 반지름. */
+const SON_ARBOR_Z = { bottom: SON_SLICE.s1 + SON_THICKNESS, top: SON_SLICE_TOP - SON_THICKNESS } as const;
+const SON_ARBOR_BORE = arborBore({ span: SON_ARBOR_Z.top - SON_ARBOR_Z.bottom });
 
 /** 타격 트레인 기어 모듈(mm). */
 export const SON_MODULE = 0.5;
@@ -758,31 +764,6 @@ export const LIFT_PIVOT: Readonly<Record<1 | 2 | 3 | 4, THREE.Vector2>> = {
 // 9. 지오메트리 헬퍼
 // ────────────────────────────────────────────────────────────────────────────
 
-function extrude(shape: THREE.Shape, thickness: number): THREE.BufferGeometry {
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false });
-  geo.translate(0, 0, -thickness / 2);
-  return geo;
-}
-
-/**
- * 호를 absarc 대신 lineTo 연쇄로 직접 샘플링한다. Shape 안에서 Arc(Curve) 타입과 LineCurve가
- * 섞이면 ExtrudeGeometry의 캡 삼각분할(earcut)이 옆면 일부를 빠뜨려 비폐곡면이 되는 경우가 있다
- * (three.js 0.185, curveSegments가 일정 값 이상일 때) — 전부 LineCurve로 통일해 피한다.
- */
-function arcLineTo(shape: THREE.Shape, cx: number, cy: number, r: number, a0: number, a1: number, segments = 12): void {
-  for (let i = 0; i <= segments; i += 1) {
-    const a = a0 + (a1 - a0) * (i / segments);
-    shape.lineTo(cx + r * Math.cos(a), cy + r * Math.sin(a));
-  }
-}
-
-function boreHole(shape: THREE.Shape, radius: number): void {
-  if (radius <= 0) return;
-  const hole = new THREE.Path();
-  hole.absarc(0, 0, radius, 0, TWO_PI, true);
-  shape.holes.push(hole);
-}
-
 function makeGear(
   teeth: number, module: number, thickness: number, mat: THREE.Material, bore = 0, spokes = 0,
 ): THREE.Mesh {
@@ -823,80 +804,41 @@ function pinDrumGeometry(): THREE.BufferGeometry {
   return mergeGeometries(parts, false) ?? body;
 }
 
-/** 리프팅 레버: 피벗 허브에서 드럼 쪽으로 뻗은 꼬리 + 반대편 해머 연결 팔(로컬 +X가 드럼 방향). */
+/** 리프팅 레버: 피벗 눈(원점)에서 드럼 쪽으로 뻗은 꼬리 + 반대편 해머 연결 팔(로컬 +X가 드럼 방향). */
 function liftLeverGeometry(arm: number, thickness: number): THREE.BufferGeometry {
+  const eye = 0.9;
   const s = new THREE.Shape();
-  s.moveTo(-2.6, 0.24);
-  s.lineTo(-0.5, 0.5);
-  arcLineTo(s, 0, 0, 0.9, Math.PI / 2, -Math.PI / 2);
+  s.moveTo(-2.6, -0.24);
+  s.lineTo(-eye * Math.cos(Math.asin(0.5 / eye)), -0.5);
+  arcLineTo(s, 0, 0, eye, Math.PI + Math.asin(0.5 / eye), TWO_PI - Math.asin(0.3 / eye));
   s.lineTo(arm - 0.4, -0.3);
   s.lineTo(arm, -0.12);
   s.lineTo(arm, 0.2);
   s.lineTo(arm - 0.4, 0.34);
-  s.lineTo(0, 0.55);
-  s.lineTo(-2.6, -0.24);
+  s.lineTo(eye * Math.cos(Math.asin(0.34 / eye)), 0.34);
+  arcLineTo(s, 0, 0, eye, Math.asin(0.34 / eye), Math.PI - Math.asin(0.5 / eye));
+  s.lineTo(-2.6, 0.24);
   s.closePath();
-  boreHole(s, 0.35);
-  return extrude(s, thickness);
+  return createFlatPartGeometry(s, thickness, { bore: PIVOT_HOLE_RADIUS });
 }
 
 /** 계단이 두 개뿐인 야간 침묵 캠. 22:00~08:00 구간만 반지름이 크다. */
 function nightCamGeometry(thickness: number): THREE.BufferGeometry {
-  const s = new THREE.Shape();
-  const samples = 240;
-  for (let i = 0; i <= samples; i += 1) {
-    // 캠 로컬 각도 a에 오는 시각. 캠은 -2π·h/24로 도므로 h = -a·24/2π다.
-    const a = (i / samples) * TWO_PI;
-    const hour = modHours((-a * 24) / TWO_PI);
-    const r = nightSilenceAt(hour) ? NIGHT_CAM_RADIUS.silent : NIGHT_CAM_RADIUS.active;
-    const x = r * Math.cos(a);
-    const y = r * Math.sin(a);
-    if (i === 0) s.moveTo(x, y); else s.lineTo(x, y);
-  }
-  s.closePath();
-  boreHole(s, 0.6);
-  return extrude(s, thickness);
+  // 캠 로컬 각도 a에 오는 시각. 캠은 -2π·h/24로 도므로 h = -a·24/2π다.
+  return camGeometry(
+    (a) => (nightSilenceAt(modHours((-a * 24) / TWO_PI)) ? NIGHT_CAM_RADIUS.silent : NIGHT_CAM_RADIUS.active),
+    thickness, SON_ARBOR_BORE, 240,
+  );
 }
 
 /** 3위치 표시 캠. 120°마다 노치가 하나씩 있다. */
 function modeCamGeometry(radius: number, thickness: number): THREE.BufferGeometry {
-  const s = new THREE.Shape();
-  const samples = 120;
-  for (let i = 0; i <= samples; i += 1) {
-    const a = (i / samples) * TWO_PI;
-    const notch = Math.cos(3 * a) > 0.86 ? 0.8 : 0;
-    const r = radius - notch;
-    const x = r * Math.cos(a);
-    const y = r * Math.sin(a);
-    if (i === 0) s.moveTo(x, y); else s.lineTo(x, y);
-  }
-  s.closePath();
-  boreHole(s, 0.5);
-  return extrude(s, thickness);
+  return camGeometry((a) => radius - (Math.cos(3 * a) > 0.86 ? 0.8 : 0), thickness, SON_ARBOR_BORE, 120);
 }
 
-/** 피벗 허브 + 로컬 +X 방향 팔. */
-function armGeometry(length: number, width: number, thickness: number): THREE.BufferGeometry {
-  const s = new THREE.Shape();
-  const half = width / 2;
-  s.moveTo(0, 0.95);
-  arcLineTo(s, 0, 0, 0.95, Math.PI / 2, -Math.PI / 2);
-  s.lineTo(length - half, -half);
-  arcLineTo(s, length - half, 0, half, -Math.PI / 2, Math.PI / 2);
-  s.closePath();
-  boreHole(s, 0.35);
-  return extrude(s, thickness);
-}
-
-/** 원심 웨이트 팔: 피벗에서 뻗어 끝에 추가 달린다(로컬 +X). */
-function weightArmGeometry(arm: number, weightRadius: number, thickness: number): THREE.BufferGeometry {
-  const s = new THREE.Shape();
-  s.moveTo(0, 0.34);
-  arcLineTo(s, 0, 0, 0.34, Math.PI / 2, -Math.PI / 2);
-  s.lineTo(arm - weightRadius, -0.22);
-  arcLineTo(s, arm - weightRadius, 0, weightRadius, -Math.PI / 2, Math.PI / 2);
-  s.closePath();
-  return extrude(s, thickness);
+/** 피벗 눈(원점, 반지름 0.95) + 로컬 +X 방향 팔. bore는 눈 가운데 구멍(기본은 피벗 나사 구멍). */
+function leverArmGeometry(length: number, width: number, thickness: number, bore = PIVOT_HOLE_RADIUS): THREE.BufferGeometry {
+  return armGeometry(length, width, thickness, 0.95, bore);
 }
 
 /** 피벗 마운트(쉬는 자세) + 그래프가 돌리는 구동 그룹 2단 구조. P8a와 같은 규약이다. */
@@ -985,7 +927,7 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
   };
 
   // ── 타격 트레인: 배럴 아버 → 중간 휠 → 드럼 ──────────────────────────────
-  const barrelWheel = makeGear(SON_TEETH.barrelWheel, SON_MODULE, th, mats.wheel, 1.0, 4);
+  const barrelWheel = makeGear(SON_TEETH.barrelWheel, SON_MODULE, th, mats.wheel, SON_ARBOR_BORE, 4);
   barrelWheel.position.set(P_BARREL.x, P_BARREL.y, S.s2);
   group.add(barrelWheel);
   add('sonnerieBarrelWheel', barrelWheel, '타격 배럴 대기어',
@@ -993,12 +935,9 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     [-16, -8, 22]);
 
   const intermediate = new THREE.Group();
-  const interWheel = makeGear(SON_TEETH.intermediateWheel, SON_MODULE, th, mats.wheel, 0.9);
+  const interWheel = makeGear(SON_TEETH.intermediateWheel, SON_MODULE, th, mats.wheel, SON_ARBOR_BORE);
   interWheel.position.z = S.s1 - S.s2;
-  const interPinion = makeGear(SON_TEETH.intermediatePinion, SON_MODULE, th, mats.pinion, 0.6);
-  // 이 톱니수·모듈·보어 조합에서 인벌류트 기어 캡 삼각분할이 비폐곡면을 만든다(희귀한 수치 우연 —
-  // context-notes.md 참고). 단면 스텐실 캡 대상에서 제외한다.
-  interPinion.userData.noStencilCap = true;
+  const interPinion = makeGear(SON_TEETH.intermediatePinion, SON_MODULE, th, mats.pinion, SON_ARBOR_BORE);
   intermediate.add(interWheel, interPinion);
   intermediate.position.set(P_INTERMEDIATE.x, P_INTERMEDIATE.y, S.s2);
   group.add(intermediate);
@@ -1008,7 +947,7 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
 
   const pinDrum = new THREE.Group();
   const drumBody = new THREE.Mesh(pinDrumGeometry(), mats.wheel);
-  const drumPinion = makeGear(SON_TEETH.drumPinion, SON_MODULE, th, mats.pinion, 0.5);
+  const drumPinion = makeGear(SON_TEETH.drumPinion, SON_MODULE, th, mats.pinion, SON_ARBOR_BORE);
   drumPinion.position.z = S.s1;
   pinDrum.add(drumBody, drumPinion);
   pinDrum.position.set(P_DRUM.x, P_DRUM.y, 0);
@@ -1017,7 +956,7 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     '4쿼터 멜로디 40음이 그대로 핀으로 박힌 원통이다. 한 시간분 차임이 정확히 한 바퀴이고, 핀이 지나가며 해머 리프팅 레버 꼬리를 들었다 놓는다.',
     [-14, -20, 24]);
 
-  const drumFlyWheel = makeGear(SON_TEETH.drumFlyWheel, FLY_MODULE, th, mats.wheel, 0.5, 4);
+  const drumFlyWheel = makeGear(SON_TEETH.drumFlyWheel, FLY_MODULE, th, mats.wheel, SON_ARBOR_BORE, 4);
   drumFlyWheel.position.set(P_DRUM.x, P_DRUM.y, S.s7);
   group.add(drumFlyWheel);
   add('sonnerieDrumFlyWheel', drumFlyWheel, '드럼 플라이 구동 휠',
@@ -1025,8 +964,9 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     [-14, -22, 26]);
 
   const flyIntermediate = new THREE.Group();
-  const flyPinion = makeGear(SON_TEETH.flyPinion, FLY_MODULE, th, mats.pinion, 0.3);
-  const flyWheel = makeGear(SON_TEETH.flyWheel, FLY_MODULE, th, mats.wheel, 0.4, 4);
+  // 플라이·거버너 피니언은 이뿌리가 아버 몸통보다 가늘어 구멍을 낼 수 없다 — 아버에서 깎아 낸 일체형 잎으로 둔다.
+  const flyPinion = makeGear(SON_TEETH.flyPinion, FLY_MODULE, th, mats.pinion);
+  const flyWheel = makeGear(SON_TEETH.flyWheel, FLY_MODULE, th, mats.wheel, SON_ARBOR_BORE, 4);
   flyWheel.position.z = S.s8 - S.s7;
   flyIntermediate.add(flyPinion, flyWheel);
   flyIntermediate.position.set(P_FLY.x, P_FLY.y, S.s7);
@@ -1037,7 +977,7 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
 
   // ── 원심 거버너 ──────────────────────────────────────────────────────────
   const governor = new THREE.Group();
-  const governorPinion = makeGear(SON_TEETH.governorPinion, FLY_MODULE, th, mats.pinion, 0.3);
+  const governorPinion = makeGear(SON_TEETH.governorPinion, FLY_MODULE, th, mats.pinion);
   governorPinion.position.z = S.s8 - SON_SLICE_TOP;
   const governorHub = new THREE.Mesh(
     new THREE.CylinderGeometry(0.9, 0.9, SON_SLICE_TOP - S.s8, 12), mats.pinion,
@@ -1051,7 +991,7 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     pivot.position.set(GOVERNOR_PIVOT_R * Math.cos(dir), GOVERNOR_PIVOT_R * Math.sin(dir), 0);
     const holder = new THREE.Group();
     holder.rotation.z = dir;
-    const arm = new THREE.Mesh(weightArmGeometry(GOVERNOR_ARM, 0.55, th), mats.leverSteel);
+    const arm = new THREE.Mesh(weightArmGeometry(GOVERNOR_ARM, 0.55, 0.34, 0.22, th), mats.leverSteel);
     holder.add(arm);
     pivot.add(holder);
     governor.add(pivot);
@@ -1069,8 +1009,6 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     // 꼬리가 드럼 중심을 향하는 자세가 쉬는 자세다.
     const p = makePivot(pivot, LIFT_TRACK_Z[gong], angleBetween(pivot, P_DRUM));
     const lever = new THREE.Mesh(liftLeverGeometry(LIFT_ARM, th), mats.leverSteel);
-    // 허브 반원 + 보어 홀 조합이 비폐곡면이라(context-notes.md 참고) 단면 스텐실 캡 대상에서 제외한다.
-    lever.userData.noStencilCap = true;
     p.driven.add(lever);
     group.add(p.mount);
     liftLevers.push(p.driven);
@@ -1080,10 +1018,8 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
   }
 
   const hourStrikePin = new THREE.Mesh(
-    armGeometry(HOUR_PIN_RADIUS, 0.7, th), mats.leverSteel,
+    leverArmGeometry(HOUR_PIN_RADIUS, 0.7, th, REP_ARBOR_BORE), mats.leverSteel,
   );
-  // 허브 반원 + 보어 홀 조합이 비폐곡면이라(context-notes.md 참고) 단면 스텐실 캡 대상에서 제외한다.
-  hourStrikePin.userData.noStencilCap = true;
   hourStrikePin.position.set(P_HOUR_PIN.x, P_HOUR_PIN.y, S.s5);
   group.add(hourStrikePin);
   add('sonnerieHourStrikePin', hourStrikePin, '시 타격 핀',
@@ -1092,8 +1028,6 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
 
   const hourLift = makePivot(P_HOUR_LIFT, S.s5, angleBetween(P_HOUR_LIFT, P_HOUR_PIN));
   const hourLever = new THREE.Mesh(liftLeverGeometry(HOUR_LIFT_ARM, th), mats.leverSteel);
-  // 허브 반원 + 보어 홀 조합이 비폐곡면이라(context-notes.md 참고) 단면 스텐실 캡 대상에서 제외한다.
-  hourLever.userData.noStencilCap = true;
   hourLift.driven.add(hourLever);
   group.add(hourLift.mount);
   add('sonnerieHourLiftLever', hourLift.mount, '최저음 리프팅 레버',
@@ -1102,9 +1036,7 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
 
   // ── 소네리 랙 트립 계열 ──────────────────────────────────────────────────
   const quarterTrip = makePivot(P_QUARTER_TRIP, S.s7, angleBetween(P_QUARTER_TRIP, REP_POS.quarterArbor));
-  const quarterTripArm = new THREE.Mesh(armGeometry(QUARTER_TRIP_ARM, 0.8, th), mats.leverSteel);
-  // 허브 반원 + 보어 홀 조합이 비폐곡면이라(context-notes.md 참고) 단면 스텐실 캡 대상에서 제외한다.
-  quarterTripArm.userData.noStencilCap = true;
+  const quarterTripArm = new THREE.Mesh(leverArmGeometry(QUARTER_TRIP_ARM, 0.8, th), mats.leverSteel);
   quarterTrip.driven.add(quarterTripArm);
   group.add(quarterTrip.mount);
   add('sonnerieQuarterTrip', quarterTrip.mount, '쿼터 트립 레버',
@@ -1112,9 +1044,7 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     [8, -6, 26]);
 
   const rackHook = makePivot(P_RACK_HOOK, S.s7, angleBetween(P_RACK_HOOK, REP_POS.hourRack));
-  const rackHookArm = new THREE.Mesh(armGeometry(RACK_HOOK_ARM, 0.7, th), mats.leverSteel);
-  // 허브 반원 + 보어 홀 조합이 비폐곡면이라(context-notes.md 참고) 단면 스텐실 캡 대상에서 제외한다.
-  rackHookArm.userData.noStencilCap = true;
+  const rackHookArm = new THREE.Mesh(leverArmGeometry(RACK_HOOK_ARM, 0.7, th), mats.leverSteel);
   rackHook.driven.add(rackHookArm);
   group.add(rackHook.mount);
   add('sonnerieRackHook', rackHook.mount, '소네리 랙 훅',
@@ -1123,9 +1053,7 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
 
   // ── 모드 셀렉터 ──────────────────────────────────────────────────────────
   const modeLever = makePivot(P_MODE_LEVER, S.s8, angleBetween(P_MODE_LEVER, P_MODE_CAM));
-  const modeLeverArm = new THREE.Mesh(armGeometry(MODE_LEVER_ARM, 0.9, th), mats.leverSteel);
-  // 허브 반원 + 보어 홀 조합이 비폐곡면이라(context-notes.md 참고) 단면 스텐실 캡 대상에서 제외한다.
-  modeLeverArm.userData.noStencilCap = true;
+  const modeLeverArm = new THREE.Mesh(leverArmGeometry(MODE_LEVER_ARM, 0.9, th), mats.leverSteel);
   modeLever.driven.add(modeLeverArm);
   group.add(modeLever.mount);
   add('sonnerieModeLever', modeLever.mount, '소네리 모드 셀렉터 레버',
@@ -1140,7 +1068,7 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     [-26, -6, 28]);
 
   // ── 야간 침묵 캠 ─────────────────────────────────────────────────────────
-  const nightWheel = makeGear(SON_TEETH.nightWheel, SON_MODULE, th, mats.wheel, 0.7, 4);
+  const nightWheel = makeGear(SON_TEETH.nightWheel, SON_MODULE, th, mats.wheel, SON_ARBOR_BORE, 4);
   nightWheel.position.set(P_NIGHT.x, P_NIGHT.y, S.s2);
   group.add(nightWheel);
   add('sonnerieNightWheel', nightWheel, '야간 침묵 24시간 휠',
@@ -1155,9 +1083,7 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     [-24, 12, 20]);
 
   const nightLever = makePivot(P_NIGHT_LEVER, S.s1, angleBetween(P_NIGHT_LEVER, P_NIGHT));
-  const nightLeverArm = new THREE.Mesh(armGeometry(NIGHT_LEVER_ARM, 0.8, th), mats.leverSteel);
-  // 허브 반원 + 보어 홀 조합이 비폐곡면이라(context-notes.md 참고) 단면 스텐실 캡 대상에서 제외한다.
-  nightLeverArm.userData.noStencilCap = true;
+  const nightLeverArm = new THREE.Mesh(leverArmGeometry(NIGHT_LEVER_ARM, 0.8, th), mats.leverSteel);
   nightLever.driven.add(nightLeverArm);
   group.add(nightLever.mount);
   add('sonnerieNightLever', nightLever.mount, '야간 침묵 감지 레버',
@@ -1172,7 +1098,7 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
         sonnerieFlyIntermediate: P_FLY, sonnerieGovernor: P_GOVERNOR,
         sonnerieModeCam: P_MODE_CAM, sonnerieNightWheel: P_NIGHT,
       },
-      S.s1 + th, SON_SLICE_TOP - th,
+      SON_ARBOR_Z.bottom, SON_ARBOR_Z.top,
     ),
     // 리프팅 레버 4개·시 리프팅 레버·쿼터 트립·랙 훅·모드/야간 레버 피벗 고정 나사.
     ...pivotScrews(
