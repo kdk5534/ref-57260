@@ -27,10 +27,14 @@ function clampCapOutput(shader: THREE.WebGLProgramParametersWithUniforms): void 
 }
 
 interface CapEntry {
+  /** 캡 색을 따온 원본 재질(setMaterialOpacity의 열쇠). */
+  material: THREE.Material;
   /** back/front 스텐실 기록용 메시(대상 메시마다 2개, 대상 메시의 자식으로 붙여 변환을 상속받는다). */
   stencilMeshes: THREE.Object3D[];
   /** 클리핑 평면과 정렬돼 단면을 막는 캡 평면. */
   capMesh: THREE.Mesh;
+  /** 원본 재질을 흐린 정도(0~1). 0이면 단면이 켜져 있어도 이 그룹은 그리지 않는다. */
+  opacity: number;
 }
 
 /**
@@ -154,17 +158,45 @@ export class StencilCapController {
       capMesh.onAfterRender = (renderer) => renderer.clearStencil();
       this.scene.add(capMesh);
 
-      this.entries.push({ stencilMeshes, capMesh });
+      this.entries.push({ material: target.material, stencilMeshes, capMesh, opacity: 1 });
     });
   }
 
   setEnabled(enabled: boolean): void {
     this.active = enabled;
-    for (const entry of this.entries) {
-      for (const m of entry.stencilMeshes) m.visible = enabled;
-      entry.capMesh.visible = enabled;
-    }
+    for (const entry of this.entries) this.applyVisibility(entry);
     if (enabled) this.sync();
+  }
+
+  /**
+   * 원본 재질을 흐린 만큼 그 재질 그룹의 캡도 흐린다(케이스 투명도 슬라이더 → 화이트골드 캡).
+   * 0 < opacity < 1이면 캡을 같은 알파로 섞어 그린다. transparent는 false로 둬 캡이 불투명 목록에서
+   * renderOrder대로 자기 스텐실 메시 바로 뒤에 그려지게 한다 — 투명 목록으로 옮기면 다음 그룹의 스텐실이
+   * 지워지지 않은 버퍼 위에 쌓인다. 0이면 캡과 스텐실 메시를 모두 숨긴다.
+   */
+  setMaterialOpacity(material: THREE.Material, opacity: number): void {
+    const o = THREE.MathUtils.clamp(opacity, 0, 1);
+    for (const entry of this.entries) {
+      if (entry.material !== material) continue;
+      entry.opacity = o;
+      const cap = entry.capMesh.material as THREE.MeshStandardMaterial;
+      const blending = o < 1 ? THREE.CustomBlending : THREE.NormalBlending;
+      if (cap.blending !== blending) {
+        cap.blending = blending;
+        cap.blendSrc = THREE.SrcAlphaFactor;
+        cap.blendDst = THREE.OneMinusSrcAlphaFactor;
+        cap.needsUpdate = true; // OPAQUE 정의(알파 1 고정)가 바뀌어 프로그램을 다시 고른다.
+      }
+      cap.opacity = o;
+      cap.depthWrite = o >= 1;
+      this.applyVisibility(entry);
+    }
+  }
+
+  private applyVisibility(entry: CapEntry): void {
+    const visible = this.active && entry.opacity > 0;
+    for (const m of entry.stencilMeshes) m.visible = visible;
+    entry.capMesh.visible = visible;
   }
 
   /** 클리핑 평면이 이동·회전할 때마다 호출해 캡 평면 위치/방향을 맞춘다. */

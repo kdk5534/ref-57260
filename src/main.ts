@@ -105,6 +105,9 @@ if (location.search.includes('showcase')) {
     stencilCaps = new StencilCapController(
       handle.scene, cutaway.plane, collectStencilCapTargets(capRoots, capMats),
     );
+    // 화이트골드는 케이스만 쓴다(stencilCap.test) — 케이스를 흐리면 케이스 단면 캡도 같이 흐린다.
+    const caps = stencilCaps;
+    view.onCaseOpacityChange = (v) => caps.setMaterialOpacity(mats.whiteGold, v);
   }
 
   const forceDialRedraw = (): void => {

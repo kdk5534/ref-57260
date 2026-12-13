@@ -138,6 +138,9 @@ export class ViewController {
   private currentCaseOpacity = 1;
   private currentDialOpacity = 1;
 
+  /** 케이스 투명도가 바뀔 때 부른다(main.ts가 케이스 단면 캡을 같은 투명도로 흐린다). */
+  onCaseOpacityChange?: (opacity: number) => void;
+
   constructor(handle: SceneHandle, movement: MovementHandle, dials: { front: DialHandle; back: DialHandle }) {
     this.handle = handle;
     this.caseFader = new OpacityFader(movement.caseGroup);
@@ -169,6 +172,7 @@ export class ViewController {
   setCaseOpacity(v: number): void {
     this.currentCaseOpacity = THREE.MathUtils.clamp(v, 0, 1);
     this.caseFader.apply(this.currentCaseOpacity);
+    this.onCaseOpacityChange?.(this.currentCaseOpacity);
   }
 
   setDialOpacity(v: number): void {
