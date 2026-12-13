@@ -66,7 +66,7 @@ if (location.search.includes('showcase')) {
 
   const chime = new ChimePlayer();
   const view = new ViewController(handle, movement, { front: frontDial, back: backDial });
-  const picker = new PartPicker(handle, movement, container);
+  const picker = new PartPicker(handle, movement, container, [frontDial.group, backDial.group]);
   const crown = new CrownController(handle, movement, engine, container);
   const wiring = new StrikingWiring(appState, chime, kinematics);
   const groupSolo = new GroupSoloController(movement.parts, movement.hardware);
