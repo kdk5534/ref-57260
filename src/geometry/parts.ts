@@ -1,52 +1,6 @@
-// 무브먼트/케이스 공용 부품 제너레이터 (브릿지, 보석, 나사, 해머, 공, 컬럼 휠, 케이스류)
+// 무브먼트/케이스 공용 부품 제너레이터 (브릿지, 해머, 공, 컬럼 휠, 케이스류)
 import * as THREE from 'three';
 import { mergeGeometries as mergeGeometriesUtil } from 'three/addons/utils/BufferGeometryUtils.js';
-
-/** 루비 베어링 + 골드 샤통 링 */
-export function createJewel(radius: number, mats: { ruby: THREE.Material; polishedGold: THREE.Material }): THREE.Group {
-  const g = new THREE.Group();
-  const stone = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 0.85, radius * 0.7, 16), mats.ruby);
-  stone.rotation.x = Math.PI / 2;
-  const chaton = new THREE.Mesh(new THREE.TorusGeometry(radius * 1.25, radius * 0.3, 8, 20), mats.polishedGold);
-  g.add(stone, chaton);
-  return g;
-}
-
-/** 일자 홈 머리 나사 지오메트리 (머리가 +Z, 원점이 머리 표면) */
-export function createScrewGeometry(headRadius: number, length: number): THREE.BufferGeometry {
-  const head = new THREE.CylinderGeometry(headRadius, headRadius, headRadius * 0.5, 12);
-  head.rotateX(Math.PI / 2);
-  head.translate(0, 0, -headRadius * 0.25);
-  const slot = new THREE.BoxGeometry(headRadius * 1.9, headRadius * 0.3, headRadius * 0.2);
-  slot.translate(0, 0, -headRadius * 0.02);
-  const shaft = new THREE.CylinderGeometry(headRadius * 0.45, headRadius * 0.45, length, 8);
-  shaft.rotateX(Math.PI / 2);
-  shaft.translate(0, 0, -headRadius * 0.5 - length / 2);
-  // 홈은 별도 메시 없이 음각 대신 얇은 어두운 박스를 겹쳐 시각 표현하는 대신, 여기서는 단일 지오메트리로 병합
-  const merged = mergeGeometries([head, shaft, slot]);
-  return merged;
-}
-
-/** 간단한 지오메트리 병합 (BufferGeometryUtils 대체, non-indexed 변환 후 이어붙임) */
-function mergeGeometries(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
-  const nonIndexed = geos.map((g) => (g.index ? g.toNonIndexed() : g));
-  let total = 0;
-  for (const g of nonIndexed) total += g.getAttribute('position').count;
-  const pos = new Float32Array(total * 3);
-  const nor = new Float32Array(total * 3);
-  let offset = 0;
-  for (const g of nonIndexed) {
-    const p = g.getAttribute('position');
-    const n = g.getAttribute('normal');
-    pos.set(p.array as Float32Array, offset * 3);
-    nor.set(n.array as Float32Array, offset * 3);
-    offset += p.count;
-  }
-  const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-  return out;
-}
 
 export interface BridgeParams {
   /** 외곽 폴리곤 (XY, mm). 시계 반대 방향 */
@@ -56,6 +10,14 @@ export interface BridgeParams {
   thickness: number;
   /** 모서리 라운딩 정도 (CatmullRom 보간, 기본 true) */
   rounded?: boolean;
+}
+
+/** 브릿지 앞뒤 면 베벨 두께(브릿지 두께 대비 비율). */
+const BRIDGE_BEVEL_THICKNESS = 0.18;
+
+/** 브릿지 윗면·아랫면이 중심 평면에서 떨어진 거리(베벨 포함). 나사·보석을 브릿지 면에 맞춰 앉힐 때 쓴다. */
+export function bridgeFaceOffset(thickness: number): number {
+  return thickness * (0.5 + BRIDGE_BEVEL_THICKNESS);
 }
 
 /** 무브먼트 브릿지/플레이트: 외곽 스플라인 + 보석 구멍, 앙글라주 느낌의 베벨 */
@@ -77,7 +39,7 @@ export function createBridgeGeometry(params: BridgeParams): THREE.ExtrudeGeometr
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: params.thickness,
     bevelEnabled: true,
-    bevelThickness: params.thickness * 0.18,
+    bevelThickness: params.thickness * BRIDGE_BEVEL_THICKNESS,
     bevelSize: params.thickness * 0.22,
     bevelSegments: 2,
     curveSegments: 6,

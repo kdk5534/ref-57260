@@ -8,7 +8,7 @@ import {
   EQUATION_FOLLOWER, EQUATION_CAM_SAMPLES, EQUATION_CAM_K, CAM_BASE_RADIUS,
   annualCamProfile, camGeometry, camRadiusFromFollower, makeFollower, returnSpringGeometry,
 } from './astro';
-import { pivotScrews, type JewelPlacement, type ScrewPlacement } from './hardware';
+import { arborJewels, pivotScrews, type HardwareSpec } from './hardware';
 
 /** 키드니 캠과 팔로워가 놓이는 천문 층 슬라이스 인덱스(0-based). */
 export const EQUATION_SLICE = 11;
@@ -27,10 +27,8 @@ export interface EquationWorksHandle {
   parts: PartEntry[];
   kidneyCam: THREE.Mesh;
   follower: THREE.Group;
-  /** 키드니 캠(연간 휠과 동축) 상하 보석. */
-  jewels: JewelPlacement[];
-  /** 팔로워·리턴 스프링 피벗 고정 나사. */
-  screws: ScrewPlacement[];
+  /** 키드니 캠 축(연간 휠 아버와 합쳐진다)과 팔로워·리턴 스프링 피벗 고정 나사. */
+  hardware: HardwareSpec[];
 }
 
 /**
@@ -75,18 +73,14 @@ export function buildEquationWorks(mats: WatchMaterials): EquationWorksHandle {
     '팔로워 롤러를 키드니 캠 면에 항상 눌러 붙이는 판스프링이다. 캠이 물러날 때 랙을 되돌리는 힘을 낸다.',
     [32, 2, -28]);
 
-  // 키드니 캠 아버(연간 휠과 동축) 상하 보석 + 팔로워·스프링 피벗 나사.
-  const jewels: JewelPlacement[] = [
-    { x: ASTRO_POS.annual.x, y: ASTRO_POS.annual.y, z: z + th, r: 1.0 },
-    { x: ASTRO_POS.annual.x, y: ASTRO_POS.annual.y, z: z - th, r: 1.0 },
+  const hardware: HardwareSpec[] = [
+    // 키드니 캠 축. 연간 휠과 동축이라 천문 층의 연간 휠 아버와 하나로 합쳐지고, 아래 끝 보석만 이 캠 밑에 남는다.
+    ...arborJewels({ equationKidneyCam: ASTRO_POS.annual }, z + th, z - th),
+    // 팔로워·스프링 피벗 나사. 뒷면 층이라 뒤(−Z)에서 조인다.
+    ...pivotScrews(parts, ['equationFollower', 'equationReturnSpring'], th / 2, true),
   ];
-  const screws: ScrewPlacement[] = pivotScrews(
-    [ASTRO_POS.equationFollower,
-      { x: ASTRO_POS.equationFollower.x + 1.7, y: ASTRO_POS.equationFollower.y + 1.5 }],
-    z,
-  );
 
-  return { group, parts, kidneyCam, follower, jewels, screws };
+  return { group, parts, kidneyCam, follower, hardware };
 }
 
 /** 시간방정식 기구를 천문 그래프에 배선한다. 캠은 연간 휠과 동축이다. */

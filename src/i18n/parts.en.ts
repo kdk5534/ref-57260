@@ -131,14 +131,6 @@ export const PARTS_EN: Record<string, PartTranslation> = {
     name: 'Reset column wheel',
     description: "A column wheel responsible for the chronograph's reset. It returns even the elapsed-time counter to zero in one action.",
   },
-  screws: {
-    name: 'Fixing screw set',
-    description: '81 slotted screws that fasten the plates, bridges, levers, and jumper pivots. Drawn all at once via instancing.',
-  },
-  jewels: {
-    name: 'Ruby jewel bearing set',
-    description: '158 ruby jewels set top and bottom into the rotating arbors. Held in gold chatons.',
-  },
   caseBand: {
     name: 'Case band',
     description: 'A 98 mm diameter white gold pocket watch case band that encloses the entire movement.',

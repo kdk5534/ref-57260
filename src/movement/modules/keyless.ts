@@ -4,7 +4,7 @@ import { WatchMaterials } from '../../scene/materials';
 import { createGearGeometry } from '../../geometry/involuteGear';
 import { meshedAngle } from '../graph';
 import type { PartEntry } from '../assembly';
-import { arborJewels, pivotScrews, type JewelPlacement, type ScrewPlacement } from './hardware';
+import { arborJewels, pivotScrews, type HardwareSpec } from './hardware';
 
 /** 키리스 웍스 공통 모듈(mm). */
 export const KEYLESS_MODULE = 0.5;
@@ -120,10 +120,8 @@ export interface KeylessHandle {
   /** 0=감기, 1=세팅. 테스트/디버그용. */
   readonly clutchProgress: number;
   update(input: KeylessInput): void;
-  /** 회전 아버(스템·크라운 휠·전달 휠·라체 휠·세팅 휠 1/2) 상하 보석. */
-  jewels: JewelPlacement[];
-  /** 요크·세팅 레버·클릭 4세트 피벗 고정 나사. */
-  screws: ScrewPlacement[];
+  /** 회전 아버(크라운 휠·전달 휠·라체 휠·세팅 휠 1/2)와 상하 보석, 요크·세팅 레버·클릭 4세트 피벗 고정 나사. */
+  hardware: HardwareSpec[];
 }
 
 function makeGear(
@@ -337,7 +335,6 @@ export function buildKeylessWorks(mats: WatchMaterials, clickSpecs: readonly Cli
   // ── 6. 클릭(폴) + 클릭 스프링 ─────────────────────────────────────────
   interface ClickRig { pivot: THREE.Group; teeth: number }
   const clickRigs: ClickRig[] = [];
-  const clickPivots: Array<{ x: number; y: number; z: number }> = [];
   for (const spec of clickSpecs) {
     const armLength = spec.radius * 0.55 + 1.4;
     const pivotX = spec.center.x + (spec.radius + armLength * 0.72) * Math.cos(spec.bearing);
@@ -365,7 +362,6 @@ export function buildKeylessWorks(mats: WatchMaterials, clickSpecs: readonly Cli
       [pivotX * 0.35, pivotY * 0.35, spec.z > 0 ? 10 : -10], spec.groupId);
 
     clickRigs.push({ pivot, teeth: spec.teeth });
-    clickPivots.push({ x: pivotX, y: pivotY, z: spec.z + (spec.z > 0 ? 0.4 : -0.4) });
   }
 
   // ── 7. 구동 상태 ──────────────────────────────────────────────────────
@@ -413,29 +409,30 @@ export function buildKeylessWorks(mats: WatchMaterials, clickSpecs: readonly Cli
   applyWinding();
   applySetting();
 
-  // 회전 아버(스템·크라운 휠·전달 휠·라체 휠) 상하 보석 — KEYLESS_Z 평면 위아래.
-  const jewels: JewelPlacement[] = arborJewels(
-    [{ x: STEM_X, y: P.windingPinionY }, P.crownWheel, P.intermediateWheel, P.ratchetWheel],
-    KEYLESS_Z + 1.0, KEYLESS_Z - 1.0,
-  );
-  // 세팅 휠 1은 KEYLESS_Z~SETTING_UPPER_Z를 잇는 긴 아버라 양 끝에, 세팅 휠 2는 다이얼 쪽 평면에 얹는다.
-  jewels.push(
-    { x: P.settingWheel1.x, y: P.settingWheel1.y, z: SETTING_UPPER_Z + 0.3, r: 1.0 },
-    { x: P.settingWheel1.x, y: P.settingWheel1.y, z: KEYLESS_Z - 1.0, r: 1.0 },
-    { x: P.settingWheel2.x, y: P.settingWheel2.y, z: SETTING_UPPER_Z + 0.4, r: 1.0 },
-    { x: P.settingWheel2.x, y: P.settingWheel2.y, z: SETTING_UPPER_Z - 0.4, r: 1.0 },
-  );
-  // 요크·세팅 레버 피벗 + 클릭 4세트 피벗 고정 나사.
-  const screws: ScrewPlacement[] = [
-    ...pivotScrews([{ x: -2.6, y: 29.2 }, { x: 2.6, y: 29.6 }], KEYLESS_Z - 1.5),
-    ...clickPivots.map((p) => ({ x: p.x, y: p.y, z: p.z, back: p.z < 0 })),
+  const hardware: HardwareSpec[] = [
+    // 회전 아버(크라운 휠·전달 휠·라체 휠)와 상하 보석 — KEYLESS_Z 평면 위아래.
+    // 스템·와인딩 피니언은 Y축으로 도는 축이라 Z 방향 보석 쌍으로 받칠 수 없어 넣지 않는다.
+    ...arborJewels(
+      { crownWheel: P.crownWheel, intermediateWindingWheel: P.intermediateWheel, ratchetWheel: P.ratchetWheel },
+      KEYLESS_Z + 1.0, KEYLESS_Z - 1.0,
+    ),
+    // 세팅 휠 1은 KEYLESS_Z~SETTING_UPPER_Z를 잇는 자체 아버 막대가 있어 양 끝 보석만 놓는다.
+    { kind: 'jewel', owner: 'settingWheel1', x: P.settingWheel1.x, y: P.settingWheel1.y, z: SETTING_UPPER_Z + 0.3, r: 1.0 },
+    { kind: 'jewel', owner: 'settingWheel1', x: P.settingWheel1.x, y: P.settingWheel1.y, z: KEYLESS_Z - 1.0, r: 1.0, back: true },
+    // 세팅 휠 2는 다이얼 쪽 평면에 얹는다.
+    ...arborJewels({ settingWheel2: P.settingWheel2 }, SETTING_UPPER_Z + 0.4, SETTING_UPPER_Z - 0.4),
+    // 요크·세팅 레버 피벗 나사: 레버(두께 0.5, 밑면이 피벗 z) 밑면에서 조인다.
+    { kind: 'screw', owner: 'yoke', size: 'pivot', x: -2.6, y: 29.2, z: KEYLESS_Z - 1.1, back: true },
+    { kind: 'screw', owner: 'settingLever', size: 'pivot', x: 2.6, y: 29.6, z: KEYLESS_Z - 1.1, back: true },
+    // 클릭 4세트 피벗 나사: 클릭(두께 0.5, 피벗 z 중심)의 바깥면에 앉는다.
+    ...pivotScrews(parts, clickSpecs.filter((s) => s.z > 0).map((s) => s.id), 0.25),
+    ...pivotScrews(parts, clickSpecs.filter((s) => s.z <= 0).map((s) => s.id), 0.25, true),
   ];
 
   const handle: KeylessHandle = {
     group,
     parts,
-    jewels,
-    screws,
+    hardware,
     get clutchProgress(): number {
       return progress;
     },

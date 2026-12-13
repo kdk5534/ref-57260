@@ -46,6 +46,7 @@ if (location.search.includes('showcase')) {
   const movement = createMovement(mats, {
     hairspringSegments: quality.hairspringTubeSegments,
     gongSegments: quality.gongTubeSegments,
+    hardwareSegments: quality.hardwareSegments,
   });
   const kinematics = new MovementKinematics(movement);
   const appState = createAppState();
@@ -68,7 +69,7 @@ if (location.search.includes('showcase')) {
   const picker = new PartPicker(handle, movement, container);
   const crown = new CrownController(handle, movement, engine, container);
   const wiring = new StrikingWiring(appState, chime, kinematics);
-  const groupSolo = new GroupSoloController(movement.parts);
+  const groupSolo = new GroupSoloController(movement.parts, movement.hardware);
 
   // 단면 클리핑 대상(applyClippingPlanes와 같은 팔레트 파생 목록). 저품질 폴백에서 원래 side로
   // 복원하려면 켜기 전 값을 먼저 기억해 둬야 한다.

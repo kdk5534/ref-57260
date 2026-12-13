@@ -8,7 +8,7 @@ import {
   type CamProfile, type EvalContext, type MechanismNode, type OutputChannel,
 } from '../graph';
 import type { PartEntry } from '../assembly';
-import { arborJewels, pivotScrews, type JewelPlacement, type ScrewPlacement } from './hardware';
+import { arborJewels, pivotScrews, type HardwareSpec } from './hardware';
 
 const TWO_PI = Math.PI * 2;
 const MS_PER_DAY = 86400000;
@@ -683,10 +683,8 @@ export interface PerpetualCalendarHandle {
   weekCorrectionFinger: THREE.Mesh;
   weekStar: THREE.Mesh;
   weekJumper: THREE.Group;
-  /** 회전 아버(날짜·요일·월·주차·윤년 스타 + 24시간 휠·전달 휠) 상하 보석. */
-  jewels: JewelPlacement[];
-  /** 그랑 르비에·윤년 레버·점퍼 4세트 피벗 고정 나사. */
-  screws: ScrewPlacement[];
+  /** 회전 아버(날짜·요일·월·주차·윤년 스타 + 24시간 휠·전달 휠)와 상하 보석, 그랑 르비에·윤년 레버·점퍼 4세트 피벗 고정 나사. */
+  hardware: HardwareSpec[];
 }
 
 /** 피벗 그룹 + 자식 레버. 회전은 그룹의 rotation.z로 준다. */
@@ -938,18 +936,22 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
   add('leapCamLever', leapLever, '윤년 레버',
     '48개월 캠의 2월 칸 깊이를 읽어 그랑 르비에에 28일과 29일의 차이를 알려주는 레버다.', [-12, -12, 20]);
 
-  // 회전 아버 7개(날짜/요일/월/주차/윤년 스타 + 24시간 휠 + 전달 휠) 상하 보석.
-  const jewels = arborJewels(
-    [CAL_POS.dateStar, CAL_POS.dayStar, CAL_POS.monthStar, CAL_POS.weekStar,
-      CAL_POS.leapStar, CAL_POS.twentyFourHour, CAL_POS.transfer],
-    CAL_SLICE.s6 + CAL_THICKNESS, CAL_SLICE.s1 - CAL_THICKNESS,
-  );
-  // 그랑 르비에·윤년 레버·점퍼 4세트 피벗 고정 나사.
-  const screws = pivotScrews(
-    [CAL_POS.bascule, CAL_POS.leapLever, CAL_POS.dateJumper,
-      CAL_POS.dayJumper, CAL_POS.monthJumper, CAL_POS.weekJumper],
-    CAL_SLICE.s3, false,
-  );
+  const hardware: HardwareSpec[] = [
+    // 회전 아버 7개(날짜/요일/월/주차/윤년 스타 + 24시간 휠 + 전달 휠)와 상하 보석.
+    ...arborJewels(
+      {
+        dateStar: CAL_POS.dateStar, dayStar: CAL_POS.dayStar, monthStar: CAL_POS.monthStar,
+        weekStar: CAL_POS.weekStar, leapStar: CAL_POS.leapStar,
+        twentyFourHourWheel: CAL_POS.twentyFourHour, calendarTransferWheel: CAL_POS.transfer,
+      },
+      CAL_SLICE.s6 + CAL_THICKNESS, CAL_SLICE.s1 - CAL_THICKNESS,
+    ),
+    // 그랑 르비에·윤년 레버·점퍼 4세트 피벗 고정 나사.
+    ...pivotScrews(
+      parts, ['grandeBascule', 'leapCamLever', 'dateJumper', 'dayJumper', 'monthJumper', 'weekJumper'],
+      CAL_THICKNESS / 2,
+    ),
+  ];
 
   return {
     group, parts,
@@ -958,7 +960,7 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
     monthTransferFinger, monthStar, monthJumper, monthSnail, grandeBascule,
     leapCamFinger, leapStar, leapCam, leapLever,
     weekAdvanceFinger, weekCorrectionFinger, weekStar, weekJumper,
-    jewels, screws,
+    hardware,
   };
 }
 

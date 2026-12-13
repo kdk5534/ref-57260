@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { SceneHandle } from '../scene/scene';
 import { MovementHandle, PartEntry } from '../movement/assembly';
+import type { HardwareRegistry } from '../movement/hardware';
 import { DialHandle } from '../dials/frontDial';
 
 export type ViewPreset = 'front' | 'back' | 'side' | 'movement' | 'tourbillon';
@@ -47,9 +48,10 @@ export class OpacityFader {
   private readonly originals = new Map<Drawable, THREE.Material | THREE.Material[]>();
   private readonly clones = new Map<Drawable, THREE.Material | THREE.Material[]>();
 
-  constructor(root: THREE.Object3D) {
+  /** @param skip 지정하면 이 집합에 든 오브젝트는 건드리지 않는다(다른 페이더가 맡는 메시). */
+  constructor(root: THREE.Object3D, skip?: ReadonlySet<THREE.Object3D>) {
     root.traverse((o) => {
-      if (isDrawable(o)) this.meshes.push(o);
+      if (isDrawable(o) && !skip?.has(o)) this.meshes.push(o);
     });
   }
 
@@ -91,11 +93,14 @@ export class OpacityFader {
   }
 }
 
-/** 무브먼트 부품 분해 뷰. 시작 시 원래 위치를 저장하고 explodeOffset 방향으로 lerp한다. */
+/**
+ * 무브먼트 부품 분해 뷰. 시작 시 원래 위치를 저장하고 explodeOffset 방향으로 lerp한다.
+ * 인스턴스 하드웨어는 레지스트리가 같은 진행도로 owner 부품을 따라 옮긴다.
+ */
 class ExplodeController {
   private readonly originalPositions = new Map<THREE.Object3D, THREE.Vector3>();
 
-  constructor(private readonly parts: PartEntry[]) {
+  constructor(private readonly parts: PartEntry[], private readonly hardware: HardwareRegistry) {
     for (const p of parts) this.originalPositions.set(p.object, p.object.position.clone());
   }
 
@@ -110,6 +115,7 @@ class ExplodeController {
         orig.z + p.explodeOffset.z * e,
       );
     }
+    this.hardware.setExplode(e);
   }
 }
 
@@ -135,7 +141,7 @@ export class ViewController {
     this.caseFader = new OpacityFader(movement.caseGroup);
     this.dialFaderFront = new OpacityFader(dials.front.group);
     this.dialFaderBack = new OpacityFader(dials.back.group);
-    this.explodeCtrl = new ExplodeController(movement.parts);
+    this.explodeCtrl = new ExplodeController(movement.parts, movement.hardware);
   }
 
   /** 마지막으로 지정한 케이스 투명도(0~1). UI 슬라이더 동기화용. */

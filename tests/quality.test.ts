@@ -81,6 +81,7 @@ describe('buildQualityConfig', () => {
     expect(cfg.shadowMapSize).toBe(0);
     expect(cfg.hairspringTubeSegments).toBe(80);
     expect(cfg.gongTubeSegments).toBe(60);
+    expect(cfg.hardwareSegments).toBe(10);
     expect(cfg.dialCanvasScale).toBe(0.5);
     expect(cfg.panelThrottleMs).toBe(500);
     expect(cfg.stencilCutawayCaps).toBe(false);
@@ -96,6 +97,7 @@ describe('buildQualityConfig', () => {
     expect(cfg.pixelRatio).toBe(2);
     expect(cfg.hairspringTubeSegments).toBe(220);
     expect(cfg.gongTubeSegments).toBe(120);
+    expect(cfg.hardwareSegments).toBe(24);
     expect(cfg.dialCanvasScale).toBe(1);
     expect(cfg.panelThrottleMs).toBe(100);
     expect(cfg.stencilCutawayCaps).toBe(true);

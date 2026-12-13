@@ -1,83 +1,145 @@
-// PartEntry 수가 아니라 실제 렌더되는 물리 부품 수(메시 수 + 나사/보석 인스턴스 수)를 집계하는 테스트
+// PartEntry 수가 아니라 실제 렌더되는 물리 부품 수(Mesh = 1, InstancedMesh = 인스턴스 수)를 그룹별로 집계하는 테스트
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { createMaterials } from '../src/scene/materials';
-import { createMovement, type PartEntry } from '../src/movement/assembly';
+import { createMovement, type MovementHandle, type PartEntry } from '../src/movement/assembly';
+import { HardwareRegistry, type HardwareKind } from '../src/movement/hardware';
 
-const GROUP_ORDER: PartEntry['groupId'][] = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'case', 'base'];
-
-/** object 서브트리 안의 Mesh(InstancedMesh 포함) 개수. */
-function meshCount(obj: THREE.Object3D): number {
-  let n = 0;
-  obj.traverse((o) => {
-    if ((o as THREE.Mesh).isMesh) n += 1;
-  });
-  return n;
-}
+type GroupId = PartEntry['groupId'];
+const GROUP_ORDER: GroupId[] = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'case', 'base'];
 
 /**
- * PartEntry 하나의 물리 부품 수.
- * 'screws'/'jewels'는 InstancedMesh 인스턴스 수가 곧 물리 나사/보석 개수다
- * (메시 자체는 1~2개뿐이라 traverse로 세면 실제 개수를 크게 과소평가한다).
+ * 물리 부품 수 집계 규칙.
+ * - Mesh 1개 = 부품 1개, InstancedMesh = 인스턴스 수(인스턴스 1개 = 부품 1개).
+ * - userData.visualHelper가 붙은 메시는 부품이 아닌 시각 보조물이라 세지 않는다.
+ * - 각 메시는 딱 한 번만 센다. 하드웨어 배치는 배치의 그룹으로, 그 외 메시는 가장 가까운 조상 PartEntry의
+ *   그룹으로 센다(다른 부품 안에 든 부품을 이중으로 세지 않는다).
+ * 어느 쪽에도 속하지 않는 메시는 orphans로 돌려준다.
  */
-function physicalCount(p: PartEntry): number {
-  if (p.id === 'screws') return (p.object as THREE.InstancedMesh).count;
-  if (p.id === 'jewels') {
-    const stones = (p.object as THREE.Group).children[0] as THREE.InstancedMesh;
-    return stones.count;
+function countPhysicalParts(
+  movement: Pick<MovementHandle, 'group' | 'caseGroup' | 'parts' | 'hardware'>,
+): { byGroup: Map<GroupId, number>; total: number; orphans: string[] } {
+  const partOfObject = new Map<THREE.Object3D, PartEntry>(movement.parts.map((p) => [p.object, p]));
+  const batchOfMesh = new Map<THREE.Object3D, GroupId>(movement.hardware.batches.map((b) => [b.mesh, b.groupId]));
+  const byGroup = new Map<GroupId, number>(GROUP_ORDER.map((g) => [g, 0]));
+  const orphans: string[] = [];
+  let total = 0;
+  for (const root of [movement.group, movement.caseGroup]) {
+    root.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh || mesh.userData.visualHelper) return;
+      let groupId = batchOfMesh.get(o);
+      for (let a: THREE.Object3D | null = o; a && !groupId; a = a.parent) groupId = partOfObject.get(a)?.groupId;
+      if (!groupId) {
+        orphans.push(mesh.name || mesh.uuid);
+        return;
+      }
+      const n = (o as THREE.InstancedMesh).isInstancedMesh ? (o as THREE.InstancedMesh).count : 1;
+      byGroup.set(groupId, byGroup.get(groupId)! + n);
+      total += n;
+    });
   }
-  return meshCount(p.object);
+  return { byGroup, total, orphans };
 }
 
-describe('물리 부품 수 집계 (P10)', () => {
+describe('물리 부품 수 집계', () => {
   const mats = createMaterials();
   const movement = createMovement(mats);
-  const allParts = [...movement.parts];
+  const { byGroup, total, orphans } = countPhysicalParts(movement);
 
-  const byGroup = new Map<PartEntry['groupId'], number>();
-  for (const g of GROUP_ORDER) byGroup.set(g, 0);
-  let total = 0;
-  for (const p of allParts) {
-    const c = physicalCount(p);
-    byGroup.set(p.groupId, (byGroup.get(p.groupId) ?? 0) + c);
-    total += c;
+  const hardwareByKind = new Map<HardwareKind, number>();
+  for (const item of movement.hardware.items) {
+    hardwareByKind.set(item.kind, (hardwareByKind.get(item.kind) ?? 0) + 1);
   }
 
-  // 실측값(2026-07-29, context-notes.md P10 절에 표로 기록): A69 B32 C28 D44 E4 F73 G81 H18 I42 case7 base246 = 644.
+  // 실측값(2026-12-13 Q4a, context-notes.md Q4a 절에 표로 기록).
   // 부품 배치를 바꾸면 이 값도 바뀐다 — 실패하면 숫자를 그대로 갱신하고 표도 함께 갱신할 것(조작 금지, 실측 반영).
-  const EXPECTED_BY_GROUP: Record<PartEntry['groupId'], number> = {
-    A: 69, B: 32, C: 28, D: 44, E: 4, F: 73, G: 81, H: 18, I: 42, case: 7, base: 246,
+  const EXPECTED_BY_GROUP: Record<GroupId, number> = {
+    A: 99, B: 59, C: 58, D: 86, E: 7, F: 120, G: 144, H: 37, I: 70, case: 7, base: 41,
   };
+  const EXPECTED_TOTAL = 728;
 
   it('그룹별 물리 부품 수가 실측값과 일치한다', () => {
     const rows = GROUP_ORDER.map((g) => `${g}: ${byGroup.get(g)}`).join(', ');
     // eslint-disable-next-line no-console
     console.log(`[물리 부품 수] ${rows}, 합계: ${total}`);
-    for (const g of GROUP_ORDER) expect(byGroup.get(g)).toBe(EXPECTED_BY_GROUP[g]);
+    for (const g of GROUP_ORDER) expect(byGroup.get(g), g).toBe(EXPECTED_BY_GROUP[g]);
   });
 
-  it('보석 158개(목표 100~180), 나사 81개(목표 80~120) — 둘 다 목표 범위 안이다', () => {
-    const jewelEntry = allParts.find((p) => p.id === 'jewels');
-    const screwEntry = allParts.find((p) => p.id === 'screws');
-    expect(jewelEntry).toBeDefined();
-    expect(screwEntry).toBeDefined();
-    const jewels = physicalCount(jewelEntry!);
-    const screws = physicalCount(screwEntry!);
+  it('무브먼트·케이스의 모든 메시가 부품이나 하드웨어 배치에 속한다(집계 누락 없음)', () => {
+    expect(orphans).toEqual([]);
+  });
+
+  it('하드웨어는 배치의 인스턴스 수로 세고, 레지스트리 항목 수와 일치한다', () => {
+    const instances = movement.hardware.batches.reduce((sum, b) => sum + b.mesh.count, 0);
+    expect(instances).toBe(movement.hardware.items.length);
+    // 하드웨어를 뺀 나머지(일반 메시)는 Mesh 1개 = 1로 센다.
+    let plainMeshes = 0;
+    const batchMeshes = new Set<THREE.Object3D>(movement.hardware.batches.map((b) => b.mesh));
+    for (const root of [movement.group, movement.caseGroup]) {
+      root.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh && !batchMeshes.has(o)) plainMeshes += 1;
+      });
+    }
+    expect(total).toBe(plainMeshes + instances);
+  });
+
+  it('시각 보조 메시(userData.visualHelper)는 세지 않는다', () => {
+    const helper = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mats.plate);
+    helper.userData.visualHelper = true;
+    movement.tourbillon.group.add(helper);
+    const again = countPhysicalParts(movement);
+    helper.removeFromParent();
+    expect(again.total).toBe(total);
+    expect(again.orphans).toEqual([]);
+  });
+
+  it('움직이는 부품에 붙은 로컬 세트의 인스턴스는 부모 부품이 아니라 배치의 그룹으로 한 번만 센다', () => {
+    const cage: PartEntry = {
+      id: 'cage', object: new THREE.Group(), nameKo: '케이지', description: '',
+      explodeOffset: new THREE.Vector3(), groupId: 'A',
+    };
+    cage.object.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mats.cage));
+    const hardware = new HardwareRegistry(mats);
+    hardware.localSet(cage.object).add(
+      { kind: 'screw', owner: 'cage', size: 'pivot', x: 0, y: 0, z: 0 },
+      { kind: 'screw', owner: 'cage', size: 'pivot', x: 1, y: 0, z: 0 },
+      { kind: 'jewel', owner: 'cage', x: 0, y: 0, z: 1, r: 0.6, groupId: 'F' },
+    );
+    hardware.build([cage]);
+    const group = new THREE.Group();
+    group.add(cage.object, hardware.staticSet.group);
+    const counted = countPhysicalParts({ group, caseGroup: new THREE.Group(), parts: [cage], hardware });
+    // 케이지 메시 1 + 나사 2는 A, 그룹을 따로 준 보석 1은 F.
+    expect(counted.byGroup.get('A')).toBe(3);
+    expect(counted.byGroup.get('F')).toBe(1);
+    expect(counted.total).toBe(4);
+    expect(counted.orphans).toEqual([]);
+  });
+
+  it('보석(스톤)·샤통·나사·아버를 종류별로 따로 센다 — 실측값과 목표 범위', () => {
+    const jewels = hardwareByKind.get('jewel') ?? 0;
+    const chatons = hardwareByKind.get('chaton') ?? 0;
+    const screws = hardwareByKind.get('screw') ?? 0;
+    const arbors = hardwareByKind.get('arbor') ?? 0;
     // eslint-disable-next-line no-console
-    console.log(`[보석] ${jewels}개 (목표 100~180), [나사] ${screws}개 (목표 80~120)`);
-    expect(jewels).toBe(158);
+    console.log(`[보석] ${jewels}개, [샤통] ${chatons}개, [나사] ${screws}개, [아버] ${arbors}개`);
+    expect(jewels).toBe(152);
+    expect(chatons).toBe(11);
+    expect(screws).toBe(93);
+    expect(arbors).toBe(73);
+    // 목표 범위: 실물 칼리버 3750은 보석 242개다. 나사는 Q8에서 브릿지·코크와 함께 크게 늘 예정이라 상한을 넉넉히 둔다.
     expect(jewels).toBeGreaterThanOrEqual(100);
-    expect(jewels).toBeLessThanOrEqual(180);
-    expect(screws).toBe(81);
+    expect(jewels).toBeLessThanOrEqual(260);
     expect(screws).toBeGreaterThanOrEqual(80);
-    expect(screws).toBeLessThanOrEqual(120);
+    expect(screws).toBeLessThanOrEqual(800);
   });
 
-  it('총 물리 부품 수 644개 — 목표 범위 600~900 안이다', () => {
+  it('총 물리 부품 수가 실측값과 일치하고 목표 범위(600~3000, 실물 2,826개) 안이다', () => {
     // eslint-disable-next-line no-console
-    console.log(`[총 물리 부품 수] ${total}개 (목표 600~900)`);
-    expect(total).toBe(644);
+    console.log(`[총 물리 부품 수] ${total}개 (목표 600~3000)`);
+    expect(total).toBe(EXPECTED_TOTAL);
     expect(total).toBeGreaterThanOrEqual(600);
-    expect(total).toBeLessThanOrEqual(900);
+    expect(total).toBeLessThanOrEqual(3000);
   });
 });

@@ -18,9 +18,12 @@ describe('드로우콜 근사 회귀 테스트 (P10)', () => {
     const mats = createMaterials();
     const movement = createMovement(mats);
     const count = meshCount(movement.group) + meshCount(movement.caseGroup);
-    // 헤드리스 실측(2026-07-29): 402. 브라우저 실측(Chrome MCP, high 품질) renderer.info.render.calls === 891은
-    // 더 크다 — 한 Mesh가 재질 그룹(addGroup)별로 여러 드로우콜을 내거나, main.ts가 추가하는 다이얼 캔버스
-    // 메시 2장·세계시 링·별자리 원판·OrbitControls 기즈모 등 이 헤드리스 카운트에 없는 요소가 섞여 있기 때문이다.
+    // 헤드리스 실측(2026-12-13, Q4a): 445 = 일반 메시 399 + 인스턴스 하드웨어 배치 46(Q4a 이전에는 402 =
+    // 일반 메시 399 + 나사·보석 스톤·샤통 링 InstancedMesh 3). 하드웨어는 종류·형상·재질·그룹별 배치 하나가
+    // 메시 하나라, 부품(인스턴스)이 늘어도 배치가 새로 생기지 않으면 이 수는 늘지 않는다.
+    // 브라우저 실측(high 품질, 1500×950) renderer.info.render.calls는 정면 1,477 / 무브먼트 뷰 1,369로 훨씬
+    // 크다 — 그림자·AO 패스가 같은 메시를 다시 그리고, 한 Mesh가 재질 그룹(addGroup)별로 여러 드로우콜을 내며,
+    // main.ts가 추가하는 다이얼 캔버스 메시·세계시 링·별자리 원판 등 이 헤드리스 카운트에 없는 요소가 섞여 있기 때문이다.
     // 회귀 감시 목적이므로 하한(부품이 빠지면 잡힘)과 상한(폭증 방지)만 넉넉히 둔다.
     expect(count).toBeGreaterThan(300);
     expect(count).toBeLessThanOrEqual(600);

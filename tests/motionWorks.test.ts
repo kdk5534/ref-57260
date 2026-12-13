@@ -242,8 +242,9 @@ describe('조립 통합', () => {
     expect(movement.motionWorks.parts).toHaveLength(4);
     expect(movement.keyless.parts).toHaveLength(19);
     // 총합은 단계마다 늘어난다: P2까지 64 + P4 캘린더 24 + P5 크로노 28 + P6 천문 25 + 이퀘이션 3 + P7 히브리력 23
-    // + P8a 리피터 23 + P8b 소네리 19 + P9 알람 7 + P9 파워리저브 12 = 228.
-    expect(movement.parts).toHaveLength(228);
+    // + P8a 리피터 23 + P8b 소네리 19 + P9 알람 7 + P9 파워리저브 12 = 228. Q4a에서 나사·보석 세트 항목 2개가
+    // 인스턴스 하드웨어 레지스트리로 옮겨 가 226이다.
+    expect(movement.parts).toHaveLength(226);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
     for (const id of ['cannonPinion', 'minuteWheel', 'minutePinion', 'hourWheel',

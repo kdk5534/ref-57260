@@ -7,10 +7,13 @@ import { createBarrel } from '../geometry/mainspring';
 import { createTourbillon } from '../geometry/tourbillon';
 import { createEscapement } from '../geometry/escapement';
 import {
-  createJewel, createScrewGeometry, createBridgeGeometry, createHammer,
+  createBridgeGeometry, createHammer,
   createGongs, createColumnWheel, createCrown, createCaseBand, createBezel,
   createSapphire, createBow,
 } from '../geometry/parts';
+import {
+  SCREW_SIZES, createScrewGeometry, createJewelGeometry, createChatonGeometry,
+} from '../geometry/hardware';
 import { createHand } from '../geometry/hands';
 import { buildMotionWorks, buildMotionWorksGraph, wallClockDriveMs } from '../movement/modules/motionWorks';
 import { buildKeylessWorks, ClickSpec } from '../movement/modules/keyless';
@@ -125,13 +128,20 @@ export function buildShowcase(handle: SceneHandle, variant?: string | null): voi
     thickness: 2,
   }), mats.bridge);
   bridge.position.set(-60, -5, 0);
-  const jewel1 = createJewel(1.3, mats);
-  jewel1.position.set(-69, -5, 1.2);
-  const jewel2 = createJewel(1.3, mats);
-  jewel2.position.set(-52, -4, 1.2);
-  const screw = new THREE.Mesh(createScrewGeometry(1, 2.5), mats.polishedSteel);
+  const jewelGeo = createJewelGeometry();
+  const chatonGeo = createChatonGeometry();
+  for (const [x, y] of [[-69, -5], [-52, -4]]) {
+    const stone = new THREE.Mesh(jewelGeo, mats.ruby);
+    const chaton = new THREE.Mesh(chatonGeo, mats.polishedGold);
+    for (const m of [stone, chaton]) {
+      m.scale.setScalar(1.3);
+      m.position.set(x, y, 1.2);
+      scene.add(m);
+    }
+  }
+  const screw = new THREE.Mesh(createScrewGeometry(SCREW_SIZES.plate), mats.polishedSteel);
   screw.position.set(-60, -1, 1.4);
-  scene.add(bridge, jewel1, jewel2, screw);
+  scene.add(bridge, screw);
 
   // 6) 해머 5개 + 공 5개
   const gongs = createGongs(5, 16, mats.gong);

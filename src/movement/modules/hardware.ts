@@ -1,67 +1,144 @@
-// 각 기구 모듈이 자신의 회전 아버·레버 피벗 좌표에서 보석(루비)·나사 위치를 뽑아내는 공용 헬퍼.
-import * as THREE from 'three';
+// 각 기구 모듈이 자신의 회전축·레버 피벗 좌표에서 하드웨어(보석·아버·나사·핀·필러·스터드·와셔) 배치 스펙을 뽑아내는 공용 헬퍼.
+import type { PartEntry } from '../assembly';
+import type { ScrewSize } from '../../geometry/hardware';
+import type { WatchMaterials } from '../../scene/materials';
 
-/** InstancedMesh로 그리는 루비 보석 하나의 배치(mm). r은 보석 반지름. */
-export interface JewelPlacement { x: number; y: number; z: number; r: number }
+export type GroupId = PartEntry['groupId'];
+export type Vec2Like = { x: number; y: number };
+export type Axis = readonly [number, number, number];
 
-/** InstancedMesh로 그리는 고정 나사 하나의 배치(mm). back이면 뒤쪽(−Z 방향) 나사 지오메트리를 쓴다. */
-export interface ScrewPlacement { x: number; y: number; z: number; back?: boolean }
+interface SpecBase {
+  /**
+   * 이 하드웨어가 고정·지지하는 부품의 PartEntry id. 라벨에 그 부품 이름이 들어가고,
+   * 분해 뷰에서 그 부품의 이동을 따라간다.
+   */
+  owner: string;
+  /** 소속 기구 그룹(그룹 솔로 기준). 생략하면 owner 부품의 그룹을 따른다. */
+  groupId?: GroupId;
+  /** 재질 슬롯. 생략하면 종류별 기본값(나사 polishedSteel, 보석 ruby, 샤통 polishedGold, 그 외 pinion). */
+  material?: keyof WatchMaterials;
+}
+
+/** 한 점에 놓이는 하드웨어의 방향. 생략하면 +Z(앞), back이면 −Z(뒤), axis를 주면 그 단위 벡터. */
+interface Oriented {
+  axis?: Axis;
+  back?: boolean;
+}
+
+/** 일자 홈 나사. (x, y, z)는 나사가 박히는 표면 위의 점이고 머리가 방향 쪽으로 선다. */
+export interface ScrewSpec extends SpecBase, Oriented {
+  kind: 'screw';
+  x: number; y: number; z: number;
+  size: ScrewSize;
+  /** true면 머리의 절반이 표면 아래 카운터보어에 묻힌다. 기본은 머리 밑면이 표면에 앉는다. */
+  sunk?: boolean;
+}
 
 /**
- * 회전 아버 목록에서 "아버마다 상하 보석 1개씩"을 뽑는다(실물 관행).
- * zTop/zBottom은 그 모듈의 z 슬라이스 띠 양 끝(다음 부품과 부딪히지 않는 바깥쪽)이다.
+ * 보석 세팅 방식. 생략하면 보석 크기로 정한다(movement/hardware.ts의 CHATON_MIN_RADIUS·CHATON_SCREW_MIN_RADIUS).
+ * 샤통 나사는 샤통이 플레이트·브릿지 면에 앉을 때만 의미가 있으므로, 받쳐 줄 면이 없는 보석은 false로 끈다.
+ */
+export interface JewelSetting {
+  /** 골드 샤통에 물릴지. */
+  chaton?: boolean;
+  /** 샤통을 나사 3개로 고정할지. */
+  chatonScrews?: boolean;
+  /**
+   * 이 보석이 박혀 있는 플레이트·브릿지의 PartEntry id. 분해 뷰에서 보석(과 샤통·샤통 나사)이 owner가 아니라
+   * 이 부품을 따라간다. 생략하면 owner에 박힌 것으로 본다.
+   */
+  mount?: string;
+}
+
+/**
+ * 회전축 하나: 양 끝 보석 + 그 사이를 잇는 아버. zTop/zBottom은 두 보석의 중심 z다(순서 무관).
+ * 같은 XY 축에서 구간이 겹치는 스펙은 아버 하나로 합쳐지고 보석은 합친 구간의 양 끝에만 남는다.
+ */
+export interface ArborSpec extends SpecBase {
+  kind: 'arbor';
+  x: number; y: number;
+  zTop: number; zBottom: number;
+  /** 보석 반지름(mm). 축이 짧으면 두 보석이 겹치지 않게 자동으로 줄어든다. */
+  r: number;
+  /** 아버 몸통 반지름(mm). 생략하면 보석 반지름 × 0.42. */
+  arborRadius?: number;
+  /** 위(+Z)·아래 끝의 보석 세팅. false면 그 끝은 보석 없이 피벗만 남는다(플레이트에 직접 도는 플레인 베어링). */
+  top?: JewelSetting | false;
+  bottom?: JewelSetting | false;
+}
+
+/**
+ * 한쪽 피벗만 받치는 보석 하나. 오일 싱크가 방향 쪽을 향한다(받치는 부품의 반대쪽).
+ * 부품이 자체 축 막대를 이미 갖고 있어 아버를 따로 두지 않는 축도 이것으로 놓는다.
+ */
+export interface JewelSpec extends SpecBase, Oriented, JewelSetting {
+  kind: 'jewel';
+  x: number; y: number; z: number;
+  r: number;
+}
+
+/** 스테디 핀(브릿지·코크 위치 결정 핀). (x, y, z)가 밑면, 방향 쪽으로 length만큼 뻗는다. */
+export interface SteadyPinSpec extends SpecBase, Oriented {
+  kind: 'steadyPin';
+  x: number; y: number; z: number;
+  r: number;
+  length: number;
+}
+
+/** 필러(플레이트·브릿지 사이 기둥). zTop~zBottom을 잇는다. */
+export interface PillarSpec extends SpecBase {
+  kind: 'pillar';
+  x: number; y: number;
+  zTop: number; zBottom: number;
+  r: number;
+}
+
+/** 스터드(레버 피벗대). (x, y, z)가 플레이트에 닿는 밑면, 방향 쪽으로 height만큼 선다. */
+export interface StudSpec extends SpecBase, Oriented {
+  kind: 'stud';
+  x: number; y: number; z: number;
+  r: number;
+  height: number;
+}
+
+/** 와셔. (x, y, z)가 밑면, 방향 쪽으로 thickness만큼 두껍다. */
+export interface WasherSpec extends SpecBase, Oriented {
+  kind: 'washer';
+  x: number; y: number; z: number;
+  rInner: number;
+  rOuter: number;
+  thickness: number;
+}
+
+export type HardwareSpec =
+  | ScrewSpec | ArborSpec | JewelSpec | SteadyPinSpec | PillarSpec | StudSpec | WasherSpec;
+
+/**
+ * 회전축 목록(owner 부품 id → 축 XY)에서 "축마다 상하 보석 + 아버"를 뽑는다.
+ * zA/zB는 그 모듈 z 슬라이스 띠의 양 끝(두 보석의 중심)이다.
  */
 export function arborJewels(
-  positions: ReadonlyArray<{ x: number; y: number }>,
-  zTop: number, zBottom: number, r = 1.0,
-): JewelPlacement[] {
-  const out: JewelPlacement[] = [];
-  for (const p of positions) {
-    out.push({ x: p.x, y: p.y, z: zTop, r });
-    out.push({ x: p.x, y: p.y, z: zBottom, r });
-  }
-  return out;
+  sites: Readonly<Record<string, Vec2Like>>,
+  zA: number, zB: number,
+  opts: { r?: number; arborRadius?: number } = {},
+): ArborSpec[] {
+  return Object.entries(sites).map(([owner, p]) => ({
+    kind: 'arbor', owner, x: p.x, y: p.y, zTop: zA, zBottom: zB, r: opts.r ?? 1.0, arborRadius: opts.arborRadius,
+  }));
 }
 
-/** 레버·점퍼·스프링 피벗 목록에서 고정 나사 1개씩을 뽑는다(실물 관행: 피벗대 하나에 나사 하나). */
+/**
+ * 레버·점퍼·스프링의 피벗 고정 나사를 부품마다 1개씩 뽑는다(실물 관행: 피벗대 하나에 나사 하나).
+ * 부품 오브젝트의 원점이 피벗이고 두께 중심이 원점 z라는 모듈 공통 규칙을 그대로 쓴다 — 나사 머리는
+ * 부품 바깥면(원점 z ± halfThickness)에 앉는다. back이면 뒤(−Z)에서 조인다.
+ */
 export function pivotScrews(
-  positions: ReadonlyArray<{ x: number; y: number }>,
-  z: number, back = false,
-): ScrewPlacement[] {
-  return positions.map((p) => ({ x: p.x, y: p.y, z, back }));
+  parts: readonly PartEntry[], ids: readonly string[], halfThickness: number, back = false,
+): ScrewSpec[] {
+  return ids.map((id) => {
+    const part = parts.find((p) => p.id === id);
+    if (!part) throw new Error(`pivotScrews: 부품 '${id}'가 없다`);
+    const { x, y, z } = part.object.position;
+    return { kind: 'screw', owner: id, size: 'pivot', x, y, z: z + (back ? -halfThickness : halfThickness), back };
+  });
 }
-
-function keyOf(j: JewelPlacement): string {
-  return `${Math.round(j.x * 100)}:${Math.round(j.y * 100)}:${Math.round(j.z * 100)}`;
-}
-
-/** 좌표를 0.01mm 단위로 반올림해 중복 좌표를 제거한다(여러 모듈이 같은 아버를 공유할 때 발생). */
-export function dedupeJewels(list: readonly JewelPlacement[]): JewelPlacement[] {
-  const seen = new Set<string>();
-  const out: JewelPlacement[] = [];
-  for (const j of list) {
-    const k = keyOf(j);
-    if (seen.has(k)) continue;
-    seen.add(k);
-    out.push(j);
-  }
-  return out;
-}
-
-function screwKeyOf(s: ScrewPlacement): string {
-  return `${Math.round(s.x * 100)}:${Math.round(s.y * 100)}:${Math.round(s.z * 100)}:${s.back ? 1 : 0}`;
-}
-
-export function dedupeScrews(list: readonly ScrewPlacement[]): ScrewPlacement[] {
-  const seen = new Set<string>();
-  const out: ScrewPlacement[] = [];
-  for (const s of list) {
-    const k = screwKeyOf(s);
-    if (seen.has(k)) continue;
-    seen.add(k);
-    out.push(s);
-  }
-  return out;
-}
-
-export type Vec2Like = THREE.Vector2 | { x: number; y: number };

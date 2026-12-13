@@ -85,22 +85,25 @@ describe('collectStencilCapTargets', () => {
     }
   });
 
-  it('InstancedMesh 3종(나사 polishedSteel, 보석 스톤 ruby, 샤통 polishedGold)이 포함된다', () => {
-    const steelTarget = findTarget(targets, mats.polishedSteel);
-    const rubyTarget = findTarget(targets, mats.ruby);
-    const goldTarget = findTarget(targets, mats.polishedGold);
-    expect(steelTarget).toBeDefined();
-    expect(rubyTarget).toBeDefined();
-    expect(goldTarget).toBeDefined();
-
-    const hasInstanced = (t: StencilCapTarget | undefined, expectedCount: number): void => {
-      const found = t!.meshes.find((m) => (m as THREE.InstancedMesh).isInstancedMesh);
-      expect(found).toBeDefined();
-      expect((found as THREE.InstancedMesh).count).toBe(expectedCount);
+  it('인스턴스 하드웨어 배치(나사 polishedSteel, 보석 ruby, 샤통 polishedGold, 아버 pinion)가 전부 포함된다', () => {
+    // 배치는 종류·형상·재질·그룹별로 나뉘므로, 재질별 캡 대상에 든 InstancedMesh의 인스턴스 합이
+    // 레지스트리의 그 종류 인스턴스 수와 같아야 한다(빠진 배치가 없다).
+    const instancesIn = (mat: THREE.Material): number => {
+      const target = findTarget(targets, mat);
+      expect(target).toBeDefined();
+      return target!.meshes
+        .filter((m) => (m as THREE.InstancedMesh).isInstancedMesh)
+        .reduce((sum, m) => sum + (m as THREE.InstancedMesh).count, 0);
     };
-    hasInstanced(steelTarget, 81); // 고정 나사
-    hasInstanced(rubyTarget, 158); // 보석 스톤
-    hasInstanced(goldTarget, 158); // 샤통(보석과 같은 개수)
+    const countOf = (kind: string): number => movement.hardware.items.filter((i) => i.kind === kind).length;
+    expect(instancesIn(mats.polishedSteel)).toBe(countOf('screw'));
+    expect(instancesIn(mats.ruby)).toBe(countOf('jewel'));
+    expect(instancesIn(mats.polishedGold)).toBe(countOf('chaton'));
+    expect(instancesIn(mats.pinion)).toBe(countOf('arbor'));
+    expect(countOf('screw')).toBeGreaterThan(0);
+    expect(countOf('jewel')).toBeGreaterThan(0);
+    expect(countOf('chaton')).toBeGreaterThan(0);
+    expect(countOf('arbor')).toBeGreaterThan(0);
   });
 
   it('수집된 전 대상 지오메트리가 워터타이트하다 (경계 간선 0개)', () => {

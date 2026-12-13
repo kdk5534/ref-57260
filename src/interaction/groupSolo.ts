@@ -1,5 +1,6 @@
 // 기구 그룹(A~I·case·base) 단위로 나머지를 고스트 처리하는 그룹 솔로 모드
 import { PartEntry } from '../movement/assembly';
+import type { HardwareRegistry } from '../movement/hardware';
 import { OpacityFader } from './viewModes';
 
 export type MechGroupId = PartEntry['groupId'];
@@ -24,6 +25,7 @@ const GHOST_OPACITY = 0.05;
 
 /**
  * 부품별로 OpacityFader를 하나씩 두어(패턴 재사용) 그룹 솔로 상태에 따라 고스트 처리한다.
+ * 인스턴스 하드웨어는 배치(InstancedMesh)마다 페이더를 따로 두어 부품이 아니라 자기 그룹을 따른다.
  * X-ray(케이스/다이얼 투명도)와 같은 오브젝트를 건드릴 수 있어 재질 클론이 겹칠 수 있지만,
  * 마지막에 호출된 apply()의 절대 opacity 값이 항상 화면에 반영되므로 색상 등은 깨지지 않는다.
  */
@@ -32,8 +34,13 @@ export class GroupSoloController {
   private selection: SoloSelection = 'all';
   private showBase = true;
 
-  constructor(parts: PartEntry[]) {
-    this.faders = parts.map((p) => ({ groupId: p.groupId, fader: new OpacityFader(p.object) }));
+  constructor(parts: PartEntry[], hardware: HardwareRegistry) {
+    // 움직이는 부품에 붙은 로컬 세트의 배치가 부품 페이더와 이중으로 잡히지 않게 뺀다.
+    const batchMeshes = new Set(hardware.batches.map((b) => b.mesh));
+    this.faders = [
+      ...parts.map((p) => ({ groupId: p.groupId, fader: new OpacityFader(p.object, batchMeshes) })),
+      ...hardware.batches.map((b) => ({ groupId: b.groupId, fader: new OpacityFader(b.mesh) })),
+    ];
   }
 
   setSelection(selection: SoloSelection): void {

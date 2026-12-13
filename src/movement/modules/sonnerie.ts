@@ -17,7 +17,7 @@ import {
   westminsterQuarter,
   type GongIndex, type SonnerieMode, type StrikeEvent, type StrikeSequence,
 } from '../../core/striking';
-import { arborJewels, pivotScrews, type JewelPlacement, type ScrewPlacement } from './hardware';
+import { arborJewels, pivotScrews, type HardwareSpec } from './hardware';
 
 const TWO_PI = Math.PI * 2;
 const DEG = Math.PI / 180;
@@ -966,10 +966,8 @@ export interface SonnerieHandle {
   nightWheel: THREE.Mesh;
   nightCam: THREE.Mesh;
   nightLever: THREE.Group;
-  /** 회전 아버(타격 트레인·핀 드럼·플라이·거버너·야간 캠) 상하 보석. */
-  jewels: JewelPlacement[];
-  /** 리프팅 레버 4개·쿼터 트립·랙 훅·모드/야간 레버 피벗 고정 나사. */
-  screws: ScrewPlacement[];
+  /** 회전 아버(타격 트레인·핀 드럼·플라이·거버너·야간 캠)와 상하 보석, 리프팅 레버 4개·쿼터 트립·랙 훅·모드/야간 레버 피벗 고정 나사. */
+  hardware: HardwareSpec[];
 }
 
 /** 그랑/쁘띠 소네리 기구 부품을 만들어 배치한다. 그래프 배선은 registerSonnerie가 맡는다. */
@@ -1166,17 +1164,25 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     '야간 침묵 캠 계단을 짚는 레버다. 캠이 높은 쪽을 내밀면 젖혀져 소네리 릴리즈를 붙잡는다.',
     [-26, -6, 20]);
 
-  // 회전 아버 7개(타격 트레인 3 + 플라이·거버너 + 야간 캠 계열 2) 상하 보석.
-  const jewels = arborJewels(
-    [P_BARREL, P_INTERMEDIATE, P_DRUM, P_FLY, P_GOVERNOR, P_MODE_CAM, P_NIGHT],
-    S.s1 + th, SON_SLICE_TOP - th,
-  );
-  // 리프팅 레버 4개·시 리프팅 레버·쿼터 트립·랙 훅·모드/야간 레버 피벗 고정 나사.
-  const screws = pivotScrews(
-    [LIFT_PIVOT[1], LIFT_PIVOT[2], LIFT_PIVOT[3], LIFT_PIVOT[4],
-      P_HOUR_LIFT, P_QUARTER_TRIP, P_RACK_HOOK, P_MODE_LEVER, P_NIGHT_LEVER],
-    S.s8,
-  );
+  const hardware: HardwareSpec[] = [
+    // 회전 아버 7개(타격 트레인 3 + 플라이·거버너 + 야간 캠 계열 2)와 상하 보석.
+    ...arborJewels(
+      {
+        sonnerieBarrelWheel: P_BARREL, sonnerieIntermediateWheel: P_INTERMEDIATE, sonneriePinDrum: P_DRUM,
+        sonnerieFlyIntermediate: P_FLY, sonnerieGovernor: P_GOVERNOR,
+        sonnerieModeCam: P_MODE_CAM, sonnerieNightWheel: P_NIGHT,
+      },
+      S.s1 + th, SON_SLICE_TOP - th,
+    ),
+    // 리프팅 레버 4개·시 리프팅 레버·쿼터 트립·랙 훅·모드/야간 레버 피벗 고정 나사.
+    ...pivotScrews(
+      parts,
+      ['sonnerieLiftLever1', 'sonnerieLiftLever2', 'sonnerieLiftLever3', 'sonnerieLiftLever4',
+        'sonnerieHourLiftLever', 'sonnerieQuarterTrip', 'sonnerieRackHook',
+        'sonnerieModeLever', 'sonnerieNightLever'],
+      th / 2,
+    ),
+  ];
 
   return {
     group, parts,
@@ -1191,7 +1197,7 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     modeCam,
     nightWheel, nightCam,
     nightLever: nightLever.driven,
-    jewels, screws,
+    hardware,
   };
 }
 
