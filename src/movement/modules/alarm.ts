@@ -428,11 +428,13 @@ export function buildAlarm(mats: WatchMaterials): AlarmHandle {
     // 회전 아버 5개(세팅 디스크·배럴 휠·중간 기어 2·거버너)와 상하 보석.
     ...arborJewels(
       {
-        alarmSettingDisc: P_CAM, alarmBarrelWheel: ALARM_BARREL_XY,
+        alarmSettingDisc: P_CAM,
         alarmReduction1: P_INT1, alarmReduction2: P_INT2, alarmGovernor: P_GOV,
       },
       ALARM_Z.lever + TH, ALARM_Z.cam - TH,
     ),
+    // 배럴 휠 축은 밑 보석을 0.04 더 내려, 보석 윗면의 돔이 휠 밑면(z 9.94)에 닿지 않게 한다.
+    ...arborJewels({ alarmBarrelWheel: ALARM_BARREL_XY }, ALARM_Z.lever + TH, ALARM_Z.cam - TH - 0.04),
     // 릴리즈·온오프 레버 피벗 고정 나사.
     ...pivotScrews(parts, ['alarmReleaseLever', 'alarmOnOffLever'], TH / 2),
   ];

@@ -263,7 +263,8 @@ describe('기구 배치·조립', () => {
     // Q5에서 투르비용 부품 7개(고정 크라운 휠, 중간·안쪽 케이지, 밸런스 휠, 헤어스프링, 이스케이프 휠, 팔레트 포크)가 더해져 233이다.
     // Q6에서 케이스 외장 부품 9개(크라운 튜브, 모노푸셔, 크라운 위치 창 지시판, 라트라팡트 푸셔, 리피터 밴드 슬라이드, 셀렉터 3개, 알람 크라운)가 더해져 242다.
     // Q7에서 다이얼 부품 37개(앞·뒤 다이얼 판, 챕터 링, 어플라이드 로마 숫자, 세계시 디스크, 별자리 디스크, 바늘 31개)가 더해져 279다.
-    expect(movement.parts).toHaveLength(279);
+    // Q8b에서 브릿지 3개(센터 휠 브릿지, 알람 브릿지, 투르비용 뒤 코크)가 더해져 282다.
+    expect(movement.parts).toHaveLength(282);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
     for (const id of ['astroCenterPinion', 'astroSolarDayWheel', 'astroSiderealDayWheel',
@@ -320,7 +321,8 @@ describe('기구 배치·조립', () => {
     expect(box('moonDisc').min.z).toBeGreaterThan(ring.max.z);
   });
 
-  it('천문 층 부품이 투르비용 개구부(0,-19,r13)와 무브먼트 반지름 36을 침범하지 않는다', () => {
+  // Q8b: 투르비용 축이 (0,-20)으로 옮겨지고 뒤 플레이트의 투르비용 컷아웃이 r13 → r10이 됐다.
+  it('천문 층 부품이 투르비용 개구부(0,-20,r10)와 무브먼트 반지름 36을 침범하지 않는다', () => {
     const T = ASTRO_TEETH;
     const P = ASTRO_POS;
     const M = ASTRO_MODULE;
@@ -336,9 +338,9 @@ describe('기구 배치·조립', () => {
       ['moonRed', P.moonRed, (T.moonRedWheel * MOON_RED_MODULE) / 2 + MOON_RED_MODULE],
       ['moonArbor', P.moonArbor, (T.moonTransferWheel * MOON_TRANSFER_MODULE) / 2 + MOON_TRANSFER_MODULE],
     ];
-    const tourbillon = new THREE.Vector2(0, -19);
+    const tourbillon = new THREE.Vector2(0, -20);
     for (const [name, c, r] of discs) {
-      expect(c.distanceTo(tourbillon) - r, `${name} vs 투르비용 개구부`).toBeGreaterThan(13);
+      expect(c.distanceTo(tourbillon) - r, `${name} vs 투르비용 개구부`).toBeGreaterThan(10);
       expect(c.length() + r, `${name} vs 무브먼트 반지름`).toBeLessThan(36);
     }
   });
@@ -347,8 +349,8 @@ describe('기구 배치·조립', () => {
     expect(ASTRO_POS.moonArbor.length()).toBeCloseTo(27, 9);
     // createGongs(5, 33): 최내 반지름 33 - 4×1.155 = 28.38, 튜브 반지름 0.324.
     expect(27 + 0.4).toBeLessThan(28.38 - 0.324);
-    // 타격 배럴(-24,-10,r9)·무브먼트 배럴(-12.4,10.4,r11)과의 거리.
+    // 타격 배럴(-24,-10,r9)·무브먼트 배럴(Q8b에서 옮긴 자리 -14.28,10.958, r11)과의 거리.
     expect(ASTRO_POS.moonArbor.distanceTo(new THREE.Vector2(-24, -10))).toBeGreaterThan(9.4);
-    expect(ASTRO_POS.moonArbor.distanceTo(new THREE.Vector2(-12.4, 10.4))).toBeGreaterThan(12.9);
+    expect(ASTRO_POS.moonArbor.distanceTo(new THREE.Vector2(-14.28, 10.958))).toBeGreaterThan(12.9);
   });
 });

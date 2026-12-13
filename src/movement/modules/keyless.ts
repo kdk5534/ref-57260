@@ -2,7 +2,9 @@
 import * as THREE from 'three';
 import { WatchMaterials } from '../../scene/materials';
 import { createGearGeometry } from '../../geometry/involuteGear';
-import { createFlatPartGeometry, arcLineTo, defaultChamfer, PIVOT_HOLE_RADIUS } from '../../geometry/flatPart';
+import {
+  createFlatPartGeometry, arcLineTo, defaultChamfer, PIVOT_HOLE_RADIUS, PIVOT_EYE_RADIUS,
+} from '../../geometry/flatPart';
 import { ARBOR_FIT_CLEARANCE } from '../../geometry/hardware';
 import { meshedAngle } from '../graph';
 import type { PartEntry } from '../assembly';
@@ -43,9 +45,9 @@ export const KEYLESS_POS = {
   /** 슬라이딩 클러치 중심 y — 세팅 위치(세팅 휠 1과 맞물림). */
   clutchSettingY: 33.4,
   crownWheel: new THREE.Vector2(4.5, 30.638),
-  intermediateWheel: new THREE.Vector2(3.993, 19.649),
+  intermediateWheel: new THREE.Vector2(5.314, 19.668),
   /** 라체 휠은 무브먼트 배럴 2의 아버와 동축이다. */
-  ratchetWheel: new THREE.Vector2(12.4, 10.4),
+  ratchetWheel: new THREE.Vector2(14.28, 10.958),
   settingWheel1: new THREE.Vector2(-6.8, 30.24),
   settingWheel2: new THREE.Vector2(-11.562, 20.324),
   /** 세팅 휠 2가 물리는 미닛 휠 아버(motionWorks와 같은 값). */
@@ -87,6 +89,46 @@ export function clickAngle(ratchetAngle: number, teeth: number, lift = CLICK_LIF
   const phase = ((ratchetAngle % pitch) + pitch) % pitch;
   const t = phase / pitch;
   return t < 0.7 ? lift * (t / 0.7) : lift * (1 - (t - 0.7) / 0.3);
+}
+
+/** 래칫 톱니의 골 반지름과 래칫 반지름의 드럼 반지름에 대한 비(createBarrel의 래칫과 같은 값). */
+const RATCHET_ROOT_RATIO = 0.88;
+const RATCHET_PER_DRUM = 0.55;
+/** 클릭과 클릭 스프링의 두께(mm). 래칫 두께 안에 들어 드럼 덮개와 브릿지 밑면 사이에서 돈다. */
+const CLICK_THICKNESS = 0.36;
+const CLICK_SPRING_THICKNESS = 0.3;
+/** 클릭 팔 끝쪽의 폭과, 팔 안쪽 변이 래칫 이끝원 밖으로 물러난 여유(mm). */
+const CLICK_ARM_WIDTH = 0.7;
+const CLICK_ARM_CLEARANCE = 0.25;
+/** 클릭 스프링의 발이 피벗에서 바깥(클릭 로컬 +X)으로 떨어진 거리(mm). */
+const CLICK_SPRING_OFFSET = 1.9;
+
+/**
+ * 클릭 한 세트의 배치. 클릭은 래칫과 같은 평면에 놓이고, 드럼 밖(나사 머리가 드럼 옆에 서는 자리)의 피벗에서
+ * 래칫의 접선 방향으로 뻗어 부리 끝이 톱니 골에 든다 — 풀리려는 래칫이 톱니의 가파른 면으로 부리를 피벗 쪽으로 민다.
+ * 클릭 로컬 좌표는 원점이 피벗, +Y가 부리 끝 방향, +X가 래칫 바깥 방향이다.
+ */
+export function clickLayout(spec: ClickSpec): {
+  pivot: THREE.Vector2; length: number; depth: number; tipAngle: number; lift: number; phase: number;
+} {
+  const depth = spec.radius * (1 - RATCHET_ROOT_RATIO);
+  // 부리 끝은 골 바닥에서 0.035 떠 있다(겹친 면을 만들지 않는다).
+  const tipRadius = spec.radius * RATCHET_ROOT_RATIO + 0.035;
+  const pivotRadius = spec.radius / RATCHET_PER_DRUM + 0.75;
+  const tipAngle = spec.bearing + Math.acos(tipRadius / pivotRadius);
+  const length = Math.sqrt(pivotRadius * pivotRadius - tipRadius * tipRadius);
+  return {
+    pivot: new THREE.Vector2(
+      spec.center.x + pivotRadius * Math.cos(spec.bearing), spec.center.y + pivotRadius * Math.sin(spec.bearing),
+    ),
+    length,
+    depth,
+    tipAngle,
+    // 톱니 하나를 넘을 때 부리 끝이 톱니 높이만큼 바깥으로 나가는 젖힘각.
+    lift: depth / length,
+    // 부리 끝이 골에 드는 래칫 각: 골은 이끝에서 0.7피치 뒤에 있다.
+    phase: tipAngle - 0.7 * ((Math.PI * 2) / spec.teeth),
+  };
 }
 
 /** 클릭 1세트가 붙는 래칫(배럴)의 제원. */
@@ -200,17 +242,53 @@ function bladeGeometry(length: number, width: number, thickness: number): THREE.
   return createFlatPartGeometry(s, thickness, { chamfer: Math.min(defaultChamfer(thickness), width * 0.1), curveSegments: 6 });
 }
 
-/** 클릭(폴): 피벗 눈(원점)에서 뻗어 래칫 톱니를 무는 갈고리 팔. */
-function clickShape(armLength: number): THREE.Shape {
+/**
+ * 클릭(폴): 피벗 눈(원점)에서 +Y로 뻗은 팔과, 팔 끝에서 래칫 쪽(−X)으로 내민 부리. 부리 끝은 (0, length)다.
+ * 팔 안쪽 변은 래칫 이끝원 밖으로 물러나 있고, 부리의 거는 면(+Y 쪽)은 반지름 방향에서 15°, 등(−Y 쪽)은 40° 기울어
+ * 톱니의 가파른 면(33°)·완만한 면(57°)보다 가파르다 — 부리 끝만 톱니에 닿는다.
+ */
+function clickShape(length: number, depth: number): THREE.Shape {
   const s = new THREE.Shape();
-  const w = 0.55;
-  const eye = 0.7;
+  const eye = PIVOT_EYE_RADIUS;
+  const arm = depth + CLICK_ARM_CLEARANCE;
+  const face = arm * Math.tan((15 * Math.PI) / 180);
   s.moveTo(-eye, 0);
-  s.lineTo(-w * 0.7, armLength);
-  s.lineTo(w * 1.4, armLength + 0.9);
-  s.lineTo(w * 1.6, armLength - 0.2);
+  s.lineTo(arm, length - arm * Math.tan((40 * Math.PI) / 180));
+  s.lineTo(0, length);
+  s.lineTo(arm, length + face);
+  s.lineTo(arm + CLICK_ARM_WIDTH * 0.4, length + face + 0.35);
+  s.lineTo(arm + CLICK_ARM_WIDTH, length + face);
   s.lineTo(eye, 0);
   arcLineTo(s, 0, 0, eye, 0, -Math.PI);
+  s.closePath();
+  return s;
+}
+
+/**
+ * 클릭 스프링: 둥근 발(원점)에서 뻗은 곧은 판. 끝이 클릭 팔의 바깥 변에 0.04 떨어져 닿는다.
+ * 좌표축은 클릭 로컬과 같고 원점만 발 중심(클릭 로컬 (CLICK_SPRING_OFFSET, 0))이다.
+ */
+function clickSpringShape(length: number, depth: number): THREE.Shape {
+  const arm = depth + CLICK_ARM_CLEARANCE;
+  // 클릭 팔 바깥 변(눈 → 팔 끝)의 방향과 바깥쪽 법선.
+  const edge = new THREE.Vector2(arm + CLICK_ARM_WIDTH - PIVOT_EYE_RADIUS, length + arm * Math.tan((15 * Math.PI) / 180));
+  const along = edge.clone().normalize();
+  const out = new THREE.Vector2(along.y, -along.x);
+  const tipHalf = 0.1;
+  // 판 끝의 중심: 팔 바깥 변의 72% 지점에서 틈 0.04와 판 반폭만큼 바깥.
+  const tip = new THREE.Vector2(PIVOT_EYE_RADIUS - CLICK_SPRING_OFFSET, 0)
+    .addScaledVector(edge, 0.72).addScaledVector(out, 0.04 + tipHalf);
+  const u = tip.clone().normalize();
+  const n = new THREE.Vector2(-u.y, u.x);
+  const foot = 0.45;
+  const rootHalf = 0.17;
+  const rootAngle = Math.asin(rootHalf / foot);
+  const base = Math.atan2(u.y, u.x);
+  const s = new THREE.Shape();
+  s.moveTo(foot * Math.cos(base + rootAngle), foot * Math.sin(base + rootAngle));
+  arcLineTo(s, 0, 0, foot, base + rootAngle, base + Math.PI * 2 - rootAngle);
+  s.lineTo(tip.x - n.x * tipHalf, tip.y - n.y * tipHalf);
+  s.lineTo(tip.x + n.x * tipHalf, tip.y + n.y * tipHalf);
   s.closePath();
   return s;
 }
@@ -342,35 +420,53 @@ export function buildKeylessWorks(mats: WatchMaterials, clickSpecs: readonly Cli
     '세팅 휠 1과 미닛 휠 사이를 잇는 휠이다. 세팅 모드에서 크라운을 돌리면 모션 웍스를 역구동한다.', [-14, 4, 8]);
 
   // ── 6. 클릭(폴) + 클릭 스프링 ─────────────────────────────────────────
-  interface ClickRig { pivot: THREE.Group; teeth: number }
+  interface ClickRig {
+    click: THREE.Mesh; spring: THREE.Mesh; teeth: number; rest: number; phase: number; lift: number;
+  }
   const clickRigs: ClickRig[] = [];
   for (const spec of clickSpecs) {
-    const armLength = spec.radius * 0.55 + 1.4;
-    const pivotX = spec.center.x + (spec.radius + armLength * 0.72) * Math.cos(spec.bearing);
-    const pivotY = spec.center.y + (spec.radius + armLength * 0.72) * Math.sin(spec.bearing);
+    const lay = clickLayout(spec);
+    const pivotX = lay.pivot.x;
+    const pivotY = lay.pivot.y;
 
     const pivot = new THREE.Group();
     pivot.position.set(pivotX, pivotY, spec.z);
-    // 팔의 로컬 +Y가 래칫 중심을 향하게 세운다.
-    pivot.rotation.z = Math.atan2(spec.center.y - pivotY, spec.center.x - pivotX) - Math.PI / 2;
+    // 로컬 +Y가 부리 끝(래칫의 반시계 접선), 로컬 +X가 래칫 바깥을 향하게 세운다.
+    pivot.rotation.z = lay.tipAngle;
     const click = new THREE.Mesh(
-      createFlatPartGeometry(clickShape(armLength), 0.5, { bore: PIVOT_HOLE_RADIUS }), mats.leverSteel,
+      createFlatPartGeometry(clickShape(lay.length, lay.depth), CLICK_THICKNESS, { bore: PIVOT_HOLE_RADIUS }),
+      mats.leverSteel,
     );
     pivot.add(click);
     group.add(pivot);
     add(spec.id, pivot, spec.nameKo, spec.description,
       [pivotX * 0.3, pivotY * 0.3, spec.z > 0 ? 8 : -8], spec.groupId);
 
-    const spring = new THREE.Mesh(bladeGeometry(armLength * 0.9, 0.6, 0.3), mats.springSteel);
-    spring.position.set(pivotX, pivotY, spec.z - 0.6);
-    spring.rotation.z = pivot.rotation.z + 1.9;
+    // 스프링은 클릭과 같은 평면에서 팔 바깥쪽에 서고, 발을 축으로 클릭과 같은 각만큼 휘어 팔을 따라간다.
+    const spring = new THREE.Mesh(
+      createFlatPartGeometry(clickSpringShape(lay.length, lay.depth), CLICK_SPRING_THICKNESS, { chamfer: 0.03 }),
+      mats.springSteel,
+    );
+    spring.position.set(
+      pivotX + CLICK_SPRING_OFFSET * Math.cos(lay.tipAngle), pivotY + CLICK_SPRING_OFFSET * Math.sin(lay.tipAngle), spec.z,
+    );
     group.add(spring);
     add(`${spec.id}Spring`, spring, `${spec.nameKo} 스프링`,
       '클릭을 래칫 톱니에 눌러 붙이는 판스프링이다. 톱니를 타 넘을 때마다 튕겨 되돌린다.',
       [pivotX * 0.35, pivotY * 0.35, spec.z > 0 ? 10 : -10], spec.groupId);
 
-    clickRigs.push({ pivot, teeth: spec.teeth });
+    clickRigs.push({ click, spring, teeth: spec.teeth, rest: lay.tipAngle, phase: lay.phase, lift: lay.lift });
   }
+  /** 래칫 각에 맞춰 클릭을 젖힌다(부리 끝이 바깥으로 나가는 쪽이 음의 회전). 스프링은 발을 축으로 같은 각만큼 따라간다. */
+  const poseClicks = (ratchetAngles: readonly number[]): void => {
+    for (let i = 0; i < clickRigs.length; i++) {
+      const rig = clickRigs[i];
+      const angle = -clickAngle((ratchetAngles[i] ?? 0) - rig.phase, rig.teeth, rig.lift);
+      rig.click.rotation.z = angle;
+      rig.spring.rotation.z = rig.rest + angle;
+    }
+  };
+  poseClicks([]);
 
   // ── 7. 구동 상태 ──────────────────────────────────────────────────────
   const thetaCrownToInter = angleBetween(P.crownWheel, P.intermediateWheel);
@@ -432,9 +528,8 @@ export function buildKeylessWorks(mats: WatchMaterials, clickSpecs: readonly Cli
     // 요크·세팅 레버 피벗 나사: 레버(두께 0.5, 밑면이 피벗 z) 밑면에서 조인다.
     { kind: 'screw', owner: 'yoke', size: 'pivot', x: -2.6, y: 29.2, z: KEYLESS_Z - 1.1, back: true },
     { kind: 'screw', owner: 'settingLever', size: 'pivot', x: 2.6, y: 29.6, z: KEYLESS_Z - 1.1, back: true },
-    // 클릭 4세트 피벗 나사: 클릭(두께 0.5, 피벗 z 중심)의 바깥면에 앉는다.
-    ...pivotScrews(parts, clickSpecs.filter((s) => s.z > 0).map((s) => s.id), 0.25),
-    ...pivotScrews(parts, clickSpecs.filter((s) => s.z <= 0).map((s) => s.id), 0.25, true),
+    // 클릭 4세트 피벗 나사: 머리가 클릭 밑면(드럼 옆)에 앉고 축부가 클릭을 지나 위의 브릿지 밑면에 박힌다.
+    ...pivotScrews(parts, clickSpecs.map((s) => s.id), CLICK_THICKNESS / 2, true),
   ];
 
   const handle: KeylessHandle = {
@@ -466,10 +561,7 @@ export function buildKeylessWorks(mats: WatchMaterials, clickSpecs: readonly Cli
         applySetting();
       }
 
-      for (let i = 0; i < clickRigs.length; i++) {
-        const rig = clickRigs[i];
-        rig.pivot.children[0].rotation.z = clickAngle(input.ratchetAngles[i] ?? 0, rig.teeth);
-      }
+      poseClicks(input.ratchetAngles);
     },
   };
   return handle;

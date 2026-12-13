@@ -120,11 +120,12 @@ function paintBackStatic(c: DialCanvas, lang: Lang): void {
   // ── [57] 투르비용 개구부 60초 링 ──
   const ta = TOURBILLON_APERTURE;
   drawCircle(c, ta.x, ta.y, ta.r + 0.12, { color: BACK_PRINT.gold, lineWidth: 0.1 });
-  drawTicks(c, ta.x, ta.y, ta.r + 1.05, ta.r + 0.4, 0, 354, 59, true, {
-    color: BACK_PRINT.ink, lineWidth: 0.05, majorEvery: 5, majorLineWidth: 0.12, majorROuter: ta.r + 1.3,
+  // 개구부 밑에는 연도 창(윗변 y −30.2)이 바로 붙어 있어 눈금을 짧게 긋고, 30 숫자는 찍지 않는다.
+  drawTicks(c, ta.x, ta.y, ta.r + 0.9, ta.r + 0.35, 0, 354, 59, true, {
+    color: BACK_PRINT.ink, lineWidth: 0.05, majorEvery: 5, majorLineWidth: 0.12, majorROuter: ta.r + 1.1,
   });
-  for (const [s, deg] of [[15, 90], [30, 180], [45, 270]] as const) {
-    drawText(c, ...polarMM(ta.x, ta.y, ta.r + 2.0, deg), `${s}`, { font: fontMM(c, 0.55, SERIF), color: BACK_PRINT.ink });
+  for (const [s, deg] of [[15, 90], [45, 270]] as const) {
+    drawText(c, ...polarMM(ta.x, ta.y, ta.r + 1.8, deg), `${s}`, { font: fontMM(c, 0.55, SERIF), color: BACK_PRINT.ink });
   }
 
   const pocketRim = (p: { x: number; y: number; r: number }): void => {

@@ -265,7 +265,8 @@ describe('배치·조립', () => {
     expect(d(REP_POS.minuteRack, REP_POS.minutePallet)).toBeCloseTo(RACK_SECTOR_RADIUS.minute + 1.6, 12);
   });
 
-  const tourbillon = new THREE.Vector2(0, -19);
+  // Q8b: 투르비용 축이 (0,-19)에서 (0,-20)으로 옮겨졌다.
+  const tourbillon = new THREE.Vector2(0, -20);
   const calendarDiscs: Array<[THREE.Vector2, number]> = [
     [new THREE.Vector2(0, 10), 8.5],
     [new THREE.Vector2(-15, 6), 8.2],
@@ -347,7 +348,7 @@ describe('배치·조립', () => {
   it('슬라이드·트리거·올-오어-나씽 피벗도 무브먼트 안에 있다', () => {
     for (const p of [REP_POS.slide, REP_POS.allOrNothing, REP_POS.trigger]) {
       expect(p.length()).toBeLessThan(34);
-      expect(p.distanceTo(new THREE.Vector2(0, -19))).toBeGreaterThan(5);
+      expect(p.distanceTo(tourbillon)).toBeGreaterThan(5);
     }
   });
 

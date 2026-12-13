@@ -202,6 +202,8 @@ export interface BarrelParams {
 
 /** 래칫 톱니 수. 클릭(movement/modules/keyless.ts의 ClickSpec.teeth)이 이 수에 맞물린다. */
 const RATCHET_TEETH = 24;
+/** 아버 훅이 끝나는 방위(rad). 태엽 안쪽 끝이 이 바로 뒤에서 시작한다. */
+const HOOK_END = 0.4;
 /** 덮개의 스포크 수. */
 const COVER_SPOKES = 5;
 /** 큰 원(드럼·덮개)의 둘레 분할 수. 반지름이 커도 72칸(품질 배율 적용)을 넘기지 않는다. */
@@ -281,6 +283,8 @@ export function createBarrel(params: BarrelParams): BarrelAssembly {
     coils: params.coils ?? 11,
   });
   const springMesh = new THREE.Mesh(mainspring.geometry, params.springMaterial);
+  // 태엽 안쪽 끝은 아버 훅의 가파른 면 바로 뒤에서 시작한다(훅은 방위 0.06~0.4rad, 끝과 훅 사이 틈 0.03rad).
+  springMesh.rotation.z = HOOK_END + 0.03;
 
   // ── 아버 ──
   const arborBuilder = new SolidBuilder();
@@ -296,8 +300,8 @@ export function createBarrel(params: BarrelParams): BarrelAssembly {
     [seatR, zSeat], [seatR, ratchetZ + ratchetT / 2 + 0.06], [journalR, ratchetZ + ratchetT / 2 + 0.06],
     [journalR, zShoulder], [pivotR, zShoulder], [pivotR, zTip - pivotR * 0.3], [pivotR * 0.7, zTip], [0, zTip],
   ], ringSteps(bossR));
-  // 훅: 몸통에서 솟은 쐐기. 태엽 안쪽 끝(+X 방향에서 시작해 반시계로 감긴다)의 구멍에 걸린다.
-  const hook = [[arborR * 0.9, 0.06], [arborR + stripThickness * 1.5, 0.34], [arborR * 0.9, 0.4]]
+  // 훅: 몸통에서 솟은 쐐기. 가파른 면에 태엽 안쪽 끝(훅 바로 뒤에서 시작해 반시계로 감긴다)이 걸린다.
+  const hook = [[arborR * 0.9, 0.06], [arborR + stripThickness * 1.5, 0.34], [arborR * 0.9, HOOK_END]]
     .map(([r, a]) => new THREE.Vector2(r * Math.cos(a), r * Math.sin(a)));
   pushPlate(arborBuilder, { points: hook, chamfer: 0 }, [], -stripHeight * 0.18, stripHeight * 0.18);
   const arbor = new THREE.Mesh(arborBuilder.build(), params.arborMaterial ?? params.material);

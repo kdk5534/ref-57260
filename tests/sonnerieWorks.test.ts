@@ -371,7 +371,8 @@ describe('모드 셀렉터', () => {
 });
 
 describe('배치·조립', () => {
-  const tourbillon = new THREE.Vector2(0, -19);
+  // Q8b: 투르비용 축이 (0,-19)에서 (0,-20)으로 옮겨졌다.
+  const tourbillon = new THREE.Vector2(0, -20);
   const calendarDiscs: Array<[THREE.Vector2, number]> = [
     [new THREE.Vector2(0, 10), 8.5],
     [new THREE.Vector2(-15, 6), 8.2],

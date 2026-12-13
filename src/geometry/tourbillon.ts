@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import {
   createEscapement, EscapementHandle, EscapementMaterials, balanceTimingScrews,
-  BEAT_STEP, ESCAPE_TEETH, ESCAPE_PINION, FIXED_FOURTH_TEETH, ESCAPEMENT_LAYOUT, ESCAPEMENT_LEVELS,
+  BEAT_STEP, ESCAPE_TEETH, ESCAPE_PINION, FIXED_FOURTH_TEETH, ESCAPEMENT_LAYOUT, ESCAPEMENT_LEVELS, escapementPose,
 } from './escapement';
 import {
   SolidBuilder, pushPlate, pushRevolved, boreLoop, circlePoints, ringSteps, detailSteps, partDetail, type PlateLoop,
@@ -52,10 +52,29 @@ export function tourbillonAngles(outer: number): TourbillonAngles {
   return { outer, middle, inner, escape, beat: escape / BEAT_STEP };
 }
 
-/** 케이지 구의 치수(mm). 구 중심이 원점이다. */
+/**
+ * 고르게 도는 트레인 각(바깥 케이지 기준)을 탈진기 박자에 맞춘 걸음으로 바꾼다. 이스케이프 휠은 잠긴 동안 서 있다가
+ * 박자마다 12°씩 뛰고, 그 피니언이 고정 4번 휠과 맞물려 있으므로 케이지(와 그 앞의 트레인 전체)도 같은 걸음으로만
+ * 나아간다. 휠이 뛴 직후에는 고른 각보다 한 박자(바깥 케이지 1.2°)까지 앞서고 다음 박자 직전에 같아진다.
+ */
+export function steppedOuterAngle(outer: number): number {
+  const smooth = tourbillonAngles(outer);
+  return smooth.escape === 0 ? outer : (outer * escapementPose(smooth.beat).wheel) / smooth.escape;
+}
+
+/**
+ * 조립체 전체에 거는 배율. 이 파일과 escapement.ts의 치수는 배율 1 기준(조립체 로컬 mm)이고, 무브먼트에서는
+ * 전부 이 배율로 커진다 — 잇수·각도 규칙·치수 비는 그대로다. 바깥 케이지 반지름은 6.505 × 1.31 = 8.52mm가 된다.
+ */
+export const TOURBILLON_SCALE = 1.31;
+
+/** 케이지 구의 치수(조립체 로컬 mm, 구 중심이 원점). centerZ만 무브먼트 좌표다. */
 export const TOURBILLON_DIMENSIONS = {
-  /** 구 중심의 무브먼트 z. 센터 휠 평면(z < −0.2)과 앞쪽 타격 층(z > 9.9) 사이의 빈 띠 한가운데다. */
-  centerZ: 4.5,
+  /**
+   * 구 중심의 무브먼트 z. 뒤 극(−12.52)이 뒤 플레이트 창 안에, 앞 극(3.72)이 4번 휠 평면(4.05~) 밑에 오고,
+   * 중간 케이지 피니언이 쓸고 가는 띠(z −9.74~0.94)가 공 3번(윗면 −9.91) 위에 놓이는 자리다.
+   */
+  centerZ: -4.4,
   /** 바깥 케이지 크로스의 구면 껍질(안쪽 반지름·두께). */
   crossInner: 5.85, crossThickness: 0.35,
   /** 적도 브릿지의 구면 껍질(크로스 바로 바깥). */
@@ -79,6 +98,8 @@ const BRIDGE_OUTER = D.bridgeInner + D.bridgeThickness;
 /** 중간 케이지 보스(안쪽 케이지 피벗 받침)의 안·바깥 면. */
 const BOSS_INNER = 3.42;
 const BOSS_OUTER = 4.3;
+/** 보스에 뚫린 피벗 구멍의 반지름(안쪽 케이지 피벗 0.062에 틈 0.038). */
+const BOSS_BORE = 0.1;
 /**
  * 케이지 피벗의 반지름. 적도 브릿지·보스의 보석(반지름 0.6·0.5, 구멍은 그 0.14배)에 꽂히는 굵기다.
  * 피니언 쪽 피벗은 보석을 지나 밖으로 더 나가 피니언을 싣는다(연장 피벗).
@@ -198,13 +219,14 @@ export function createCageBridgeGeometry(jewelHole: boolean): THREE.BufferGeomet
   return geo.applyMatrix4(LAY_ALONG_X);
 }
 
-/** 고정 휠 1의 허브를 코크에 조이는 나사 자리(구 중심 기준 XY). */
+/** 고정 휠 1의 허브를 코크에 조이는 나사 자리(구 중심 기준 XY, 조립체 로컬). */
 export const FIXED_WHEEL_SCREWS: ReadonlyArray<readonly [number, number]> = [[1.8, 0], [-1.8, 0]];
 
 /**
  * 무브먼트에 고정된 크라운 휠 1: 이가 난 링과, 링을 투르비용 코크 밑면의 허브에 매다는 비스듬한 스포크 3개.
- * 원점이 구 중심이고 축이 Z다. hubTop은 허브 윗면(코크 밑면)의 z다. 스포크는 +Y·−X·−Y 쪽으로만 낸다 —
- * +X 쪽에는 앞쪽 타격 층의 휠이 지난다. 허브·스포크·링은 서로 묻히는 닫힌 솔리드다.
+ * 원점이 구 중심이고 축이 Z다. hubTop은 허브 윗면(코크 밑면)의 z다. 스포크는 115°·215°·315° 쪽으로만 낸다 —
+ * 37° 쪽에서는 4번 휠이 허브 밑의 투르비용 피니언까지 들어온다(4번 휠이 가리는 방위는 37° ± 62°).
+ * 허브·스포크·링은 서로 묻히는 닫힌 솔리드다.
  */
 export function createFixedWheelGeometry(hubTop: number): THREE.BufferGeometry {
   const crown = createCrownWheelGeometry(FIXED_WHEEL_1);
@@ -227,7 +249,7 @@ export function createFixedWheelGeometry(hubTop: number): THREE.BufferGeometry {
     [new THREE.Vector2(0, -half), new THREE.Vector2(length, -half), new THREE.Vector2(length, half), new THREE.Vector2(0, half)],
     [], -thickness, 0, 0.07,
   );
-  const spokes = [90, 180, 270].map((azimuth) => bar.clone().applyMatrix4(
+  const spokes = [115, 215, 315].map((azimuth) => bar.clone().applyMatrix4(
     new THREE.Matrix4().makeRotationZ(azimuth * DEG)
       .multiply(new THREE.Matrix4().makeTranslation(hubRadius, 0, hubTop))
       .multiply(new THREE.Matrix4().makeRotationY(tilt)),
@@ -263,16 +285,14 @@ export function createInnerPinionGeometry(): THREE.BufferGeometry {
  * 중간 케이지: 짐벌 링 한 장과 양 끝 피벗 축. 로컬 Z가 자기 회전축(바깥 케이지의 X)이고 로컬 X가 안쪽 케이지의 축이다.
  * 링은 로컬 XZ 평면에 놓인 띠로, Z 양 끝에 자기 축이 박히고 X 양 끝 보스가 안쪽 케이지 피벗을 받는다.
  * 축은 적도 브릿지 바로 안쪽에서 피벗으로 가늘어져 보석에 꽂히고, +Z 피벗은 보석을 지나 피니언이 끼는 자리까지 나간다.
- * 보스의 피벗 구멍(링 평면 방향)은 파지 않았다 — 안쪽 케이지의 피벗이 보스 살 속을 지난다.
+ * 보스에는 안쪽 케이지의 피벗이 지나는 구멍(반지름 BOSS_BORE)이 링 평면 방향으로 뚫려 있다 — 링을 보스 가운데에서
+ * 두 쪽으로 나눠 만들고, 구멍 뚫린 통으로 그 틈을 메운다.
  */
 export function createMiddleCageGeometry(): THREE.BufferGeometry {
   const a = D.ringHalfLength;
   const w = D.ringHalfWidth;
   const band = D.ringBand;
-  // 윤곽 좌표 (자기 축 방향, 안쪽 축 방향). 위 절반을 만들고 아래는 180° 돌려 잇는다.
-  const outerHalf: Array<[number, number]> = [
-    [a, -0.65], [a, 0.65], [3.5, w], [0.65, w], [0.65, BOSS_OUTER], [-0.65, BOSS_OUTER], [-0.65, w], [-3.5, w],
-  ];
+  // 윤곽 좌표 (자기 축 방향, 안쪽 축 방향).
   // 비스듬한 변을 띠 폭만큼 안으로 들인 선 위의 점
   const slant = new THREE.Vector2(3.5 - a, w - 0.65).normalize();
   const inward = new THREE.Vector2(-slant.y, slant.x);
@@ -280,14 +300,24 @@ export function createMiddleCageGeometry(): THREE.BufferGeometry {
   const onSlant = (y: number): number => p0.x + ((y - p0.y) * slant.x) / slant.y;
   const wi = w - band;
   const ai = a - 0.6;
-  const innerHalf: Array<[number, number]> = [
-    [ai, 0], [ai, p0.y + ((ai - p0.x) * slant.y) / slant.x], [onSlant(wi), wi], [0.65, wi], [0.65, BOSS_INNER],
-    [-0.65, BOSS_INNER], [-0.65, wi], [-onSlant(wi), wi], [-ai, p0.y + ((ai - p0.x) * slant.y) / slant.x],
+  // 링의 +x 쪽 절반: 바깥 윤곽을 따라 올라갔다가 안쪽 윤곽을 따라 내려온다(반시계). 양 끝은 보스의 반쪽이다.
+  const g = BOSS_BORE;
+  const yi = p0.y + ((ai - p0.x) * slant.y) / slant.x;
+  const half: Array<[number, number]> = [
+    [g, -BOSS_OUTER], [0.65, -BOSS_OUTER], [0.65, -w], [3.5, -w], [a, -0.65], [a, 0.65], [3.5, w], [0.65, w],
+    [0.65, BOSS_OUTER], [g, BOSS_OUTER], [g, BOSS_INNER], [0.65, BOSS_INNER], [0.65, wi], [onSlant(wi), wi], [ai, yi],
+    [ai, -yi], [onSlant(wi), -wi], [0.65, -wi], [0.65, -BOSS_INNER], [g, -BOSS_INNER],
   ];
-  const full = (half: Array<[number, number]>): THREE.Vector2[] => [
-    ...half.map(([x, y]) => new THREE.Vector2(x, y)), ...half.map(([x, y]) => new THREE.Vector2(-x, -y)),
-  ];
-  const ring = plate(full(outerHalf), [{ points: full(innerHalf), chamfer: 0.07 }], -D.ringThickness / 2, D.ringThickness / 2, 0.07);
+  const t = D.ringThickness / 2;
+  // 보스의 통: 안쪽 축(판의 y) 둘레 회전체. 만들 때는 축이 Z라 판의 y로 눕힌다.
+  const sleeve = (y0: number, y1: number): THREE.BufferGeometry => revolved(
+    [[g, y0], [t, y0], [t, y1], [g, y1], [g, y0]], t,
+  ).applyMatrix4(new THREE.Matrix4().makeRotationX(-Math.PI / 2));
+  const ring = mergeSolids([
+    plate(half.map(([x, y]) => new THREE.Vector2(x, y)), [], -t, t, 0.07),
+    plate(half.map(([x, y]) => new THREE.Vector2(-x, -y)), [], -t, t, 0.07),
+    sleeve(BOSS_INNER, BOSS_OUTER), sleeve(-BOSS_OUTER, -BOSS_INNER),
+  ]);
   // 판 좌표 (x, y, z) → 케이지 좌표 (Z, X, Y)
   ring.applyMatrix4(new THREE.Matrix4().set(0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1));
   const base = ai + 0.15;
@@ -403,8 +433,10 @@ export interface TourbillonHandle {
   /**
    * 바깥 케이지 각(rad)으로 세 케이지와 탈진기를 놓는다. 바깥 케이지는 투르비용 피니언과 한 몸이라
    * 피니언의 회전각을 그대로 넘긴다 — 안쪽 축과 박자는 전부 잇수 비에서 나온다.
+   * beat를 주면 밸런스·포크는 그 박자(연속값)의 자세를 쓴다: 케이지를 박자 걸음(steppedOuterAngle)으로
+   * 놓을 때, 걸음 사이에도 밸런스가 계속 진동하도록 걸음 전의 박자를 넘긴다.
    */
-  update(outerAngle: number): void;
+  update(outerAngle: number, beat?: number): void;
 }
 
 /**
@@ -420,15 +452,19 @@ export function createTourbillon(params: TourbillonParams): TourbillonHandle {
     return mesh;
   };
 
+  // 조립체 전체를 배율로 키운다. 아래 좌표는 모두 조립체 로컬(배율 1)이라 구 중심 높이도 배율로 나눠 둔다.
+  group.scale.setScalar(TOURBILLON_SCALE);
+  const centerZ = D.centerZ / TOURBILLON_SCALE;
+
   // ── 무브먼트에 고정: 크라운 휠 1 ─────────────────────────────────────
-  const hubTop = (params.cockUndersideZ ?? 11.684) - D.centerZ - 0.004;
+  const hubTop = ((params.cockUndersideZ ?? 7.48) - D.centerZ) / TOURBILLON_SCALE - 0.004;
   const fixedWheel = named('tourbillon:fixedWheel1', createFixedWheelGeometry(hubTop), mats.wheel);
-  fixedWheel.position.z = D.centerZ;
+  fixedWheel.position.z = centerZ;
   group.add(fixedWheel);
 
   // ── 바깥 케이지 ──────────────────────────────────────────────────────
   const outerCage = new THREE.Group();
-  outerCage.position.z = D.centerZ;
+  outerCage.position.z = centerZ;
   group.add(outerCage);
   const crossGeometry = createOuterCrossGeometry();
   const frontCross = named('tourbillon:outerCross', crossGeometry, mats.cage);
@@ -548,12 +584,12 @@ export function createTourbillon(params: TourbillonParams): TourbillonHandle {
   );
   const balanceSites: CageSites = { parent: escapement.balance, screws: balanceTimingScrews(), jewels: [], pillars: [] };
 
-  const update = (outerAngle: number): void => {
+  const update = (outerAngle: number, beat?: number): void => {
     const a = tourbillonAngles(outerAngle);
     outerCage.rotation.z = a.outer;
     middleCage.rotation.z = a.middle;
     innerCage.rotation.z = a.inner;
-    escapement.update(a.beat);
+    escapement.update(beat ?? a.beat);
   };
   update(0);
 

@@ -555,6 +555,11 @@ export const COLUMN_BEAK_R = 2.6;
 
 /** 공통 모듈(mm). 잇수 × M / 2 = 피치 반지름. */
 export const CHRONO_MODULE = 0.5;
+/**
+ * 구동 휠(30)–전달 피니언(10) 단의 모듈(mm). 4번 축이 투르비용 창 옆(축에서 13.6)에 서 있어, 구동 휠 이끝(반지름 4.0)이
+ * 뒤 다이얼 개구부(반지름 8.7) 안으로 들어오지 않게 다른 단의 절반으로 잡았다.
+ */
+export const CHRONO_DRIVE_MODULE = 0.25;
 
 /**
  * 잇수.
@@ -602,19 +607,45 @@ function angleBetween(from: THREE.Vector2, to: THREE.Vector2): number {
 }
 
 /** 두 기어의 축간거리 = 피치 반지름 합. */
-function centerDistance(z1: number, z2: number): number {
-  return ((z1 + z2) * CHRONO_MODULE) / 2;
+function centerDistance(z1: number, z2: number, module: number = CHRONO_MODULE): number {
+  return ((z1 + z2) * module) / 2;
+}
+
+/** 두 축 a·b에서 각각 da·db 떨어진 점(두 원의 교점) 가운데 a → b의 왼쪽 것. */
+function meshPoint(a: THREE.Vector2, da: number, b: THREE.Vector2, db: number): THREE.Vector2 {
+  const d = a.distanceTo(b);
+  const along = (da * da - db * db + d * d) / (2 * d);
+  const off = Math.sqrt(da * da - along * along);
+  const u = b.clone().sub(a).divideScalar(d);
+  return new THREE.Vector2(a.x + along * u.x - off * u.y, a.y + along * u.y + off * u.x);
 }
 
 /** assembly.ts의 4번 휠 아버. 크로노 구동 휠이 여기에 동축으로 얹힌다. */
-const P_FOURTH = new THREE.Vector2(13.99, -15.6);
+const P_FOURTH = new THREE.Vector2(10.88, -11.84);
+/**
+ * 4번 휠 아버 밑 끝 보석(트레인 브릿지 자유면)의 뒷면 바로 밑(mm). 구동 휠의 축은 그 피벗을 보석 너머로 늘인
+ * 연장 피벗이라 여기서 시작해 뒤 플레이트의 보석까지 간다.
+ */
+const FOURTH_PIVOT_Z = -10.72;
+/** 트레인 브릿지 자유면(뒤쪽, z −10.588)에 박는 반지름 1 보석의 중심 z(mm). 전달 휠 1·2의 위 끝이 여기 앉는다. */
+const TRAIN_BRIDGE_SEAT_Z = -10.488;
+/** 연장 피벗의 보석 반지름(mm). 몸통(× 0.42)이 가늘어 바로 옆 전달 휠 1의 16날 휠 이끝과 떨어진다. */
+const DRIVE_PIVOT_JEWEL_RADIUS = 0.45;
 /** 크로노 센터 아버. 뒤 플레이트 컷아웃(0,8,r13) 안이라 뒤에서 기구가 그대로 보인다. */
 const P_CHRONO = new THREE.Vector2(0, 16);
 
-// 전달 트레인: 4번 휠 아버에서 크로노 브릿지 아래까지 자유 구역을 따라 4마디로 올라간다.
-const P_TRANS_A = polar(P_FOURTH, centerDistance(CHRONO_TEETH.driveWheel, CHRONO_TEETH.transmissionPinion), 160);
-const P_TRANS_C = polar(P_TRANS_A, centerDistance(CHRONO_TEETH.transmission, CHRONO_TEETH.transmission), 150);
-const P_TRANS_D = polar(P_TRANS_C, centerDistance(CHRONO_TEETH.transmission, CHRONO_TEETH.transmission), 120);
+// 전달 트레인: 4번 휠 아버에서 크로노 브릿지 아래까지 4마디로 올라간다. 전달 휠 3과 클러치 구동 휠은
+// 4번 축을 옮기기(Q8b) 전의 자리를 지키고, 전달 휠 1·2가 새 4번 축에서 거기까지 두 마디로 잇는다 —
+// 둘 다 투르비용 축에서 13.4 넘게 떨어져 이끝(반지름 4.5)이 뒤 다이얼 개구부(반지름 8.7) 밖에 머물고,
+// 전달 휠 2의 뒤 플레이트 보석 자리는 컷아웃(0,8,r13)의 앵글라주 끝에서 0.28 떨어진다.
+const P_TRANS_D = new THREE.Vector2(-6.3351, -1.2516);
+const P_TRANS_A = polar(
+  P_FOURTH, centerDistance(CHRONO_TEETH.driveWheel, CHRONO_TEETH.transmissionPinion, CHRONO_DRIVE_MODULE), 133,
+);
+const P_TRANS_C = meshPoint(
+  P_TRANS_A, centerDistance(CHRONO_TEETH.transmission, CHRONO_TEETH.transmission),
+  P_TRANS_D, centerDistance(CHRONO_TEETH.transmission, CHRONO_TEETH.transmission),
+);
 const P_DRIVING = polar(P_TRANS_D, centerDistance(CHRONO_TEETH.transmission, CHRONO_TEETH.drivingWheel), 80);
 
 /** 클러치 캐리어 팔 길이 = 구동 휠 ↔ 클러치 휠 축간거리. */
@@ -752,9 +783,11 @@ function rackSectorGeometry(
   return createFlatPartGeometry(shape, thickness, { bore });
 }
 
-function makeGear(teeth: number, thickness: number, mat: THREE.Material, bore = 0, spokes = 0): THREE.Mesh {
+function makeGear(
+  teeth: number, thickness: number, mat: THREE.Material, bore = 0, spokes = 0, module: number = CHRONO_MODULE,
+): THREE.Mesh {
   return new THREE.Mesh(createGearGeometry({
-    module: CHRONO_MODULE, teeth, thickness, boreRadius: bore, spokes,
+    module, teeth, thickness, boreRadius: bore, spokes,
   }), mat);
 }
 
@@ -905,15 +938,17 @@ export function buildChronographWorks(mats: WatchMaterials): ChronographHandle {
   };
 
   // ── 전달 트레인 (4번 휠 → 3배 증속 → 크로노 층) ─────────────────────────
-  const driveWheel = makeGear(T.driveWheel, CHRONO_THICKNESS, mats.wheel, bore, 4);
+  const driveWheel = makeGear(
+    T.driveWheel, CHRONO_THICKNESS, mats.wheel, arborBore({ r: DRIVE_PIVOT_JEWEL_RADIUS }), 4, CHRONO_DRIVE_MODULE,
+  );
   driveWheel.position.set(P.fourthArbor.x, P.fourthArbor.y, S.s5);
   group.add(driveWheel);
   add('chronoDriveWheel', driveWheel, '크로노 구동 휠',
-    '4번 휠 아버에 동축으로 얹힌 30날 휠이다. 시간당 20회전인 초 트레인을 10날 전달 피니언으로 3배 증속해 크로노 센터 휠의 1분/회전을 만든다.',
+    '4번 휠 아버의 뒤쪽 피벗을 트레인 브릿지 너머로 늘인 연장 피벗에 얹힌 30날 휠이다. 시간당 20회전인 초 트레인을 10날 전달 피니언으로 3배 증속해 크로노 센터 휠의 1분/회전을 만든다.',
     [8, -10, -14]);
 
   const transmissionA = new THREE.Group();
-  const transPinion = makeGear(T.transmissionPinion, CHRONO_THICKNESS, mats.pinion, bore);
+  const transPinion = makeGear(T.transmissionPinion, CHRONO_THICKNESS, mats.pinion, bore, 0, CHRONO_DRIVE_MODULE);
   const transUpper = makeGear(T.transmission, CHRONO_THICKNESS, mats.wheel, bore);
   transUpper.position.z = S.s6 - S.s5;
   const transArbor = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, S.s5 - S.s6, 8), mats.pinion);
@@ -1146,11 +1181,21 @@ export function buildChronographWorks(mats: WatchMaterials): ChronographHandle {
     [-8, 8, -18]);
 
   const hardware: HardwareSpec[] = [
-    // 회전 아버 11개(전달 트레인 4 + 클러치·크로노 센터·분/시 카운터·역행 랙 2)와 상하 보석.
+    // 구동 휠의 연장 피벗: 4번 휠 보석 바로 밑에서 뒤 플레이트의 보석까지. 위 끝은 4번 휠 아버로 이어져 보석이 없다.
+    {
+      kind: 'arbor', owner: 'chronoDriveWheel', x: P.fourthArbor.x, y: P.fourthArbor.y,
+      zTop: FOURTH_PIVOT_Z, zBottom: S.s6 - CHRONO_THICKNESS, r: DRIVE_PIVOT_JEWEL_RADIUS,
+      top: false, bottom: { mount: 'backPlate' },
+    },
+    // 전달 휠 1·2: 위 끝은 트레인 브릿지 자유면에, 밑 끝은 뒤 플레이트에 박힌 보석에 앉는다.
+    ...arborJewels(
+      { chronoTransmissionA: P.transmissionA, chronoTransmissionC: P.transmissionC },
+      TRAIN_BRIDGE_SEAT_Z, S.s6 - CHRONO_THICKNESS,
+    ).map((a): HardwareSpec => ({ ...a, top: { mount: 'trainBridge' }, bottom: { mount: 'backPlate' } })),
+    // 회전 아버 8개(전달 휠 3 + 클러치·크로노 센터·분/시 카운터·역행 랙 2)와 상하 보석.
     ...arborJewels(
       {
-        chronoDriveWheel: P.fourthArbor, chronoTransmissionA: P.transmissionA,
-        chronoTransmissionC: P.transmissionC, chronoTransmissionD: P.transmissionD,
+        chronoTransmissionD: P.transmissionD,
         chronoDrivingWheel: P.drivingArbor, chronoClutchWheel: P.clutchWheel,
         chronoCenterWheel: P.chronoCenter, chronoMinuteStar: P.minuteCounter, chronoHourStar: P.hourCounter,
         chronoMainRack: P.mainRack, chronoSplitRack: P.splitRack,

@@ -185,7 +185,8 @@ describe('AlarmMechanismDriver — 트리거 시각 기준 순수 함수', () =>
 describe('배치·조립', () => {
   const hub = new THREE.Vector2(0, 0);
   const HUB_RADIUS = 8.75;
-  const tourbillon = new THREE.Vector2(0, -19);
+  // Q8b: 투르비용 축이 (0,-19)에서 (0,-20)으로 옮겨졌다.
+  const tourbillon = new THREE.Vector2(0, -20);
   const TOURBILLON_BUFFER = 5;
   const MOVEMENT_SAFE_RADIUS = 34;
 

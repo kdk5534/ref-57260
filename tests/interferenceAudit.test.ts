@@ -212,11 +212,12 @@ describe('기준선 래칫', () => {
 });
 
 describe('무브먼트 물리 부품', () => {
-  it('감사 단위가 partCount.test와 같은 831개이고 id가 모두 다르다', () => {
+  // Q8b: 브릿지 3개와 그 나사 6개가 더해지고 샤통 나사 3개·보석 1개가 빠져 831 → 836이다(내역은 partCount.test).
+  it('감사 단위가 partCount.test와 같은 836개이고 id가 모두 다르다', () => {
     const movement = createMovement(createMaterials());
     const solids = collectSolids(movement);
-    expect(solids).toHaveLength(831);
-    expect(new Set(solids.map((s) => s.id)).size).toBe(831);
+    expect(solids).toHaveLength(836);
+    expect(new Set(solids.map((s) => s.id)).size).toBe(836);
     expect(PENETRATION_TOLERANCE).toBe(0.01);
   });
 });

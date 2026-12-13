@@ -587,8 +587,9 @@ describe('무브먼트의 하드웨어 배치', () => {
     const raycaster = new THREE.Raycaster();
     const offenders: string[] = [];
     const screws = hardware.items.filter((i) => i.screwSize === 'plate' || i.screwSize === 'bridge');
-    // 플레이트 16 + 브릿지 16 + 고정 크라운 휠을 투르비용 코크에 매다는 브릿지 나사 2
-    expect(screws.length).toBe(16 + 16 + 2);
+    // 플레이트 16 + 브릿지 22 + 고정 크라운 휠을 투르비용 코크에 매다는 브릿지 나사 2
+    // Q8b: 센터 휠 브릿지 2·알람 브릿지 2·투르비용 뒤 코크 2가 더해져 브릿지 나사가 16 → 22다.
+    expect(screws.length).toBe(16 + 22 + 2);
     for (const item of screws) {
       const dims = SCREW_SIZES[item.screwSize!];
       const axis = instanceAxis(item);
@@ -628,9 +629,12 @@ describe('무브먼트의 하드웨어 배치', () => {
     const raycaster = new THREE.Raycaster();
     const offenders: string[] = [];
     const seated = hardware.items.filter((i) => i.kind === 'jewel' && i.mount !== i.owner);
-    // 트레인 브릿지 4(센터·3번·4번·투르비용 피니언) + 배럴 브릿지 6(배럴 2·표시 휠 3·문 디스크 1) + 타격 브릿지 1
-    // + 크로노그래프 브릿지 3 + 투르비용 코크 1(케이지 앞 피벗)
-    expect(seated.length).toBe(15);
+    // 트레인 브릿지 5(센터·3번·4번 아래 끝, 크로노 전달 휠 A·C 위 끝) + 센터 휠 브릿지 2(센터·3번 위 끝)
+    // + 투르비용 코크 2(4번 위 끝·케이지 앞 피벗) + 투르비용 뒤 코크 1(케이지 뒤 피벗) + 배럴 브릿지 6(배럴 2·표시 휠 3·문 디스크 1)
+    // + 타격 브릿지 1 + 알람 브릿지 1 + 크로노그래프 브릿지 3 + 뒤 플레이트 3(크로노 구동 휠·전달 휠 A·C 아래 끝)
+    // Q8b: 고잉 트레인을 다시 놓으며 받침 없이 떠 있던 끝(센터·3번·4번 위, 케이지 뒤, 알람 배럴, 크로노 전달 축)에
+    // 브릿지·코크·플레이트 자리를 줘 15 → 24다.
+    expect(seated.length).toBe(24);
     for (const item of seated) {
       const c = instancePosition(item);
       const r = item.diameter / 2;
@@ -798,8 +802,9 @@ describe('무브먼트의 하드웨어 배치', () => {
     expect(mountOf('thirdWheel', (z) => z < -9)).toEqual(['chaton:trainBridge', 'jewel:trainBridge']);
     expect(mountOf('fourthWheel', (z) => z < -9)).toEqual(['chaton:trainBridge', 'jewel:trainBridge']);
     // 배럴에는 아버 보스에 래칫 휠을 고정하는 래칫 나사(owner·mount 모두 배럴)도 딸려 있다.
+    // Q8b: 배럴 샤통은 브릿지 윗면 아래로 0.2mm 묻은 압입 샤통이라 샤통 나사가 없다(파워리저브 캐리어가 그 위를 지난다).
     expect(new Set(mountOf('barrelA', () => true))).toEqual(
-      new Set(['chaton:barrelBridge', 'jewel:barrelBridge', 'screw:barrelBridge', 'screw:barrelA']),
+      new Set(['chaton:barrelBridge', 'jewel:barrelBridge', 'screw:barrelA']),
     );
     expect(new Set(mountOf('strikingBarrel', () => true))).toEqual(
       new Set(['chaton:strikingBridge', 'jewel:strikingBridge', 'screw:strikingBridge', 'screw:strikingBarrel']),
@@ -809,8 +814,10 @@ describe('무브먼트의 하드웨어 배치', () => {
     expect(mountOf('moonDisc', (z) => z < 10.5)).toEqual(['jewel:barrelBridge']);
     // 컬럼 휠: 브릿지 쪽 보석 1 + 밑에서 받치는 숄더 나사 1(owner·mount 모두 컬럼 휠).
     expect(mountOf('columnWheel0', () => true)).toEqual(['jewel:chronoBridge', 'screw:columnWheel0']);
-    // 받쳐 줄 면이 없는 끝(센터 휠 위 끝)은 owner를 따른다.
-    expect(mountOf('centerWheel', (z) => z > 0)).toEqual(['chaton:centerWheel', 'jewel:centerWheel']);
+    // Q8b: 센터 휠 위 끝은 센터 휠 브릿지가 받친다(전에는 받쳐 줄 면이 없어 owner를 따랐다).
+    expect(mountOf('centerWheel', (z) => z > 0)).toEqual([
+      'chaton:centerBridge', 'jewel:centerBridge', 'screw:centerBridge', 'screw:centerBridge', 'screw:centerBridge',
+    ]);
   });
 
   it('분해 뷰에서 인스턴스가 박힌 부품을 따라 움직이고 0으로 돌아오면 제자리로 온다', () => {
@@ -838,8 +845,9 @@ describe('무브먼트의 하드웨어 배치', () => {
     const screw = hardware.items.find((i) => i.screwSize === 'bridge' && i.owner.id === 'barrelBridge')!;
     expect(hardwareName(screw)).toBe('브릿지 나사 — 배럴 브릿지 고정');
     expect(hardwareDescription(screw)).toContain('머리 지름 1.6mm');
-    const chatonScrew = hardware.items.find((i) => i.screwSize === 'chaton' && i.owner.id === 'barrelA')!;
-    expect(hardwareName(chatonScrew)).toBe('샤통 나사 — 무브먼트 배럴 1 샤통 고정');
+    // Q8b: 배럴 샤통이 나사 없는 압입 샤통이 돼, 샤통 나사가 남아 있는 타격 배럴로 본다.
+    const chatonScrew = hardware.items.find((i) => i.screwSize === 'chaton' && i.owner.id === 'strikingBarrel')!;
+    expect(hardwareName(chatonScrew)).toBe('샤통 나사 — 타격 배럴 샤통 고정');
     // 다른 부품에 박힌 보석은 어디에 박혔는지 설명에 밝힌다.
     const seated = hardware.items.find((i) => i.kind === 'jewel' && i.owner.id === 'barrelA')!;
     expect(hardwareName(seated)).toBe('보석 — 무브먼트 배럴 1 피벗 받침');

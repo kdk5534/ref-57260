@@ -233,7 +233,7 @@ const GONG_START = 0.35;
  * 나사 자리(그룹 로컬 좌표, 블록 윗면 위의 점)를 blockScrews로 돌려준다.
  */
 export function createGongs(
-  count: number, baseRadius: number, mat: THREE.Material, tubeSegments = 120,
+  count: number, baseRadius: number, mat: THREE.Material, tubeSegments = 120, spans: readonly number[] = [],
 ): { group: THREE.Group; gongs: THREE.Mesh[]; blockScrews: Array<{ x: number; y: number; z: number }> } {
   const group = new THREE.Group();
   const gongs: THREE.Mesh[] = [];
@@ -243,7 +243,7 @@ export function createGongs(
   const zOf = (i: number): number => i * baseRadius * 0.018;
   for (let i = 0; i < count; i++) {
     const b = new SolidBuilder();
-    pushArcWire(b, radiusOf(i), GONG_START, GONG_START + Math.PI * 2 * 0.89, wireRadius, tubeSegments, radial);
+    pushArcWire(b, radiusOf(i), GONG_START, GONG_START + Math.PI * 2 * (spans[i] ?? 0.89), wireRadius, tubeSegments, radial);
     const mesh = new THREE.Mesh(b.build(), mat);
     mesh.position.z = zOf(i);
     group.add(mesh);

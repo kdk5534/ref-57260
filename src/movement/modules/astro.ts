@@ -641,15 +641,17 @@ export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWor
   };
 
   // ── 센터 아버 연장 + 구동 피니언 ────────────────────────────────────────
-  const arborLen = 14.8;
+  // 센터 휠 아버의 뒤쪽 피벗(트레인 브릿지 보석, 샤통 뒷면 z −10.8) 바로 밑에서 시작해 천문 층(z −15)까지 내려간다.
+  const arborTop = -10.9;
+  const arborLen = 4.1;
   const centerArbor = new THREE.Mesh(
     new THREE.CylinderGeometry(0.5, 0.5, arborLen, 12), mats.pinion,
   );
   centerArbor.rotation.x = Math.PI / 2;
-  centerArbor.position.set(0, 0, -0.2 - arborLen / 2);
+  centerArbor.position.set(0, 0, arborTop - arborLen / 2);
   group.add(centerArbor);
   add('astroCenterArbor', centerArbor, '천문 전달 아버',
-    '센터 휠 아버를 뒤 플레이트 너머까지 늘린 전달축이다. 1시간 1회전을 뒷면 천문 층으로 그대로 옮긴다.',
+    '센터 휠 아버의 뒤쪽 피벗을 트레인 브릿지 너머로 늘린 전달축이다. 1시간 1회전을 뒷면 천문 층으로 그대로 옮긴다.',
     [0, 0, -22]);
 
   const centerPinion = makeGear(T.centerPinion, M, th, mats.pinion, { bore });

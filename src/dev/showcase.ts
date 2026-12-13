@@ -111,10 +111,10 @@ export function buildShowcase(handle: SceneHandle, variant?: string | null): voi
   barrel.group.position.set(-20, 30, 0);
   scene.add(barrel.group);
 
-  // 3) 3축 투르비용 (실치수는 반지름 6.5mm다 — 여기서는 1.8배로 키워 구 중심을 z = 0에 둔다)
+  // 3) 3축 투르비용 (조립체 로컬 반지름은 6.5mm다 — 여기서는 1.8배로 키워 구 중심을 z = 0에 둔다)
   const tourbillon = createTourbillon({ materials: mats });
   tourbillon.group.scale.setScalar(1.8);
-  tourbillon.group.position.set(20, 30, -8.1);
+  tourbillon.group.position.set(20, 30, 6.05);
   scene.add(tourbillon.group);
   // 케이지의 나사·보석·필러는 조립과 같은 레지스트리로 놓는다(부품 목록은 케이지 하나).
   const cageHardware = new HardwareRegistry(mats);

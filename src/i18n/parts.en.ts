@@ -61,11 +61,11 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   fourthWheel: {
     name: 'Fourth wheel',
-    description: 'A 24-tooth wheel coaxial with the fourth pinion. It turns 20 times per hour, feeding into the tourbillon pinion.',
+    description: 'A 24-tooth wheel coaxial with the fourth pinion. Its long arbor rises to the front of the tourbillon cage, where it turns 20 times per hour and drives the tourbillon pinion.',
   },
   tourbillonPinion: {
     name: 'Tourbillon pinion',
-    description: 'The final 8-tooth pinion of the train. It turns exactly once per minute, and its arbor plugs into the rear pole of the outer cage so the cage turns with it.',
+    description: 'The final 8-tooth pinion of the train. It turns exactly once per minute, fitted on the arbor plugged into the front pole of the outer cage so the cage turns with it.',
   },
   barrelBridge: {
     name: 'Barrel bridge',
@@ -73,11 +73,19 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   trainBridge: {
     name: 'Train bridge',
-    description: 'A bridge that holds the rear pivots of the center, third, and fourth wheels and the tourbillon pinion together. Four jewels are set into it.',
+    description: 'A bridge that holds the rear pivots of the center, third, and fourth wheels together. Three jewels are set into it.',
   },
   tourbillonCock: {
     name: 'Tourbillon bridge',
-    description: 'A cock whose jewel carries the front pivot of the triple-axis tourbillon cage. The fixed crown wheel that turns the middle cage hangs from its underside.',
+    description: 'A bridge whose jewels carry the front pivot of the triple-axis tourbillon cage and the front pivot of the fourth wheel. The fixed crown wheel that turns the middle cage hangs from its underside.',
+  },
+  tourbillonRearCock: {
+    name: 'Tourbillon rear cock',
+    description: 'A slender cock spanning the tourbillon window of the back plate; its jewel carries the rear pivot of the cage. Its two feet are screwed to the outer face of the plate.',
+  },
+  centerBridge: {
+    name: 'Center wheel bridge',
+    description: 'A bridge that holds the front pivots of the center wheel and the third wheel. It sits between the two barrel drums, just above the great wheels.',
   },
   strikingBridge: {
     name: 'Striking bridge',
@@ -86,6 +94,10 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   chronoBridge: {
     name: 'Chronograph bridge',
     description: 'A bridge holding the three column wheels and the rattrapante lever. It distributes the operating actions of the double retrograde chronograph.',
+  },
+  alarmBridge: {
+    name: 'Alarm bridge',
+    description: 'A bridge whose jewel carries the upper end of the alarm barrel arbor and from which the alarm barrel click hangs. Its two feet, outside the drum, are screwed down.',
   },
   dateWheel: {
     name: 'Date wheel',
@@ -113,7 +125,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   tourbillonFixedWheel: {
     name: 'Fixed crown wheel',
-    description: 'A 32-tooth crown wheel hung from the underside of the tourbillon cock; it does not turn. As the outer cage rotates, the 16-leaf pinion of the middle cage rolls on it and turns the middle cage once every 30 s (the 30 s figure is an assumption).',
+    description: 'A 32-tooth crown wheel hung from the underside of the tourbillon bridge; it does not turn. As the outer cage rotates, the 16-leaf pinion of the middle cage rolls on it and turns the middle cage once every 30 s (the 30 s figure is an assumption).',
   },
   tourbillonMiddleCage: {
     name: 'Tourbillon middle cage',
@@ -519,7 +531,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   // ── src/movement/modules/chronograph.ts ───────────────────────────────
   chronoDriveWheel: {
     name: 'Chronograph drive wheel',
-    description: 'A 30-tooth wheel mounted coaxially on the fourth wheel arbor. It steps up the 20-rpm-per-hour seconds train 3x through a 10-tooth transfer pinion to give the chronograph center wheel one revolution per minute.',
+    description: 'A 30-tooth wheel carried on the rear pivot of the fourth wheel arbor, extended beyond the train bridge. It steps up the 20-rpm-per-hour seconds train 3x through a 10-tooth transfer pinion to give the chronograph center wheel one revolution per minute.',
   },
   chronoTransmissionA: {
     name: 'Chronograph transmission wheel 1',
@@ -633,7 +645,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   // ── src/movement/modules/astro.ts ─────────────────────────────────────
   astroCenterArbor: {
     name: 'Astronomical transfer arbor',
-    description: "Extends the center wheel's arbor past the back plate. Carries the one-revolution-per-hour drive straight through to the back astronomical layer.",
+    description: "Extends the rear pivot of the center wheel's arbor beyond the train bridge. Carries the one-revolution-per-hour drive straight through to the back astronomical layer.",
   },
   astroCenterPinion: {
     name: 'Astronomical drive pinion',

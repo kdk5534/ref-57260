@@ -8,7 +8,7 @@ import {
   createOuterCrossGeometry, createCageBridgeGeometry, createFixedWheelGeometry, createSecondFixedWheelGeometry,
   createMiddlePinionGeometry, createInnerPinionGeometry, createMiddleCageGeometry, createFixedFourthGeometry,
   createInnerFrameGeometry, createEscapementBridgeGeometry, createTourbillon, tourbillonAngles,
-  TOURBILLON_GEARING, TOURBILLON_DIMENSIONS,
+  TOURBILLON_GEARING, TOURBILLON_DIMENSIONS, TOURBILLON_SCALE,
 } from '../src/geometry/tourbillon';
 import {
   createEscapeWheelGeometry, createEscapeArborGeometry, createPalletForkGeometry, createPalletStoneGeometry,
@@ -169,8 +169,8 @@ describe('축별 구동 — 잇수 비에서 나오는 주기와 구름 조건',
       const again = [t.escapement.balance.rotation.z, t.escapement.palletFork.rotation.z, t.escapement.escapeWheel.rotation.z];
       for (let k = 0; k < 3; k++) expect(wrap(again[k] - pose[k])).toBeCloseTo(0, 6);
     }
-    // update는 회전만 쓴다(분해 뷰가 position을 쓴다).
-    expect(t.outerCage.position.toArray()).toEqual([0, 0, TOURBILLON_DIMENSIONS.centerZ]);
+    // update는 회전만 쓴다(분해 뷰가 position을 쓴다). Q8b: 그룹이 TOURBILLON_SCALE로 커져 있어, 그룹 안 좌표는 월드 높이를 배율로 나눈 값이다.
+    expect(t.outerCage.position.toArray()).toEqual([0, 0, TOURBILLON_DIMENSIONS.centerZ / TOURBILLON_SCALE]);
     expect(t.middleCage.position.length()).toBe(0);
     expect(t.innerCage.position.length()).toBe(0);
   });
@@ -220,7 +220,8 @@ describe('축별 구동 — 잇수 비에서 나오는 주기와 구름 조건',
       // 중간 케이지 피니언 ↔ 무브먼트에 고정된 크라운 휠 1. 피치점은 바깥 케이지의 +X 쪽, 피니언 피치 반지름만큼 앞(+Z)이다.
       const r1 = (D.middlePinionEnd * G.middlePinion) / G.fixedWheel1;
       t.update(phi);
-      const p1 = new THREE.Vector3(D.middlePinionEnd * Math.cos(phi), D.middlePinionEnd * Math.sin(phi), D.centerZ + r1);
+      // Q8b: 피치점은 그룹 안 좌표로 준다 — 구 중심의 그룹 안 높이는 centerZ / TOURBILLON_SCALE이다.
+      const p1 = new THREE.Vector3(D.middlePinionEnd * Math.cos(phi), D.middlePinionEnd * Math.sin(phi), D.centerZ / TOURBILLON_SCALE + r1);
       expect(slip(find('tourbillon:middlePinion'), t.group, p1, phi)).toBeLessThan(1e-2);
       // 안쪽 케이지 피니언 ↔ 바깥 케이지에 고정된 크라운 휠 2. 피치점은 안쪽 축 위 innerPinionEnd에서 바깥 케이지의 +X로 피치 반지름만큼.
       const r2 = (D.innerPinionEnd * G.innerPinion) / G.fixedWheel2;
@@ -591,7 +592,8 @@ describe('간섭 — 케이지를 한 바퀴 돌려도 서로, 둘레 부품과 
 
     const swept = new SweepGrid();
     const outerMeshes = meshesUnder(t.outerCage, middleMount);
-    const centre = new THREE.Vector3(0, 0, D.centerZ);
+    // Q8b: 격자는 그룹 안 좌표(케이지 실치수)로 잰다. 구 중심의 그룹 안 높이는 centerZ / TOURBILLON_SCALE이다.
+    const centre = new THREE.Vector3(0, 0, D.centerZ / TOURBILLON_SCALE);
     let zMin = Infinity;
     let zMax = -Infinity;
     for (const mesh of outerMeshes) {
@@ -610,9 +612,9 @@ describe('간섭 — 케이지를 한 바퀴 돌려도 서로, 둘레 부품과 
     );
     const world = meshesUnder(movement.group, t.outerCage);
     expect(clashes(swept, world, t.group, centre, allowed)).toEqual([]);
-    // 앞뒤 플레이트의 안쪽 면(z = ±14 ∓ 0.8) 사이.
-    expect(zMin).toBeGreaterThan(-13.2);
-    expect(zMax).toBeLessThan(13.2);
+    // 앞뒤 플레이트의 안쪽 면(z = ±14 ∓ 0.8) 사이. zMin·zMax는 그룹 안 좌표라 배율을 곱해 월드 높이로 본다.
+    expect(zMin * TOURBILLON_SCALE).toBeGreaterThan(-13.2);
+    expect(zMax * TOURBILLON_SCALE).toBeLessThan(13.2);
   });
 
   it('고정 크라운 휠은 코크·고정 나사 말고는 어떤 부품과도 겹치지 않는다', () => {

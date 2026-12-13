@@ -12,7 +12,7 @@ import {
   heartCamProfile, heartResetDelta, heartResetAngle, wrapPi,
   chronoWheelAngle, splitWheelAngle, counterProgress, counterAngle, nearestBehind,
   elapsedToWheelAngle, rackAngle,
-  CHRONO_IDS, CHRONO_POS, CHRONO_TEETH, CHRONO_MODULE, CHRONO_SLICE, CHRONO_RADIUS,
+  CHRONO_IDS, CHRONO_POS, CHRONO_TEETH, CHRONO_MODULE, CHRONO_DRIVE_MODULE, CHRONO_SLICE, CHRONO_RADIUS,
   CLUTCH_ANGLES, BRAKE_ANGLES, CLAMP_ANGLES, ISOLATOR_ANGLES,
   CLUTCH_ENGAGED, CLUTCH_DISENGAGED, BRAKE_ON, BRAKE_OFF, CLAMP_OPEN, CLAMP_CLOSED,
   HEART_MIN_R, HEART_MAX_R, RACK_SWEEP, RESET_SECONDS, CATCH_UP_SECONDS, LEVER_SECONDS,
@@ -378,7 +378,9 @@ describe('기구 배치·물림', () => {
   };
 
   it('전달 트레인 축간거리가 피치 반지름 합과 일치한다', () => {
-    meshDistance(P.fourthArbor, P.transmissionA, T.driveWheel, T.transmissionPinion);
+    // Q8b: 4번 축을 옮기며 첫 마디(구동 휠 ↔ 전달 휠 1 피니언)만 모듈을 0.5 → 0.25로 줄였다(축간거리 10 → 5, 잇수는 그대로).
+    expect(P.fourthArbor.distanceTo(P.transmissionA))
+      .toBeCloseTo(((T.driveWheel + T.transmissionPinion) * CHRONO_DRIVE_MODULE) / 2, 9);
     meshDistance(P.transmissionA, P.transmissionC, T.transmission, T.transmission);
     meshDistance(P.transmissionC, P.transmissionD, T.transmission, T.transmission);
     meshDistance(P.transmissionD, P.drivingArbor, T.transmission, T.drivingWheel);
@@ -479,7 +481,8 @@ describe('조립·그래프 통합', () => {
     // 인스턴스 하드웨어 레지스트리로 옮겨 가 226이 됐다. Q5에서 투르비용 부품 7개(고정 크라운 휠, 중간·안쪽 케이지,
     // 밸런스 휠, 헤어스프링, 이스케이프 휠, 팔레트 포크)가 더해져 233이다. Q6에서 케이스 외장 부품 9개(크라운 튜브, 모노푸셔, 크라운 위치 창 지시판, 라트라팡트 푸셔, 리피터 밴드 슬라이드, 셀렉터 3개, 알람 크라운)가 더해져 242다.
     // Q7에서 다이얼 부품 37개(앞·뒤 다이얼 판, 챕터 링, 어플라이드 로마 숫자, 세계시 디스크, 별자리 디스크, 바늘 31개)가 더해져 279다.
-    expect(movement.parts).toHaveLength(279);
+    // Q8b에서 브릿지 3개(센터 휠 브릿지, 알람 브릿지, 투르비용 뒤 코크)가 더해져 282다.
+    expect(movement.parts).toHaveLength(282);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
     for (const id of ['chronoCenterWheel', 'chronoSecondsHeartCam', 'chronoClutchWheel',

@@ -104,8 +104,8 @@ export const ESCAPEMENT_LEVELS = {
   rimTop: -0.45,
   /** 이스케이프 피니언(아래 프레임 밑, 고정 4번 휠과 같은 높이). */
   pinionCenter: -3.265,
-  /** 밸런스 스태프 양 끝(피벗 끝). */
-  staffEnd: 2.52,
+  /** 밸런스 스태프 양 끝(피벗 끝). 충격 방지 장치의 캡 주얼(±2.5에 놓인 반지름 0.2 구) 밑 극에 틈 0.01로 닿는다. */
+  staffEnd: 2.29,
 } as const;
 
 const BALANCE_RADIUS = 2.6;
@@ -371,12 +371,22 @@ export function createImpulseJewelGeometry(): THREE.BufferGeometry {
   return plate(pts.map(([x, y]) => toCage(x, y)), [], L.forkBottom, L.tableBottom + 0.07, 0.008);
 }
 
-/** 콜릿: 스태프에 끼워 헤어스프링 안쪽 끝을 무는 링. 원점이 축이고 z는 케이지 좌표 그대로다. */
+/**
+ * 콜릿: 스태프에 끼우는 통과 그 밑의 턱. 헤어스프링 안쪽 끝이 통 바깥(틈 0.02)에서 턱 위(틈 0.01)에 얹혀 물린다 —
+ * 리본이 숨 쉬며 3.5% 조여도 통에 닿지 않는다. 원점이 축이고 z는 케이지 좌표 그대로다.
+ */
 export function createColletGeometry(): THREE.BufferGeometry {
-  const z0 = hairspringPoint(0).z - 0.09;
-  const z1 = z0 + 0.18;
-  const ro = HAIRSPRING.colletRadius - HAIRSPRING.thickness / 2;
-  return revolved([[0.11, z0], [ro, z0], [ro, z1], [0.11, z1], [0.11, z0]], ro);
+  const H = HAIRSPRING;
+  const end = hairspringPoint(0);
+  // 안쪽 끝에서 리본 단면이 차지하는 반지름 방향 반폭과 축 방향 반높이(넓은 면이 구면에 누워 있다).
+  const tilt = Math.asin(H.colletRadius / H.radius);
+  const halfRadial = (H.width / 2) * Math.cos(tilt) + (H.thickness / 2) * Math.sin(tilt);
+  const halfAxial = (H.width / 2) * Math.sin(tilt) + (H.thickness / 2) * Math.cos(tilt);
+  const hub = (H.colletRadius - halfRadial) * 0.965 - 0.012;
+  const ledge = H.colletRadius + halfRadial + 0.03;
+  const z0 = end.z - 0.09;
+  const zLedge = end.z - halfAxial - 0.01;
+  return revolved([[0.11, z0], [ledge, z0], [ledge, zLedge], [hub, zLedge], [hub, z0 + 0.18], [0.11, z0 + 0.18], [0.11, z0]], ledge);
 }
 
 /** 헤어스프링 중심선의 점(케이지 좌표). s = 0이 콜릿 쪽 끝, 1이 스터드 쪽 끝이다. */
@@ -447,17 +457,29 @@ export function createHairspringGeometry(segments: number): THREE.BufferGeometry
   return b.build();
 }
 
-/** 스터드: 위 프레임에서 내려와 헤어스프링 바깥 끝을 무는 블록. z는 케이지 좌표 그대로다. */
+/**
+ * 스터드: 위 프레임에서 내려와 헤어스프링 바깥 끝을 무는 블록. 리본이 들어오는 쪽으로 홈이 나 있고 리본 끝이
+ * 그 홈 안에 든다(홈 폭은 리본 단면에 숨 쉬는 폭 ±3.5%와 틈을 더한 값, 홈 바닥과 리본 끝 사이 0.02).
+ * z는 케이지 좌표 그대로다.
+ */
 export function createStudGeometry(): THREE.BufferGeometry {
+  const H = HAIRSPRING;
   const end = hairspringPoint(1);
-  const a = HAIRSPRING.studAzimuth;
+  const a = H.studAzimuth;
   const radial = new THREE.Vector2(Math.cos(a), Math.sin(a));
   const tangent = new THREE.Vector2(-Math.sin(a), Math.cos(a));
   const corner = (r: number, t: number): THREE.Vector2 => (
     new THREE.Vector2(end.x, end.y).addScaledVector(radial, r).addScaledVector(tangent, t)
   );
+  // 바깥 끝에서 리본 단면이 차지하는 반지름 방향 반폭.
+  const tilt = Math.asin(H.studRadius / H.radius);
+  const slot = (H.width / 2) * Math.cos(tilt) + (H.thickness / 2) * Math.sin(tilt) + H.studRadius * 0.035 + 0.015;
+  const half = slot + 0.045;
   return plate(
-    [corner(-0.07, -0.1), corner(0.11, -0.1), corner(0.11, 0.1), corner(-0.07, 0.1)], [],
+    [
+      corner(-half, -0.1), corner(-slot, -0.1), corner(-slot, 0.02), corner(slot, 0.02), corner(slot, -0.1),
+      corner(half, -0.1), corner(half, 0.1), corner(-half, 0.1),
+    ], [],
     end.z - 0.1, ESCAPEMENT_LEVELS.frameInner, 0.015,
   );
 }

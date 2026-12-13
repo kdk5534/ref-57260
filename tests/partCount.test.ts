@@ -62,10 +62,13 @@ describe('물리 부품 수 집계', () => {
   // G +1, H +3, I +3), 세계시 디스크가 A, 별자리 디스크와 그 위 태양 원판이 D로 더해지고, case에 앞·뒤 판 2개·챕터 링·
   // 로마 숫자 글자 26개가 더해져 769 → 832다. 이어서 문 디스크를 다이얼 판 밑면 자리로 올리며 그 아버 위 끝이 디스크에
   // 박혀 위 보석 1개가 빠졌다(D 94 → 93, 831).
+  // Q8b: 센터 휠 브릿지·알람 브릿지·투르비용 뒤 코크 3개와 그 나사 6개로 base가 41 → 50, 배럴 샤통 2개가 나사 없는
+  // 압입 샤통이 되고(−6) 센터 휠 위 샤통이 브릿지에 나사로 물려(+3) A가 152 → 149, 크로노 구동 휠이 4번 축의 연장
+  // 피벗에 실리며 위 보석 1개가 빠져 F가 109 → 108이다(831 → 836).
   const EXPECTED_BY_GROUP: Record<GroupId, number> = {
-    A: 152, B: 63, C: 62, D: 93, E: 8, F: 109, G: 144, H: 42, I: 72, case: 45, base: 41,
+    A: 149, B: 63, C: 62, D: 93, E: 8, F: 108, G: 144, H: 42, I: 72, case: 45, base: 50,
   };
-  const EXPECTED_TOTAL = 831;
+  const EXPECTED_TOTAL = 836;
 
   it('그룹별 물리 부품 수가 실측값과 일치한다', () => {
     const rows = GROUP_ORDER.map((g) => `${g}: ${byGroup.get(g)}`).join(', ');
@@ -134,9 +137,10 @@ describe('물리 부품 수 집계', () => {
     const arbors = hardwareByKind.get('arbor') ?? 0;
     // eslint-disable-next-line no-console
     console.log(`[보석] ${jewels}개, [샤통] ${chatons}개, [나사] ${screws}개, [아버] ${arbors}개`);
-    expect(jewels).toBe(160);
+    // Q8b: 보석 160 → 159(크로노 구동 휠 위 보석), 나사 145 → 148(브릿지 나사 +6, 샤통 나사 −6 +3).
+    expect(jewels).toBe(159);
     expect(chatons).toBe(10);
-    expect(screws).toBe(145);
+    expect(screws).toBe(148);
     expect(arbors).toBe(75);
     // 목표 범위: 실물 칼리버 3750은 보석 242개다. 나사는 Q8에서 브릿지·코크와 함께 크게 늘 예정이라 상한을 넉넉히 둔다.
     expect(jewels).toBeGreaterThanOrEqual(100);

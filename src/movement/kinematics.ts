@@ -41,6 +41,7 @@ import { CrownPosition } from '../core/timeEngine';
 import { WorldCity, DEFAULT_OWNER_CITY } from '../core/cities';
 import { zonedParts } from '../core/timezone';
 import { BarrelAssembly } from '../geometry/mainspring';
+import { tourbillonAngles, steppedOuterAngle } from '../geometry/tourbillon';
 
 export interface KinematicsInput {
   /** TimeEngine.now. */
@@ -91,6 +92,10 @@ export class MovementKinematics {
   private readonly trainGraph: MechanismGraph;
   /** 투르비용 피니언. 바깥 케이지가 이 피니언과 한 몸이라 트레인이 정한 회전각을 그대로 케이지에 넘긴다. */
   private readonly tourbillonPinion: THREE.Object3D;
+  /** 투르비용 피니언의 각속도(rad/ms, 부호 포함). 박자 걸음의 각도 차를 시각 차로 바꿀 때 쓴다. */
+  private readonly tourbillonRate: number;
+  /** 고르게 흐른 트레인 각에서 읽은 탈진기 박자(연속값). 밸런스·포크는 이 박자로 진동한다. */
+  private escapementBeat = 0;
   /**
    * 모션 웍스 노드 그래프(주기 12시간).
    * 트레인과 분리한 이유는 시간 기준이 달라서다 — 트레인은 에폭 UTC(위상이 표시와 무관),
@@ -151,6 +156,10 @@ export class MovementKinematics {
     this.hammerStates = movement.hammers.map(() => ({ remaining: 0 }));
     this.trainGraph = buildTrainGraph(movement.train).graph;
     this.tourbillonPinion = movement.train.find((g) => g.id === 'tourbillonPinion')!.mesh;
+    this.trainGraph.evaluate(0);
+    const pinionAtZero = this.tourbillonPinion.rotation.z;
+    this.trainGraph.evaluate(1000);
+    this.tourbillonRate = (this.tourbillonPinion.rotation.z - pinionAtZero) / 1000;
     this.motionGraph = buildMotionWorksGraph(movement.motionWorks);
     // 미닛 리피터 스네일은 바늘과 같은 벽시계 시:분:초를 읽어야 하므로 모션 웍스 그래프에 얹는다.
     registerRepeater(this.motionGraph, movement.repeater);
@@ -299,9 +308,17 @@ export class MovementKinematics {
    * 기어 트레인 각도를 시각에서 유도한다.
    * 센터 휠은 1시간에 시계 방향 1회전, 이후는 각 마디의 잇수비와 중심선 각도로 연쇄한다.
    * 각 노드가 mesh.rotation.z에 직접 기록하므로 여기서는 평가만 돌린다.
+   *
+   * 트레인은 탈진기가 박자마다 놓아주는 만큼만 나아간다. 먼저 고르게 흐른 각에서 박자를 읽고, 이스케이프 휠이
+   * 실제로 가 있는 걸음(steppedOuterAngle)에 해당하는 시각으로 트레인 전체를 다시 놓는다 — 한 박자(0.2초,
+   * 바깥 케이지 1.2°) 안의 걸음이라 주기와 평균 속도는 그대로다.
    */
   private updateTrain(now: Date): void {
-    this.trainGraph.evaluate(now.getTime());
+    const ms = now.getTime();
+    this.trainGraph.evaluate(ms);
+    const smooth = this.tourbillonPinion.rotation.z;
+    this.escapementBeat = tourbillonAngles(smooth).beat;
+    this.trainGraph.evaluate(ms + (steppedOuterAngle(smooth) - smooth) / this.tourbillonRate);
   }
 
   /**
@@ -443,7 +460,7 @@ export class MovementKinematics {
   }
 
   private updateTourbillon(): void {
-    this.movement.tourbillon.update(this.tourbillonPinion.rotation.z);
+    this.movement.tourbillon.update(this.tourbillonPinion.rotation.z, this.escapementBeat);
   }
 
   private updateColumnWheels(chrono: Chronograph): void {
