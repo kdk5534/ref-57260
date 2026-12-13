@@ -9,6 +9,7 @@ import {
 } from '../src/geometry/caseParts';
 import { CASE_CONTROLS, CROWN_PULL, ALARM_CROWN_POP, type CasePoseInput } from '../src/movement/modules/caseExterior';
 import { KEYLESS_Z } from '../src/movement/modules/keyless';
+import { DIAL_RADIUS, DIAL_THICKNESS, DIAL_Z, CHAPTER_RING, BACK_RINGS } from '../src/dials/dialLayout';
 
 /** 인덱스를 풀어 삼각형 꼭짓점 좌표를 차례로 돌려준다. */
 function triangles(geo: THREE.BufferGeometry): THREE.Vector3[][] {
@@ -161,17 +162,31 @@ describe('케이스 외장 — 치수 계약', () => {
     expect(bandOuterRadius(CASE_DIMENSIONS.jointZ)).toBeCloseTo(46.36, 2);
   });
 
-  it('베젤 개구부(r 39.9)는 다이얼 분 링(r 39.6)을 가리지 않고, 다이얼(r 40, z 16.65~17.35)은 밴드 다이얼 자리에 앉는다', () => {
+  it('베젤 개구부(r 39.9)는 챕터 링(r 39.75)·뒷면 월 링(r 39.6)을 가리지 않고, 다이얼 판(r 40, z 16.65~17.35)은 밴드 다이얼 자리에 앉는다', () => {
     const bezel = high.parts.find((p) => p.id === 'frontBezel')!.object as THREE.Mesh;
     const pos = bezel.geometry.getAttribute('position');
     let minR = Infinity;
     for (let i = 0; i < pos.count; i++) minR = Math.min(minR, Math.hypot(pos.getX(i), pos.getY(i)));
     expect(minR).toBeCloseTo(CASE_DIMENSIONS.dialOpeningRadius, 3);
-    expect(minR).toBeGreaterThanOrEqual(39.6);
-    // 다이얼 원판(main.ts: 반지름 40, 두께 0.7, 중심 z ±17)과 밴드 안쪽 윤곽.
-    for (const z of [16.66, 17.0, 17.34]) expect(bandInnerRadius(z)).toBeGreaterThanOrEqual(40);
-    expect(CASE_DIMENSIONS.dialSeatZ).toBeCloseTo(17 - 0.35, 6);
-    expect(bandInnerRadius(16.6)).toBeLessThan(40); // 다이얼 아래는 받침 링이 받친다
+    expect(minR).toBeGreaterThan(CHAPTER_RING.outer);
+    expect(minR).toBeGreaterThan(BACK_RINGS.month.outer);
+    // Q7 다이얼 판(dialStructure: 반지름 40, 두께 0.7, 중심 z ±17)의 실제 형상과 밴드 안쪽 윤곽.
+    for (const id of ['frontDialPlate', 'backDialPlate']) {
+      const plate = high.parts.find((p) => p.id === id)!.object as THREE.Mesh;
+      plate.updateWorldMatrix(true, false);
+      plate.geometry.computeBoundingBox();
+      const box = plate.geometry.boundingBox!.clone().applyMatrix4(plate.matrixWorld);
+      expect(Math.max(box.max.x, -box.min.x, box.max.y, -box.min.y), id).toBeCloseTo(DIAL_RADIUS, 2);
+      expect(Math.min(Math.abs(box.min.z), Math.abs(box.max.z)), id).toBeCloseTo(DIAL_Z - DIAL_THICKNESS / 2, 3);
+      expect(Math.max(Math.abs(box.min.z), Math.abs(box.max.z)), id).toBeCloseTo(DIAL_Z + DIAL_THICKNESS / 2, 3);
+    }
+    for (const z of [16.66, 17.0, 17.34]) expect(bandInnerRadius(z)).toBeGreaterThanOrEqual(DIAL_RADIUS);
+    expect(CASE_DIMENSIONS.dialSeatZ).toBeCloseTo(DIAL_Z - DIAL_THICKNESS / 2, 6);
+    expect(bandInnerRadius(16.6)).toBeLessThan(DIAL_RADIUS); // 다이얼 아래는 받침 링이 받친다
+    // 챕터 링(판 위 0.15mm)은 다이얼 자리 벽 안, 베젤 이음면 아래에 든다.
+    const ringTop = DIAL_Z + DIAL_THICKNESS / 2 + CHAPTER_RING.thickness;
+    expect(ringTop).toBeLessThan(CASE_DIMENSIONS.jointZ);
+    expect(bandInnerRadius(ringTop - 0.01)).toBeGreaterThan(CHAPTER_RING.outer);
   });
 
   it('크라운·펜던트·보우·크라운 튜브 축이 와인딩 스템 축(x 0, z −2.6)과 같다', () => {

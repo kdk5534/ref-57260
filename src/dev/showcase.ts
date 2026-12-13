@@ -17,6 +17,8 @@ import {
   SCREW_SIZES, createScrewGeometry, createJewelGeometry, createChatonGeometry,
 } from '../geometry/hardware';
 import { createHand } from '../geometry/hands';
+import { createMoonDisc } from '../geometry/dialParts';
+import { DIAL_Z, MOON_DISC } from '../dials/dialLayout';
 import { buildMotionWorks, buildMotionWorksGraph, wallClockDriveMs } from '../movement/modules/motionWorks';
 import { buildKeylessWorks, ClickSpec } from '../movement/modules/keyless';
 import {
@@ -26,7 +28,7 @@ import {
   buildChronographWorks, buildChronographGraph, ChronoMechanismDriver, chronoGraphState,
 } from '../movement/modules/chronograph';
 import {
-  buildAstroWorks, registerAstroWorks, astroDriveMs, readAstro, ASTRO_ANCHOR_MS,
+  buildAstroWorks, registerAstroWorks, astroDriveMs, readAstro, ASTRO_ANCHOR_MS, MOON_DISC_INLAY_RAD,
 } from '../movement/modules/astro';
 import { buildEquationWorks, registerEquationWorks, readEquation } from '../movement/modules/equation';
 import {
@@ -47,7 +49,7 @@ import {
 } from '../movement/modules/powerReserve';
 import { MechanismGraph } from '../movement/graph';
 import { HardwareRegistry } from '../movement/hardware';
-import type { HardwareSpec } from '../movement/modules/hardware';
+import { arborBore, type HardwareSpec } from '../movement/modules/hardware';
 import { DEFAULT_OWNER_CITY } from '../core/cities';
 import { Chronograph } from '../core/chronograph';
 import { StrikingEngine, AlarmEngine } from '../core/striking';
@@ -359,20 +361,9 @@ function buildAstroShowcase(handle: SceneHandle): void {
   const equation = buildEquationWorks(mats);
   scene.add(astro.group, equation.group);
 
-  // 문 디스크는 조립과 같은 좌표로 세워 문 링과 동축임을 확인한다.
-  const moonDisc = new THREE.Group();
-  const moonPlate = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 1, 48), mats.bluedSteel);
-  moonPlate.rotation.x = Math.PI / 2;
-  moonDisc.add(moonPlate);
-  for (const sign of [1, -1]) {
-    const dome = new THREE.Mesh(
-      new THREE.SphereGeometry(2.4, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), mats.polishedGold,
-    );
-    dome.rotation.x = Math.PI / 2;
-    dome.position.set(0, sign * 4.4, 0.5);
-    moonDisc.add(dome);
-  }
-  moonDisc.position.set(0, 25, 11);
+  // 문 디스크는 조립과 같은 형상·좌표(다이얼 판 밑면 자리)로 세워 문 링과 동축임을 확인한다.
+  const moonDisc = createMoonDisc(mats.bluedSteel, mats.polishedGold, arborBore({ r: 1.0 }), MOON_DISC_INLAY_RAD);
+  moonDisc.position.set(MOON_DISC.x, MOON_DISC.y, DIAL_Z);
   scene.add(moonDisc);
 
   const graph = new MechanismGraph();

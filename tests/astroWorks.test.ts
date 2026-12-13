@@ -262,7 +262,8 @@ describe('기구 배치·조립', () => {
     // Q4a에서 나사·보석 세트 항목 2개가 인스턴스 하드웨어 레지스트리로 옮겨 가 226이 됐다.
     // Q5에서 투르비용 부품 7개(고정 크라운 휠, 중간·안쪽 케이지, 밸런스 휠, 헤어스프링, 이스케이프 휠, 팔레트 포크)가 더해져 233이다.
     // Q6에서 케이스 외장 부품 9개(크라운 튜브, 모노푸셔, 크라운 위치 창 지시판, 라트라팡트 푸셔, 리피터 밴드 슬라이드, 셀렉터 3개, 알람 크라운)가 더해져 242다.
-    expect(movement.parts).toHaveLength(242);
+    // Q7에서 다이얼 부품 37개(앞·뒤 다이얼 판, 챕터 링, 어플라이드 로마 숫자, 세계시 디스크, 별자리 디스크, 바늘 31개)가 더해져 279다.
+    expect(movement.parts).toHaveLength(279);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
     for (const id of ['astroCenterPinion', 'astroSolarDayWheel', 'astroSiderealDayWheel',
@@ -307,18 +308,16 @@ describe('기구 배치·조립', () => {
     expect(ASTRO_SLICE_Z).toHaveLength(12);
   });
 
-  it('문 링은 문 원판 안에 들어가고 달 돔(반지름 6.8)을 비껴간다', () => {
-    const pitch = (ASTRO_TEETH.moonRing * MOON_RING_MODULE) / 2;
-    const tip = pitch + MOON_RING_MODULE;
-    const root = pitch - 1.25 * MOON_RING_MODULE;
-    expect(tip).toBeLessThan(8);            // 문 원판 반지름 8 안쪽.
-    expect(root).toBeGreaterThan(6.9);      // 보어 6.9보다 바깥에서 이가 시작한다.
-    // 링 평면은 문 원판 윗면(11.5)과 캘린더 슬라이스 s1 아랫면(11.71) 사이.
-    expect(MOON_RING_Z - MOON_RING_THICKNESS / 2).toBeGreaterThanOrEqual(11.5);
+  it('문 링은 문 디스크 아버에 끼운 살 휠이고, 배럴 브릿지와 날짜 링 기어 사이 평면에서 돈다', () => {
+    // Q7: 문 디스크는 다이얼 판 밑면 자리로 올라갔고, 링은 그 아버(배럴 브릿지 → 디스크)에 끼워 회전을 올린다.
+    // 아버 보어 맞춤은 tests/hardware.test.ts의 보어 테스트가 본다.
+    const box = (id: string): THREE.Box3 => new THREE.Box3().setFromObject(movement.parts.find((p) => p.id === id)!.object);
+    const ring = box('astroMoonRing');
+    expect(ring.min.z).toBeGreaterThan(box('barrelBridge').max.z);
+    expect(ring.max.z).toBeLessThanOrEqual(box('dateWheel').min.z);
+    // 링 평면은 캘린더 슬라이스 s1 아랫면(11.71) 아래.
     expect(MOON_RING_Z + MOON_RING_THICKNESS / 2).toBeLessThanOrEqual(11.71);
-    // 달 돔은 링 평면에서 중심으로부터 6.8mm까지 뻗는다.
-    const domeReach = 4.4 + Math.sqrt(2.4 * 2.4 - (MOON_RING_Z - 11.5) ** 2);
-    expect(domeReach).toBeLessThan(6.9);
+    expect(box('moonDisc').min.z).toBeGreaterThan(ring.max.z);
   });
 
   it('천문 층 부품이 투르비용 개구부(0,-19,r13)와 무브먼트 반지름 36을 침범하지 않는다', () => {

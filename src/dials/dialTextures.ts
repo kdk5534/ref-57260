@@ -36,28 +36,11 @@ export function polarMM(cx: number, cy: number, r: number, angleDeg: number): [n
   return [cx + r * Math.sin(rad), cy + r * Math.cos(rad)];
 }
 
-/**
- * 지오메트리 position 속성을 기준으로 uv를 다시 계산한다.
- * ExtrudeGeometry/ShapeGeometry의 기본 uv는 정규화되지 않은 원좌표라 텍스처가 깨지므로
- * toPx와 같은 규약(mm → [0,1], Y 반전 없음)으로 다시 맞춘다.
- */
-export function remapDiskUV(geo: THREE.BufferGeometry, halfMM: number): void {
-  const pos = geo.attributes.position;
-  const uv = new Float32Array(pos.count * 2);
-  for (let i = 0; i < pos.count; i += 1) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    uv[i * 2] = (x + halfMM) / (2 * halfMM);
-    uv[i * 2 + 1] = (y + halfMM) / (2 * halfMM);
-  }
-  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-}
-
 /** 캔버스로 CanvasTexture를 만든다 (색공간·anisotropy 기본 설정 포함). */
 export function makeTexture(c: DialCanvas): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(c.canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  tex.anisotropy = 16;
   tex.needsUpdate = true;
   return tex;
 }
@@ -205,48 +188,6 @@ export function drawText(c: DialCanvas, xmm: number, ymm: number, text: string, 
   ctx.restore();
 }
 
-/** 여러 줄 텍스트 (줄 간격 mm). */
-export function drawMultilineText(
-  c: DialCanvas, xmm: number, ymm: number, lines: string[], lineGapMM: number, opts: TextOptions = {},
-): void {
-  lines.forEach((line, i) => {
-    drawText(c, xmm, ymm - i * lineGapMM, line, opts);
-  });
-}
-
-/** 1~12 로마 숫자. */
-export function toRoman(n: number): string {
-  const table: Array<[number, string]> = [
-    [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I'],
-  ];
-  let x = n;
-  let s = '';
-  for (const [v, sym] of table) {
-    while (x >= v) { s += sym; x -= v; }
-  }
-  return s;
-}
-
-export interface DiscHole { x: number; y: number; r: number }
-
-/**
- * 원판(구멍 포함) 지오메트리. 텍스처 uv는 remapDiskUV로 이미 맞춰 반환한다.
- * z=0이 캔버스 평면이 되도록 얇게 압출한다.
- */
-export function createDiscGeometry(radius: number, thickness: number, holes: DiscHole[], halfMM: number): THREE.BufferGeometry {
-  const shape = new THREE.Shape();
-  shape.absarc(0, 0, radius, 0, Math.PI * 2, false);
-  for (const h of holes) {
-    const hole = new THREE.Path();
-    hole.absarc(h.x, h.y, h.r, 0, Math.PI * 2, true);
-    shape.holes.push(hole);
-  }
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false, curveSegments: 64 });
-  geo.translate(0, 0, -thickness / 2);
-  remapDiskUV(geo, halfMM);
-  return geo;
-}
-
 export function pad2(n: number): string {
   return n < 10 ? `0${Math.floor(n)}` : `${Math.floor(n)}`;
 }
@@ -261,4 +202,101 @@ export function formatHoursLength(hours: number): string {
   const h = Math.floor(hours);
   const m = Math.round((hours - h) * 60);
   return `${h}h${pad2(m)}m`;
+}
+
+/** mm 글자 높이로 캔버스 폰트 문자열을 만든다. */
+export function fontMM(c: DialCanvas, mm: number, family = 'sans-serif', weight = ''): string {
+  return `${weight ? `${weight} ` : ''}${Math.max(1, Math.round(mmPx(c, mm)))}px ${family}`;
+}
+
+/** 중심 (cx,cy) 둘레 시계 각도 deg 자리에 원주 방향으로 글자를 찍는다(아래 반원은 뒤집어 바로 읽히게). */
+export function ringText(
+  c: DialCanvas, cx: number, cy: number, r: number, deg: number, text: string, opts: TextOptions = {},
+): void {
+  const [x, y] = polarMM(cx, cy, r, deg);
+  const a = ((deg % 360) + 360) % 360;
+  drawText(c, x, y, text, { ...opts, rotateDeg: a > 90 && a < 270 ? a - 180 : a });
+}
+
+/** 폭 maxW(mm)에 들어가도록 글자 크기를 줄여 찍는다. */
+export function fitText(
+  c: DialCanvas, x: number, y: number, text: string, sizeMM: number, maxW: number, opts: TextOptions & { family?: string } = {},
+): void {
+  const family = opts.family ?? 'sans-serif';
+  c.ctx.font = fontMM(c, sizeMM, family);
+  const w = c.ctx.measureText(text).width;
+  const limit = mmPx(c, maxW);
+  const size = w > limit ? (sizeMM * limit) / w : sizeMM;
+  drawText(c, x, y, text, { ...opts, font: fontMM(c, size, family) });
+}
+
+/** 다이얼 좌표 영역을 바탕색으로 칠한다(아틀라스 여백 번짐 몫 0.2mm를 더 칠한다). */
+export function fillRegion(c: DialCanvas, r: { x: number; y: number; w: number; h: number }, color: string): void {
+  const pad = 0.2;
+  const [px, py] = toPx(c, r.x - r.w / 2 - pad, r.y + r.h / 2 + pad);
+  c.ctx.fillStyle = color;
+  c.ctx.fillRect(px, py, mmPx(c, r.w + 2 * pad), mmPx(c, r.h + 2 * pad));
+}
+
+/** 아틀라스 칸 하나(다이얼 좌표의 영역과 아틀라스 안 자리, mm). */
+export interface AtlasCell {
+  region: { key: string; x: number; y: number; w: number; h: number };
+  ax: number; ay: number;
+}
+
+/**
+ * 값 글자 아틀라스. 칸마다 내용 키를 기억해 바뀐 칸만 다시 그리고, 바뀐 칸이 있을 때만 텍스처를 올린다.
+ * 칸 안에서는 다이얼 mm 좌표 그대로 그린다(그리기 함수가 정적 인쇄와 같은 helper를 쓴다).
+ */
+export interface LiveAtlasPainter {
+  texture: THREE.CanvasTexture;
+  /** 바뀐 칸만 그리고 그 수를 돌려준다. force면 전부 그린다. */
+  paint(content: Record<string, string[]>, force?: boolean): number;
+}
+
+export function createLiveAtlasPainter(
+  atlas: { width: number; height: number; cells: readonly AtlasCell[] },
+  pxPerMM: number,
+  /** 칸을 그린다. 바탕은 영역보다 0.2mm 넓게 칠해야 한다(fillRegion). */
+  paintCell: (c: DialCanvas, region: AtlasCell['region'], lines: string[]) => void,
+): LiveAtlasPainter {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(atlas.width * pxPerMM);
+  canvas.height = Math.ceil(atlas.height * pxPerMM);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('2D 캔버스 컨텍스트를 만들 수 없다.');
+  // 다이얼 좌표용 가상 캔버스: toPx가 (x + H)·s, (H − y)·s를 내므로 칸마다 평행 이동만 더한다.
+  const H = 50;
+  const view: DialCanvas = { canvas, ctx, halfMM: H, sizePx: 2 * H * pxPerMM };
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 16;
+  const last = new Map<string, string>();
+  return {
+    texture,
+    paint(content, force = false): number {
+      let changed = 0;
+      for (const cell of atlas.cells) {
+        const r = cell.region;
+        const lines = content[r.key] ?? [];
+        const key = lines.join('|');
+        if (!force && last.get(r.key) === key) continue;
+        last.set(r.key, key);
+        changed += 1;
+        const x0 = r.x - r.w / 2;
+        const y1 = r.y + r.h / 2;
+        ctx.save();
+        ctx.beginPath();
+        // 칸 사이 여백의 절반까지 바탕을 넓혀 칠한다 — 밉맵이 투명한 여백을 섞어 테두리가 어두워지지 않게.
+        const bleed = 0.2;
+        ctx.rect((cell.ax - bleed) * pxPerMM, (cell.ay - bleed) * pxPerMM, (r.w + 2 * bleed) * pxPerMM, (r.h + 2 * bleed) * pxPerMM);
+        ctx.clip();
+        ctx.translate((cell.ax - x0 - H) * pxPerMM, (cell.ay + y1 - H) * pxPerMM);
+        paintCell(view, r, lines);
+        ctx.restore();
+      }
+      if (changed > 0) texture.needsUpdate = true;
+      return changed;
+    },
+  };
 }

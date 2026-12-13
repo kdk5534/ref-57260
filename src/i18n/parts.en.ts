@@ -105,7 +105,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   moonDisc: {
     name: 'Moon phase disc',
-    description: 'A rotating disc with two moons mounted 180 degrees apart. It turns half a revolution per 29.53-day synodic month to complete one cycle.',
+    description: "A 0.14 mm blued-steel disc seated in a recess on the underside of the front dial plate. Two gold moons inlaid 180 degrees apart show through the two cut-through windows of the 12 o'clock sub-dial, and it turns half a revolution per 29.53-day synodic month to complete one cycle.",
   },
   tourbillon: {
     name: 'Tourbillon outer cage',
@@ -241,7 +241,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   clickAlarm: {
     name: 'Alarm barrel click',
-    description: 'A click that engages the alarm barrel\'s ratchet. The alarm barrel is wound separately from the crown, but the click mechanism is the same.',
+    description: "A click that engages the alarm barrel's ratchet. The alarm barrel is wound separately from the crown, but the click mechanism is the same.",
   },
 
   // ── src/movement/modules/motionWorks.ts ───────────────────────────────
@@ -309,19 +309,19 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   clickBarrelASpring: {
     name: 'Barrel 1 click spring',
-    description: 'A leaf spring pressing the click against the ratchet\'s teeth. It flexes back each time the click rides over a tooth.',
+    description: "A leaf spring pressing the click against the ratchet's teeth. It flexes back each time the click rides over a tooth.",
   },
   clickBarrelBSpring: {
     name: 'Barrel 2 click spring',
-    description: 'A leaf spring pressing the click against the ratchet\'s teeth. It flexes back each time the click rides over a tooth.',
+    description: "A leaf spring pressing the click against the ratchet's teeth. It flexes back each time the click rides over a tooth.",
   },
   clickStrikingSpring: {
     name: 'Striking barrel click spring',
-    description: 'A leaf spring pressing the click against the ratchet\'s teeth. It flexes back each time the click rides over a tooth.',
+    description: "A leaf spring pressing the click against the ratchet's teeth. It flexes back each time the click rides over a tooth.",
   },
   clickAlarmSpring: {
     name: 'Alarm barrel click spring',
-    description: 'A leaf spring pressing the click against the ratchet\'s teeth. It flexes back each time the click rides over a tooth.',
+    description: "A leaf spring pressing the click against the ratchet's teeth. It flexes back each time the click rides over a tooth.",
   },
 
   // ── src/movement/modules/perpetualCalendar.ts ─────────────────────────
@@ -433,7 +433,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   hebDayFinger: {
     name: 'Hebrew day advance finger',
-    description: 'An advance finger set into the Hebrew 24-hour wheel. Just before midnight it pushes the 30-tooth Hebrew date star forward one step (two at month\'s end).',
+    description: "An advance finger set into the Hebrew 24-hour wheel. Just before midnight it pushes the 30-tooth Hebrew date star forward one step (two at month's end).",
   },
   hebDateStar: {
     name: '30-tooth Hebrew date star',
@@ -563,7 +563,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   chronoSplitHeartCam: {
     name: 'Split heart cam',
-    description: 'A heart cam coaxial with the split wheel. When the clamps release, the roller lever rides down its spiral, returning the split wheel to the main hand\'s position.',
+    description: "A heart cam coaxial with the split wheel. When the clamps release, the roller lever rides down its spiral, returning the split wheel to the main hand's position.",
   },
   chronoSplitRackPinion: {
     name: 'Split retrograde rack pinion',
@@ -729,7 +729,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   astroMoonRing: {
     name: 'Moon ring gear',
-    description: 'A 60-tooth ring gear riveted onto the moon-phase disc. Its 6.9 mm bore clears the two moon domes.',
+    description: 'A 60-tooth spoked wheel fitted on the moon-disc arbor. It carries the rotation received from the idler up the arbor to the moon-phase disc under the dial.',
   },
 
   // ── src/movement/modules/equation.ts ──────────────────────────────────
@@ -833,7 +833,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   repeaterTriggerLever: {
     name: 'Repeater trigger lever',
-    description: 'A lever that distributes the slide\'s motion to the three racks and the gathering train.',
+    description: "A lever that distributes the slide's motion to the three racks and the gathering train.",
   },
   repeaterAllOrNothing: {
     name: 'All-or-nothing piece',
@@ -851,7 +851,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   sonneriePinDrum: {
     name: 'Westminster pin drum',
-    description: 'A cylinder with all 40 notes of the four-quarter melody set as pins. One hour\'s worth of chiming is exactly one revolution, and as the pins pass they raise and release the hammer lifting levers\' tails.',
+    description: "A cylinder with all 40 notes of the four-quarter melody set as pins. One hour's worth of chiming is exactly one revolution, and as the pins pass they raise and release the hammer lifting levers' tails.",
   },
   sonnerieDrumFlyWheel: {
     name: 'Drum fly drive wheel',
@@ -996,5 +996,155 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   incablocBottom: {
     name: 'Incabloc shock protection (bottom)',
     description: 'Shock-absorbing support at the bottom of the tourbillon balance staff. Symmetric with the top, it protects both ends of the staff.',
+  },
+
+  // ── src/dials/dialStructure.ts · src/dials/dialLayout.ts ─────────────────
+  frontDialPlate: {
+    name: 'Front dial plate',
+    description: "A 0.7 mm solid silver dial. The 12, 3, 9 and 6 o'clock sub-dials are sunk one step, the three Hebrew calendar windows are blind windows with chamfered frames, and the two moon-phase windows at 12 o'clock are cut through to the moon disc seated in a recess on the plate's underside. The printing is a high-resolution canvas.",
+  },
+  frontChapterRing: {
+    name: 'Chapter ring',
+    description: 'A minute-track ring laid on the edge of the dial, printed with minute marks and Arabic numerals. Its chamfered inner edge shows the layering under raking light.',
+  },
+  frontRomanNumerals: {
+    name: 'Applied Roman numerals',
+    description: "18K gold appliques set into the floor of the 12 o'clock hour sub-dial. The twelve numerals are built from 26 separate I, V and X letters (one letter = one part).",
+  },
+  worldTimeDisc: {
+    name: 'World time 24-hour disc',
+    description: 'A 24-hour disc that turns once a day in the central recess. Read against the 24 fixed city abbreviations around it to get the time in each city (model-only display).',
+  },
+  frontMoonAgeHand: {
+    name: 'Moon age hand',
+    description: "Points to the outer track (0 to 29.5 days) of the 12 o'clock sub-dial. Reads the moon age (astro.moonAgeDays) taken back from the astronomical moon ring gear.",
+  },
+  frontAlarmMinuteHand: {
+    name: 'Alarm minute hand',
+    description: 'Reads the minutes back from the alarm setting disc (12 h snail cam) angle. A model-only resolution hand not found on the real watch.',
+  },
+  frontAlarmHourHand: {
+    name: 'Alarm hour hand',
+    description: 'A yellow-gold alarm hand coaxial with the hour hand. Takes the alarm setting disc angle (alarmSettingRad) directly.',
+  },
+  frontHourHand: {
+    name: 'Hour hand',
+    description: "The heat-blued steel leaf hour hand of the 12 o'clock regulator hour sub-dial. Takes the motion-works hour wheel angle directly.",
+  },
+  frontMinuteHand: {
+    name: 'Minute hand',
+    description: 'The central blued-steel leaf minute hand. Takes the cannon pinion angle directly.',
+  },
+  frontChronoSecondsHand: {
+    name: 'Retrograde chronograph seconds hand',
+    description: 'Runs along the left vertical scale (0 to 60 s). Takes the retrograde rack angle (chrono.secondRad) directly and flies back at 60 s.',
+  },
+  frontSplitSecondsHand: {
+    name: 'Retrograde split-seconds hand',
+    description: 'The rattrapante retrograde hand running along the right vertical scale. Takes the split rack angle (chrono.splitRad) directly.',
+  },
+  frontGoldenNumberHand: {
+    name: 'Golden number hand',
+    description: "Points to the inner concentric scale (Metonic cycle 1 to 19) of the 3 o'clock sub-dial. Reads the Hebrew calendar golden star output (hebrew.goldenNumber).",
+  },
+  frontChronoHourHand: {
+    name: 'Chronograph 12-hour hand',
+    description: "The polished steel hand of the 3 o'clock 12-hour chronograph register. Takes the hour counter star angle (chrono.hourRad) directly.",
+  },
+  frontMonthsInYearHand: {
+    name: 'Hebrew 12/13-month hand',
+    description: "Points to the inner 12/13 scale of the 9 o'clock sub-dial; 13 marks a leap year. Reads monthsInYear and isLeapYear from the Hebrew calendar works.",
+  },
+  frontChronoMinuteHand: {
+    name: 'Chronograph 60-minute hand',
+    description: "The hand of the 9 o'clock 60-minute chronograph register. Takes the minute counter star angle (chrono.minuteRad) directly.",
+  },
+  frontYomKippurHand: {
+    name: 'Yom Kippur retrograde hand',
+    description: "Runs along the fan (0 to 390 days) in the lower part of the 6 o'clock sub-dial. Reads the days left until Yom Kippur (hebrew.daysToYomKippur).",
+  },
+  frontHebrewDateHand: {
+    name: 'Hebrew date hand',
+    description: "Points to the 1 to 30 scale on the middle ring of the 6 o'clock sub-dial. Reads the Hebrew date star output (hebrew.day).",
+  },
+  frontSecondsHand: {
+    name: 'Small seconds hand',
+    description: "The 6 o'clock small seconds hand. Reads the seconds of the owner city time.",
+  },
+  frontSonnerieModeHand: {
+    name: 'Sonnerie mode hand',
+    description: "Points to the upper-left fan at 12 o'clock (GS, PS, silent). Reads the sonnerie selector state.",
+  },
+  frontStrikingReserveHand: {
+    name: 'Striking power reserve hand',
+    description: "Points to the lower-left fan at 12 o'clock. Reads the striking barrel reserve differential output (powerReserve.striking).",
+  },
+  frontAlarmOnHand: {
+    name: 'Alarm S/R hand',
+    description: "Points to the upper-right fan at 12 o'clock (S = off, R = ring). Reads the alarm on/off state (the meaning of S/R is an assumption).",
+  },
+  frontAlarmReserveHand: {
+    name: 'Alarm power reserve hand',
+    description: "Points to the lower-right fan at 12 o'clock. Reads the alarm barrel reserve differential output (powerReserve.alarm).",
+  },
+  frontMovementReserveHand: {
+    name: 'Movement power reserve hand',
+    description: 'Points to the fan at half past 7. Reads the going barrel reserve differential output (powerReserve.movement); the position is an assumption.',
+  },
+  backDialPlate: {
+    name: 'Back dial plate',
+    description: "A 0.7 mm solid silver back dial. Under the upper half-moon sky window a seat for the star chart disc is cut into the underside; it carries the tourbillon aperture at 6 o'clock, the sidereal, month/ISO week, weekday/second time zone, sunrise and sunset sub-dials, and five value windows.",
+  },
+  starChartDisc: {
+    name: 'Star chart disc',
+    description: 'A sky map sitting in the seat on the underside of the back dial, turning once per sidereal day. Seen through the upper half-moon window; the gold disc (the Sun) on it sits at the ecliptic longitude given by the annual wheel phase.',
+  },
+  backEquationHand: {
+    name: 'Equation of time hand',
+    description: 'Points to the fan (-16 to +16 min) just above the tourbillon. Reads the kidney cam follower output (equationMinutes).',
+  },
+  backGregorianDateHand: {
+    name: 'Retrograde Gregorian date hand',
+    description: "Runs along the date arc on the rim of the sky window (9, 12, 3 o'clock) and flies back at the month end. Reads the perpetual calendar date star output.",
+  },
+  backAnnualHand: {
+    name: 'Annual (zodiac) hand',
+    description: 'A central yellow-gold hand with a small sun counterweight. Points to the month, zodiac and season rings on the edge and takes the annual wheel phase (yearPhase) directly.',
+  },
+  backSiderealHourHand: {
+    name: 'Sidereal hour hand',
+    description: "The hour hand of the 12 o'clock sidereal sub-dial (24 hours). Takes the sidereal day wheel angle (siderealDiscRad) directly.",
+  },
+  backSiderealMinuteHand: {
+    name: 'Sidereal minute hand',
+    description: 'The sidereal minute hand. Takes the sidereal time wheel angle (siderealMinuteRad) directly.',
+  },
+  backIsoWeekHand: {
+    name: 'ISO week hand',
+    description: 'Points to the inner 1 to 53 week scale of the right sub-dial. Reads the ISO week (isoWeek) of the calendar works.',
+  },
+  backMonthHand: {
+    name: 'Month hand',
+    description: 'Points to the outer 12-month scale of the right sub-dial. Reads the month star output (calendar.month).',
+  },
+  backWeekdayHand: {
+    name: 'Day of week hand',
+    description: 'Points to the outer 7-day scale of the left sub-dial. Reads the day-of-week star output (calendar.dayOfWeek).',
+  },
+  backSecondZoneHourHand: {
+    name: 'Second time zone hour hand',
+    description: 'The hour hand on the inner 12-hour scale of the left sub-dial. Reads the local time of the second time zone city.',
+  },
+  backSecondZoneMinuteHand: {
+    name: 'Second time zone minute hand',
+    description: 'The second time zone minute hand. The city name appears in the window above and day/night in the window beside it.',
+  },
+  backSunriseHand: {
+    name: 'Sunrise hand',
+    description: "Shows today's sunrise time on the lower-left 24-hour sub-dial. Reads the annual cam rack follower output (sunriseHours).",
+  },
+  backSunsetHand: {
+    name: 'Sunset hand',
+    description: "Shows today's sunset time on the lower-right 24-hour sub-dial. Reads the annual cam rack follower output (sunsetHours).",
   },
 };

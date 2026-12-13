@@ -196,7 +196,7 @@ const P_MOONRED = circleIntersection(
 
 /** 문페이즈 디스크 중심(assembly.ts가 고정한 좌표). */
 export const MOON_DISC_CENTER = v2(0, 25);
-/** 캘린더 층 문 링 평면 z(mm). 문 원판 윗면 11.5와 캘린더 슬라이스 s1 아랫면 11.71 사이. */
+/** 캘린더 층 문 링 평면 z(mm). 캘린더 슬라이스 s1 아랫면 11.71 아래(문 디스크는 다이얼 판 밑면 자리로 올라갔다). */
 export const MOON_RING_Z = 11.65;
 /** 문 링 평면 두께(mm). */
 export const MOON_RING_THICKNESS = 0.1;
@@ -834,11 +834,12 @@ export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWor
     '전달 아버와 문 링을 잇는 96날 유동 휠이다. 잇수비에는 영향이 없고 회전 방향만 되돌린다.',
     [-14, 12, 24]);
 
-  const moonRing = makeGear(T.moonRing, MOON_RING_MODULE, MOON_RING_THICKNESS, mats.wheel, { bore: 6.9 });
+  // 문 디스크 아버(배럴 브릿지 → 다이얼 밑 문 디스크)에 끼운 살 휠. 이 회전이 아버를 타고 디스크로 올라간다.
+  const moonRing = makeGear(T.moonRing, MOON_RING_MODULE, MOON_RING_THICKNESS, mats.wheel, { bore: arborBore({ r: 1.0 }), spokes: 6 });
   moonRing.position.set(MOON_DISC_CENTER.x, MOON_DISC_CENTER.y, MOON_RING_Z);
   group.add(moonRing);
   add('astroMoonRing', moonRing, '문 링 기어',
-    '문페이즈 원판 위에 리벳으로 박힌 60날 링 기어다. 안지름 6.9mm로 달 돔 두 개를 비껴간다.',
+    '문 디스크 아버에 끼운 60날 살 휠이다. 아이들러에서 받은 회전을 아버를 통해 다이얼 밑 문페이즈 디스크로 올린다.',
     [0, 14, 26]);
 
   const bandTop = ASTRO_SLICE_Z[0] + ASTRO_THICKNESS / 2;
@@ -1174,6 +1175,11 @@ function siderealMount(city: WorldCity): number {
 
 /** 문 디스크 마운트 위상. 앵커 시각의 평균 월령에 맞춰 달을 끼운다. */
 const MOON_MOUNT = -Math.PI * (meanMoonAge(new Date(ASTRO_ANCHOR_MS)) / SYNODIC_MONTH);
+/**
+ * 문 디스크 그룹은 문 링과 같은 각도(그래프 출력)로 돈다. 달은 그 그룹 안에서 이 각도만큼 돌려 박아,
+ * 그룹 각도 + 이 값이 readout의 moonDiscRad가 되게 한다(보름에 달이 ±x 창 한가운데에 온다).
+ */
+export const MOON_DISC_INLAY_RAD = MOON_MOUNT - A0_MOON_RING;
 
 /** 그래프 출력에서 뒷면 천문 표시값을 되읽는다. */
 export function readAstro(

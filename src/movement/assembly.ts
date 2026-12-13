@@ -14,7 +14,7 @@ import { buildMotionWorks, MotionWorksHandle } from './modules/motionWorks';
 import { buildKeylessWorks, KeylessHandle, ClickSpec } from './modules/keyless';
 import { buildPerpetualCalendar, PerpetualCalendarHandle } from './modules/perpetualCalendar';
 import { buildChronographWorks, ChronographHandle } from './modules/chronograph';
-import { buildAstroWorks, AstroWorksHandle } from './modules/astro';
+import { buildAstroWorks, AstroWorksHandle, MOON_DISC_INLAY_RAD } from './modules/astro';
 import { buildEquationWorks, EquationWorksHandle } from './modules/equation';
 import { buildHebrewCalendar, HebrewCalendarHandle } from './modules/hebrewCalendar';
 import { buildRepeater, RepeaterHandle } from './modules/repeater';
@@ -22,6 +22,9 @@ import { buildSonnerie, SonnerieHandle } from './modules/sonnerie';
 import { buildAlarm, AlarmHandle } from './modules/alarm';
 import { buildPowerReserve, PowerReserveHandle } from './modules/powerReserve';
 import { buildCaseExterior, CaseExteriorHandle } from './modules/caseExterior';
+import { buildDialStructures, type DialStructures } from '../dials/dialStructure';
+import { DIAL_Z, MOON_DISC } from '../dials/dialLayout';
+import { createMoonDisc } from '../geometry/dialParts';
 import { DEFAULT_OWNER_CITY } from '../core/cities';
 import { HardwareRegistry, jewelSeatZ } from './hardware';
 import { arborBore, DISPLAY_JEWEL_RADIUS, type ScrewSpec, type JewelSpec, type PillarSpec } from './modules/hardware';
@@ -78,7 +81,9 @@ export interface MovementHandle {
   crown: THREE.Group;
   /** 케이스 외장(조작부 자세·각인 재질). */
   caseExterior: CaseExteriorHandle;
-  /** 문페이즈 디스크 (달 돔 2개가 180°로 붙은 회전 원판). */
+  /** 앞·뒤 다이얼 구조(판·바늘 등). frontDial/backDial이 인쇄를 얹고 바늘을 돌린다. */
+  dials: DialStructures;
+  /** 문페이즈 디스크 (앞 다이얼 판 밑면 자리의 얇은 원판, 금 달 2개가 180°). */
   moonDisc: THREE.Group;
   calendarWheels: {
     dateWheel: THREE.Object3D;
@@ -548,26 +553,22 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     });
   }
 
-  const moonDisc = new THREE.Group();
-  const moonPlate = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 1, 48), mats.bluedSteel);
-  moonPlate.rotation.x = Math.PI / 2;
-  moonDisc.add(moonPlate);
-  for (const sign of [1, -1]) {
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(2.4, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), mats.polishedGold);
-    // 바닥이 열린 반구라 단면 스텐실 캡 대상에서 제외한다.
-    dome.userData.noStencilCap = true;
-    dome.rotation.x = Math.PI / 2;
-    dome.position.set(0, sign * 4.4, 0.5);
-    moonDisc.add(dome);
-  }
-  moonDisc.position.set(0, 25, CAL_Z);
+  // 문페이즈 디스크: 앞 다이얼 판 밑면 오목 자리(12시 서브다이얼 밑)에 들어앉아 서브다이얼 바닥의 관통 창 2개로만
+  // 보인다(창 너머에 다른 기어가 없다). 원판·달의 z는 다이얼 로컬이라 그룹을 다이얼 두께 중심에 놓는다.
+  // 그룹은 문 링 각도로 돌고, 달은 링 기준각·마운트 위상만큼 돌려 박아 보름에 창 한가운데 온다.
+  const moonDisc = createMoonDisc(mats.bluedSteel, mats.polishedGold, arborBore({ r: 1.0 }), MOON_DISC_INLAY_RAD);
+  moonDisc.position.set(MOON_DISC.x, MOON_DISC.y, DIAL_Z);
   group.add(moonDisc);
+  // 분해하면 무브먼트 앞 부품(최대 z 47.1)과 다이얼 판(48.65~) 사이로 나온다.
   add('moonDisc', moonDisc, '문페이즈 디스크',
-    '달 두 개가 180°로 붙은 회전 원판이다. 삭망월 29.53일에 반 바퀴를 돌아 한 주기를 만든다.', [0, 12, 34], 'D');
-  // 문 디스크 아버: 배럴 브릿지 윗면에서 문 링(천문 모듈) 위까지. 문 링의 축 스펙과 하나로 합쳐진다.
+    '앞 다이얼 판 밑면 오목 자리에 들어앉은 두께 0.14mm 블루 스틸 원판이다. 180° 간격으로 박은 금 달 2개가 12시 서브다이얼의 관통 창 2개로 보이고, 삭망월 29.53일에 반 바퀴를 돌아 한 주기를 만든다.',
+    [0, 0, 31], 'D');
+  // 문 디스크 아버: 배럴 브릿지 윗면에서 문 링(천문 모듈)을 지나 디스크 윗면까지. 문 링의 축 스펙과 하나로 합쳐지고,
+  // 위 끝은 디스크에 박혀 보석이 없다.
   hardware.add({
     kind: 'arbor', owner: 'moonDisc', x: moonDisc.position.x, y: moonDisc.position.y,
-    zTop: 11.9, zBottom: seat('barrelBridge', 1.0), r: 1.0, bottom: { mount: 'barrelBridge' },
+    zTop: DIAL_Z + MOON_DISC.z0 + MOON_DISC.thickness, zBottom: seat('barrelBridge', 1.0), r: 1.0,
+    top: false, bottom: { mount: 'barrelBridge' },
   });
 
   // ── 6. 투르비용 ───────────────────────────────────────────────────────
@@ -794,6 +795,11 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   caseGroup.add(caseExterior.group);
   parts.push(...caseExterior.parts);
 
+  // ── 11. 앞·뒤 다이얼(판·챕터 링·아플리케·표시 디스크·바늘 31개). 캔버스 인쇄는 브라우저에서 단다. ──
+  const dials = buildDialStructures(mats);
+  group.add(dials.front.group, dials.back.group);
+  parts.push(...dials.parts);
+
   // 하드웨어 owner는 부품 id로 찾으므로 부품 목록이 다 찬 뒤에 인스턴스를 만든다.
   hardware.build(parts);
 
@@ -823,6 +829,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     columnWheels,
     crown: caseExterior.crown,
     caseExterior,
+    dials,
     moonDisc,
     calendarWheels: { dateWheel, dayWheel, monthWheel, hebrewWheel },
     train,

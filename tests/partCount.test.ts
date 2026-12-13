@@ -58,10 +58,14 @@ describe('물리 부품 수 집계', () => {
   // 더해지고 묻혀 있던 피니언 보석·샤통 2개가 빠져 A가 103 → 146, 고정 크라운 휠 나사 2개로 base가 39 → 41이 됐다.
   // Q6: 크라운이 메시 2개(몸통+캡) → 1개가 되고 모노푸셔가 case로 등록돼 I가 70 → 69, 케이스에 크라운 튜브·모노푸셔·
   // 크라운 위치 창 지시판·라트라팡트 푸셔·리피터 밴드 슬라이드·셀렉터 3개·알람 크라운 9개가 더해져 case가 7 → 16이다.
+  // Q7: 다이얼이 무브먼트 그룹 안 부품이 됐다. 바늘 31개가 표시의 기능 그룹으로(A +5, B +4, C +4, D +6, E +1, F +4,
+  // G +1, H +3, I +3), 세계시 디스크가 A, 별자리 디스크와 그 위 태양 원판이 D로 더해지고, case에 앞·뒤 판 2개·챕터 링·
+  // 로마 숫자 글자 26개가 더해져 769 → 832다. 이어서 문 디스크를 다이얼 판 밑면 자리로 올리며 그 아버 위 끝이 디스크에
+  // 박혀 위 보석 1개가 빠졌다(D 94 → 93, 831).
   const EXPECTED_BY_GROUP: Record<GroupId, number> = {
-    A: 146, B: 59, C: 58, D: 86, E: 7, F: 105, G: 143, H: 39, I: 69, case: 16, base: 41,
+    A: 152, B: 63, C: 62, D: 93, E: 8, F: 109, G: 144, H: 42, I: 72, case: 45, base: 41,
   };
-  const EXPECTED_TOTAL = 769;
+  const EXPECTED_TOTAL = 831;
 
   it('그룹별 물리 부품 수가 실측값과 일치한다', () => {
     const rows = GROUP_ORDER.map((g) => `${g}: ${byGroup.get(g)}`).join(', ');
@@ -77,12 +81,14 @@ describe('물리 부품 수 집계', () => {
   it('하드웨어는 배치의 인스턴스 수로 세고, 레지스트리 항목 수와 일치한다', () => {
     const instances = movement.hardware.batches.reduce((sum, b) => sum + b.mesh.count, 0);
     expect(instances).toBe(movement.hardware.items.length);
-    // 하드웨어를 뺀 나머지(일반 메시)는 Mesh 1개 = 1로 센다. 시각 보조 메시(Q6 각인 덧면)는 세지 않는다.
+    // 하드웨어를 뺀 나머지(일반 메시)는 Mesh 1개 = 1로 센다. 시각 보조 메시(Q6 각인 덧면·Q7 값 글자 데칼)는 세지 않는다.
+    // 배치 밖 InstancedMesh(Q7 어플라이드 로마 숫자 글자)는 인스턴스 수로 센다.
     let plainMeshes = 0;
     const batchMeshes = new Set<THREE.Object3D>(movement.hardware.batches.map((b) => b.mesh));
     for (const root of [movement.group, movement.caseGroup]) {
       root.traverse((o) => {
-        if ((o as THREE.Mesh).isMesh && !batchMeshes.has(o) && !o.userData.visualHelper) plainMeshes += 1;
+        if (!(o as THREE.Mesh).isMesh || batchMeshes.has(o) || o.userData.visualHelper) return;
+        plainMeshes += (o as THREE.InstancedMesh).isInstancedMesh ? (o as THREE.InstancedMesh).count : 1;
       });
     }
     expect(total).toBe(plainMeshes + instances);
@@ -128,7 +134,7 @@ describe('물리 부품 수 집계', () => {
     const arbors = hardwareByKind.get('arbor') ?? 0;
     // eslint-disable-next-line no-console
     console.log(`[보석] ${jewels}개, [샤통] ${chatons}개, [나사] ${screws}개, [아버] ${arbors}개`);
-    expect(jewels).toBe(161);
+    expect(jewels).toBe(160);
     expect(chatons).toBe(10);
     expect(screws).toBe(145);
     expect(arbors).toBe(75);

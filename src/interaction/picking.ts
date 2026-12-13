@@ -27,7 +27,7 @@ const SEE_THROUGH_OPACITY = 0.5;
 /**
  * 가까운 순서로 정렬된 교차 목록에서 눈에 보이는 면의 교차를 고른다.
  * 단면으로 잘려 나간 면·흐려진 면·유리는 통과하고, 처음 만난 불투명한 면이 피킹 대상(isTarget)이면 그것을,
- * 대상이 아니면(다이얼처럼 부품이 아닌 가림막) 그 앞의 보이는 유리를 돌려준다.
+ * 대상이 아니면(부품이 아닌 가림막) 그 앞의 보이는 유리를 돌려준다.
  */
 export function resolvePick<T extends Pick<THREE.Intersection, 'object' | 'point'>>(
   hits: readonly T[], isTarget: (hit: T) => boolean,
@@ -98,7 +98,6 @@ function injectTooltipStyleOnce(): void {
  * 부품 피킹.
  * pointermove는 좌표만 기록하고, update()가 매 프레임 호출될 때 50ms 스로틀로 실제 레이캐스트를 수행한다.
  * 인스턴스 하드웨어(나사·보석 등)는 InstancedMesh 전체가 아니라 맞은 인스턴스 하나만 대상이 된다.
- * occluders(다이얼 등 부품이 아닌 오브젝트)는 대상이 되지 않고 뒤의 부품을 가리기만 한다.
  */
 export class PartPicker {
   enabled = true;
@@ -125,7 +124,7 @@ export class PartPicker {
 
   private readonly tooltip: HTMLDivElement;
 
-  constructor(handle: SceneHandle, movement: MovementHandle, container: HTMLElement, occluders: THREE.Object3D[] = []) {
+  constructor(handle: SceneHandle, movement: MovementHandle, container: HTMLElement) {
     this.handle = handle;
     this.container = container;
 
@@ -133,7 +132,7 @@ export class PartPicker {
 
     // traverse 결과를 한 번만 캐시한다(부품별 소속 오브젝트 조회용).
     // 정적 하드웨어 세트는 어느 부품에도 속하지 않아 따로 넣는다(로컬 세트는 부모 부품 아래에서 함께 잡힌다).
-    this.pickables = [...movement.parts.map((p) => p.object), movement.hardware.staticSet.group, ...occluders];
+    this.pickables = [...movement.parts.map((p) => p.object), movement.hardware.staticSet.group];
     for (const part of movement.parts) {
       part.object.traverse((o) => this.objectToPart.set(o, part));
     }

@@ -21,7 +21,7 @@ export interface QualityConfig {
   hardwareSegments: number;
   /** 기어·판재 부품의 곡선 분할 수 배율 — 치형 플랭크·필렛·호·보어 둘레 (geometry/flatPart.ts). 1이면 전체. */
   partDetail: number;
-  /** 다이얼 캔버스 해상도 배율 (1이면 현행 2048/1536/1024px 그대로). */
+  /** 다이얼 캔버스 해상도 배율 (1이면 판 인쇄 4096·별자리 2048·세계시 디스크 1024px). */
   dialCanvasScale: number;
   /** ui/panel.ts Panel.update() 스로틀 주기(ms). */
   panelThrottleMs: number;

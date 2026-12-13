@@ -706,7 +706,6 @@ describe('무브먼트의 하드웨어 배치', () => {
     const rings = new Map<string, string>([
       ['hourWheel', '캐논 피니언 이끝 바깥을 도는 아워 휠'],
       ['dateWheel', '무브먼트 가장자리를 도는 날짜 링'],
-      ['astroMoonRing', '문 디스크 둘레의 내경 큰 링'],
       ['hebProgramWheel', '안쪽 테에 톱니 235개가 난 프로그램 링'],
       ['prMovementRing', '유성 기어열을 감싸는 링 기어'],
       ['prStrikingRing', '유성 기어열을 감싸는 링 기어'],

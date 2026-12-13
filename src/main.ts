@@ -56,12 +56,12 @@ if (location.search.includes('showcase')) {
   const appState = createAppState();
   const { engine, chrono: chronograph } = appState;
 
-  const frontDial = createFrontDial(mats, appState, quality.dialCanvasScale);
-  const backDial = createBackDial(mats, appState, quality.dialCanvasScale);
-  frontDial.group.position.z = 17;
-  backDial.group.position.z = -17;
+  // 다이얼 구조(판·바늘)는 무브먼트 그룹 안에 있다 — 여기서는 인쇄 캔버스를 얹고 구동 핸들을 받는다.
+  // 페이더가 재질을 복제하기 전에 맵을 달아야 하므로 ViewController보다 먼저 만든다.
+  const frontDial = createFrontDial(movement.dials.front, appState, quality.dialCanvasScale);
+  const backDial = createBackDial(movement.dials.back, appState, quality.dialCanvasScale);
 
-  handle.scene.add(movement.group, movement.caseGroup, frontDial.group, backDial.group);
+  handle.scene.add(movement.group, movement.caseGroup);
 
   // 시계 전체(케이스 직경 98)가 들어오는 정면 45° 지점.
   handle.camera.position.set(95, 75, 130);
@@ -70,14 +70,14 @@ if (location.search.includes('showcase')) {
 
   const chime = new ChimePlayer();
   const view = new ViewController(handle, movement, { front: frontDial, back: backDial });
-  const picker = new PartPicker(handle, movement, container, [frontDial.group, backDial.group]);
+  const picker = new PartPicker(handle, movement, container);
   const crown = new CrownController(handle, movement, engine, container);
   const wiring = new StrikingWiring(appState, chime, kinematics);
   const groupSolo = new GroupSoloController(movement.parts, movement.hardware);
 
   // 단면 클리핑 대상(applyClippingPlanes와 같은 팔레트 파생 목록). 저품질 폴백에서 원래 side로
   // 복원하려면 켜기 전 값을 먼저 기억해 둬야 한다.
-  const clipMats = clippedMaterials(mats);
+  const clipMats = [...clippedMaterials(mats), ...movement.dials.front.capMaterials, ...movement.dials.back.capMaterials];
   const originalSides = new Map<THREE.Material, THREE.Side>(clipMats.map((m) => [m, m.side]));
 
   let stencilCaps: InstanceType<typeof StencilCapController> | undefined;
@@ -100,8 +100,8 @@ if (location.search.includes('showcase')) {
   handle.scene.add(cutawayGizmo);
 
   if (quality.stencilCutawayCaps) {
-    const capMats = cappedMaterials(mats);
-    const capRoots = [movement.group, movement.caseGroup, frontDial.group, backDial.group];
+    const capMats = [...cappedMaterials(mats), ...movement.dials.front.capMaterials, ...movement.dials.back.capMaterials];
+    const capRoots = [movement.group, movement.caseGroup];
     stencilCaps = new StencilCapController(
       handle.scene, cutaway.plane, collectStencilCapTargets(capRoots, capMats),
     );
