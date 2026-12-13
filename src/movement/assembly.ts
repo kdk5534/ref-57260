@@ -178,9 +178,9 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     { x: -25, y: -8, r: 7 }, { x: 25, y: -8, r: 7 },
     { x: 0, y: 28, r: 6.5 },
   ];
-  const frontPlate = new THREE.Mesh(createMainPlateGeometry(MOVEMENT_R, 1.6, frontCutouts), mats.brassPlate);
+  const frontPlate = new THREE.Mesh(createMainPlateGeometry(MOVEMENT_R, 1.6, frontCutouts), mats.plate);
   frontPlate.position.z = 14;
-  const backPlate = new THREE.Mesh(createMainPlateGeometry(MOVEMENT_R, 1.6, backCutouts), mats.brassPlate);
+  const backPlate = new THREE.Mesh(createMainPlateGeometry(MOVEMENT_R, 1.6, backCutouts), mats.plate);
   backPlate.position.z = -14;
   group.add(frontPlate, backPlate);
   add('frontPlate', frontPlate, '앞 메인 플레이트',
@@ -200,7 +200,8 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   ): BarrelAssembly => {
     const b = createBarrel({
       outerRadius, height, coils,
-      material: mats.gold, springMaterial: mats.springSteel, drumMaterial: mats.drumGlass,
+      material: mats.wheel, springMaterial: mats.mainspring, drumMaterial: mats.drumGlass,
+      arborMaterial: mats.pinion, ratchetMaterial: mats.ratchet,
     });
     b.group.position.set(pos.x, pos.y, z);
     group.add(b.group);
@@ -226,28 +227,28 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   //         → 4번 휠(24) → 투르비용 피니언(8) ×3.  총 60배 = 1시간/회전 → 1분/회전.
   const train: TrainGear[] = [];
 
-  const centerWheel = makeGear(30, 1.6, mats.gold, { spokes: 5, bore: 1.6 });
+  const centerWheel = makeGear(30, 1.6, mats.wheel, { spokes: 5, bore: 1.6 });
   centerWheel.position.set(P_CENTER.x, P_CENTER.y, -1);
-  const centerPinion = makeGear(10, 8, mats.steel, { bore: 0.9 });
+  const centerPinion = makeGear(10, 8, mats.pinion, { bore: 0.9 });
   centerPinion.position.set(P_CENTER.x, P_CENTER.y, 0.3);
 
-  const thirdPinion = makeGear(6, 3, mats.steel);
+  const thirdPinion = makeGear(6, 3, mats.pinion);
   thirdPinion.position.set(P_THIRD.x, P_THIRD.y, -1);
-  const thirdWheel = makeGear(28, 1.6, mats.gold, { spokes: 4, bore: 1.4 });
+  const thirdWheel = makeGear(28, 1.6, mats.wheel, { spokes: 4, bore: 1.4 });
   thirdWheel.position.set(P_THIRD.x, P_THIRD.y, -4.2);
 
-  const fourthPinion = makeGear(7, 3, mats.steel);
+  const fourthPinion = makeGear(7, 3, mats.pinion);
   fourthPinion.position.set(P_FOURTH.x, P_FOURTH.y, -4.2);
-  const fourthWheel = makeGear(24, 1.6, mats.gold, { spokes: 6, bore: 1.4 });
+  const fourthWheel = makeGear(24, 1.6, mats.wheel, { spokes: 6, bore: 1.4 });
   fourthWheel.position.set(P_FOURTH.x, P_FOURTH.y, -7.4);
 
   // 투르비용 구동 피니언은 케이지 아래까지 내려가는 긴 피니언이다.
-  const tourbillonPinion = makeGear(8, 7, mats.steel);
+  const tourbillonPinion = makeGear(8, 7, mats.pinion);
   tourbillonPinion.position.set(P_TOURBILLON.x, P_TOURBILLON.y, -10);
 
-  const barrelWheelA = makeGear(26, 1.4, mats.gold, { spokes: 6, bore: 2 });
+  const barrelWheelA = makeGear(26, 1.4, mats.wheel, { spokes: 6, bore: 2 });
   barrelWheelA.position.set(P_BARREL_A.x, P_BARREL_A.y, 0.6);
-  const barrelWheelB = makeGear(26, 1.4, mats.gold, { spokes: 6, bore: 2 });
+  const barrelWheelB = makeGear(26, 1.4, mats.wheel, { spokes: 6, bore: 2 });
   barrelWheelB.position.set(P_BARREL_B.x, P_BARREL_B.y, 0.6);
 
   group.add(centerWheel, centerPinion, thirdPinion, thirdWheel, fourthPinion, fourthWheel,
@@ -340,7 +341,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   for (const def of bridgeDefs) {
     const mesh = new THREE.Mesh(
       createBridgeGeometry({ outline: def.outline, holes: def.holes, thickness: def.thickness }),
-      mats.brassPlate,
+      mats.bridge,
     );
     mesh.position.z = def.z;
     group.add(mesh);
@@ -359,13 +360,13 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
 
   // ── 5. 캘린더 휠 4개 + 문페이즈 디스크 ────────────────────────────────
   const CAL_Z = 11;
-  const dateWheel = makeGear(56, 1.2, mats.silverDial, { bore: 21 });
+  const dateWheel = makeGear(56, 1.2, mats.calendarDisc, { bore: 21 });
   dateWheel.position.set(0, 0, 12.5);
-  const dayWheel = makeGear(14, 1.2, mats.gold, { module: 1.0, spokes: 3, bore: 1.1 });
+  const dayWheel = makeGear(14, 1.2, mats.wheel, { module: 1.0, spokes: 3, bore: 1.1 });
   dayWheel.position.set(0, 10, CAL_Z);
-  const monthWheel = makeGear(12, 1.2, mats.gold, { module: 1.1, spokes: 3, bore: 1.1 });
+  const monthWheel = makeGear(12, 1.2, mats.wheel, { module: 1.1, spokes: 3, bore: 1.1 });
   monthWheel.position.set(-15, 6, CAL_Z);
-  const hebrewWheel = makeGear(15, 1.2, mats.gold, { module: 1.0, spokes: 5, bore: 1.1 });
+  const hebrewWheel = makeGear(15, 1.2, mats.wheel, { module: 1.0, spokes: 5, bore: 1.1 });
   hebrewWheel.position.set(15, 6, CAL_Z);
   group.add(dateWheel, dayWheel, monthWheel, hebrewWheel);
 
@@ -383,7 +384,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   moonPlate.rotation.x = Math.PI / 2;
   moonDisc.add(moonPlate);
   for (const sign of [1, -1]) {
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(2.4, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), mats.gold);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(2.4, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), mats.polishedGold);
     // 바닥이 열린 반구라 단면 스텐실 캡 대상에서 제외한다.
     dome.userData.noStencilCap = true;
     dome.rotation.x = Math.PI / 2;
@@ -399,8 +400,8 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   const tourbillon = createTourbillon({
     outerRadius: 11,
     materials: {
-      steel: mats.steel, gold: mats.gold, bluedSteel: mats.bluedSteel,
-      ruby: mats.ruby, cage: mats.steel,
+      pinion: mats.pinion, polishedGold: mats.polishedGold, bluedSteel: mats.bluedSteel,
+      ruby: mats.ruby, silicon: mats.silicon, diamond: mats.diamond, cage: mats.cage,
     },
     hairspringSegments: quality.hairspringSegments,
   });
@@ -411,7 +412,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     [0, -24, -20], 'A');
 
   // ── 7. 차임 공 5개 + 해머 5개 ─────────────────────────────────────────
-  const gongSet = createGongs(5, 33, mats.steel, quality.gongSegments);
+  const gongSet = createGongs(5, 33, mats.gong, quality.gongSegments);
   gongSet.group.position.z = -12;
   group.add(gongSet.group);
   add('gongs', gongSet.group, '차임 공 5개',
@@ -425,7 +426,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     const mount = new THREE.Group();
     mount.position.set(21 * Math.cos(a), 21 * Math.sin(a), -11);
     mount.rotation.z = a - Math.PI / 2;
-    const hammer = createHammer(9, { steel: mats.steel, gold: mats.gold });
+    const hammer = createHammer(9, mats);
     mount.add(hammer);
     hammerRoot.add(mount);
     hammers.push(hammer);
@@ -444,7 +445,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   ];
   const columnWheels: THREE.Group[] = [];
   columnPositions.forEach(([x, y], i) => {
-    const cw = createColumnWheel(3.5, 6, mats.bluedSteel);
+    const cw = createColumnWheel(3.5, 6, mats.polishedSteel);
     cw.position.set(x, y, -8.5);
     group.add(cw);
     columnWheels.push(cw);
@@ -559,7 +560,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   const dedupedJewels = dedupeJewels(jewels);
   const dedupedScrews = dedupeScrews(screws);
   const screwGeo = createScrewGeometry(0.95, 2.4);
-  const screwMesh = new THREE.InstancedMesh(screwGeo, mats.steel, dedupedScrews.length);
+  const screwMesh = new THREE.InstancedMesh(screwGeo, mats.polishedSteel, dedupedScrews.length);
   const tmp = new THREE.Object3D();
   dedupedScrews.forEach((s, i) => {
     tmp.position.set(s.x, s.y, s.z);
@@ -576,11 +577,11 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     `플레이트·브릿지·레버·점퍼 피벗을 고정하는 일자 홈 나사 ${dedupedScrews.length}개다. 인스턴싱으로 한 번에 그린다.`,
     [0, 0, 30], 'base');
 
-  const jewelProto = createJewel(1, { ruby: mats.ruby, gold: mats.gold });
+  const jewelProto = createJewel(1, mats);
   const stoneGeo = (jewelProto.children[0] as THREE.Mesh).geometry.clone().rotateX(Math.PI / 2);
   const chatonGeo = (jewelProto.children[1] as THREE.Mesh).geometry.clone();
   const jewelStones = new THREE.InstancedMesh(stoneGeo, mats.ruby, dedupedJewels.length);
-  const jewelChatons = new THREE.InstancedMesh(chatonGeo, mats.gold, dedupedJewels.length);
+  const jewelChatons = new THREE.InstancedMesh(chatonGeo, mats.polishedGold, dedupedJewels.length);
   dedupedJewels.forEach((j, i) => {
     tmp.position.set(j.x, j.y, j.z);
     tmp.rotation.set(0, 0, 0);

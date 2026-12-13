@@ -3,11 +3,11 @@ import * as THREE from 'three';
 import { mergeGeometries as mergeGeometriesUtil } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /** 루비 베어링 + 골드 샤통 링 */
-export function createJewel(radius: number, mats: { ruby: THREE.Material; gold: THREE.Material }): THREE.Group {
+export function createJewel(radius: number, mats: { ruby: THREE.Material; polishedGold: THREE.Material }): THREE.Group {
   const g = new THREE.Group();
   const stone = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 0.85, radius * 0.7, 16), mats.ruby);
   stone.rotation.x = Math.PI / 2;
-  const chaton = new THREE.Mesh(new THREE.TorusGeometry(radius * 1.25, radius * 0.3, 8, 20), mats.gold);
+  const chaton = new THREE.Mesh(new THREE.TorusGeometry(radius * 1.25, radius * 0.3, 8, 20), mats.polishedGold);
   g.add(stone, chaton);
   return g;
 }
@@ -102,8 +102,10 @@ export function createMainPlateGeometry(radius: number, thickness: number, cutou
   return geo;
 }
 
-/** 타격 해머: 피벗 팔 + 머리. 원점이 피벗, 머리는 +Y 끝 */
-export function createHammer(length: number, mats: { steel: THREE.Material; gold: THREE.Material }): THREE.Group {
+/** 타격 해머: 피벗 팔(그레인 스틸) + 머리(폴리시 스틸). 원점이 피벗, 머리는 +Y 끝 */
+export function createHammer(
+  length: number, mats: { leverSteel: THREE.Material; polishedSteel: THREE.Material; pinion: THREE.Material },
+): THREE.Group {
   const g = new THREE.Group();
   const armShape = new THREE.Shape();
   const w = length * 0.09;
@@ -115,15 +117,15 @@ export function createHammer(length: number, mats: { steel: THREE.Material; gold
   armShape.closePath();
   const arm = new THREE.Mesh(
     new THREE.ExtrudeGeometry(armShape, { depth: length * 0.07, bevelEnabled: false }),
-    mats.steel,
+    mats.leverSteel,
   );
   arm.position.z = -length * 0.035;
   const head = new THREE.Mesh(
     new THREE.BoxGeometry(length * 0.28, length * 0.2, length * 0.16),
-    mats.gold,
+    mats.polishedSteel,
   );
   head.position.y = length;
-  const pivot = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.5, w * 0.5, length * 0.2, 10), mats.steel);
+  const pivot = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.5, w * 0.5, length * 0.2, 10), mats.pinion);
   pivot.rotation.x = Math.PI / 2;
   g.add(arm, head, pivot);
   return g;

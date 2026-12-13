@@ -820,13 +820,13 @@ function makeRack(
 ): PivotedPart {
   // 팔이 스네일 중심을 향하는 자세가 쉬는 자세다(랙 각변위는 구동 그룹에만 실린다).
   const p = makePivot(pivot, z, angleBetween(pivot, target));
-  const arm = new THREE.Mesh(rackArmGeometry(RACK_ARM + 1.6, REP_THICKNESS), mats.steel);
+  const arm = new THREE.Mesh(rackArmGeometry(RACK_ARM + 1.6, REP_THICKNESS), mats.leverSteel);
   const sector = new THREE.Mesh(
     rackSectorGeometry(
       RACK_SECTOR_RADIUS[section], RACK_TEETH[section], RACK_TOOTH[section],
       SECTOR_OFFSET[section], REP_THICKNESS,
     ),
-    mats.gold,
+    mats.leverSteel,
   );
   p.driven.add(arm, sector);
   return p;
@@ -835,7 +835,7 @@ function makeRack(
 function makePallet(pos: THREE.Vector2, z: number, mats: WatchMaterials): THREE.Group {
   const g = new THREE.Group();
   g.position.set(pos.x, pos.y, z);
-  const finger = new THREE.Mesh(fingerGeometry(0.9, PALLET_REACH, 0.6, REP_THICKNESS, 0.4), mats.bluedSteel);
+  const finger = new THREE.Mesh(fingerGeometry(0.9, PALLET_REACH, 0.6, REP_THICKNESS, 0.4), mats.leverSteel);
   g.add(finger);
   return g;
 }
@@ -856,8 +856,8 @@ export function buildRepeater(mats: WatchMaterials): RepeaterHandle {
 
   // ── 센터 아버에서 받는 구동 휠(1시간 1회전) ──────────────────────────────
   const driveWheel = new THREE.Group();
-  const driveGear = makeRepeaterGear(REP_TEETH.drive, th, mats.gold, 1.0);
-  const driveArbor = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 5.6, 10), mats.steel);
+  const driveGear = makeRepeaterGear(REP_TEETH.drive, th, mats.wheel, 1.0);
+  const driveArbor = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 5.6, 10), mats.pinion);
   driveArbor.rotation.x = Math.PI / 2;
   driveArbor.position.z = -2.8;
   driveWheel.add(driveGear, driveArbor);
@@ -867,7 +867,7 @@ export function buildRepeater(mats: WatchMaterials): RepeaterHandle {
     '센터 아버(1시간 1회전)에 압입된 34날 휠이다. 캐논 피니언과 같은 축이라 스네일 계열 전체가 시각과 정확히 물려 돈다.',
     [0, 0, 20]);
 
-  const quarterArborWheel = makeRepeaterGear(REP_TEETH.quarterArbor, th, mats.gold, 0.9);
+  const quarterArborWheel = makeRepeaterGear(REP_TEETH.quarterArbor, th, mats.wheel, 0.9);
   quarterArborWheel.position.set(REP_POS.quarterArbor.x, REP_POS.quarterArbor.y, S.s1);
   group.add(quarterArborWheel);
   add('repeaterQuarterArborWheel', quarterArborWheel, '쿼터 아버 휠',
@@ -875,13 +875,13 @@ export function buildRepeater(mats: WatchMaterials): RepeaterHandle {
     [12, -12, 20]);
 
   // ── 시 스네일 이송 계열 (쿼터 아버 → 이송 휠 → 12치 스타) ────────────────
-  const hourIndexPinion = makeRepeaterGear(REP_TEETH.hourIndexPinion, th, mats.steel, 0.9);
+  const hourIndexPinion = makeRepeaterGear(REP_TEETH.hourIndexPinion, th, mats.pinion, 0.9);
   hourIndexPinion.position.set(REP_POS.quarterArbor.x, REP_POS.quarterArbor.y, S.s2);
   group.add(hourIndexPinion);
   add('repeaterHourIndexPinion', hourIndexPinion, '시 이송 피니언',
     '쿼터 아버와 동축인 16날 피니언이다. 시 이송 휠로 회전을 넘겨 방향을 되돌린다.', [14, -14, 18]);
 
-  const hourIndexWheel = makeRepeaterGear(REP_TEETH.hourIndexWheel, th, mats.gold, 0.9);
+  const hourIndexWheel = makeRepeaterGear(REP_TEETH.hourIndexWheel, th, mats.wheel, 0.9);
   hourIndexWheel.position.set(REP_POS.hourIndex.x, REP_POS.hourIndex.y, S.s2);
   group.add(hourIndexWheel);
   add('repeaterHourIndexWheel', hourIndexWheel, '시 이송 휠',
@@ -889,7 +889,7 @@ export function buildRepeater(mats: WatchMaterials): RepeaterHandle {
     [20, -12, 18]);
 
   const hourIndexFinger = new THREE.Mesh(
-    fingerGeometry(1.1, HOUR_INDEX_REACH, 0.85, th, 0.6), mats.steel,
+    fingerGeometry(1.1, HOUR_INDEX_REACH, 0.85, th, 0.6), mats.leverSteel,
   );
   hourIndexFinger.position.set(REP_POS.hourIndex.x, REP_POS.hourIndex.y, S.s3);
   group.add(hourIndexFinger);
@@ -898,7 +898,7 @@ export function buildRepeater(mats: WatchMaterials): RepeaterHandle {
     [22, -13, 18]);
 
   const hourStar = new THREE.Mesh(
-    starWheelGeometry(REP_TEETH.hourStar, HOUR_STAR_TIP, HOUR_STAR_TIP - 1.5, th, 0.7), mats.steel,
+    starWheelGeometry(REP_TEETH.hourStar, HOUR_STAR_TIP, HOUR_STAR_TIP - 1.5, th, 0.7), mats.steelWheel,
   );
   hourStar.position.set(REP_POS.hourSnail.x, REP_POS.hourSnail.y, S.s3);
   group.add(hourStar);
@@ -908,7 +908,7 @@ export function buildRepeater(mats: WatchMaterials): RepeaterHandle {
 
   const jumperPos = polar(REP_POS.hourSnail, HOUR_STAR_TIP + 1.5, 150);
   const hourJumper = makeLever(
-    jumperPos, S.s3, 2.4, mats.steel, angleBetween(jumperPos, REP_POS.hourSnail),
+    jumperPos, S.s3, 2.4, mats.leverSteel, angleBetween(jumperPos, REP_POS.hourSnail),
   ).mount;
   const hourJumperSpring = new THREE.Mesh(bladeSpringGeometry(3.0, 0.5, th), mats.springSteel);
   hourJumperSpring.position.set(1.4, 1.1, 0);
@@ -922,7 +922,7 @@ export function buildRepeater(mats: WatchMaterials): RepeaterHandle {
   // ── 스네일 3개 ───────────────────────────────────────────────────────────
   const hourSnail = new THREE.Mesh(
     steppedSnailGeometry(HOUR_SNAIL.steps, hourSnailRadius, FEELER_DIR.hour, HOUR_SNAIL_OFFSET, th, 0.7),
-    mats.gold,
+    mats.polishedSteel,
   );
   hourSnail.position.set(REP_POS.hourSnail.x, REP_POS.hourSnail.y, S.s4);
   group.add(hourSnail);
@@ -932,7 +932,7 @@ export function buildRepeater(mats: WatchMaterials): RepeaterHandle {
 
   const quarterSnail = new THREE.Mesh(
     steppedSnailGeometry(QUARTER_SNAIL.steps, quarterSnailRadius, FEELER_DIR.quarter, QUARTER_SNAIL_OFFSET, th, 0.7),
-    mats.gold,
+    mats.polishedSteel,
   );
   quarterSnail.position.set(REP_POS.quarterArbor.x, REP_POS.quarterArbor.y, S.s5);
   group.add(quarterSnail);
@@ -945,7 +945,7 @@ export function buildRepeater(mats: WatchMaterials): RepeaterHandle {
       MINUTE_SNAIL.lobes * MINUTE_SNAIL.stepsPerLobe, minuteSnailRadius,
       FEELER_DIR.minute, MINUTE_SNAIL_OFFSET, th, 0.7,
     ),
-    mats.gold,
+    mats.polishedSteel,
   );
   minuteSnail.position.set(REP_POS.quarterArbor.x, REP_POS.quarterArbor.y, S.s6);
   group.add(minuteSnail);
@@ -956,7 +956,7 @@ export function buildRepeater(mats: WatchMaterials): RepeaterHandle {
   const surprisePiece = new THREE.Group();
   surprisePiece.position.set(REP_POS.quarterArbor.x, REP_POS.quarterArbor.y, S.s7);
   const surpriseBlade = new THREE.Mesh(
-    fingerGeometry(1.0, MINUTE_SNAIL.baseRadius + 0.3, 1.1, th, 0.6), mats.bluedSteel,
+    fingerGeometry(1.0, MINUTE_SNAIL.baseRadius + 0.3, 1.1, th, 0.6), mats.polishedSteel,
   );
   surprisePiece.add(surpriseBlade);
   group.add(surprisePiece);
@@ -1011,18 +1011,18 @@ export function buildRepeater(mats: WatchMaterials): RepeaterHandle {
     '분 랙 톱니를 고음 한 타격마다 하나씩 회수하는 팔레트다.', [32, -12, 24]);
 
   // ── 슬라이드·트리거 레버·올-오어-나씽 피스 ───────────────────────────────
-  const slide = makeLever(REP_POS.slide, S.s8, 9.0, mats.steel, (200 * Math.PI) / 180);
+  const slide = makeLever(REP_POS.slide, S.s8, 9.0, mats.leverSteel, (200 * Math.PI) / 180);
   group.add(slide.mount);
   add('repeaterSlide', slide.mount, '리피터 슬라이드',
     '패널의 미닛 리피터 버튼이 미는 작동 슬라이드다. 끝까지 밀어야 타격 트레인이 풀리고, 타격이 진행되는 동안 서서히 제자리로 돌아온다.',
     [34, -14, 26]);
 
-  const triggerLever = makeLever(REP_POS.trigger, S.s8, 7.0, mats.steel, (160 * Math.PI) / 180);
+  const triggerLever = makeLever(REP_POS.trigger, S.s8, 7.0, mats.leverSteel, (160 * Math.PI) / 180);
   group.add(triggerLever.mount);
   add('repeaterTriggerLever', triggerLever.mount, '리피터 트리거 레버',
     '슬라이드의 움직임을 랙 3개와 개더링 트레인으로 분배하는 레버다.', [26, -28, 26]);
 
-  const allOrNothing = makeLever(REP_POS.allOrNothing, S.s8, 5.0, mats.bluedSteel, Math.PI / 2);
+  const allOrNothing = makeLever(REP_POS.allOrNothing, S.s8, 5.0, mats.leverSteel, Math.PI / 2);
   group.add(allOrNothing.mount);
   add('repeaterAllOrNothing', allOrNothing.mount, '올-오어-나씽 피스',
     '슬라이드를 끝까지 밀지 않으면 타격 트레인을 붙잡아 아예 울리지 않게 하는 안전 장치다. 절반만 밀어 시각을 잘못 알리는 일을 원천적으로 막는다.',

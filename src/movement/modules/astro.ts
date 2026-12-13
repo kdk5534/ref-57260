@@ -534,7 +534,7 @@ export function makeFollower(
 ): THREE.Group {
   const pivot = new THREE.Group();
   pivot.position.set(pos.x, pos.y, z);
-  const rack = new THREE.Mesh(rackGeometry(geom.armLength, ASTRO_THICKNESS), mats.steel);
+  const rack = new THREE.Mesh(rackGeometry(geom.armLength, ASTRO_THICKNESS), mats.leverSteel);
   rack.rotation.z = -Math.PI / 2;
   pivot.add(rack);
   const roller = new THREE.Mesh(
@@ -656,7 +656,7 @@ export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWor
   // ── 센터 아버 연장 + 구동 피니언 ────────────────────────────────────────
   const arborLen = 14.8;
   const centerArbor = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.5, 0.5, arborLen, 12), mats.steel,
+    new THREE.CylinderGeometry(0.5, 0.5, arborLen, 12), mats.pinion,
   );
   centerArbor.rotation.x = Math.PI / 2;
   centerArbor.position.set(0, 0, -0.2 - arborLen / 2);
@@ -665,7 +665,7 @@ export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWor
     '센터 휠 아버를 뒤 플레이트 너머까지 늘린 전달축이다. 1시간 1회전을 뒷면 천문 층으로 그대로 옮긴다.',
     [0, 0, -22]);
 
-  const centerPinion = makeGear(T.centerPinion, M, th, mats.steel);
+  const centerPinion = makeGear(T.centerPinion, M, th, mats.pinion);
   centerPinion.position.set(0, 0, Z[0]);
   group.add(centerPinion);
   add('astroCenterPinion', centerPinion, '천문 구동 피니언',
@@ -673,15 +673,15 @@ export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWor
     [0, 0, -24]);
 
   // ── 24:1 감속 → 평균태양일 휠 ───────────────────────────────────────────
-  const dayRed1Wheel = makeGear(T.dayRed1Wheel, M, th, mats.gold, { bore: 0.9, spokes: 5 });
-  const dayRed1Pinion = makeGear(T.dayRed1Pinion, M, th, mats.steel);
-  const dayRed1 = makeStack(P_DAYRED, Z[0], dayRed1Wheel, Z[1], dayRed1Pinion, mats.steel);
+  const dayRed1Wheel = makeGear(T.dayRed1Wheel, M, th, mats.wheel, { bore: 0.9, spokes: 5 });
+  const dayRed1Pinion = makeGear(T.dayRed1Pinion, M, th, mats.pinion);
+  const dayRed1 = makeStack(P_DAYRED, Z[0], dayRed1Wheel, Z[1], dayRed1Pinion, mats.pinion);
   group.add(dayRed1);
   add('astroDayReduction', dayRed1, '천문 24시간 감속 휠',
     '90날 휠과 15날 피니언이 한 아버에 물린 감속단이다. 다음 60날 휠과 합쳐 정확히 24:1을 만든다.',
     [-10, 10, -20]);
 
-  const solarDayWheel = makeGear(T.solarDayWheel, M, th, mats.gold, { bore: 0.9, spokes: 4 });
+  const solarDayWheel = makeGear(T.solarDayWheel, M, th, mats.wheel, { bore: 0.9, spokes: 4 });
   solarDayWheel.position.set(P_SOLARDAY.x, P_SOLARDAY.y, Z[1]);
   group.add(solarDayWheel);
   add('astroSolarDayWheel', solarDayWheel, '평균태양일 휠',
@@ -689,70 +689,70 @@ export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWor
     [-18, 8, -20]);
 
   // ── 항성시 트레인 ───────────────────────────────────────────────────────
-  const sidPinion1 = makeGear(T.sidPinion1, M, th, mats.bluedSteel, { bore: 0.9 });
+  const sidPinion1 = makeGear(T.sidPinion1, M, th, mats.wheel, { bore: 0.9 });
   sidPinion1.position.set(P_SOLARDAY.x, P_SOLARDAY.y, Z[2]);
   group.add(sidPinion1);
   add('astroSiderealPinion1', sidPinion1, '항성시 51날 휠',
     '평균태양일 휠과 동축인 51날 휠이다. 이어지는 49/79/82날과 함께 1.002737680의 항성시 비를 만든다(오차 0.02초/일).',
     [-20, 6, -22]);
 
-  const sidWheel1 = makeGear(T.sidWheel1, M, th, mats.gold, { bore: 0.9, spokes: 4 });
-  const sidPinion2 = makeGear(T.sidPinion2, M, th, mats.bluedSteel, { bore: 0.9, spokes: 5 });
-  const sidStack = makeStack(P_SIDWHEEL1, Z[2], sidWheel1, Z[3], sidPinion2, mats.steel);
+  const sidWheel1 = makeGear(T.sidWheel1, M, th, mats.wheel, { bore: 0.9, spokes: 4 });
+  const sidPinion2 = makeGear(T.sidPinion2, M, th, mats.wheel, { bore: 0.9, spokes: 5 });
+  const sidStack = makeStack(P_SIDWHEEL1, Z[2], sidWheel1, Z[3], sidPinion2, mats.pinion);
   group.add(sidStack);
   add('astroSiderealStack', sidStack, '항성시 중간 휠',
     '49날 휠과 79날 휠이 한 아버에 실린 항성시 트레인 중간단이다.', [-18, 20, -20]);
 
-  const siderealDayWheel = makeGear(T.siderealDayWheel, M, th, mats.gold, { bore: 0.9, spokes: 6 });
+  const siderealDayWheel = makeGear(T.siderealDayWheel, M, th, mats.wheel, { bore: 0.9, spokes: 6 });
   siderealDayWheel.position.set(P_SIDDAY.x, P_SIDDAY.y, Z[3]);
   group.add(siderealDayWheel);
   add('astroSiderealDayWheel', siderealDayWheel, '항성일 휠',
     '1 항성일(23시간 56분 4초)에 한 바퀴 도는 82날 휠이다. 뒷면 별자리 원판과 항성시 시침을 직접 구동한다.',
     [4, 18, -22]);
 
-  const sidMinPinion1 = makeGear(T.sidMinPinion1, M, th, mats.steel, { bore: 0.9, spokes: 4 });
+  const sidMinPinion1 = makeGear(T.sidMinPinion1, M, th, mats.wheel, { bore: 0.9, spokes: 4 });
   sidMinPinion1.position.set(P_SIDDAY.x, P_SIDDAY.y, Z[4]);
   group.add(sidMinPinion1);
   add('astroSiderealMinutePinion1', sidMinPinion1, '항성분 증속 휠',
     '항성일 휠과 동축인 60날 휠이다. 이어지는 15/90/15날과 함께 24배로 증속해 항성시 분침을 돌린다.',
     [6, 16, -24]);
 
-  const sidMin1Wheel = makeGear(T.sidMinWheel1, M, th, mats.steel, { bore: 0.6 });
-  const sidMinPinion2 = makeGear(T.sidMinPinion2, M, th, mats.gold, { bore: 0.9, spokes: 5 });
-  const sidMin1 = makeStack(P_SIDMIN1, Z[4], sidMin1Wheel, Z[5], sidMinPinion2, mats.steel);
+  const sidMin1Wheel = makeGear(T.sidMinWheel1, M, th, mats.pinion, { bore: 0.6 });
+  const sidMinPinion2 = makeGear(T.sidMinPinion2, M, th, mats.wheel, { bore: 0.9, spokes: 5 });
+  const sidMin1 = makeStack(P_SIDMIN1, Z[4], sidMin1Wheel, Z[5], sidMinPinion2, mats.pinion);
   group.add(sidMin1);
   add('astroSiderealMinuteStack', sidMin1, '항성분 중간 휠',
     '15날 휠과 90날 휠이 한 아버에 실린 증속단이다.', [10, 24, -20]);
 
-  const siderealHourWheel = makeGear(T.siderealHourWheel, M, th, mats.bluedSteel, { bore: 0.6 });
+  const siderealHourWheel = makeGear(T.siderealHourWheel, M, th, mats.pinion, { bore: 0.6 });
   siderealHourWheel.position.set(P_SIDHOUR.x, P_SIDHOUR.y, Z[5]);
   group.add(siderealHourWheel);
   add('astroSiderealHourWheel', siderealHourWheel, '항성시 휠',
     '1 항성시에 한 바퀴 도는 15날 휠이다. 뒷면 항성시 서브다이얼의 분침을 구동한다.', [20, 28, -22]);
 
   // ── 연간 휠 3단 감속 ────────────────────────────────────────────────────
-  const annPinion1 = makeGear(T.annPinion1, M, th, mats.steel, { bore: 0.6 });
+  const annPinion1 = makeGear(T.annPinion1, M, th, mats.pinion, { bore: 0.6 });
   annPinion1.position.set(P_SOLARDAY.x, P_SOLARDAY.y, Z[6]);
   group.add(annPinion1);
   add('astroAnnualPinion1', annPinion1, '연간 감속 피니언 1',
     '평균태양일 휠과 동축인 12날 피니언이다. 89/97/99날로 이어지는 3단 감속의 첫 마디다.',
     [-20, 4, -24]);
 
-  const annWheel1 = makeGear(T.annWheel1, M, th, mats.gold, { bore: 0.9, spokes: 6 });
-  const annPinion2 = makeGear(T.annPinion2, M, th, mats.steel, { bore: 0.6 });
-  const annual1 = makeStack(P_ANN1, Z[6], annWheel1, Z[7], annPinion2, mats.steel);
+  const annWheel1 = makeGear(T.annWheel1, M, th, mats.wheel, { bore: 0.9, spokes: 6 });
+  const annPinion2 = makeGear(T.annPinion2, M, th, mats.pinion, { bore: 0.6 });
+  const annual1 = makeStack(P_ANN1, Z[6], annWheel1, Z[7], annPinion2, mats.pinion);
   group.add(annual1);
   add('astroAnnualStack1', annual1, '연간 감속 휠 1',
     '89날 휠과 13날 피니언이 한 아버에 실린 감속단이다.', [-8, 14, -22]);
 
-  const annWheel2 = makeGear(T.annWheel2, M, th, mats.gold, { bore: 0.9, spokes: 6 });
-  const annPinion3 = makeGear(T.annPinion3, M, th, mats.steel, { bore: 0.6 });
-  const annual2 = makeStack(P_ANN2, Z[7], annWheel2, Z[8], annPinion3, mats.steel);
+  const annWheel2 = makeGear(T.annWheel2, M, th, mats.wheel, { bore: 0.9, spokes: 6 });
+  const annPinion3 = makeGear(T.annPinion3, M, th, mats.pinion, { bore: 0.6 });
+  const annual2 = makeStack(P_ANN2, Z[7], annWheel2, Z[8], annPinion3, mats.pinion);
   group.add(annual2);
   add('astroAnnualStack2', annual2, '연간 감속 휠 2',
     '97날 휠과 15날 피니언이 한 아버에 실린 감속단이다.', [6, 10, -22]);
 
-  const annualWheel = makeGear(T.annualWheel, M, th, mats.gold, { bore: 1.1, spokes: 6 });
+  const annualWheel = makeGear(T.annualWheel, M, th, mats.wheel, { bore: 1.1, spokes: 6 });
   annualWheel.position.set(P_ANNUAL.x, P_ANNUAL.y, Z[8]);
   group.add(annualWheel);
   add('astroAnnualWheel', annualWheel, '연간 휠',
@@ -763,7 +763,7 @@ export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWor
   const camData = bakeSunCams(city);
   const sunriseCam = new THREE.Mesh(
     camGeometry(annualCamProfile(camData.sunrise.samples, SUNRISE_FOLLOWER.pivotAngle), th, 1.1),
-    mats.bluedSteel,
+    mats.polishedSteel,
   );
   sunriseCam.position.set(P_ANNUAL.x, P_ANNUAL.y, Z[4]);
   group.add(sunriseCam);
@@ -784,7 +784,7 @@ export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWor
 
   const sunsetCam = new THREE.Mesh(
     camGeometry(annualCamProfile(camData.sunset.samples, SUNSET_FOLLOWER.pivotAngle), th, 1.1),
-    mats.bluedSteel,
+    mats.polishedSteel,
   );
   sunsetCam.position.set(P_ANNUAL.x, P_ANNUAL.y, Z[5]);
   group.add(sunsetCam);
@@ -803,16 +803,16 @@ export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWor
     '일몰 랙 롤러를 캠 면에 눌러 붙이는 판스프링이다.', [26, -16, -26]);
 
   // ── 문페이즈 정밀 트레인 ────────────────────────────────────────────────
-  const moonPinion1 = makeGear(T.moonPinion1, MOON_RED_MODULE, th, mats.steel, { bore: 0.5 });
+  const moonPinion1 = makeGear(T.moonPinion1, MOON_RED_MODULE, th, mats.pinion, { bore: 0.5 });
   moonPinion1.position.set(P_SOLARDAY.x, P_SOLARDAY.y, Z[9]);
   group.add(moonPinion1);
   add('astroMoonPinion1', moonPinion1, '문페이즈 구동 피니언',
     '평균태양일 휠과 동축인 14날 피니언이다. 여기서 문 디스크까지 4단으로 59.0611562일 1회전을 만든다.',
     [-20, 2, -26]);
 
-  const moonRedWheelMesh = makeGear(T.moonRedWheel, MOON_RED_MODULE, th, mats.gold, { bore: 0.6, spokes: 6 });
-  const moonPinion2 = makeGear(T.moonPinion2, MOON_TRANSFER_MODULE, th, mats.steel, { bore: 0.4 });
-  const moonRedWheel = makeStack(P_MOONRED, Z[9], moonRedWheelMesh, Z[10], moonPinion2, mats.steel);
+  const moonRedWheelMesh = makeGear(T.moonRedWheel, MOON_RED_MODULE, th, mats.wheel, { bore: 0.6, spokes: 6 });
+  const moonPinion2 = makeGear(T.moonPinion2, MOON_TRANSFER_MODULE, th, mats.pinion, { bore: 0.4 });
+  const moonRedWheel = makeStack(P_MOONRED, Z[9], moonRedWheelMesh, Z[10], moonPinion2, mats.pinion);
   group.add(moonRedWheel);
   add('astroMoonReductionWheel', moonRedWheel, '문페이즈 감속 휠',
     '123날 휠과 13날 피니언이 한 아버에 실린 문페이즈 감속단이다.', [-26, 2, -24]);
@@ -820,17 +820,17 @@ export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWor
   // 문 전달 아버: 천문 층 → 캘린더 층 문 링 평면까지 올라가는 긴 축.
   const moonTransferArbor = new THREE.Group();
   const moonTransferWheel = makeGear(
-    T.moonTransferWheel, MOON_TRANSFER_MODULE, th, mats.gold, { bore: 0.5, spokes: 4 },
+    T.moonTransferWheel, MOON_TRANSFER_MODULE, th, mats.wheel, { bore: 0.5, spokes: 4 },
   );
   moonTransferArbor.add(moonTransferWheel);
   const moonArborLen = MOON_RING_Z - Z[10];
   const moonArborRod = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.4, 0.4, moonArborLen, 12), mats.steel,
+    new THREE.CylinderGeometry(0.4, 0.4, moonArborLen, 12), mats.pinion,
   );
   moonArborRod.rotation.x = Math.PI / 2;
   moonArborRod.position.z = moonArborLen / 2;
   moonTransferArbor.add(moonArborRod);
-  const moonTopPinion = makeGear(T.moonTopPinion, MOON_RING_MODULE, MOON_RING_THICKNESS, mats.steel, { bore: 0.5 });
+  const moonTopPinion = makeGear(T.moonTopPinion, MOON_RING_MODULE, MOON_RING_THICKNESS, mats.wheel, { bore: 0.5 });
   moonTopPinion.position.z = moonArborLen;
   moonTransferArbor.add(moonTopPinion);
   moonTransferArbor.position.set(P_MOON_ARBOR.x, P_MOON_ARBOR.y, Z[10]);
@@ -839,14 +839,14 @@ export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWor
     '뒷면 천문 층에서 앞면 캘린더 층까지 28mm를 관통해 올라가는 전달축이다. 반지름 27 자리는 차임 공(최내 28.1)·배럴·브릿지를 모두 피하는 유일한 수직 통로다.',
     [-30, 0, -18]);
 
-  const moonIdler = makeGear(T.moonIdler, MOON_RING_MODULE, MOON_RING_THICKNESS, mats.gold, { bore: 0.9, spokes: 6 });
+  const moonIdler = makeGear(T.moonIdler, MOON_RING_MODULE, MOON_RING_THICKNESS, mats.wheel, { bore: 0.9, spokes: 6 });
   moonIdler.position.set(P_MOON_IDLER.x, P_MOON_IDLER.y, MOON_RING_Z);
   group.add(moonIdler);
   add('astroMoonIdler', moonIdler, '문페이즈 아이들러',
     '전달 아버와 문 링을 잇는 96날 유동 휠이다. 잇수비에는 영향이 없고 회전 방향만 되돌린다.',
     [-14, 12, 24]);
 
-  const moonRing = makeGear(T.moonRing, MOON_RING_MODULE, MOON_RING_THICKNESS, mats.gold, { bore: 6.9 });
+  const moonRing = makeGear(T.moonRing, MOON_RING_MODULE, MOON_RING_THICKNESS, mats.wheel, { bore: 6.9 });
   moonRing.position.set(MOON_DISC_CENTER.x, MOON_DISC_CENTER.y, MOON_RING_Z);
   group.add(moonRing);
   add('astroMoonRing', moonRing, '문 링 기어',

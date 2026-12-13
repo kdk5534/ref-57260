@@ -128,6 +128,10 @@ export interface BarrelParams {
   springMaterial: THREE.Material;
   /** 드럼용 반투명 재질 (내부 태엽 관찰용) */
   drumMaterial: THREE.Material;
+  /** 배럴 아버 재질 (기본: material). */
+  arborMaterial?: THREE.Material;
+  /** 래칫 휠 재질 (기본: material). */
+  ratchetMaterial?: THREE.Material;
 }
 
 /** 태엽이 든 배럴(드럼+아버+래칫 휠) 조립체 생성 */
@@ -156,10 +160,12 @@ export function createBarrel(params: BarrelParams): BarrelAssembly {
     coils: params.coils ?? 11,
   });
   const springMesh = new THREE.Mesh(mainspring.geometry, params.springMaterial);
+  // 양 끝이 열린 스트립이라 단면 스텐실 캡 대상에서 제외한다.
+  springMesh.userData.noStencilCap = true;
 
   const arborGeo = new THREE.CylinderGeometry(arborR, arborR, params.height * 1.5, 24);
   arborGeo.rotateX(Math.PI / 2);
-  const arbor = new THREE.Mesh(arborGeo, params.material);
+  const arbor = new THREE.Mesh(arborGeo, params.arborMaterial ?? params.material);
 
   // 래칫 휠: 톱니형 원판 (드럼 위)
   const ratchetShape = new THREE.Shape();
@@ -179,7 +185,7 @@ export function createBarrel(params: BarrelParams): BarrelAssembly {
   ratchetHole.absarc(0, 0, arborR * 0.8, 0, Math.PI * 2, true);
   ratchetShape.holes.push(ratchetHole);
   const ratchetGeo = new THREE.ExtrudeGeometry(ratchetShape, { depth: params.height * 0.12, bevelEnabled: false });
-  const ratchet = new THREE.Mesh(ratchetGeo, params.material);
+  const ratchet = new THREE.Mesh(ratchetGeo, params.ratchetMaterial ?? params.material);
   ratchet.position.z = params.height / 2 + wall * 0.4;
 
   group.add(drum, bottom, springMesh, arbor, ratchet);

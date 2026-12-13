@@ -384,7 +384,7 @@ export function buildAlarm(mats: WatchMaterials): AlarmHandle {
   };
 
   // ── 세팅 디스크(12h 스네일) ────────────────────────────────────────────
-  const settingDisc = new THREE.Mesh(snailCamGeometry(ALARM_CAM_RADIUS, ALARM_CAM_RADIUS * 0.55, TH), mats.gold);
+  const settingDisc = new THREE.Mesh(snailCamGeometry(ALARM_CAM_RADIUS, ALARM_CAM_RADIUS * 0.55, TH), mats.polishedSteel);
   settingDisc.position.set(P_CAM.x, P_CAM.y, ALARM_Z.cam);
   group.add(settingDisc);
   add('alarmSettingDisc', settingDisc, '알람 세팅 디스크',
@@ -393,7 +393,7 @@ export function buildAlarm(mats: WatchMaterials): AlarmHandle {
 
   // ── 릴리즈 레버 ─────────────────────────────────────────────────────────
   const release = makePivot(P_RELEASE, ALARM_Z.lever, angleBetween(P_RELEASE, P_CAM));
-  const releaseArm = new THREE.Mesh(extrude(armShape(RELEASE_ARM, 0.7), TH), mats.bluedSteel);
+  const releaseArm = new THREE.Mesh(extrude(armShape(RELEASE_ARM, 0.7), TH), mats.leverSteel);
   release.driven.add(releaseArm);
   group.add(release.mount);
   add('alarmReleaseLever', release.mount, '알람 릴리즈 레버',
@@ -402,7 +402,7 @@ export function buildAlarm(mats: WatchMaterials): AlarmHandle {
 
   // ── 온/오프 레버 ─────────────────────────────────────────────────────────
   const onOff = makePivot(P_ONOFF, ALARM_Z.lever, angleBetween(P_ONOFF, P_CAM));
-  const onOffArm = new THREE.Mesh(extrude(armShape(ONOFF_ARM, 0.8), TH), mats.steel);
+  const onOffArm = new THREE.Mesh(extrude(armShape(ONOFF_ARM, 0.8), TH), mats.leverSteel);
   onOff.driven.add(onOffArm);
   group.add(onOff.mount);
   add('alarmOnOffLever', onOff.mount, '알람 온/오프 레버',
@@ -410,15 +410,15 @@ export function buildAlarm(mats: WatchMaterials): AlarmHandle {
     [-4, 8, 10]);
 
   // ── 해머 트레인(대기어→감속 기어 2개→거버너) ────────────────────────────
-  const barrelWheel = makeGear(ALARM_TEETH.barrelWheel, TH, mats.gold, 0.6);
+  const barrelWheel = makeGear(ALARM_TEETH.barrelWheel, TH, mats.wheel, 0.6);
   barrelWheel.position.set(ALARM_BARREL_XY.x, ALARM_BARREL_XY.y, ALARM_Z.train);
   group.add(barrelWheel);
   add('alarmBarrelWheel', barrelWheel, '알람 배럴 대기어',
     '알람 배럴 아버가 이 층까지 올라와 물고 있는 대기어다. 알람이 울리는 동안에만 돈다.', [18, -4, 10]);
 
   const int1 = new THREE.Group();
-  const int1Pinion = makeGear(ALARM_TEETH.int1Pinion, TH, mats.steel, 0.3);
-  const int1Wheel = makeGear(ALARM_TEETH.int1Wheel, TH, mats.gold, 0.5);
+  const int1Pinion = makeGear(ALARM_TEETH.int1Pinion, TH, mats.pinion, 0.3);
+  const int1Wheel = makeGear(ALARM_TEETH.int1Wheel, TH, mats.wheel, 0.5);
   int1Wheel.position.z = TH;
   int1.add(int1Pinion, int1Wheel);
   int1.position.set(P_INT1.x, P_INT1.y, ALARM_Z.train);
@@ -427,8 +427,8 @@ export function buildAlarm(mats: WatchMaterials): AlarmHandle {
     '대기어에 물리는 피니언과 다음 단으로 넘기는 휠이 한 아버에 실린 첫 번째 감속 마디다.', [16, -2, 10]);
 
   const int2 = new THREE.Group();
-  const int2Pinion = makeGear(ALARM_TEETH.int2Pinion, TH, mats.steel, 0.3);
-  const int2Wheel = makeGear(ALARM_TEETH.int2Wheel, TH, mats.gold, 0.5);
+  const int2Pinion = makeGear(ALARM_TEETH.int2Pinion, TH, mats.pinion, 0.3);
+  const int2Wheel = makeGear(ALARM_TEETH.int2Wheel, TH, mats.wheel, 0.5);
   int2Wheel.position.z = TH;
   int2.add(int2Pinion, int2Wheel);
   int2.position.set(P_INT2.x, P_INT2.y, ALARM_Z.train);
@@ -439,7 +439,7 @@ export function buildAlarm(mats: WatchMaterials): AlarmHandle {
 
   // ── 소형 원심 거버너 ────────────────────────────────────────────────────
   const governor = new THREE.Group();
-  const governorPinion = makeGear(ALARM_TEETH.governorPinion, TH, mats.steel, 0.2);
+  const governorPinion = makeGear(ALARM_TEETH.governorPinion, TH, mats.pinion, 0.2);
   governor.add(governorPinion);
   const governorWeights: [THREE.Group, THREE.Group] = [new THREE.Group(), new THREE.Group()];
   governorWeights.forEach((pivot, i) => {
@@ -447,7 +447,7 @@ export function buildAlarm(mats: WatchMaterials): AlarmHandle {
     pivot.position.set(GOV_PIVOT_R * Math.cos(dir), GOV_PIVOT_R * Math.sin(dir), 0);
     const holder = new THREE.Group();
     holder.rotation.z = dir;
-    const arm = new THREE.Mesh(extrude(weightArmShape(GOV_ARM, 0.32), TH), mats.bluedSteel);
+    const arm = new THREE.Mesh(extrude(weightArmShape(GOV_ARM, 0.32), TH), mats.leverSteel);
     holder.add(arm);
     pivot.add(holder);
     governor.add(pivot);

@@ -164,7 +164,9 @@ export function createBackDial(mats: WatchMaterials, _app: AppState, canvasScale
   const mainCanvas = createDialCanvas(Math.round(CANVAS_PX * canvasScale), HALF);
   const diskGeo = createDiscGeometry(40, 0.7, [TOURBILLON_HOLE, STAR_WINDOW], HALF);
   const dialTexture = makeTexture(mainCanvas);
-  const dialMat = new THREE.MeshStandardMaterial({ map: dialTexture, color: 0xffffff, metalness: 0.25, roughness: 0.45 });
+  // 은색 오팔린 템플릿(scene/materials.ts)을 클론해 캔버스를 얹는다.
+  const dialMat = mats.dial.clone();
+  dialMat.map = dialTexture;
   dialMat.clippingPlanes = CUTAWAY_PLANES;
   const dialMesh = new THREE.Mesh(diskGeo, dialMat);
   group.add(dialMesh);
@@ -182,12 +184,12 @@ export function createBackDial(mats: WatchMaterials, _app: AppState, canvasScale
   group.add(starDisc);
 
   // [55] 태양 핸드 — 별자리 디스크의 자식으로 두어 자연히 함께 회전한다.
-  const sunDot = new THREE.Mesh(new THREE.SphereGeometry(0.55, 16, 12), mats.gold);
+  const sunDot = new THREE.Mesh(new THREE.SphereGeometry(0.55, 16, 12), mats.polishedGold);
   sunDot.position.z = 0.3;
   starDisc.add(sunDot);
 
   // ── 3. 바늘 ────────────────────────────────────────────────────────
-  const gold = mats.gold;
+  const gold = mats.polishedGold;
   const blued = mats.bluedSteel;
   const siderealHourHand = pivotHand(group, SIDEREAL_C.x, SIDEREAL_C.y, 0.9, 'baton', 2.9, gold);
   const siderealMinuteHand = pivotHand(group, SIDEREAL_C.x, SIDEREAL_C.y, 1.0, 'needle', 4.3, gold);

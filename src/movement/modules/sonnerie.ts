@@ -987,7 +987,7 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
   };
 
   // ── 타격 트레인: 배럴 아버 → 중간 휠 → 드럼 ──────────────────────────────
-  const barrelWheel = makeGear(SON_TEETH.barrelWheel, SON_MODULE, th, mats.gold, 1.0, 4);
+  const barrelWheel = makeGear(SON_TEETH.barrelWheel, SON_MODULE, th, mats.wheel, 1.0, 4);
   barrelWheel.position.set(P_BARREL.x, P_BARREL.y, S.s2);
   group.add(barrelWheel);
   add('sonnerieBarrelWheel', barrelWheel, '타격 배럴 대기어',
@@ -995,9 +995,9 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     [-16, -8, 22]);
 
   const intermediate = new THREE.Group();
-  const interWheel = makeGear(SON_TEETH.intermediateWheel, SON_MODULE, th, mats.gold, 0.9);
+  const interWheel = makeGear(SON_TEETH.intermediateWheel, SON_MODULE, th, mats.wheel, 0.9);
   interWheel.position.z = S.s1 - S.s2;
-  const interPinion = makeGear(SON_TEETH.intermediatePinion, SON_MODULE, th, mats.steel, 0.6);
+  const interPinion = makeGear(SON_TEETH.intermediatePinion, SON_MODULE, th, mats.pinion, 0.6);
   // 이 톱니수·모듈·보어 조합에서 인벌류트 기어 캡 삼각분할이 비폐곡면을 만든다(희귀한 수치 우연 —
   // context-notes.md 참고). 단면 스텐실 캡 대상에서 제외한다.
   interPinion.userData.noStencilCap = true;
@@ -1009,8 +1009,8 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     [-10, -8, 22]);
 
   const pinDrum = new THREE.Group();
-  const drumBody = new THREE.Mesh(pinDrumGeometry(), mats.gold);
-  const drumPinion = makeGear(SON_TEETH.drumPinion, SON_MODULE, th, mats.steel, 0.5);
+  const drumBody = new THREE.Mesh(pinDrumGeometry(), mats.wheel);
+  const drumPinion = makeGear(SON_TEETH.drumPinion, SON_MODULE, th, mats.pinion, 0.5);
   drumPinion.position.z = S.s1;
   pinDrum.add(drumBody, drumPinion);
   pinDrum.position.set(P_DRUM.x, P_DRUM.y, 0);
@@ -1019,7 +1019,7 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     '4쿼터 멜로디 40음이 그대로 핀으로 박힌 원통이다. 한 시간분 차임이 정확히 한 바퀴이고, 핀이 지나가며 해머 리프팅 레버 꼬리를 들었다 놓는다.',
     [-14, -20, 24]);
 
-  const drumFlyWheel = makeGear(SON_TEETH.drumFlyWheel, FLY_MODULE, th, mats.gold, 0.5, 4);
+  const drumFlyWheel = makeGear(SON_TEETH.drumFlyWheel, FLY_MODULE, th, mats.wheel, 0.5, 4);
   drumFlyWheel.position.set(P_DRUM.x, P_DRUM.y, S.s7);
   group.add(drumFlyWheel);
   add('sonnerieDrumFlyWheel', drumFlyWheel, '드럼 플라이 구동 휠',
@@ -1027,8 +1027,8 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     [-14, -22, 26]);
 
   const flyIntermediate = new THREE.Group();
-  const flyPinion = makeGear(SON_TEETH.flyPinion, FLY_MODULE, th, mats.steel, 0.3);
-  const flyWheel = makeGear(SON_TEETH.flyWheel, FLY_MODULE, th, mats.gold, 0.4, 4);
+  const flyPinion = makeGear(SON_TEETH.flyPinion, FLY_MODULE, th, mats.pinion, 0.3);
+  const flyWheel = makeGear(SON_TEETH.flyWheel, FLY_MODULE, th, mats.wheel, 0.4, 4);
   flyWheel.position.z = S.s8 - S.s7;
   flyIntermediate.add(flyPinion, flyWheel);
   flyIntermediate.position.set(P_FLY.x, P_FLY.y, S.s7);
@@ -1039,10 +1039,10 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
 
   // ── 원심 거버너 ──────────────────────────────────────────────────────────
   const governor = new THREE.Group();
-  const governorPinion = makeGear(SON_TEETH.governorPinion, FLY_MODULE, th, mats.steel, 0.3);
+  const governorPinion = makeGear(SON_TEETH.governorPinion, FLY_MODULE, th, mats.pinion, 0.3);
   governorPinion.position.z = S.s8 - SON_SLICE_TOP;
   const governorHub = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.9, 0.9, SON_SLICE_TOP - S.s8, 12), mats.steel,
+    new THREE.CylinderGeometry(0.9, 0.9, SON_SLICE_TOP - S.s8, 12), mats.pinion,
   );
   governorHub.rotation.x = Math.PI / 2;
   governorHub.position.z = (S.s8 - SON_SLICE_TOP) / 2;
@@ -1053,7 +1053,7 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     pivot.position.set(GOVERNOR_PIVOT_R * Math.cos(dir), GOVERNOR_PIVOT_R * Math.sin(dir), 0);
     const holder = new THREE.Group();
     holder.rotation.z = dir;
-    const arm = new THREE.Mesh(weightArmGeometry(GOVERNOR_ARM, 0.55, th), mats.bluedSteel);
+    const arm = new THREE.Mesh(weightArmGeometry(GOVERNOR_ARM, 0.55, th), mats.leverSteel);
     holder.add(arm);
     pivot.add(holder);
     governor.add(pivot);
@@ -1070,7 +1070,7 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     const pivot = LIFT_PIVOT[gong];
     // 꼬리가 드럼 중심을 향하는 자세가 쉬는 자세다.
     const p = makePivot(pivot, LIFT_TRACK_Z[gong], angleBetween(pivot, P_DRUM));
-    const lever = new THREE.Mesh(liftLeverGeometry(LIFT_ARM, th), mats.bluedSteel);
+    const lever = new THREE.Mesh(liftLeverGeometry(LIFT_ARM, th), mats.leverSteel);
     // 허브 반원 + 보어 홀 조합이 비폐곡면이라(context-notes.md 참고) 단면 스텐실 캡 대상에서 제외한다.
     lever.userData.noStencilCap = true;
     p.driven.add(lever);
@@ -1082,7 +1082,7 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
   }
 
   const hourStrikePin = new THREE.Mesh(
-    armGeometry(HOUR_PIN_RADIUS, 0.7, th), mats.steel,
+    armGeometry(HOUR_PIN_RADIUS, 0.7, th), mats.leverSteel,
   );
   // 허브 반원 + 보어 홀 조합이 비폐곡면이라(context-notes.md 참고) 단면 스텐실 캡 대상에서 제외한다.
   hourStrikePin.userData.noStencilCap = true;
@@ -1093,7 +1093,7 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     [26, -18, 22]);
 
   const hourLift = makePivot(P_HOUR_LIFT, S.s5, angleBetween(P_HOUR_LIFT, P_HOUR_PIN));
-  const hourLever = new THREE.Mesh(liftLeverGeometry(HOUR_LIFT_ARM, th), mats.bluedSteel);
+  const hourLever = new THREE.Mesh(liftLeverGeometry(HOUR_LIFT_ARM, th), mats.leverSteel);
   // 허브 반원 + 보어 홀 조합이 비폐곡면이라(context-notes.md 참고) 단면 스텐실 캡 대상에서 제외한다.
   hourLever.userData.noStencilCap = true;
   hourLift.driven.add(hourLever);
@@ -1104,7 +1104,7 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
 
   // ── 소네리 랙 트립 계열 ──────────────────────────────────────────────────
   const quarterTrip = makePivot(P_QUARTER_TRIP, S.s7, angleBetween(P_QUARTER_TRIP, REP_POS.quarterArbor));
-  const quarterTripArm = new THREE.Mesh(armGeometry(QUARTER_TRIP_ARM, 0.8, th), mats.steel);
+  const quarterTripArm = new THREE.Mesh(armGeometry(QUARTER_TRIP_ARM, 0.8, th), mats.leverSteel);
   // 허브 반원 + 보어 홀 조합이 비폐곡면이라(context-notes.md 참고) 단면 스텐실 캡 대상에서 제외한다.
   quarterTripArm.userData.noStencilCap = true;
   quarterTrip.driven.add(quarterTripArm);
@@ -1114,7 +1114,7 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     [8, -6, 26]);
 
   const rackHook = makePivot(P_RACK_HOOK, S.s7, angleBetween(P_RACK_HOOK, REP_POS.hourRack));
-  const rackHookArm = new THREE.Mesh(armGeometry(RACK_HOOK_ARM, 0.7, th), mats.bluedSteel);
+  const rackHookArm = new THREE.Mesh(armGeometry(RACK_HOOK_ARM, 0.7, th), mats.leverSteel);
   // 허브 반원 + 보어 홀 조합이 비폐곡면이라(context-notes.md 참고) 단면 스텐실 캡 대상에서 제외한다.
   rackHookArm.userData.noStencilCap = true;
   rackHook.driven.add(rackHookArm);
@@ -1125,7 +1125,7 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
 
   // ── 모드 셀렉터 ──────────────────────────────────────────────────────────
   const modeLever = makePivot(P_MODE_LEVER, S.s8, angleBetween(P_MODE_LEVER, P_MODE_CAM));
-  const modeLeverArm = new THREE.Mesh(armGeometry(MODE_LEVER_ARM, 0.9, th), mats.steel);
+  const modeLeverArm = new THREE.Mesh(armGeometry(MODE_LEVER_ARM, 0.9, th), mats.leverSteel);
   // 허브 반원 + 보어 홀 조합이 비폐곡면이라(context-notes.md 참고) 단면 스텐실 캡 대상에서 제외한다.
   modeLeverArm.userData.noStencilCap = true;
   modeLever.driven.add(modeLeverArm);
@@ -1134,7 +1134,7 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     '그랑 소네리 / 쁘띠 소네리 / 침묵 3위치를 오가는 셀렉터 레버다. 패널의 소네리 모드와 같은 상태를 가리킨다.',
     [-30, -12, 28]);
 
-  const modeCam = new THREE.Mesh(modeCamGeometry(3.0, th), mats.gold);
+  const modeCam = new THREE.Mesh(modeCamGeometry(3.0, th), mats.polishedSteel);
   modeCam.position.set(P_MODE_CAM.x, P_MODE_CAM.y, S.s8);
   group.add(modeCam);
   add('sonnerieModeCam', modeCam, '소네리 모드 표시 캠',
@@ -1142,14 +1142,14 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     [-26, -6, 28]);
 
   // ── 야간 침묵 캠 ─────────────────────────────────────────────────────────
-  const nightWheel = makeGear(SON_TEETH.nightWheel, SON_MODULE, th, mats.gold, 0.7, 4);
+  const nightWheel = makeGear(SON_TEETH.nightWheel, SON_MODULE, th, mats.wheel, 0.7, 4);
   nightWheel.position.set(P_NIGHT.x, P_NIGHT.y, S.s2);
   group.add(nightWheel);
   add('sonnerieNightWheel', nightWheel, '야간 침묵 24시간 휠',
     '모션 웍스 아워 휠에서 2:1로 내려받아 하루에 한 바퀴 도는 24날 휠이다. 오전/오후 위상은 조립할 때 손으로 맞춘다.',
     [-24, 10, 22]);
 
-  const nightCam = new THREE.Mesh(nightCamGeometry(th), mats.steel);
+  const nightCam = new THREE.Mesh(nightCamGeometry(th), mats.polishedSteel);
   nightCam.position.set(P_NIGHT.x, P_NIGHT.y, S.s1);
   group.add(nightCam);
   add('sonnerieNightCam', nightCam, '야간 침묵 캠',
@@ -1157,7 +1157,7 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     [-24, 12, 20]);
 
   const nightLever = makePivot(P_NIGHT_LEVER, S.s1, angleBetween(P_NIGHT_LEVER, P_NIGHT));
-  const nightLeverArm = new THREE.Mesh(armGeometry(NIGHT_LEVER_ARM, 0.8, th), mats.bluedSteel);
+  const nightLeverArm = new THREE.Mesh(armGeometry(NIGHT_LEVER_ARM, 0.8, th), mats.leverSteel);
   // 허브 반원 + 보어 홀 조합이 비폐곡면이라(context-notes.md 참고) 단면 스텐실 캡 대상에서 제외한다.
   nightLeverArm.userData.noStencilCap = true;
   nightLever.driven.add(nightLeverArm);

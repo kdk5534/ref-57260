@@ -147,7 +147,7 @@ export interface DifferentialAssembly {
 function buildDifferential(mats: WatchMaterials, thickness: number): DifferentialAssembly {
   const group = new THREE.Group();
 
-  const sun = gearMesh(PR_TEETH.sun, thickness, mats.steel, 0.35);
+  const sun = gearMesh(PR_TEETH.sun, thickness, mats.pinion, 0.35);
   sun.position.z = -thickness;
   group.add(sun);
 
@@ -156,7 +156,7 @@ function buildDifferential(mats: WatchMaterials, thickness: number): Differentia
   for (let i = 0; i < PLANET_COUNT; i += 1) {
     const p = polar(0, 0, PR_CARRIER_RADIUS, (i * 360) / PLANET_COUNT);
     const spinGroup = new THREE.Group();
-    const planet = gearMesh(PR_TEETH.planet, thickness, mats.bluedSteel, 0.25);
+    const planet = gearMesh(PR_TEETH.planet, thickness, mats.pinion, 0.25);
     spinGroup.add(planet);
     spinGroup.position.set(p.x, p.y, 0);
     carrier.add(spinGroup);
@@ -165,7 +165,7 @@ function buildDifferential(mats: WatchMaterials, thickness: number): Differentia
   group.add(carrier);
 
   const ringBore = PR_CARRIER_RADIUS + PITCH(PR_TEETH.planet) + 0.35;
-  const ring = gearMesh(PR_TEETH.ring, thickness, mats.gold, ringBore);
+  const ring = gearMesh(PR_TEETH.ring, thickness, mats.wheel, ringBore);
   ring.position.z = thickness;
   group.add(ring);
 
@@ -208,12 +208,12 @@ export interface PowerReserveHandle {
 /** 인카블록 완충 지지 1개(리라 스프링 근사 링 + 캡 주얼). */
 function incablocMesh(mats: WatchMaterials): THREE.Group {
   const g = new THREE.Group();
-  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.35, 16), mats.steel);
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.35, 16), mats.polishedSteel);
   cap.rotation.x = Math.PI / 2;
   g.add(cap);
   const jewel = new THREE.Mesh(new THREE.SphereGeometry(0.4, 12, 8), mats.ruby);
   g.add(jewel);
-  const lyre = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.1, 6, 16), mats.bluedSteel);
+  const lyre = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.1, 6, 16), mats.springSteel);
   g.add(lyre);
   return g;
 }
@@ -263,7 +263,7 @@ export function buildPowerReserve(mats: WatchMaterials, tourbillonGroup: THREE.G
 
   // ── 크라운 위치 인디케이터 캠 ──────────────────────────────────────────
   const crownCam = new THREE.Mesh(
-    new THREE.CylinderGeometry(CROWN_CAM_RADIUS, CROWN_CAM_RADIUS, PR_THICKNESS, 24), mats.gold,
+    new THREE.CylinderGeometry(CROWN_CAM_RADIUS, CROWN_CAM_RADIUS, PR_THICKNESS, 24), mats.polishedSteel,
   );
   crownCam.rotation.x = Math.PI / 2;
   const pointer = new THREE.Mesh(new THREE.BoxGeometry(0.5, CROWN_CAM_RADIUS * 1.6, PR_THICKNESS * 1.1), mats.bluedSteel);

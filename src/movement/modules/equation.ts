@@ -55,7 +55,7 @@ export function buildEquationWorks(mats: WatchMaterials): EquationWorksHandle {
     parts.push({ id, object, nameKo, description, explodeOffset: new THREE.Vector3(...ex), groupId: 'E' });
   };
 
-  const kidneyCam = new THREE.Mesh(camGeometry(kidneyCamProfile, th, 1.1), mats.bluedSteel);
+  const kidneyCam = new THREE.Mesh(camGeometry(kidneyCamProfile, th, 1.1), mats.polishedSteel);
   kidneyCam.position.set(ASTRO_POS.annual.x, ASTRO_POS.annual.y, z);
   group.add(kidneyCam);
   add('equationKidneyCam', kidneyCam, '시간방정식 키드니 캠',

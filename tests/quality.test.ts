@@ -86,6 +86,11 @@ describe('buildQualityConfig', () => {
     expect(cfg.stencilCutawayCaps).toBe(false);
   });
 
+  it('표면 마감 셰이더는 high에서만 켠다', () => {
+    expect(buildQualityConfig('low', { devicePixelRatio: 2, hardwareConcurrency: 16 }).surfaceFinish).toBe(false);
+    expect(buildQualityConfig('high', { devicePixelRatio: 1, hardwareConcurrency: 16 }).surfaceFinish).toBe(true);
+  });
+
   it('high는 현행 값(220/120/1x/100ms/캡on)을 유지하고 pixelRatio를 dpr과 2 중 작은 값으로 잡는다', () => {
     const cfg = buildQualityConfig('high', { devicePixelRatio: 3, hardwareConcurrency: 16 });
     expect(cfg.pixelRatio).toBe(2);

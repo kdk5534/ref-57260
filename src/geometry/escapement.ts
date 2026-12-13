@@ -2,10 +2,18 @@
 import * as THREE from 'three';
 
 export interface EscapementMaterials {
-  steel: THREE.Material;
-  gold: THREE.Material;
+  /** 밸런스 스태프·롤러·가드핀. */
+  pinion: THREE.Material;
+  /** 밸런스 림·스포크·타이밍 스크류. */
+  polishedGold: THREE.Material;
+  /** 헤어스프링. */
   bluedSteel: THREE.Material;
+  /** 임펄스 주얼. */
   ruby: THREE.Material;
+  /** 이스케이프 휠·팔레트 포크 몸체. */
+  silicon: THREE.Material;
+  /** 팔레트석(진입·탈출). */
+  diamond: THREE.Material;
 }
 
 export interface EscapementHandle {
@@ -65,7 +73,7 @@ function createEscapeWheelGeometry(radius: number, thickness: number): THREE.Ext
   return geo;
 }
 
-/** 팔레트 포크: 레버 몸체 + 루비 팔레트 2개 + 가드핀 */
+/** 팔레트 포크: 실리콘 레버 몸체 + 다이아몬드 팔레트 2개 + 가드핀 */
 function createPalletFork(scale: number, mats: EscapementMaterials): THREE.Group {
   const g = new THREE.Group();
   const bodyShape = new THREE.Shape();
@@ -92,21 +100,21 @@ function createPalletFork(scale: number, mats: EscapementMaterials): THREE.Group
   bodyShape.closePath();
   const body = new THREE.Mesh(
     new THREE.ExtrudeGeometry(bodyShape, { depth: 0.16 * scale, bevelEnabled: false }),
-    mats.steel,
+    mats.silicon,
   );
   body.position.z = -0.08 * scale;
 
-  // 루비 팔레트 스톤 2개 (진입/탈출)
+  // 다이아몬드 팔레트 스톤 2개 (진입/탈출)
   const stoneGeo = new THREE.BoxGeometry(0.22 * scale, 0.5 * scale, 0.2 * scale);
-  const stoneL = new THREE.Mesh(stoneGeo, mats.ruby);
+  const stoneL = new THREE.Mesh(stoneGeo, mats.diamond);
   stoneL.position.set(-0.95 * scale, -1.05 * scale, 0);
   stoneL.rotation.z = 0.5;
-  const stoneR = new THREE.Mesh(stoneGeo, mats.ruby);
+  const stoneR = new THREE.Mesh(stoneGeo, mats.diamond);
   stoneR.position.set(0.95 * scale, -1.05 * scale, 0);
   stoneR.rotation.z = -0.5;
 
   // 가드핀
-  const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.03 * scale, 0.03 * scale, 0.5 * scale, 8), mats.gold);
+  const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.03 * scale, 0.03 * scale, 0.5 * scale, 8), mats.pinion);
   pin.position.set(0, L * 0.96, 0);
 
   g.add(body, stoneL, stoneR, pin);
@@ -117,22 +125,22 @@ function createPalletFork(scale: number, mats: EscapementMaterials): THREE.Group
 function createBalanceWheel(radius: number, mats: EscapementMaterials): THREE.Group {
   const g = new THREE.Group();
   const rimTube = radius * 0.1;
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(radius, rimTube, 12, 48), mats.gold);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(radius, rimTube, 12, 48), mats.polishedGold);
   const spokeGeo = new THREE.BoxGeometry(radius * 2, rimTube * 1.2, rimTube * 0.8);
-  const spoke = new THREE.Mesh(spokeGeo, mats.gold);
-  const staff = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.06, radius * 0.06, radius * 1.0, 12), mats.steel);
+  const spoke = new THREE.Mesh(spokeGeo, mats.polishedGold);
+  const staff = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.06, radius * 0.06, radius * 1.0, 12), mats.pinion);
   staff.rotation.x = Math.PI / 2;
   // 타이밍 스크류 8개 (림 바깥 반경 방향)
   const screwGeo = new THREE.CylinderGeometry(rimTube * 0.55, rimTube * 0.55, rimTube * 1.6, 8);
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
-    const s = new THREE.Mesh(screwGeo, mats.steel);
+    const s = new THREE.Mesh(screwGeo, mats.polishedGold);
     s.position.set((radius + rimTube * 0.9) * Math.cos(a), (radius + rimTube * 0.9) * Math.sin(a), 0);
     s.rotation.z = a + Math.PI / 2;
     g.add(s);
   }
   // 롤러 + 임펄스 주얼
-  const roller = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.22, radius * 0.22, radius * 0.12, 16), mats.steel);
+  const roller = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.22, radius * 0.22, radius * 0.12, 16), mats.pinion);
   roller.rotation.x = Math.PI / 2;
   roller.position.z = -radius * 0.28;
   const impulse = new THREE.Mesh(new THREE.BoxGeometry(radius * 0.06, radius * 0.14, radius * 0.12), mats.ruby);
@@ -205,7 +213,7 @@ export function createEscapement(params: EscapementParams): EscapementHandle {
   palletFork.position.set(0, -R * 1.75, 0);
 
   const escapeR = R * 0.62;
-  const escapeWheel = new THREE.Mesh(createEscapeWheelGeometry(escapeR, R * 0.08), mats.gold);
+  const escapeWheel = new THREE.Mesh(createEscapeWheelGeometry(escapeR, R * 0.08), mats.silicon);
   escapeWheel.position.set(0, -R * 1.75 - forkScale * 1.5 - escapeR * 0.85, 0);
 
   group.add(balanceAssembly, palletFork, escapeWheel);

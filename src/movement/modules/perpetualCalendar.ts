@@ -721,11 +721,11 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
   // ── 층간 전달 휠 (아워 휠 → 24시간 휠, 합계 2:1 감속) ────────────────────
   const transferRise = CAL_TRANSFER_UPPER_Z - S.s3;
   const transferWheel = new THREE.Group();
-  const transferUpper = makeCalendarGear(CAL_TEETH.transferUpper, 0.55, mats.gold, 0.9);
+  const transferUpper = makeCalendarGear(CAL_TEETH.transferUpper, 0.55, mats.wheel, 0.9);
   transferUpper.position.z = transferRise;
-  const transferLower = makeCalendarGear(CAL_TEETH.transferLower, CAL_THICKNESS, mats.steel);
+  const transferLower = makeCalendarGear(CAL_TEETH.transferLower, CAL_THICKNESS, mats.pinion);
   const transferArbor = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.35, 0.35, transferRise, 10), mats.steel,
+    new THREE.CylinderGeometry(0.35, 0.35, transferRise, 10), mats.pinion,
   );
   transferArbor.rotation.x = Math.PI / 2;
   transferArbor.position.z = transferRise / 2;
@@ -739,9 +739,9 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
   // ── 24시간 휠 + 날짜/요일 핑거 ──────────────────────────────────────────
   // 휠은 전달 피니언과 같은 슬라이스(s3), 핑거는 두 스타와 같은 슬라이스(s1)라 아버로 잇는다.
   const twentyFourHourWheel = new THREE.Group();
-  const twentyFourGear = makeCalendarGear(CAL_TEETH.twentyFourHour, CAL_THICKNESS, mats.gold, 0.8);
+  const twentyFourGear = makeCalendarGear(CAL_TEETH.twentyFourHour, CAL_THICKNESS, mats.wheel, 0.8);
   const twentyFourArbor = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.35, 0.35, S.s3 - S.s1, 10), mats.steel,
+    new THREE.CylinderGeometry(0.35, 0.35, S.s3 - S.s1, 10), mats.pinion,
   );
   twentyFourArbor.rotation.x = Math.PI / 2;
   twentyFourArbor.position.z = -(S.s3 - S.s1) / 2;
@@ -753,7 +753,7 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
     [6, 6, 14]);
 
   const dateFinger = new THREE.Mesh(
-    fingerGeometry(1.2, R.dateFinger, 0.9, CAL_THICKNESS, 0.7), mats.steel,
+    fingerGeometry(1.2, R.dateFinger, 0.9, CAL_THICKNESS, 0.7), mats.leverSteel,
   );
   dateFinger.position.set(P.twentyFourHour.x, P.twentyFourHour.y, S.s1);
   group.add(dateFinger);
@@ -763,7 +763,7 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
 
   // ── 31치 날짜 스타 + 점퍼 ───────────────────────────────────────────────
   const dateStar = new THREE.Mesh(
-    starWheelGeometry(CAL_TEETH.dateStar, R.dateStarTip, R.dateStarRoot, CAL_THICKNESS, 1.2), mats.steel,
+    starWheelGeometry(CAL_TEETH.dateStar, R.dateStarTip, R.dateStarRoot, CAL_THICKNESS, 1.2), mats.steelWheel,
   );
   dateStar.position.set(P.dateStar.x, P.dateStar.y, S.s1);
   group.add(dateStar);
@@ -772,7 +772,7 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
     [0, 0, 30]);
 
   const dateJumper = makeLever(
-    P.dateJumper, S.s1, P.dateJumper.distanceTo(P.dateStar) - R.dateStarTip, mats.steel, Math.PI / 2,
+    P.dateJumper, S.s1, P.dateJumper.distanceTo(P.dateStar) - R.dateStarTip, mats.leverSteel, Math.PI / 2,
   );
   group.add(dateJumper);
   add('dateJumper', dateJumper, '날짜 점퍼',
@@ -787,7 +787,7 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
 
   // ── 7치 요일 스타 + 점퍼 ────────────────────────────────────────────────
   const dayStar = new THREE.Mesh(
-    starWheelGeometry(CAL_TEETH.dayStar, R.dayStarTip, R.dayStarRoot, CAL_THICKNESS, 1.0), mats.gold,
+    starWheelGeometry(CAL_TEETH.dayStar, R.dayStarTip, R.dayStarRoot, CAL_THICKNESS, 1.0), mats.steelWheel,
   );
   dayStar.position.set(P.dayStar.x, P.dayStar.y, S.s1);
   group.add(dayStar);
@@ -795,7 +795,7 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
     '요일 휠과 동축인 7날 스타다. 날짜 핑거가 같은 자정에 함께 밀어 요일을 한 칸 넘긴다.', [-4, 14, 30]);
 
   const dayJumper = makeLever(
-    P.dayJumper, S.s1, P.dayJumper.distanceTo(P.dayStar) - R.dayStarTip, mats.steel, -Math.PI / 2,
+    P.dayJumper, S.s1, P.dayJumper.distanceTo(P.dayStar) - R.dayStarTip, mats.leverSteel, -Math.PI / 2,
   );
   group.add(dayJumper);
   add('dayJumper', dayJumper, '요일 점퍼',
@@ -809,7 +809,7 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
 
   // ── 월 이송 핑거 + 12스텝 월 휠 + 점퍼 ───────────────────────────────────
   const monthTransferFinger = new THREE.Mesh(
-    fingerGeometry(2.2, R.monthFinger, 1.0, CAL_THICKNESS, 1.2), mats.steel,
+    fingerGeometry(2.2, R.monthFinger, 1.0, CAL_THICKNESS, 1.2), mats.leverSteel,
   );
   monthTransferFinger.position.set(P.dateStar.x, P.dateStar.y, S.s2);
   group.add(monthTransferFinger);
@@ -818,7 +818,7 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
     [0, 0, 24]);
 
   const monthStar = new THREE.Mesh(
-    starWheelGeometry(CAL_TEETH.monthStar, R.monthStarTip, R.monthStarRoot, CAL_THICKNESS, 1.0), mats.gold,
+    starWheelGeometry(CAL_TEETH.monthStar, R.monthStarTip, R.monthStarRoot, CAL_THICKNESS, 1.0), mats.steelWheel,
   );
   monthStar.position.set(P.monthStar.x, P.monthStar.y, S.s2);
   group.add(monthStar);
@@ -827,7 +827,7 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
     [-18, 8, 28]);
 
   const monthJumper = makeLever(
-    P.monthJumper, S.s2, P.monthJumper.distanceTo(P.monthStar) - R.monthStarTip, mats.steel, Math.PI / 2,
+    P.monthJumper, S.s2, P.monthJumper.distanceTo(P.monthStar) - R.monthStarTip, mats.leverSteel, Math.PI / 2,
   );
   group.add(monthJumper);
   add('monthJumper', monthJumper, '월 점퍼',
@@ -841,7 +841,7 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
 
   // ── 53치 ISO 주차 휠 + 주 1회 이송 + 연 1회 보정 ─────────────────────────
   const weekAdvanceFinger = new THREE.Mesh(
-    fingerGeometry(1.6, R.weekFinger, 0.8, CAL_THICKNESS, 1.0), mats.steel,
+    fingerGeometry(1.6, R.weekFinger, 0.8, CAL_THICKNESS, 1.0), mats.leverSteel,
   );
   weekAdvanceFinger.position.set(P.dayStar.x, P.dayStar.y, S.s3);
   group.add(weekAdvanceFinger);
@@ -849,7 +849,7 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
     '요일 스타 아버에 붙어 월요일 자정마다 주차 휠을 한 칸 미는 핑거다.', [-2, 12, 22]);
 
   const weekStar = new THREE.Mesh(
-    starWheelGeometry(CAL_TEETH.weekStar, R.weekStarTip, R.weekStarRoot, CAL_THICKNESS, 1.0), mats.gold,
+    starWheelGeometry(CAL_TEETH.weekStar, R.weekStarTip, R.weekStarRoot, CAL_THICKNESS, 1.0), mats.steelWheel,
   );
   weekStar.position.set(P.weekStar.x, P.weekStar.y, S.s3);
   group.add(weekStar);
@@ -858,7 +858,7 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
     [-12, 16, 22]);
 
   const weekCorrectionFinger = new THREE.Mesh(
-    fingerGeometry(1.5, R.yearFinger, 0.8, CAL_THICKNESS, 1.0), mats.bluedSteel,
+    fingerGeometry(1.5, R.yearFinger, 0.8, CAL_THICKNESS, 1.0), mats.leverSteel,
   );
   weekCorrectionFinger.position.set(P.monthStar.x, P.monthStar.y, S.s3);
   group.add(weekCorrectionFinger);
@@ -867,7 +867,7 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
     [-18, 6, 22]);
 
   const weekJumper = makeLever(
-    P.weekJumper, S.s3, P.weekJumper.distanceTo(P.weekStar) - R.weekStarTip, mats.steel, -2.4,
+    P.weekJumper, S.s3, P.weekJumper.distanceTo(P.weekStar) - R.weekStarTip, mats.leverSteel, -2.4,
   );
   group.add(weekJumper);
   add('weekJumper', weekJumper, '주차 점퍼',
@@ -881,7 +881,7 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
 
   // ── 12개월 스네일 캠 + 그랑 르비에 ──────────────────────────────────────
   const monthSnail = new THREE.Mesh(
-    camGeometry(monthSnailProfile, CAL_THICKNESS, 1.0), mats.bluedSteel,
+    camGeometry(monthSnailProfile, CAL_THICKNESS, 1.0), mats.polishedSteel,
   );
   monthSnail.position.set(P.monthStar.x, P.monthStar.y, S.s4);
   group.add(monthSnail);
@@ -889,7 +889,7 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
     '월 휠과 동축인 계단형 캠이다. 31일 달은 얕고 30일 달은 깊으며 2월 칸이 가장 깊다. 그랑 르비에가 이 깊이를 읽어 월말 이송량을 정한다.',
     [-20, 6, 26]);
 
-  const grandeBascule = makeLever(P.bascule, S.s4, BASCULE_GEOMETRY.armLength, mats.steel, 0);
+  const grandeBascule = makeLever(P.bascule, S.s4, BASCULE_GEOMETRY.armLength, mats.leverSteel, 0);
   const basculeRoller = new THREE.Mesh(
     new THREE.CylinderGeometry(BASCULE_GEOMETRY.rollerRadius, BASCULE_GEOMETRY.rollerRadius, CAL_THICKNESS, 12),
     mats.ruby,
@@ -904,7 +904,7 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
 
   // ── 48개월 윤년 캠 계열 ─────────────────────────────────────────────────
   const leapCamFinger = new THREE.Mesh(
-    fingerGeometry(1.5, R.leapFinger, 0.8, CAL_THICKNESS, 1.0), mats.steel,
+    fingerGeometry(1.5, R.leapFinger, 0.8, CAL_THICKNESS, 1.0), mats.leverSteel,
   );
   leapCamFinger.position.set(P.monthStar.x, P.monthStar.y, S.s5);
   group.add(leapCamFinger);
@@ -912,21 +912,21 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
     '월 휠 아버에 붙어 매달 48개월 캠을 한 칸씩 미는 핑거다.', [-18, 4, 20]);
 
   const leapStar = new THREE.Mesh(
-    starWheelGeometry(CAL_TEETH.leapStar, R.leapStarTip, R.leapStarRoot, CAL_THICKNESS, 1.0), mats.steel,
+    starWheelGeometry(CAL_TEETH.leapStar, R.leapStarTip, R.leapStarRoot, CAL_THICKNESS, 1.0), mats.steelWheel,
   );
   leapStar.position.set(P.leapStar.x, P.leapStar.y, S.s5);
   group.add(leapStar);
   add('leapStar', leapStar, '48개월 캠 스타',
     '4년에 한 바퀴 도는 48날 스타다. 매달 한 칸씩 전진해 윤년 캠 원판을 데리고 돈다.', [-14, -4, 20]);
 
-  const leapCam = new THREE.Mesh(camGeometry(leapCamProfile, CAL_THICKNESS, 1.0), mats.bluedSteel);
+  const leapCam = new THREE.Mesh(camGeometry(leapCamProfile, CAL_THICKNESS, 1.0), mats.polishedSteel);
   leapCam.position.set(P.leapStar.x, P.leapStar.y, S.s6);
   group.add(leapCam);
   add('leapCam', leapCam, '48개월 윤년 캠',
     '4년 48칸 캠이다. 2월 칸 네 개 중 하나만 얕아 그 해 2월이 29일이 된다. 실물과 같은 순수 4년 주기 기계 캠이라 2100년처럼 4의 배수이면서 평년인 해는 틀린다(2100-02-29를 표시한다).',
     [-14, -6, 20]);
 
-  const leapLever = makeLever(P.leapLever, S.s6, LEAP_LEVER_GEOMETRY.armLength, mats.steel, 0);
+  const leapLever = makeLever(P.leapLever, S.s6, LEAP_LEVER_GEOMETRY.armLength, mats.leverSteel, 0);
   const leapRoller = new THREE.Mesh(
     new THREE.CylinderGeometry(LEAP_LEVER_GEOMETRY.rollerRadius, LEAP_LEVER_GEOMETRY.rollerRadius, CAL_THICKNESS, 12),
     mats.ruby,

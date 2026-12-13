@@ -143,7 +143,9 @@ export function createFrontDial(mats: WatchMaterials, app: AppState, canvasScale
   const mainCanvas = createDialCanvas(Math.round(CANVAS_PX * canvasScale), HALF);
   const diskGeo = createDiscGeometry(40, 0.7, [MOON_WINDOW, ...DECORATIVE_WINDOWS], HALF);
   const dialTexture = makeTexture(mainCanvas);
-  const dialMat = new THREE.MeshStandardMaterial({ map: dialTexture, color: 0xffffff, metalness: 0.1, roughness: 0.55 });
+  // 은색 오팔린 템플릿(scene/materials.ts)을 클론해 캔버스를 얹는다.
+  const dialMat = mats.dial.clone();
+  dialMat.map = dialTexture;
   dialMat.clippingPlanes = CUTAWAY_PLANES;
   const dialMesh = new THREE.Mesh(diskGeo, dialMat);
   group.add(dialMesh);
@@ -154,7 +156,8 @@ export function createFrontDial(mats: WatchMaterials, app: AppState, canvasScale
   const ringTexture = makeTexture(ringCanvas);
   const ringGeo = new THREE.RingGeometry(WORLD_RING_INNER, WORLD_RING_OUTER, 128);
   remapDiskUV(ringGeo, 40);
-  const ringMat = new THREE.MeshStandardMaterial({ map: ringTexture, transparent: true, metalness: 0.1, roughness: 0.5 });
+  // 링 바탕이 거의 불투명(0.92)이라 반투명 블렌딩 대신 알파 컷아웃으로 그린다 — 투명 재질은 그림자·AO에서 빠진다.
+  const ringMat = new THREE.MeshStandardMaterial({ map: ringTexture, alphaTest: 0.5, metalness: 0.1, roughness: 0.5 });
   ringMat.clippingPlanes = CUTAWAY_PLANES;
   const ringMesh = new THREE.Mesh(ringGeo, ringMat);
   ringMesh.position.z = 0.42;
@@ -162,7 +165,7 @@ export function createFrontDial(mats: WatchMaterials, app: AppState, canvasScale
 
   // ── 3. 바늘 ──────────────────────────────────────────────────────────
   const steel = mats.bluedSteel;
-  const gold = mats.gold;
+  const gold = mats.polishedGold;
   const hourHand = pivotHand(group, HOUR_C.x, HOUR_C.y, 0.9, 'leaf', 3.3, steel);
   const minuteHand = pivotHand(group, 0, 0, 1.3, 'leaf', 34, steel);
   const secondHand = pivotHand(group, SEC_C.x, SEC_C.y, 0.9, 'needle', 6, steel);
@@ -171,7 +174,7 @@ export function createFrontDial(mats: WatchMaterials, app: AppState, canvasScale
   const chronoMinHand = pivotHand(group, CHRONO_MIN_C.x, CHRONO_MIN_C.y, 0.9, 'needle', 4.8, gold);
   const chronoHrHand = pivotHand(group, CHRONO_HR_C.x, CHRONO_HR_C.y, 0.9, 'needle', 4.8, gold);
   const chronoSecLeft = pivotHand(group, RETRO_PIVOT.x, RETRO_PIVOT.y, 1.1, 'retrograde', 7, steel);
-  const splitSecRight = pivotHand(group, RETRO_PIVOT.x, RETRO_PIVOT.y, 1.2, 'retrograde', 6.4, mats.steel);
+  const splitSecRight = pivotHand(group, RETRO_PIVOT.x, RETRO_PIVOT.y, 1.2, 'retrograde', 6.4, mats.polishedSteel);
   const alarmHourHand = pivotHand(group, ALARM_C.x, ALARM_C.y, 0.9, 'leaf', 3.4, gold);
   const alarmMinuteHand = pivotHand(group, ALARM_C.x, ALARM_C.y, 1.0, 'baton', 4.6, gold);
   const sonnerieHand = pivotHand(group, SONNERIE_C.x, SONNERIE_C.y, 0.9, 'needle', 4.4, gold);

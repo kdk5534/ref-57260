@@ -232,7 +232,7 @@ export function buildKeylessWorks(mats: WatchMaterials, clickSpecs: readonly Cli
 
   // ── 1. 스템 ───────────────────────────────────────────────────────────
   const stemGeo = new THREE.CylinderGeometry(0.8, 0.8, 16, 12);
-  const stem = new THREE.Mesh(stemGeo, mats.steel);
+  const stem = new THREE.Mesh(stemGeo, mats.pinion);
   stem.position.set(STEM_X, 38, KEYLESS_Z);
   group.add(stem);
   add('windingStem', stem, '와인딩 스템',
@@ -240,19 +240,19 @@ export function buildKeylessWorks(mats: WatchMaterials, clickSpecs: readonly Cli
     [0, 14, 0]);
 
   // ── 2. 와인딩 피니언 + 슬라이딩 클러치(캐슬 휠) ────────────────────────
-  const wp = makeStemGear(t.windingPinion, 1.4, mats.steel);
+  const wp = makeStemGear(t.windingPinion, 1.4, mats.pinion);
   wp.pivot.position.set(STEM_X, P.windingPinionY, KEYLESS_Z);
   group.add(wp.pivot);
   add('windingPinion', wp.pivot, '와인딩 피니언',
     '스템 위에서 헛도는 피니언이다. 감기 위치에서만 클러치와 물려 크라운 휠로 힘을 넘긴다.', [0, 12, 0]);
 
   const clutchGroup = new THREE.Group();
-  const cl = makeStemGear(t.slidingClutch, 1.8, mats.steel);
+  const cl = makeStemGear(t.slidingClutch, 1.8, mats.pinion);
   // 캐슬(성곽) 이빨: 원통 끝면에 세운 사각 이빨.
   const castleGeo = new THREE.BoxGeometry(0.5, 0.6, 0.55);
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
-    const tooth = new THREE.Mesh(castleGeo, mats.steel);
+    const tooth = new THREE.Mesh(castleGeo, mats.pinion);
     tooth.position.set(1.6 * Math.cos(a), 1.6 * Math.sin(a), 1.2);
     tooth.rotation.z = a;
     cl.gear.add(tooth);
@@ -265,7 +265,7 @@ export function buildKeylessWorks(mats: WatchMaterials, clickSpecs: readonly Cli
 
   // ── 3. 요크(바스큘) + 요크 스프링 + 세팅 레버 ─────────────────────────
   const yoke = new THREE.Mesh(
-    new THREE.ExtrudeGeometry(yokeShape(), { depth: 0.5, bevelEnabled: false }), mats.steel,
+    new THREE.ExtrudeGeometry(yokeShape(), { depth: 0.5, bevelEnabled: false }), mats.leverSteel,
   );
   const yokePivot = new THREE.Group();
   yokePivot.position.set(-2.6, 29.2, KEYLESS_Z - 1.1);
@@ -282,7 +282,7 @@ export function buildKeylessWorks(mats: WatchMaterials, clickSpecs: readonly Cli
     '요크를 감기 위치로 밀어 붙이는 판스프링이다. 크라운을 밀어 넣으면 이 스프링이 클러치를 되돌린다.', [-12, 4, -4]);
 
   const settingLever = new THREE.Mesh(
-    new THREE.ExtrudeGeometry(settingLeverShape(), { depth: 0.5, bevelEnabled: false }), mats.steel,
+    new THREE.ExtrudeGeometry(settingLeverShape(), { depth: 0.5, bevelEnabled: false }), mats.leverSteel,
   );
   const settingLeverPivot = new THREE.Group();
   settingLeverPivot.position.set(2.6, 29.6, KEYLESS_Z - 1.1);
@@ -292,20 +292,20 @@ export function buildKeylessWorks(mats: WatchMaterials, clickSpecs: readonly Cli
     '스템 목의 홈을 물고 있는 레버다. 크라운을 당기면 먼저 이 레버가 돌고 그 힘이 요크로 전달된다.', [10, 6, -4]);
 
   // ── 4. 감기 트레인: 크라운 휠 → 전달 휠 → 라체 휠 ─────────────────────
-  const crownWheel = makeGear(t.crownWheel, 0.7, mats.gold, { spokes: 4, bore: 1.0 });
+  const crownWheel = makeGear(t.crownWheel, 0.7, mats.ratchet, { spokes: 4, bore: 1.0 });
   crownWheel.position.set(P.crownWheel.x, P.crownWheel.y, KEYLESS_Z);
   group.add(crownWheel);
   add('crownWheel', crownWheel, '크라운 휠',
     '와인딩 피니언과 직각으로 맞물리는 휠이다. 크라운을 한 방향으로 돌릴 때만 배럴 쪽으로 힘이 간다.', [6, 10, -6]);
 
-  const intermediateWheel = makeGear(t.intermediateWheel, 0.7, mats.gold, { spokes: 5, bore: 1.0 });
+  const intermediateWheel = makeGear(t.intermediateWheel, 0.7, mats.wheel, { spokes: 5, bore: 1.0 });
   intermediateWheel.position.set(P.intermediateWheel.x, P.intermediateWheel.y, KEYLESS_Z);
   group.add(intermediateWheel);
   add('intermediateWindingWheel', intermediateWheel, '감기 전달 휠',
     '크라운 휠과 라체 휠 사이를 잇는 전달 휠이다. 크라운이 12시 쪽에 있어 배럴까지 거리가 멀어 한 단을 더 두었다.',
     [4, 6, -8]);
 
-  const ratchetWheel = makeGear(t.ratchetWheel, 0.7, mats.gold, { spokes: 4, bore: 1.4 });
+  const ratchetWheel = makeGear(t.ratchetWheel, 0.7, mats.ratchet, { spokes: 4, bore: 1.4 });
   ratchetWheel.position.set(P.ratchetWheel.x, P.ratchetWheel.y, KEYLESS_Z);
   group.add(ratchetWheel);
   add('ratchetWheel', ratchetWheel, '라체 휠',
@@ -314,11 +314,11 @@ export function buildKeylessWorks(mats: WatchMaterials, clickSpecs: readonly Cli
 
   // ── 5. 세팅 트레인: 세팅 휠 1(층간 전달) → 세팅 휠 2 → 미닛 휠 ────────
   const sw1 = new THREE.Group();
-  const sw1Wheel = makeGear(t.settingWheel1, 0.7, mats.steel, { spokes: 4, bore: 0.9 });
-  const sw1Pinion = makeGear(t.settingWheel1Pinion, 0.7, mats.steel, { bore: 0.5 });
+  const sw1Wheel = makeGear(t.settingWheel1, 0.7, mats.steelWheel, { spokes: 4, bore: 0.9 });
+  const sw1Pinion = makeGear(t.settingWheel1Pinion, 0.7, mats.pinion, { bore: 0.5 });
   sw1Pinion.position.z = SETTING_UPPER_Z - KEYLESS_Z;
   const sw1Arbor = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.5, 0.5, SETTING_UPPER_Z - KEYLESS_Z, 10), mats.steel,
+    new THREE.CylinderGeometry(0.5, 0.5, SETTING_UPPER_Z - KEYLESS_Z, 10), mats.pinion,
   );
   sw1Arbor.rotation.x = Math.PI / 2;
   sw1Arbor.position.z = (SETTING_UPPER_Z - KEYLESS_Z) / 2;
@@ -328,7 +328,7 @@ export function buildKeylessWorks(mats: WatchMaterials, clickSpecs: readonly Cli
   add('settingWheel1', sw1, '세팅 휠 1',
     '클러치와 맞물리는 세팅 휠이다. 스템이 있는 z층과 다이얼 쪽 모션 웍스 층을 긴 아버로 잇는다.', [-10, 8, 4]);
 
-  const sw2 = makeGear(t.settingWheel2, 0.55, mats.steel, { spokes: 5, bore: 1.0 });
+  const sw2 = makeGear(t.settingWheel2, 0.55, mats.steelWheel, { spokes: 5, bore: 1.0 });
   sw2.position.set(P.settingWheel2.x, P.settingWheel2.y, SETTING_UPPER_Z);
   group.add(sw2);
   add('settingWheel2', sw2, '세팅 휠 2',
@@ -348,7 +348,7 @@ export function buildKeylessWorks(mats: WatchMaterials, clickSpecs: readonly Cli
     // 팔의 로컬 +Y가 래칫 중심을 향하게 세운다.
     pivot.rotation.z = Math.atan2(spec.center.y - pivotY, spec.center.x - pivotX) - Math.PI / 2;
     const click = new THREE.Mesh(
-      new THREE.ExtrudeGeometry(clickShape(armLength), { depth: 0.5, bevelEnabled: false }), mats.steel,
+      new THREE.ExtrudeGeometry(clickShape(armLength), { depth: 0.5, bevelEnabled: false }), mats.leverSteel,
     );
     click.position.z = -0.25;
     pivot.add(click);

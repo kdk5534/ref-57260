@@ -1,14 +1,9 @@
 // 스텐실 캡 대상 자동 수집(collectStencilCapTargets)과 대상 지오메트리의 워터타이트성 검증
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { createMaterials } from '../src/scene/materials';
+import { createMaterials, cappedMaterials } from '../src/scene/materials';
 import { createMovement } from '../src/movement/assembly';
 import { collectStencilCapTargets, StencilCapTarget } from '../src/interaction/stencilCap';
-
-/** main.ts와 같은 클리핑 대상 8종 중 캡 재질 목록(springSteel·glass류는 제외). */
-function capMaterials(mats: ReturnType<typeof createMaterials>): THREE.Material[] {
-  return [mats.brassPlate, mats.whiteGold, mats.gold, mats.steel, mats.bluedSteel, mats.ruby, mats.silverDial];
-}
 
 /** 정점 좌표를 1e-4 단위로 양자화한 키. 회전체 이음매처럼 부동소수 오차로 미세하게 어긋난
  * 정점도 같은 간선으로 인식하기 위함이다. */
@@ -61,28 +56,39 @@ describe('collectStencilCapTargets', () => {
   const mats = createMaterials();
   const movement = createMovement(mats);
   const roots = [movement.group, movement.caseGroup];
-  const targets = collectStencilCapTargets(roots, capMaterials(mats));
+  // main.ts와 같은 팔레트 파생 캡 목록(클리핑 대상 중 불투명 재질).
+  const targets = collectStencilCapTargets(roots, cappedMaterials(mats));
 
   const allMeshes = targets.flatMap((t) => t.meshes);
 
-  it('springSteel·glass·drumGlass 메시는 포함되지 않는다', () => {
+  it('유리 계열(glass·drumGlass)과 투명한 다이아몬드 메시는 포함되지 않는다', () => {
     for (const mesh of allMeshes) {
-      expect(mesh.material).not.toBe(mats.springSteel);
       expect(mesh.material).not.toBe(mats.glass);
       expect(mesh.material).not.toBe(mats.drumGlass);
+      expect(mesh.material).not.toBe(mats.diamond);
     }
   });
 
-  it('noStencilCap 플래그가 붙은 메시(보우·공 튜브·문페이즈 돔·헤어스프링)는 포함되지 않는다', () => {
+  it('캡 목록은 유리 계열을 뺀 불투명 슬롯 전부다', () => {
+    const caps = cappedMaterials(mats);
+    expect(caps).not.toContain(mats.glass);
+    expect(caps).not.toContain(mats.drumGlass);
+    expect(caps).not.toContain(mats.diamond);
+    expect(caps).toContain(mats.plate);
+    expect(caps).toContain(mats.springSteel);
+    expect(caps).toContain(mats.mainspring);
+  });
+
+  it('noStencilCap 플래그가 붙은 메시(보우·공 튜브·문페이즈 돔·헤어스프링·태엽)는 포함되지 않는다', () => {
     for (const mesh of allMeshes) {
       expect(mesh.userData.noStencilCap).not.toBe(true);
     }
   });
 
-  it('InstancedMesh 3종(나사 steel, 보석 스톤 ruby, 샤통 gold)이 포함된다', () => {
-    const steelTarget = findTarget(targets, mats.steel);
+  it('InstancedMesh 3종(나사 polishedSteel, 보석 스톤 ruby, 샤통 polishedGold)이 포함된다', () => {
+    const steelTarget = findTarget(targets, mats.polishedSteel);
     const rubyTarget = findTarget(targets, mats.ruby);
-    const goldTarget = findTarget(targets, mats.gold);
+    const goldTarget = findTarget(targets, mats.polishedGold);
     expect(steelTarget).toBeDefined();
     expect(rubyTarget).toBeDefined();
     expect(goldTarget).toBeDefined();

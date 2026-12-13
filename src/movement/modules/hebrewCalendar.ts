@@ -827,9 +827,9 @@ export function buildHebrewCalendar(mats: WatchMaterials): HebrewCalendarHandle 
   // ── 전달 피니언 + 24시간 휠 ─────────────────────────────────────────────
   const transferPinion = new THREE.Group();
   transferPinion.add(
-    makeGear(HEB_TEETH.transferPinion, HEB_THICKNESS, mats.steel),
+    makeGear(HEB_TEETH.transferPinion, HEB_THICKNESS, mats.pinion),
     // 캘린더 전달 아버(윗면 15.35)를 이 층까지 연장한 부분.
-    makeArbor(0.35, 15.35 - S.s2, 0, mats.steel),
+    makeArbor(0.35, 15.35 - S.s2, 0, mats.pinion),
   );
   transferPinion.position.set(P.transferPinion.x, P.transferPinion.y, S.s2);
   group.add(transferPinion);
@@ -837,7 +837,7 @@ export function buildHebrewCalendar(mats: WatchMaterials): HebrewCalendarHandle 
     '퍼페추얼 캘린더 전달 아버를 히브리력 층까지 연장해 얹은 5날 피니언이다. 16날 히브리 24시간 휠을 정확히 하루 1회전으로 내린다.',
     [8, 2, 12]);
 
-  const dayWheel = makeGear(HEB_TEETH.dayWheel, HEB_THICKNESS, mats.gold, 0.8);
+  const dayWheel = makeGear(HEB_TEETH.dayWheel, HEB_THICKNESS, mats.wheel, 0.8);
   dayWheel.position.set(P.dayWheel.x, P.dayWheel.y, S.s2);
   group.add(dayWheel);
   add('hebDayWheel', dayWheel, '히브리 24시간 휠',
@@ -845,7 +845,7 @@ export function buildHebrewCalendar(mats: WatchMaterials): HebrewCalendarHandle 
     [10, -4, 14]);
 
   const dayFinger = new THREE.Mesh(
-    fingerGeometry(1.0, F.day, 0.8, HEB_THICKNESS, 0.6), mats.steel,
+    fingerGeometry(1.0, F.day, 0.8, HEB_THICKNESS, 0.6), mats.leverSteel,
   );
   dayFinger.position.set(P.dayWheel.x, P.dayWheel.y, S.s3);
   group.add(dayFinger);
@@ -857,10 +857,10 @@ export function buildHebrewCalendar(mats: WatchMaterials): HebrewCalendarHandle 
   const dateStar = new THREE.Group();
   dateStar.add(new THREE.Mesh(
     starWheelGeometry(HEB_TEETH.dateStar, R.dateStarTip, R.dateStarRoot, HEB_THICKNESS, 0.9),
-    mats.steel,
+    mats.steelWheel,
   ));
   // 표시 디스크(z 11)까지 내려가는 긴 아버 + 위쪽 슬라이스로 올라가는 아버.
-  dateStar.add(makeArbor(0.5, HEBREW_DISC_Z - S.s3, S.s4 - S.s3, mats.steel));
+  dateStar.add(makeArbor(0.5, HEBREW_DISC_Z - S.s3, S.s4 - S.s3, mats.pinion));
   dateStar.position.set(P.dateStar.x, P.dateStar.y, S.s3);
   group.add(dateStar);
   add('hebDateStar', dateStar, '30치 히브리 날짜 스타',
@@ -868,7 +868,7 @@ export function buildHebrewCalendar(mats: WatchMaterials): HebrewCalendarHandle 
     [20, 8, 30]);
 
   const dateJumper = makeLever(
-    P.dateJumper, S.s3, P.dateJumper.distanceTo(P.dateStar) - R.dateStarTip, mats.steel, -2.1,
+    P.dateJumper, S.s3, P.dateJumper.distanceTo(P.dateStar) - R.dateStarTip, mats.leverSteel, -2.1,
   );
   group.add(dateJumper);
   add('hebDateJumper', dateJumper, '히브리 날짜 점퍼',
@@ -882,7 +882,7 @@ export function buildHebrewCalendar(mats: WatchMaterials): HebrewCalendarHandle 
 
   // ── 13스텝 월 휠 ───────────────────────────────────────────────────────
   const monthFinger = new THREE.Mesh(
-    fingerGeometry(1.0, F.month, 0.8, HEB_THICKNESS, 0.6), mats.steel,
+    fingerGeometry(1.0, F.month, 0.8, HEB_THICKNESS, 0.6), mats.leverSteel,
   );
   monthFinger.position.set(P.dateStar.x, P.dateStar.y, S.s1);
   group.add(monthFinger);
@@ -891,7 +891,7 @@ export function buildHebrewCalendar(mats: WatchMaterials): HebrewCalendarHandle 
 
   const monthStar = new THREE.Mesh(
     starWheelGeometry(HEB_TEETH.monthStar, R.monthStarTip, R.monthStarRoot, HEB_THICKNESS, 0.8),
-    mats.gold,
+    mats.steelWheel,
   );
   monthStar.position.set(P.monthStar.x, P.monthStar.y, S.s1);
   group.add(monthStar);
@@ -900,7 +900,7 @@ export function buildHebrewCalendar(mats: WatchMaterials): HebrewCalendarHandle 
     [24, 12, 22]);
 
   const monthJumper = makeLever(
-    P.monthJumper, S.s1, P.monthJumper.distanceTo(P.monthStar) - R.monthStarTip, mats.steel, -0.9,
+    P.monthJumper, S.s1, P.monthJumper.distanceTo(P.monthStar) - R.monthStarTip, mats.leverSteel, -0.9,
   );
   group.add(monthJumper);
   add('hebMonthJumper', monthJumper, '히브리 월 점퍼',
@@ -914,7 +914,7 @@ export function buildHebrewCalendar(mats: WatchMaterials): HebrewCalendarHandle 
 
   // ── 235슬롯 메토닉 프로그램 휠 ─────────────────────────────────────────
   const programFinger = new THREE.Mesh(
-    fingerGeometry(1.2, F.program, 1.0, HEB_THICKNESS, 0.6), mats.bluedSteel,
+    fingerGeometry(1.2, F.program, 1.0, HEB_THICKNESS, 0.6), mats.leverSteel,
   );
   programFinger.position.set(P.dateStar.x, P.dateStar.y, S.s4);
   group.add(programFinger);
@@ -922,7 +922,7 @@ export function buildHebrewCalendar(mats: WatchMaterials): HebrewCalendarHandle 
     '히브리 날짜 스타 아버에 붙은 긴 핑거다. 삭망월이 바뀔 때마다 메토닉 프로그램 휠을 한 칸 민다.',
     [16, 4, 24]);
 
-  const programWheel = new THREE.Mesh(programRingGeometry(HEB_THICKNESS), mats.gold);
+  const programWheel = new THREE.Mesh(programRingGeometry(HEB_THICKNESS), mats.wheel);
   programWheel.position.set(P.programWheel.x, P.programWheel.y, S.s4);
   group.add(programWheel);
   add('hebProgramWheel', programWheel, '235슬롯 메토닉 프로그램 휠',
@@ -930,7 +930,7 @@ export function buildHebrewCalendar(mats: WatchMaterials): HebrewCalendarHandle 
     [0, 0, 26]);
 
   const programJumper = makeLever(
-    P.programJumper, S.s4, R.programTip - P.programJumper.distanceTo(P.programWheel), mats.steel,
+    P.programJumper, S.s4, R.programTip - P.programJumper.distanceTo(P.programWheel), mats.leverSteel,
     angleBetween(P.programJumper, P.programWheel),
   );
   group.add(programJumper);
@@ -946,7 +946,7 @@ export function buildHebrewCalendar(mats: WatchMaterials): HebrewCalendarHandle 
     '프로그램 휠 점퍼를 눌러 붙이는 판스프링이다.', [-16, -8, 24]);
 
   const lengthLever = makeLever(
-    P.lengthLever, S.s4, LENGTH_LEVER_GEOMETRY.armLength, mats.steel, 0,
+    P.lengthLever, S.s4, LENGTH_LEVER_GEOMETRY.armLength, mats.leverSteel, 0,
   );
   const lengthRoller = new THREE.Mesh(
     new THREE.CylinderGeometry(
@@ -964,7 +964,7 @@ export function buildHebrewCalendar(mats: WatchMaterials): HebrewCalendarHandle 
 
   // ── 19스텝 골든 넘버 휠 ────────────────────────────────────────────────
   const goldenFinger = new THREE.Mesh(
-    fingerGeometry(1.0, F.golden, 0.8, HEB_THICKNESS, 0.6), mats.steel,
+    fingerGeometry(1.0, F.golden, 0.8, HEB_THICKNESS, 0.6), mats.leverSteel,
   );
   goldenFinger.position.set(P.monthStar.x, P.monthStar.y, S.s2);
   group.add(goldenFinger);
@@ -974,7 +974,7 @@ export function buildHebrewCalendar(mats: WatchMaterials): HebrewCalendarHandle 
 
   const goldenStar = new THREE.Mesh(
     starWheelGeometry(HEB_TEETH.goldenStar, R.goldenStarTip, R.goldenStarRoot, HEB_THICKNESS, 0.8),
-    mats.gold,
+    mats.steelWheel,
   );
   goldenStar.position.set(P.goldenStar.x, P.goldenStar.y, S.s2);
   group.add(goldenStar);
@@ -983,7 +983,7 @@ export function buildHebrewCalendar(mats: WatchMaterials): HebrewCalendarHandle 
     [28, 8, 18]);
 
   const goldenJumper = makeLever(
-    P.goldenJumper, S.s2, P.goldenJumper.distanceTo(P.goldenStar) - R.goldenStarTip, mats.steel,
+    P.goldenJumper, S.s2, P.goldenJumper.distanceTo(P.goldenStar) - R.goldenStarTip, mats.leverSteel,
     Math.atan2(P.goldenStar.y - P.goldenJumper.y, P.goldenStar.x - P.goldenJumper.x),
   );
   group.add(goldenJumper);
@@ -992,7 +992,7 @@ export function buildHebrewCalendar(mats: WatchMaterials): HebrewCalendarHandle 
 
   // ── 연도 이송 + 연도 카운터 ────────────────────────────────────────────
   const yearFinger = new THREE.Mesh(
-    fingerGeometry(1.0, F.year, 0.8, HEB_THICKNESS, 0.6), mats.steel,
+    fingerGeometry(1.0, F.year, 0.8, HEB_THICKNESS, 0.6), mats.leverSteel,
   );
   yearFinger.position.set(P.goldenStar.x, P.goldenStar.y, S.s3);
   group.add(yearFinger);
@@ -1003,7 +1003,7 @@ export function buildHebrewCalendar(mats: WatchMaterials): HebrewCalendarHandle 
     starWheelGeometry(
       HEB_TEETH.yearCounter, R.yearCounterTip, R.yearCounterRoot, HEB_THICKNESS, 0.6,
     ),
-    mats.silverDial,
+    mats.calendarDisc,
   );
   yearCounter.position.set(P.yearCounter.x, P.yearCounter.y, S.s3);
   group.add(yearCounter);
@@ -1013,7 +1013,7 @@ export function buildHebrewCalendar(mats: WatchMaterials): HebrewCalendarHandle 
 
   // ── 욤 키푸르 연간 캠 + 포인터 ─────────────────────────────────────────
   const yomKippurCam = new THREE.Mesh(
-    camGeometry(yomKippurCamProfile, HEB_THICKNESS, 0.8), mats.bluedSteel,
+    camGeometry(yomKippurCamProfile, HEB_THICKNESS, 0.8), mats.polishedSteel,
   );
   yomKippurCam.position.set(P.goldenStar.x, P.goldenStar.y, S.s0);
   group.add(yomKippurCam);
@@ -1022,7 +1022,7 @@ export function buildHebrewCalendar(mats: WatchMaterials): HebrewCalendarHandle 
     [26, 2, 16]);
 
   const yomKippurLever = makeLever(
-    P.yomKippurFollower, S.s0, YOM_KIPPUR_FOLLOWER.armLength, mats.steel, 0,
+    P.yomKippurFollower, S.s0, YOM_KIPPUR_FOLLOWER.armLength, mats.leverSteel, 0,
   );
   const ykRoller = new THREE.Mesh(
     new THREE.CylinderGeometry(
@@ -1038,7 +1038,7 @@ export function buildHebrewCalendar(mats: WatchMaterials): HebrewCalendarHandle 
     '연간 캠의 연 길이를 읽어 욤 키푸르 포인터에 그 해의 기준값을 전달하는 레버다.', [24, -4, 16]);
 
   const yomKippurRack = new THREE.Group();
-  yomKippurRack.add(new THREE.Mesh(rackSectorGeometry(4.0, 2.1, HEB_THICKNESS), mats.bluedSteel));
+  yomKippurRack.add(new THREE.Mesh(rackSectorGeometry(4.0, 2.1, HEB_THICKNESS), mats.leverSteel));
   yomKippurRack.position.set(P.yomKippurRack.x, P.yomKippurRack.y, S.s0);
   group.add(yomKippurRack);
   add('hebYomKippurRack', yomKippurRack, '욤 키푸르 카운트다운 포인터',

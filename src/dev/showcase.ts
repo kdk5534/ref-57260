@@ -84,8 +84,8 @@ export function buildShowcase(handle: SceneHandle, variant?: string | null): voi
   // 1) 맞물린 기어 쌍 (기어비 3:1 회전 검증)
   const gA = { module: 1.2, teeth: 36, thickness: 2.4, boreRadius: 2, spokes: 5 };
   const gB = { module: 1.2, teeth: 12, thickness: 3, boreRadius: 1.2, spokes: 0 };
-  const gearA = new THREE.Mesh(createGearGeometry(gA), mats.gold);
-  const gearB = new THREE.Mesh(createGearGeometry(gB), mats.steel);
+  const gearA = new THREE.Mesh(createGearGeometry(gA), mats.wheel);
+  const gearB = new THREE.Mesh(createGearGeometry(gB), mats.pinion);
   const dist = gearInfo(gA).pitchRadius + gearInfo(gB).pitchRadius;
   gearA.position.set(-60, 30, 0);
   gearB.position.set(-60 + dist, 30, 0);
@@ -96,7 +96,8 @@ export function buildShowcase(handle: SceneHandle, variant?: string | null): voi
   // 2) 태엽 배럴 (감김 레벨 왕복 애니메이션)
   const barrel = createBarrel({
     outerRadius: 14, height: 7,
-    material: mats.gold, springMaterial: mats.springSteel, drumMaterial: mats.drumGlass,
+    material: mats.wheel, springMaterial: mats.mainspring, drumMaterial: mats.drumGlass,
+    arborMaterial: mats.pinion, ratchetMaterial: mats.ratchet,
   });
   barrel.group.position.set(-20, 30, 0);
   scene.add(barrel.group);
@@ -104,7 +105,7 @@ export function buildShowcase(handle: SceneHandle, variant?: string | null): voi
   // 3) 3축 투르비용
   const tourbillon = createTourbillon({
     outerRadius: 12,
-    materials: { steel: mats.steel, gold: mats.gold, bluedSteel: mats.bluedSteel, ruby: mats.ruby, cage: mats.steel },
+    materials: mats,
   });
   tourbillon.group.position.set(20, 30, 0);
   scene.add(tourbillon.group);
@@ -112,7 +113,7 @@ export function buildShowcase(handle: SceneHandle, variant?: string | null): voi
   // 4) 탈진기 단독
   const esc = createEscapement({
     balanceRadius: 6, sphericalHairspring: false,
-    materials: { steel: mats.steel, gold: mats.gold, bluedSteel: mats.bluedSteel, ruby: mats.ruby },
+    materials: mats,
   });
   esc.group.position.set(60, 36, 0);
   scene.add(esc.group);
@@ -122,18 +123,18 @@ export function buildShowcase(handle: SceneHandle, variant?: string | null): voi
     outline: [[-14, -4], [-6, -7], [4, -6], [13, -3], [15, 3], [7, 6], [-4, 7], [-13, 4]],
     holes: [{ x: -9, y: 0, r: 1.6 }, { x: 8, y: 1, r: 1.6 }],
     thickness: 2,
-  }), mats.brassPlate);
+  }), mats.bridge);
   bridge.position.set(-60, -5, 0);
   const jewel1 = createJewel(1.3, mats);
   jewel1.position.set(-69, -5, 1.2);
   const jewel2 = createJewel(1.3, mats);
   jewel2.position.set(-52, -4, 1.2);
-  const screw = new THREE.Mesh(createScrewGeometry(1, 2.5), mats.steel);
+  const screw = new THREE.Mesh(createScrewGeometry(1, 2.5), mats.polishedSteel);
   screw.position.set(-60, -1, 1.4);
   scene.add(bridge, jewel1, jewel2, screw);
 
   // 6) 해머 5개 + 공 5개
-  const gongs = createGongs(5, 16, mats.steel);
+  const gongs = createGongs(5, 16, mats.gong);
   gongs.group.position.set(-15, -10, 0);
   scene.add(gongs.group);
   for (let i = 0; i < 5; i++) {
@@ -144,7 +145,7 @@ export function buildShowcase(handle: SceneHandle, variant?: string | null): voi
   }
 
   // 7) 컬럼 휠 + 크라운
-  const colWheel = createColumnWheel(4, 8, mats.steel);
+  const colWheel = createColumnWheel(4, 8, mats.polishedSteel);
   colWheel.position.set(15, -10, 0);
   const crown = createCrown(5, 6, mats.whiteGold);
   crown.position.set(30, -10, 0);
@@ -257,7 +258,7 @@ function buildCalendarShowcase(handle: SceneHandle): void {
   ): THREE.Mesh => {
     const mesh = new THREE.Mesh(
       createGearGeometry({ module, teeth, thickness: 1.2, boreRadius: bore, spokes }),
-      spokes > 0 ? mats.gold : mats.silverDial,
+      spokes > 0 ? mats.wheel : mats.calendarDisc,
     );
     mesh.position.set(x, y, z);
     scene.add(mesh);
@@ -349,7 +350,7 @@ function buildAstroShowcase(handle: SceneHandle): void {
   moonDisc.add(moonPlate);
   for (const sign of [1, -1]) {
     const dome = new THREE.Mesh(
-      new THREE.SphereGeometry(2.4, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), mats.gold,
+      new THREE.SphereGeometry(2.4, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), mats.polishedGold,
     );
     dome.rotation.x = Math.PI / 2;
     dome.position.set(0, sign * 4.4, 0.5);
@@ -392,7 +393,7 @@ function buildHebrewShowcase(handle: SceneHandle): void {
   // 표시 디스크는 실제 조립(assembly.ts)과 같은 잇수·모듈·좌표로 세운다.
   const hebrewWheel = new THREE.Mesh(
     createGearGeometry({ module: 1.0, teeth: 15, thickness: 1.2, boreRadius: 1.1, spokes: 5 }),
-    mats.gold,
+    mats.wheel,
   );
   hebrewWheel.position.set(15, 6, 11);
   scene.add(hebrewWheel);

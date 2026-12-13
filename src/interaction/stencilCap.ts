@@ -12,6 +12,20 @@ export interface StencilCapTarget {
 /** 무브먼트(반지름 36)·케이스(반지름 49)보다 충분히 큰 캡 평면 한 변(mm). */
 const CAP_SIZE = 200;
 
+/** 단면 속살 색 = 원 재질 색 × 이 값(선형). 표면보다 약간 어둡게 읽히게 한다. */
+const CAP_TONE = 0.6;
+
+/**
+ * 캡 출력 상한(선형 HDR). 블룸 임계값(postprocessing.ts, 2.0)보다 충분히 낮게 묶어, 키 라이트를
+ * 정면으로 받는 밝은 재질(화이트골드 등)의 단면도 발광체처럼 번지지 않게 한다.
+ */
+function clampCapOutput(shader: THREE.WebGLProgramParametersWithUniforms): void {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    '#include <opaque_fragment>',
+    '#include <opaque_fragment>\n\tgl_FragColor.rgb = min( gl_FragColor.rgb, vec3( 0.9 ) );',
+  );
+}
+
 interface CapEntry {
   /** back/front 스텐실 기록용 메시(대상 메시마다 2개, 대상 메시의 자식으로 붙여 변환을 상속받는다). */
   stencilMeshes: THREE.Object3D[];
@@ -118,11 +132,12 @@ export class StencilCapController {
         }
       }
 
+      // 잘린 단면은 금속의 무광 속살로 읽히게 한다: 원 재질보다 어두운 색, 반사 없는 확산면.
       const srcColor = (target.material as THREE.MeshStandardMaterial).color;
       const capMat = new THREE.MeshStandardMaterial({
-        color: srcColor ? srcColor.clone() : new THREE.Color(0xaaaaaa),
-        metalness: 0.6,
-        roughness: 0.5,
+        color: (srcColor ? srcColor.clone() : new THREE.Color(0xaaaaaa)).multiplyScalar(CAP_TONE),
+        metalness: 0,
+        roughness: 0.9,
         side: THREE.DoubleSide,
         stencilWrite: true,
         stencilRef: 0,
@@ -131,6 +146,7 @@ export class StencilCapController {
         stencilZFail: THREE.ZeroStencilOp,
         stencilZPass: THREE.ZeroStencilOp,
       });
+      capMat.onBeforeCompile = clampCapOutput;
       const capMesh = new THREE.Mesh(new THREE.PlaneGeometry(CAP_SIZE, CAP_SIZE), capMat);
       capMesh.renderOrder = order + 0.5;
       capMesh.visible = false;

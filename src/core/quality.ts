@@ -23,6 +23,8 @@ export interface QualityConfig {
   panelThrottleMs: number;
   /** 단면 뷰에서 스텐실 3패스 캡을 그릴지 여부. */
   stencilCutawayCaps: boolean;
+  /** 프로시저럴 표면 마감(페를라주·코트 드 제네브·그레이닝·오팔린) 셰이더 사용 여부 (scene/materials.ts). */
+  surfaceFinish: boolean;
 }
 
 /** localStorage 접근을 추상화한다 (테스트에서 인메모리 구현으로 대체 가능). */
@@ -87,6 +89,7 @@ export function buildQualityConfig(level: QualityLevel, hint: DeviceHint): Quali
       dialCanvasScale: 0.5,
       panelThrottleMs: 500,
       stencilCutawayCaps: false,
+      surfaceFinish: false,
     };
   }
   return {
@@ -101,5 +104,6 @@ export function buildQualityConfig(level: QualityLevel, hint: DeviceHint): Quali
     dialCanvasScale: 1,
     panelThrottleMs: 100,
     stencilCutawayCaps: true,
+    surfaceFinish: true,
   };
 }

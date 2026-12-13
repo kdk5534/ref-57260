@@ -23,7 +23,9 @@ if (location.search.includes('showcase')) {
   const { buildShowcase } = await import('./dev/showcase');
   buildShowcase(handle, new URLSearchParams(location.search).get('showcase'));
 } else {
-  const { createMaterials, applyClippingPlanes, CUTAWAY_PLANES } = await import('./scene/materials');
+  const {
+    createMaterials, applyClippingPlanes, clippedMaterials, cappedMaterials, CUTAWAY_PLANES,
+  } = await import('./scene/materials');
   const { createMovement } = await import('./movement/assembly');
   const { MovementKinematics } = await import('./movement/kinematics');
   const { createAppState } = await import('./appState');
@@ -39,7 +41,7 @@ if (location.search.includes('showcase')) {
   const { StrikingWiring } = await import('./striking/wiring');
   const { ChimePlayer } = await import('./audio/westminster');
 
-  const mats = createMaterials();
+  const mats = createMaterials({ surfaceFinish: quality.surfaceFinish });
   applyClippingPlanes(mats, CUTAWAY_PLANES);
   const movement = createMovement(mats, {
     hairspringSegments: quality.hairspringTubeSegments,
@@ -68,12 +70,9 @@ if (location.search.includes('showcase')) {
   const wiring = new StrikingWiring(appState, chime, kinematics);
   const groupSolo = new GroupSoloController(movement.parts);
 
-  // 단면 클리핑 대상 8종(applyClippingPlanes와 같은 목록). 저품질 폴백에서 원래 side로
+  // 단면 클리핑 대상(applyClippingPlanes와 같은 팔레트 파생 목록). 저품질 폴백에서 원래 side로
   // 복원하려면 켜기 전 값을 먼저 기억해 둬야 한다.
-  const clipMats: THREE.Material[] = [
-    mats.gold, mats.whiteGold, mats.steel, mats.bluedSteel, mats.springSteel,
-    mats.ruby, mats.silverDial, mats.brassPlate,
-  ];
+  const clipMats = clippedMaterials(mats);
   const originalSides = new Map<THREE.Material, THREE.Side>(clipMats.map((m) => [m, m.side]));
 
   let stencilCaps: InstanceType<typeof StencilCapController> | undefined;
@@ -96,7 +95,7 @@ if (location.search.includes('showcase')) {
   handle.scene.add(cutawayGizmo);
 
   if (quality.stencilCutawayCaps) {
-    const capMats = [mats.brassPlate, mats.whiteGold, mats.gold, mats.steel, mats.bluedSteel, mats.ruby, mats.silverDial];
+    const capMats = cappedMaterials(mats);
     const capRoots = [movement.group, movement.caseGroup, frontDial.group, backDial.group];
     stencilCaps = new StencilCapController(
       handle.scene, cutaway.plane, collectStencilCapTargets(capRoots, capMats),
