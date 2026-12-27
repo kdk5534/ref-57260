@@ -7,13 +7,13 @@ import {
   starWheelGeometry, camGeometry, fingerGeometry, jumperGeometry, bladeGeometry, PIVOT_EYE_RADIUS,
 } from '../../geometry/flatPart';
 import {
-  MechanismGraph, SourceNode, GearNode, CamFollowerNode, rational,
-  requireInput, followerAngle, followerEnvelopeProfile, meshedAngle, steppedCamProfile, LeverSpringNode,
+  MechanismGraph, GearNode, CamFollowerNode,
+  requireInput, followerAngle, followerEnvelopeProfile, meshedAngle, drivingAngle, steppedCamProfile, LeverSpringNode,
   type CamProfile, type EvalContext, type MechanismNode, type OutputChannel,
 } from '../graph';
 import type { PartEntry } from '../assembly';
 import { jewelSeatZ } from '../hardware';
-import { HOUR_WHEEL_PHASE, MOTION_WORKS_TEETH } from './motionWorks';
+import { HOUR_WHEEL_PHASE, MOTION_WORKS_IDS, MOTION_WORKS_TEETH, benchHourWheel } from './motionWorks';
 import {
   arborJewels, arborBore, springPins, studScrews, DISPLAY_JEWEL_RADIUS, BARREL_BRIDGE_FACE_Z, BRIDGE_FACES, FRONT_PLATE_INNER_Z,
   FRONT_PLATE_OUTER_Z, CENTER_TUBE, type HardwareSpec,
@@ -215,10 +215,24 @@ function smoothStep(t: number): number {
   return x * x * (3 - 2 * x);
 }
 
+/** 하루에 한 바퀴 도는 휠. 자정마다 핑거를 스타로 데려오므로 돈 바퀴 수가 곧 지난 날수다. */
+export interface DayWheelClock {
+  id: string;
+  /** 구동 시간 0(1970-01-01 자정)에서의 휠 각도(rad). */
+  zero: number;
+}
+
+/** 하루 휠의 누적각을 캘린더 구동 밀리초로 되읽는다. 각도의 부동소수 오차(1e-3ms 아래)는 0.01ms에서 끊는다. */
+export function dayWheelDriveMs(angle: number, clock: DayWheelClock): number {
+  return Math.round(((clock.zero - angle) / TWO_PI) * MS_PER_DAY * 100) / 100;
+}
+
 export interface CalendarStarOptions {
   id: string;
   /** 이 스타를 미는 핑거를 달고 있는 노드(24시간 휠 등). 점프 위상 판정의 기준이다. */
   driverId: string;
+  /** 날수를 세는 하루 휠. 기본은 퍼페추얼 캘린더의 24시간 휠이다. */
+  clock?: DayWheelClock;
   teeth: number;
   /** 하루 상태 → 스타 스텝 인덱스(0 ~ teeth-1). */
   step: (day: DayState) => number;
@@ -241,6 +255,7 @@ export class CalendarStarNode implements MechanismNode {
   readonly channel?: OutputChannel;
   readonly teeth: number;
   readonly stepAngle: number;
+  private readonly clock: DayWheelClock;
   private readonly stepOf: (day: DayState) => number;
   private readonly window: number;
   private readonly direction: number;
@@ -251,7 +266,8 @@ export class CalendarStarNode implements MechanismNode {
       throw new Error(`CalendarStarNode '${o.id}': 잇수는 양의 정수여야 한다 (${o.teeth})`);
     }
     this.id = o.id;
-    this.inputs = [o.driverId];
+    this.clock = o.clock ?? CAL_DAY_CLOCK;
+    this.inputs = [o.driverId, this.clock.id];
     this.teeth = o.teeth;
     this.stepAngle = TWO_PI / o.teeth;
     this.stepOf = o.step;
@@ -282,7 +298,8 @@ export class CalendarStarNode implements MechanismNode {
   }
 
   evaluate(ctx: EvalContext): number {
-    return this.direction * this.progressAt(ctx.epochMs) * this.stepAngle;
+    const driveMs = dayWheelDriveMs(requireInput(ctx, this.clock.id, this.id), this.clock);
+    return this.direction * this.progressAt(driveMs) * this.stepAngle;
   }
 }
 
@@ -542,12 +559,14 @@ const TWENTY_FOUR_PHASE = Math.atan2(-CAL_POS.twentyFourHour.y, -CAL_POS.twentyF
 /** 주차 점퍼가 주차 스타 중심을 향하는 각(rad). */
 const WEEK_JUMPER_ANGLE = angleBetween(CAL_POS.weekJumper, CAL_POS.weekStar);
 
-/** 전달 아버에 위 휠을 끼우는 각(rad). 자정에 아워 휠과 맞물리는 각에서 24시간 휠이 정한 아버 각을 뺀 값이다. */
+/** 구동 시간 0(자정)에 전달 아버가 서 있는 각(rad). 이 각이라야 24시간 휠의 날짜 핑거가 자정에 날짜 스타를 향한다. */
+export const CAL_TRANSFER_ZERO = drivingAngle(
+  TWENTY_FOUR_PHASE, CAL_TEETH.transferLower, CAL_TEETH.twentyFourHour, angleBetween(P_TRANSFER, P_24H),
+);
+/** 전달 아버에 위 휠을 끼우는 각(rad). 자정에 아워 휠과 맞물리는 각에서 아버 각을 뺀 값이다. */
 const TRANSFER_UPPER_MOUNT = meshedAngle(
   HOUR_WHEEL_PHASE, MOTION_WORKS_TEETH.hourWheel, CAL_TEETH.transferUpper, angleBetween(O, P_TRANSFER),
-) - meshedAngle(
-  TWENTY_FOUR_PHASE, CAL_TEETH.twentyFourHour, CAL_TEETH.transferLower, angleBetween(P_24H, P_TRANSFER),
-);
+) - CAL_TRANSFER_ZERO;
 
 // ────────────────────────────────────────────────────────────────────────────
 // 5. 지오메트리 헬퍼
@@ -591,6 +610,9 @@ export const CAL_IDS = {
   weekStar: 'calWeekStar',
   weekJumper: 'calWeekJumper',
 } as const;
+
+/** 퍼페추얼 캘린더의 하루 휠. */
+export const CAL_DAY_CLOCK: DayWheelClock = { id: CAL_IDS.twentyFourHour, zero: TWENTY_FOUR_PHASE };
 
 export interface PerpetualCalendarHandle {
   group: THREE.Group;
@@ -943,8 +965,8 @@ export interface CalendarDiscs {
 
 /**
  * 퍼페추얼 캘린더를 그래프에 배선한다.
- * 24시간 휠이 구동원(1일 1회전, unbounded)이고 스타 휠들은 캠 테이블이 정한 칸 수만큼 자정에 점프한다.
- * 층간 전달 휠은 표시와 무관한 위상이라 24시간 휠에서 역방향으로 유도해 모션 웍스 그래프와의 결합을 피했다.
+ * 모션 웍스의 아워 휠이 층간 전달 휠을, 전달 휠이 24시간 휠(1일 1회전)을 돌린다. 스타 휠들은 24시간 휠의 핑거가
+ * 자정마다 미는 만큼, 캠 테이블이 정한 칸 수로 점프한다.
  */
 export function registerPerpetualCalendar(
   graph: MechanismGraph, handle: PerpetualCalendarHandle, discs: CalendarDiscs,
@@ -952,11 +974,21 @@ export function registerPerpetualCalendar(
   const ids = CAL_IDS;
   const P = CAL_POS;
 
-  graph.add(new SourceNode({
+  graph.add(new GearNode({
+    id: ids.transfer,
+    driverId: MOTION_WORKS_IDS.hourWheel,
+    driverTeeth: MOTION_WORKS_TEETH.hourWheel,
+    teeth: CAL_TEETH.transferUpper,
+    theta: angleBetween(O, P.transfer),
+    keying: -TRANSFER_UPPER_MOUNT,
+    object: handle.transferWheel,
+  }));
+  graph.add(new GearNode({
     id: ids.twentyFourHour,
-    turnsPerHour: rational(-1, 24),
-    unbounded: true,
-    phase: TWENTY_FOUR_PHASE,
+    driverId: ids.transfer,
+    driverTeeth: CAL_TEETH.transferLower,
+    teeth: CAL_TEETH.twentyFourHour,
+    theta: angleBetween(P.transfer, P.twentyFourHour),
     object: handle.twentyFourHourWheel,
   }));
   graph.add(new GearNode({
@@ -966,14 +998,6 @@ export function registerPerpetualCalendar(
     teeth: CAL_TEETH.twentyFourHour,
     coaxial: true,
     object: handle.dateFinger,
-  }));
-  graph.add(new GearNode({
-    id: ids.transfer,
-    driverId: ids.twentyFourHour,
-    driverTeeth: CAL_TEETH.twentyFourHour,
-    teeth: CAL_TEETH.transferLower,
-    theta: angleBetween(P.twentyFourHour, P.transfer),
-    object: handle.transferWheel,
   }));
 
   // ── 날짜 스타: 캠이 정한 월 길이에 따라 월말에 여러 칸을 넘어간다 ──────────
@@ -1156,11 +1180,11 @@ function registerJumperSprings(graph: MechanismGraph, handle: PerpetualCalendarH
   ] as const) graph.add(new LeverSpringNode({ id, leverId, leverRest, object }));
 }
 
-/** 퍼페추얼 캘린더 전용 그래프. 캘린더 구동 밀리초(로컬 벽시계)를 시간 기준으로 쓴다. */
+/** 퍼페추얼 캘린더만 시험대에 올린 그래프. 구동 시간은 캘린더 구동 밀리초(로컬 벽시계)다. */
 export function buildPerpetualCalendarGraph(
   handle: PerpetualCalendarHandle, discs: CalendarDiscs,
 ): MechanismGraph {
-  const graph = new MechanismGraph();
+  const graph = new MechanismGraph().add(benchHourWheel());
   registerPerpetualCalendar(graph, handle, discs);
   return graph;
 }

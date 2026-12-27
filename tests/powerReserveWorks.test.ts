@@ -105,7 +105,8 @@ describe('실제 조립 — PR 표시가 timeEngine 리저브 비율과 정확�
   function tickOnce(engine: TimeEngine, kin: MovementKinematics, chrono: Chronograph, dt: number): void {
     engine.tick(dt);
     kin.update({
-      now: engine.now,
+      trainMs: engine.trainMs,
+      setMs: engine.setMs,
       running: engine.isRunning,
       movementWind: engine.movementReserve,
       strikingWind: engine.strikingReserve,

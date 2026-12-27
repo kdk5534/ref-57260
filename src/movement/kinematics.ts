@@ -1,24 +1,22 @@
 // 시각·파워리저브·크로노그래프 상태를 무브먼트 부품의 회전/변형으로 옮기는 키네마틱스 모듈.
 import * as THREE from 'three';
 import { MovementHandle } from './assembly';
-import { MechanismGraph, buildTrainGraph } from './graph';
+import { MechanismGraph, buildTrainGraph, TIME_SETTING_KEY } from './graph';
+import { registerMotionWorks, handAnglesFrom, RegulatorAngles } from './modules/motionWorks';
 import {
-  buildMotionWorksGraph, handAnglesFrom, wallClockDriveMs, HandAngles,
-} from './modules/motionWorks';
-import {
-  buildPerpetualCalendarGraph, calendarDriveMs, calendarPhaseAt, readCalendar,
-  initialCalendarReadout, CalendarReadout,
+  registerPerpetualCalendar, calendarDriveMs, calendarPhaseAt, dayWheelDriveMs, readCalendar,
+  initialCalendarReadout, CAL_DAY_CLOCK, CalendarReadout,
 } from './modules/perpetualCalendar';
 import {
   registerHebrewCalendar, readHebrew, initialHebrewReadout, HebrewReadout,
 } from './modules/hebrewCalendar';
 import {
-  buildChronographGraph, ChronoMechanismDriver, chronoGraphState, readChronograph,
+  registerChronograph, ChronoMechanismDriver, chronoGraphState, readChronograph,
   initialChronoReadout, ChronoReadout,
 } from './modules/chronograph';
 import {
   registerAstroWorks, setAstroOwnerCity, readAstro, initialAstroReadout,
-  astroDriveMs, AstroReadout,
+  ASTRO_ANCHOR_MS, ASTRO_SETTING_KEY, AstroReadout,
 } from './modules/astro';
 import { registerEquationWorks, readEquation } from './modules/equation';
 import {
@@ -29,8 +27,7 @@ import {
   registerSonnerie, sonnerieGraphState, readNightSilence, SonnerieMechanismDriver,
 } from './modules/sonnerie';
 import {
-  registerAlarm, AlarmMechanismDriver, AlarmSettingDriver, hostLocalDriveMs, readAlarmReleased,
-  readAlarmSettingAngle,
+  registerAlarm, AlarmMechanismDriver, AlarmSettingDriver, readAlarmReleased, readAlarmSettingAngle,
 } from './modules/alarm';
 import {
   registerPowerReserve, readPowerReserve, PowerReserveDriver, type PowerReserveState, type PowerReserveReadout,
@@ -44,8 +41,10 @@ import { BarrelAssembly } from '../geometry/mainspring';
 import { tourbillonAngles, steppedOuterAngle } from '../geometry/tourbillon';
 
 export interface KinematicsInput {
-  /** TimeEngine.now. */
-  now: Date;
+  /** TimeEngine.trainMs. 태엽이 트레인을 돌린 시간이고, 기구가 받는 유일한 시간이다. */
+  trainMs: number;
+  /** TimeEngine.setMs. 시각을 맞추느라 센터 아버를 미끄러뜨린 시간. trainMs + setMs가 시뮬레이션 시각이다. */
+  setMs: number;
   running: boolean;
   /** 0~1, 배럴 태엽 setWindLevel용. */
   movementWind: number;
@@ -83,6 +82,8 @@ export const CONTACT = -0.04;
 const WIND_EPSILON = 0.005;
 
 const DEG2RAD = Math.PI / 180;
+/** 센터 아버(1시간에 시계 방향 한 바퀴)가 1밀리초에 도는 각(rad). */
+const CENTER_RAD_PER_MS = -(Math.PI * 2) / 3600000;
 
 interface HammerState {
   /** 남은 애니메이션 시간(초). 0이면 정지. */
@@ -92,48 +93,27 @@ interface HammerState {
 export class MovementKinematics {
   private readonly movement: MovementHandle;
   private readonly hammerStates: HammerState[];
-  /** 기어 트레인 노드 그래프. 반복 주기는 잇수비에서 자동 산출된다(현 구성 13시간). */
-  private readonly trainGraph: MechanismGraph;
+  /**
+   * 무브먼트 전체의 노드 그래프. 시간을 받는 구동원은 무브먼트 배럴 하나이고, 트레인 → 센터 아버 → 모션 웍스 →
+   * 캘린더·히브리력·천문·야간 캠이 전부 물림으로 이어진다. 나머지 구동원은 사용자 손과 타격·알람 태엽이 만드는 상태다.
+   */
+  readonly graph: MechanismGraph;
+  /** 마지막으로 평가한 노드 각도. */
+  private out: ReadonlyMap<string, number> = new Map();
   /** 투르비용 피니언. 바깥 케이지가 이 피니언과 한 몸이라 트레인이 정한 회전각을 그대로 케이지에 넘긴다. */
   private readonly tourbillonPinion: THREE.Object3D;
   /** 투르비용 피니언의 각속도(rad/ms, 부호 포함). 박자 걸음의 각도 차를 시각 차로 바꿀 때 쓴다. */
   private readonly tourbillonRate: number;
   /** 고르게 흐른 트레인 각에서 읽은 탈진기 박자(연속값). 밸런스·포크는 이 박자로 진동한다. */
   private escapementBeat = 0;
-  /**
-   * 모션 웍스 노드 그래프(주기 12시간).
-   * 트레인과 분리한 이유는 시간 기준이 달라서다 — 트레인은 에폭 UTC(위상이 표시와 무관),
-   * 모션 웍스는 바늘이 가리키는 오너 도시 벽시계다.
-   */
-  private readonly motionGraph: MechanismGraph;
-  /**
-   * 퍼페추얼 캘린더 그래프. 시간 기준은 오너 도시 벽시계를 UTC처럼 다룬 "캘린더 구동 밀리초"라
-   * 로컬 자정이 곧 스타 점프 경계가 된다.
-   */
-  private readonly calendarGraph: MechanismGraph;
-  /**
-   * 크로노그래프 기구 그래프. 시간 기준은 렌더 경과초이고 구동 입력은
-   * core/chronograph.ts 상태에서 만든 ChronoDriveState 하나뿐이다.
-   */
-  private readonly chronoGraph: MechanismGraph;
-  /**
-   * 천문 + 시간방정식 그래프. 시간 기준은 앵커(2020-01-01T00:00Z) 상대 UTC다 —
-   * 항성시·월령·태양 위치는 모두 UTC의 함수라 벽시계 기준을 쓸 수 없다.
-   */
-  private readonly astroGraph: MechanismGraph;
-  /**
-   * 알람(그룹 H) + 파워리저브 차동/크라운 캠(그룹 I) 그래프.
-   * 시간 기준은 hostLocalDriveMs(now) — core/striking.ts의 AlarmEngine과 같은 호스트 로컬
-   * 자정 기준이라야 릴리즈 위상이 실제 발동 시각과 일치한다. 파워리저브 노드들은 epochMs를
-   * 쓰지 않으므로 같은 그래프에 얹어도 충돌이 없다.
-   */
-  private readonly auxGraph: MechanismGraph;
+  /** 구동 시간 0에서의 투르비용 피니언 각(rad). 초침은 이 자리에서 12시를 가리키도록 끼운다. */
+  private readonly tourbillonZero: number;
   private ownerCity: WorldCity = DEFAULT_OWNER_CITY;
   private astroValues: AstroReadout = initialAstroReadout();
   private equationValue = 0;
   private readonly chronoDriver = new ChronoMechanismDriver();
   private chronoValues: ChronoReadout = initialChronoReadout();
-  private handAngles: HandAngles = { minuteRad: 0, hourRad: 0 };
+  private handAngles: RegulatorAngles = { minuteRad: 0, hourRad: 0, secondRad: 0 };
   private readonly repeaterDriver = new RepeaterMechanismDriver();
   private repeaterValues: RepeaterReading = { hour: 12, quarter: 0, minute: 0 };
   private readonly sonnerieDriver = new SonnerieMechanismDriver();
@@ -158,33 +138,29 @@ export class MovementKinematics {
   constructor(movement: MovementHandle) {
     this.movement = movement;
     this.hammerStates = movement.hammers.map(() => ({ remaining: 0 }));
-    this.trainGraph = buildTrainGraph(movement.train).graph;
+    this.graph = buildTrainGraph(movement.train);
     this.tourbillonPinion = movement.train.find((g) => g.id === 'tourbillonPinion')!.mesh;
-    this.trainGraph.evaluate(0);
-    const pinionAtZero = this.tourbillonPinion.rotation.z;
-    this.trainGraph.evaluate(1000);
-    this.tourbillonRate = (this.tourbillonPinion.rotation.z - pinionAtZero) / 1000;
-    this.motionGraph = buildMotionWorksGraph(movement.motionWorks);
-    // 미닛 리피터 스네일은 바늘과 같은 벽시계 시:분:초를 읽어야 하므로 모션 웍스 그래프에 얹는다.
-    registerRepeater(this.motionGraph, movement.repeater);
-    // 소네리는 시각 스네일과 시 랙을 리피터와 공유하므로 같은 그래프에 얹는다(반드시 리피터 뒤).
-    registerSonnerie(this.motionGraph, movement.sonnerie, movement.repeater);
-    this.calendarGraph = buildPerpetualCalendarGraph(movement.perpetualCalendar, {
+    this.graph.evaluate(0);
+    this.tourbillonZero = this.tourbillonPinion.rotation.z;
+    this.graph.evaluate(1000);
+    this.tourbillonRate = (this.tourbillonPinion.rotation.z - this.tourbillonZero) / 1000;
+    registerMotionWorks(this.graph, movement.motionWorks);
+    registerRepeater(this.graph, movement.repeater);
+    // 소네리는 시각 스네일과 시 랙을 리피터와 공유하므로 반드시 리피터 뒤에 얹는다.
+    registerSonnerie(this.graph, movement.sonnerie, movement.repeater);
+    registerPerpetualCalendar(this.graph, movement.perpetualCalendar, {
       dateWheel: movement.calendarWheels.dateWheel,
       dayWheel: movement.calendarWheels.dayWheel,
       monthWheel: movement.calendarWheels.monthWheel,
     });
-    // 히브리력 기구는 시간 기준(오너 도시 벽시계 자정)이 같아 캘린더 그래프에 함께 얹는다.
-    registerHebrewCalendar(this.calendarGraph, movement.hebrewCalendar, {
+    registerHebrewCalendar(this.graph, movement.hebrewCalendar, {
       hebrewWheel: movement.calendarWheels.hebrewWheel,
     });
-    this.chronoGraph = buildChronographGraph(movement.chronoWorks);
-    this.astroGraph = new MechanismGraph();
-    registerAstroWorks(this.astroGraph, movement.astroWorks, { moonDisc: movement.moonDisc });
-    registerEquationWorks(this.astroGraph, movement.equationWorks);
-    this.auxGraph = new MechanismGraph();
-    registerAlarm(this.auxGraph, movement.alarm);
-    registerPowerReserve(this.auxGraph, movement.powerReserve);
+    registerAstroWorks(this.graph, movement.astroWorks, { moonDisc: movement.moonDisc });
+    registerEquationWorks(this.graph, movement.equationWorks);
+    registerChronograph(this.graph, movement.chronoWorks);
+    registerAlarm(this.graph, movement.alarm);
+    registerPowerReserve(this.graph, movement.powerReserve);
     for (const b of this.allBarrels()) {
       this.windLevels.set(b, Number.NaN);
       this.ratchetAngles.set(b, 0);
@@ -198,24 +174,23 @@ export class MovementKinematics {
 
   update(input: KinematicsInput): void {
     this.lastElapsed = input.elapsedSeconds;
-    this.updateTrain(input.now);
-    this.updateMotionWorks(input);
-    this.updateCalendar(input.now, input.displayTimeZone);
-    this.updateAstro(input.now);
+    this.updateGraph(input);
     this.updateBarrels(input);
     this.updateTourbillon();
     this.updateColumnWheels(input.chronograph);
-    this.updateChronograph(input);
     this.updateHammers(input.dtSeconds);
     this.updateKeyless(input);
-    this.updateAuxWorks(input);
+  }
+
+  /** 노드별 회전각(rad). 다음 update에서 덮어써진다. */
+  get angles(): ReadonlyMap<string, number> {
+    return this.out;
   }
 
   /**
-   * 레귤레이터 분침·시침 회전각(rad). 모션 웍스 출력에서 유도된 값이라
-   * 시침 각도는 항상 분침 각도의 정확히 12분의 1로 움직인다.
+   * 레귤레이터 시·분·초침 회전각(rad). 시·분침은 모션 웍스가, 초침은 투르비용 케이지가 정한다.
    */
-  get regulatorHands(): HandAngles {
+  get regulatorHands(): RegulatorAngles {
     return this.handAngles;
   }
 
@@ -263,7 +238,7 @@ export class MovementKinematics {
   setOwnerCity(city: WorldCity): void {
     if (city.name === this.ownerCity.name) return;
     this.ownerCity = city;
-    setAstroOwnerCity(this.movement.astroWorks, this.astroGraph, city);
+    setAstroOwnerCity(this.movement.astroWorks, this.graph, city);
   }
 
   /**
@@ -309,39 +284,57 @@ export class MovementKinematics {
   }
 
   /**
-   * 기어 트레인 각도를 시각에서 유도한다.
-   * 센터 휠은 1시간에 시계 방향 1회전, 이후는 각 마디의 잇수비와 중심선 각도로 연쇄한다.
-   * 각 노드가 mesh.rotation.z에 직접 기록하므로 여기서는 평가만 돌린다.
+   * 무브먼트 그래프를 한 번 평가하고 표시값을 되읽는다.
    *
    * 트레인은 탈진기가 박자마다 놓아주는 만큼만 나아간다. 먼저 고르게 흐른 각에서 박자를 읽고, 이스케이프 휠이
-   * 실제로 가 있는 걸음(steppedOuterAngle)에 해당하는 시각으로 트레인 전체를 다시 놓는다 — 한 박자(0.2초,
-   * 바깥 케이지 1.2°) 안의 걸음이라 주기와 평균 속도는 그대로다.
+   * 실제로 가 있는 걸음(steppedOuterAngle)에 해당하는 시간으로 배럴을 놓는다 — 한 박자(0.2초, 바깥 케이지 1.2°)
+   * 안의 걸음이라 주기와 평균 속도는 그대로다.
+   *
+   * 오너 도시 시각과 트레인 시간의 차이는 센터 아버가 센터 휠에서 미끄러진 각이다. 사용자가 시각을 맞추거나 도시를
+   * 바꿀 때(또는 서머타임이 바뀔 때)만 변하고, 달리는 동안에는 일정하다. 천문 표시는 UTC를 따르므로 그중 시간대만큼을
+   * 천문 센터 피니언에서 되돌린다.
    */
-  private updateTrain(now: Date): void {
-    const ms = now.getTime();
-    this.trainGraph.evaluate(ms);
-    const smooth = this.tourbillonPinion.rotation.z;
+  private updateGraph(input: KinematicsInput): void {
+    const smooth = this.tourbillonZero + this.tourbillonRate * input.trainMs;
     this.escapementBeat = tourbillonAngles(smooth).beat;
-    this.trainGraph.evaluate(ms + (steppedOuterAngle(smooth) - smooth) / this.tourbillonRate);
-  }
+    const releasedMs = input.trainMs + (steppedOuterAngle(smooth) - smooth) / this.tourbillonRate;
 
-  /**
-   * 모션 웍스를 오너 도시 벽시계로 구동한다.
-   * 캐논 피니언은 1시간에 1회전, 아워 휠은 잇수비 12:1로 12시간에 1회전이다.
-   * 밀리초를 버리는 것은 기존 분침이 초 단위로만 움직였던 표시를 그대로 유지하기 위해서다.
-   */
-  private updateMotionWorks(input: KinematicsInput): void {
-    const p = zonedParts(input.now, input.displayTimeZone);
-    const drive = this.repeaterDriver.sample(input.elapsedSeconds);
+    const zoneMs = this.zoneOffsetMs(input);
     const sonnerie = this.sonnerieDriver.sample(input.elapsedSeconds);
     this.sonnerieModeValue = input.sonnerieMode;
-    const out = this.motionGraph.evaluate(wallClockDriveMs(p.hour, p.minute, p.second), {
-      ...repeaterGraphState(drive),
+    this.out = this.graph.evaluate(releasedMs, {
+      [TIME_SETTING_KEY]: CENTER_RAD_PER_MS * (input.setMs + zoneMs),
+      [ASTRO_SETTING_KEY]: -CENTER_RAD_PER_MS * (zoneMs + ASTRO_ANCHOR_MS),
+      ...repeaterGraphState(this.repeaterDriver.sample(input.elapsedSeconds)),
       ...sonnerieGraphState(sonnerie, input.sonnerieMode),
+      ...chronoGraphState(this.chronoDriver.sample(input.chronograph, input.elapsedSeconds)),
+      ...this.auxState(input),
     });
-    this.handAngles = handAnglesFrom(out);
+
+    const out = this.out;
+    this.handAngles = {
+      ...handAnglesFrom(out),
+      // 케이지는 앞에서 볼 때 시계 반대 방향으로 돌고, 초침은 그 회전을 뒤집어 받는다.
+      secondRad: this.tourbillonZero - this.tourbillonPinion.rotation.z,
+    };
     this.repeaterValues = readRepeaterSnails(out);
     this.nightSilenceValue = readNightSilence(out);
+    const phase = calendarPhaseAt(dayWheelDriveMs(out.get(CAL_DAY_CLOCK.id)!, CAL_DAY_CLOCK));
+    this.calendarValues = readCalendar(out, phase.day.year);
+    this.hebrewValues = readHebrew(out, phase.day.dayIndex);
+    this.astroValues = readAstro(out, this.movement.astroWorks, this.ownerCity);
+    this.equationValue = readEquation(out);
+    this.chronoValues = readChronograph(out);
+    this.powerReserveValues = readPowerReserve(out);
+    this.alarmReleasedValue = readAlarmReleased(out);
+    this.alarmSettingAngleValue = readAlarmSettingAngle(out);
+  }
+
+  /** 오너 도시 벽시계가 UTC보다 앞선 시간(ms). */
+  private zoneOffsetMs(input: KinematicsInput): number {
+    const nowMs = Math.floor((input.trainMs + input.setMs) / 1000) * 1000;
+    const p = zonedParts(new Date(nowMs), input.displayTimeZone);
+    return calendarDriveMs(p.year, p.month, p.day, p.hour, p.minute, p.second) - nowMs;
   }
 
   private updateKeyless(input: KinematicsInput): void {
@@ -355,13 +348,11 @@ export class MovementKinematics {
   }
 
   /**
-   * 알람(그룹 H) + 파워리저브 차동/크라운 캠(그룹 I)을 구동한다.
-   * 알람 릴리즈 위상은 호스트 로컬 자정 기준(hostLocalDriveMs)이라야 core/striking.ts
-   * AlarmEngine의 실제 발동 시각과 일치한다. 파워리저브 3세트는 timeEngine이 매 프레임 주는
-   * 리저브 비율(input.movementWind 등, engine.xxxReserve와 같은 값)의 변화를 관찰해
-   * 감기/풀림 누적각을 쌓고, 링 기어 각도가 그 비율을 정확히 되돌려주는 것이 단일 출처다.
+   * 알람(그룹 H) + 파워리저브 차동/크라운 캠(그룹 I)이 읽는 상태.
+   * 파워리저브 3세트는 timeEngine이 매 프레임 주는 리저브 비율(input.movementWind 등, engine.xxxReserve와 같은 값)의
+   * 변화를 관찰해 감기/풀림 누적각을 쌓고, 링 기어 각도가 그 비율을 정확히 되돌려주는 것이 단일 출처다.
    */
-  private updateAuxWorks(input: KinematicsInput): void {
+  private auxState(input: KinematicsInput): Record<string, unknown> {
     const settingAngle = this.alarmSettingDriver.sample(input.dtSeconds, input.alarmHour, input.alarmMinute);
     const alarmDrive = this.alarmMechanismDriver.sample(input.elapsedSeconds);
     const mv = this.prMovementDriver.sample(input.movementWind);
@@ -372,17 +363,14 @@ export class MovementKinematics {
       strikingWind: st.wind, strikingUnwind: st.unwind,
       alarmWind: al.wind, alarmUnwind: al.unwind,
     };
-    const out = this.auxGraph.evaluate(hostLocalDriveMs(input.now), {
+    return {
       alarmSet: { hour: input.alarmHour, minute: input.alarmMinute },
       alarmSettingAngle: settingAngle,
       alarmEnabled: input.alarmEnabled,
       alarmDrive,
       crownPosition: input.crownPosition,
       powerReserve,
-    });
-    this.powerReserveValues = readPowerReserve(out);
-    this.alarmReleasedValue = readAlarmReleased(out);
-    this.alarmSettingAngleValue = readAlarmSettingAngle(out);
+    };
   }
 
   /**
@@ -410,30 +398,6 @@ export class MovementKinematics {
    */
   triggerAlarm(events: readonly StrikeEvent[], elapsedSeconds = this.lastElapsed): boolean {
     return this.alarmMechanismDriver.trigger(events, elapsedSeconds);
-  }
-
-  /**
-   * 퍼페추얼 캘린더 + 히브리력 기구를 구동한다.
-   * 날짜·요일·월·히브리 디스크는 전부 스타 휠과 동축 노드라 그래프가 직접 회전을 기록한다.
-   */
-  private updateCalendar(now: Date, timeZone: string): void {
-    const p = zonedParts(now, timeZone);
-    const driveMs = calendarDriveMs(p.year, p.month, p.day, p.hour, p.minute, p.second);
-    const out = this.calendarGraph.evaluate(driveMs);
-    const phase = calendarPhaseAt(driveMs);
-    this.calendarValues = readCalendar(out, phase.day.year);
-    this.hebrewValues = readHebrew(out, phase.day.dayIndex);
-  }
-
-  /**
-   * 천문 기구를 구동한다.
-   * 문페이즈 디스크는 이제 4단 기어 트레인(59.0611562일/회전)이 직접 돌리고,
-   * 항성시·연간 캠·시간방정식 값도 전부 그래프 각도에서 되읽는다.
-   */
-  private updateAstro(now: Date): void {
-    const out = this.astroGraph.evaluate(astroDriveMs(now));
-    this.astroValues = readAstro(out, this.movement.astroWorks, this.ownerCity);
-    this.equationValue = readEquation(out);
   }
 
   /**
@@ -473,17 +437,6 @@ export class MovementKinematics {
     for (let i = 0; i < this.movement.columnWheels.length; i++) {
       this.movement.columnWheels[i].rotation.z = angles[i] * DEG2RAD;
     }
-  }
-
-  /**
-   * 크로노그래프 기구를 구동한다.
-   * 상태(시작/스플릿/정지/귀령)와 전환 시각을 관찰해 만든 ChronoDriveState 하나로
-   * 클러치·브레이크·집게·해머·하트캠·역행 랙이 전부 결정된다.
-   */
-  private updateChronograph(input: KinematicsInput): void {
-    const state = this.chronoDriver.sample(input.chronograph, input.elapsedSeconds);
-    const out = this.chronoGraph.evaluate(0, chronoGraphState(state));
-    this.chronoValues = readChronograph(out);
   }
 
   /** 백스윙(0~0.4) → 타격(0.4~0.6) → 복귀(0.6~1.0)를 progress로 보간한다. */

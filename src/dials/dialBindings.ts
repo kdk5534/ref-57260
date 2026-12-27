@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { AppState } from '../appState';
 import { valueToAngleDeg } from '../geometry/hands';
-import type { HandAngles } from '../movement/modules/motionWorks';
+import type { RegulatorAngles } from '../movement/modules/motionWorks';
 import type { CalendarReadout } from '../movement/modules/perpetualCalendar';
 import type { ChronoReadout } from '../movement/modules/chronograph';
 import type { AstroReadout } from '../movement/modules/astro';
@@ -10,7 +10,6 @@ import type { HebrewReadout } from '../movement/modules/hebrewCalendar';
 import type { PowerReserveReadout } from '../movement/modules/powerReserve';
 import { EQUATION_RANGE_MIN } from '../movement/modules/equation';
 import { SYNODIC_MONTH } from '../core/astronomy';
-import { zonedParts } from '../core/timezone';
 import { cityTime } from '../core/cities';
 import type { Lang } from '../core/i18n';
 import { STAR_CHART } from './dialLayout';
@@ -37,7 +36,7 @@ export const YOM_KIPPUR_DEG = { far: 240, zero: 120, maxDays: 390 } as const;
 
 export interface FrontInputs {
   app: AppState;
-  hands: HandAngles;
+  hands: RegulatorAngles;
   chrono: ChronoReadout;
   astro: AstroReadout;
   hebrew: HebrewReadout;
@@ -69,8 +68,8 @@ export function applyFrontHands(d: DialStructure, input: FrontInputs): void {
   // 레귤레이터 시/분침은 모션 웍스(캐논 피니언·아워 휠) 출력이 직접 돌린다.
   h.hour.mesh.rotation.z = hands.hourRad;
   h.minute.mesh.rotation.z = hands.minuteRad;
-  const local = zonedParts(now, app.ownerCity.timeZone);
-  setAngle(h.seconds.mesh, valueToAngleDeg(local.second + now.getMilliseconds() / 1000, 0, 60, 0, 360));
+  // 초침은 투르비용 케이지가 돌린다.
+  h.seconds.mesh.rotation.z = hands.secondRad;
 
   // 크로노 바늘 4개는 기구 출력(역행 랙 각도·카운터 스타 각도)이 직접 돌린다.
   h.chronoMinute.mesh.rotation.z = chrono.minuteRad;

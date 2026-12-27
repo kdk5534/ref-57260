@@ -4,7 +4,7 @@ import { WatchMaterials } from '../../scene/materials';
 import { createGearGeometry } from '../../geometry/involuteGear';
 import { armGeometry, camGeometry, weightArmGeometry } from '../../geometry/flatPart';
 import {
-  MechanismGraph, GearNode, StateLeverNode, smoothStep,
+  MechanismGraph, GearNode, StateLeverNode, requireInput, smoothStep,
   type EvalContext, type MechanismNode,
 } from '../graph';
 import type { PartEntry } from '../assembly';
@@ -13,6 +13,7 @@ import {
   arborJewels, arborBore, overhungArbors, studScrews, ALARM_BRIDGE_FACE_Z, BARREL_BRIDGE_FACE_Z, BRIDGE_FACES, type HardwareSpec,
 } from './hardware';
 import { jewelSeatZ } from '../hardware';
+import { MOTION_WORKS_IDS, hourOfDayFrom } from './motionWorks';
 
 const TWO_PI = Math.PI * 2;
 
@@ -77,18 +78,9 @@ export class AlarmSettingDriver {
 
 // ────────────────────────────────────────────────────────────────────────────
 // 2. 릴리즈 팔로워 — 아워 휠(현재 시각) 위상과 알람 캠 위상이 일치하는 순간 낙하한다.
-//    발동 규칙 자체는 core/striking.ts AlarmEngine이 단일 출처이므로, 여기서는 같은 시간 기준
-//    (호스트 로컬 시:분:초)에서 위상차만 재는 순수 함수다.
+//    발동 규칙 자체는 core/striking.ts AlarmEngine이 단일 출처이고, 둘 다 바늘이 가리키는 오너 도시
+//    시각을 쓰므로 여기서는 아워 휠과 설정 시각의 위상차만 잰다.
 // ────────────────────────────────────────────────────────────────────────────
-
-/** 호스트 로컬 자정 기준 경과 밀리초. striking.ts의 Date 로컬 게터와 같은 시간 기준이다. */
-export function hostLocalDriveMs(now: Date): number {
-  return (((now.getHours() * 60) + now.getMinutes()) * 60 + now.getSeconds()) * 1000 + now.getMilliseconds();
-}
-
-function hourOfDay(driveMs: number): number {
-  return driveMs / 3600000;
-}
 
 /** 24시간 순환 거리(시간). */
 function hourDistance(a: number, b: number): number {
@@ -103,9 +95,9 @@ export const ALARM_RELEASE_WINDOW_HOURS = 2 / 60;
  * 릴리즈 레버 낙하량 0~1(0=낙하, 1=캠 마루에 얹힘). striking.ts AlarmEngine.instantOn과
  * 정확히 같은 순간(그 날의 hour:minute:00.000)에 0이 된다.
  */
-export function alarmReleaseLift(driveMs: number, alarmHour: number, alarmMinute: number): number {
+export function alarmReleaseLift(hourOfDay: number, alarmHour: number, alarmMinute: number): number {
   const target = alarmHour + alarmMinute / 60;
-  const d = hourDistance(hourOfDay(driveMs), target);
+  const d = hourDistance(hourOfDay, target);
   if (d >= ALARM_RELEASE_WINDOW_HOURS) return 1;
   return smoothStep(d / ALARM_RELEASE_WINDOW_HOURS);
 }
@@ -120,7 +112,7 @@ export interface AlarmSetState {
 
 class AlarmReleaseNode implements MechanismNode {
   readonly id: string;
-  readonly inputs: readonly string[] = [];
+  readonly inputs: readonly string[] = [MOTION_WORKS_IDS.hourWheel];
   readonly object?: THREE.Object3D;
 
   constructor(o: { id: string; object?: THREE.Object3D }) {
@@ -131,7 +123,7 @@ class AlarmReleaseNode implements MechanismNode {
   evaluate(ctx: EvalContext): number {
     const set = ctx.state.alarmSet as AlarmSetState | undefined;
     if (!set) return 0;
-    const lift = alarmReleaseLift(ctx.epochMs, set.hour, set.minute);
+    const lift = alarmReleaseLift(hourOfDayFrom(requireInput(ctx, MOTION_WORKS_IDS.hourWheel, this.id)), set.hour, set.minute);
     return -ALARM_RELEASE_TRAVEL * (1 - lift);
   }
 }
@@ -486,7 +478,7 @@ export const ALARM_IDS = {
   governorWeightB: 'alarmGovWeightB',
 } as const;
 
-/** 알람 기구를 그래프에 얹는다. 시간 기준은 ctx.epochMs = hostLocalDriveMs(now)여야 한다. */
+/** 알람 기구를 그래프에 얹는다. 릴리즈 레버가 모션 웍스의 아워 휠을 읽는다. */
 export function registerAlarm(graph: MechanismGraph, handle: AlarmHandle): void {
   const ids = ALARM_IDS;
   const t = ALARM_TEETH;

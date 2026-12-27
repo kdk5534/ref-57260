@@ -4,8 +4,9 @@ import { describe, it, expect } from 'vitest';
 import { createMaterials } from '../src/scene/materials';
 import { createMovement } from '../src/movement/assembly';
 import { MovementKinematics } from '../src/movement/kinematics';
+import { TimeEngine } from '../src/core/timeEngine';
 import { Chronograph } from '../src/core/chronograph';
-import { GearNode, SourceNode } from '../src/movement/graph';
+import { GearNode } from '../src/movement/graph';
 import {
   buildMotionWorks, buildMotionWorksGraph, handAnglesFrom, motionWorksRatio,
   wallClockDriveMs, MOTION_WORKS_IDS, MOTION_WORKS_TEETH, MOTION_WORKS_MODULE,
@@ -46,7 +47,7 @@ describe('모션 웍스 잇수 구성', () => {
     expect(distance).toBeCloseTo(((t.minutePinion + t.hourWheel) * m) / 2, 10);
   });
 
-  it('그래프 잇수비의 곱이 12이고 반복 주기가 12시간이다', () => {
+  it('그래프 잇수비의 곱이 12다', () => {
     const graph = buildMotionWorksGraph(buildMotionWorks(mats));
     let product = 1;
     for (const node of graph.sorted()) {
@@ -54,16 +55,14 @@ describe('모션 웍스 잇수 구성', () => {
     }
     // 캐논 → 아워 휠 회전수 비 = 1/12 (부호는 같은 방향).
     expect(product).toBeCloseTo(1 / 12, 12);
-    const source = graph.node(MOTION_WORKS_IDS.cannonPinion) as SourceNode;
-    expect(source.periodHours).toBe(12);
-    expect(graph.autoPeriodHours(MOTION_WORKS_IDS.cannonPinion)).toBe(12);
   });
 
-  it('노드 4개가 각 메시의 rotation.z에 기록된다', () => {
+  it('기어 노드 4개가 각 메시의 rotation.z에 기록된다', () => {
     const handle = buildMotionWorks(mats);
     const graph = buildMotionWorksGraph(handle);
     const out = graph.evaluate(wallClockDriveMs(7, 41, 13));
-    expect(graph.size).toBe(4);
+    // 시험대 센터 아버 1개를 더한 수다.
+    expect(graph.size).toBe(5);
     expect(handle.cannonPinion.rotation.z).toBe(out.get(MOTION_WORKS_IDS.cannonPinion));
     expect(handle.minuteWheel.rotation.z).toBe(out.get(MOTION_WORKS_IDS.minuteWheel));
     expect(handle.minutePinion.rotation.z).toBe(out.get(MOTION_WORKS_IDS.minutePinion));
@@ -292,9 +291,11 @@ describe('조립 통합', () => {
   });
 
   it('키네마틱스 update가 바늘 각도와 모션 웍스 회전을 채운다', () => {
+    const engine = new TimeEngine(new Date(Date.UTC(2026, 6, 28, 5, 17, 42, 500)));
     const kinematics = new MovementKinematics(movement);
     kinematics.update({
-      now: new Date(Date.UTC(2026, 6, 28, 5, 17, 42, 500)),
+      trainMs: engine.trainMs,
+      setMs: engine.setMs,
       running: true,
       movementWind: 0.8,
       strikingWind: 0.6,

@@ -5,9 +5,10 @@ import { createMaterials } from '../src/scene/materials';
 import { createMovement } from '../src/movement/assembly';
 import { MechanismGraph } from '../src/movement/graph';
 import { AlarmEngine } from '../src/core/striking';
+import { benchHourWheel, wallClockDriveMs } from '../src/movement/modules/motionWorks';
 import {
   buildAlarm, registerAlarm, readAlarmReleased, readAlarmSettingAngle,
-  alarmSettingAngle, AlarmSettingDriver, alarmReleaseLift, hostLocalDriveMs,
+  alarmSettingAngle, AlarmSettingDriver, alarmReleaseLift,
   ALARM_RELEASE_WINDOW_HOURS,
   AlarmMechanismDriver, alarmGovernorLevel, ALARM_GOV_SPINUP,
   ALARM_GOV_RATIO, ALARM_GOV_TURNS_PER_SEC, ALARM_SHAFT_TURNS_PER_SEC, ALARM_TEETH, ALARM_MODULE,
@@ -55,18 +56,18 @@ describe('릴리즈 팔로워 — striking.ts AlarmEngine 발동 시각과 일�
   function firesAt(hour: number, minute: number, atHour: number, atMinute: number): boolean {
     oracle.hour = atHour;
     oracle.minute = atMinute;
-    const curr = new Date(2026, 0, 1, hour, minute, 0, 0);
+    const curr = new Date(Date.UTC(2026, 0, 1, hour, minute, 0, 0));
     const prev = new Date(curr.getTime() - 60000);
-    return oracle.update(prev, curr) !== null;
+    return oracle.update(prev, curr, 'UTC') !== null;
   }
 
   it('정확히 설정 시각에 릴리즈(낙하)한다', () => {
-    const lift = alarmReleaseLift(hostLocalDriveMs(new Date(2026, 0, 1, 7, 0, 0, 0)), 7, 0);
+    const lift = alarmReleaseLift(7, 7, 0);
     expect(lift).toBeCloseTo(0, 9);
   });
 
   it('설정 시각에서 멀면(창 밖) 캠 마루에 얹혀 있다(lift=1)', () => {
-    const lift = alarmReleaseLift(hostLocalDriveMs(new Date(2026, 0, 1, 12, 0, 0, 0)), 7, 0);
+    const lift = alarmReleaseLift(12, 7, 0);
     expect(lift).toBe(1);
   });
 
@@ -77,8 +78,7 @@ describe('릴리즈 팔로워 — striking.ts AlarmEngine 발동 시각과 일�
     for (let mm = 0; mm < 24 * 60; mm += 1) {
       const h = Math.floor(mm / 60);
       const m = mm % 60;
-      const now = new Date(2026, 0, 1, h, m, 0, 0);
-      const lift = alarmReleaseLift(hostLocalDriveMs(now), alarmHour, alarmMinute);
+      const lift = alarmReleaseLift(h + m / 60, alarmHour, alarmMinute);
       const released = lift < 0.5;
       const fires = firesAt(h, m, alarmHour, alarmMinute);
       if (fires) {
@@ -101,14 +101,13 @@ describe('릴리즈 팔로워 — striking.ts AlarmEngine 발동 시각과 일�
 describe('온/오프 레버 2위상 + 릴리즈 노드 배선', () => {
   it('알람 켜짐/꺼짐에 따라 레버가 두 각도 중 하나로 선다', () => {
     const handle = buildAlarm(mats);
-    const graph = new MechanismGraph();
+    const graph = new MechanismGraph().add(benchHourWheel());
     registerAlarm(graph, handle);
 
-    const now = new Date(2026, 0, 1, 12, 0, 0, 0);
-    const outOn = new Map(graph.evaluate(hostLocalDriveMs(now), {
+    const outOn = new Map(graph.evaluate(wallClockDriveMs(12, 0, 0), {
       alarmSet: { hour: 7, minute: 0 }, alarmEnabled: true, alarmSettingAngle: 0,
     }));
-    const outOff = new Map(graph.evaluate(hostLocalDriveMs(now), {
+    const outOff = new Map(graph.evaluate(wallClockDriveMs(12, 0, 0), {
       alarmSet: { hour: 7, minute: 0 }, alarmEnabled: false, alarmSettingAngle: 0,
     }));
     expect(outOn.get(ALARM_IDS.onOff)).toBeCloseTo(0.3, 12);
@@ -117,10 +116,9 @@ describe('온/오프 레버 2위상 + 릴리즈 노드 배선', () => {
 
   it('readAlarmReleased/readAlarmSettingAngle이 그래프 출력을 그대로 되읽는다', () => {
     const handle = buildAlarm(mats);
-    const graph = new MechanismGraph();
+    const graph = new MechanismGraph().add(benchHourWheel());
     registerAlarm(graph, handle);
-    const now = new Date(2026, 0, 1, 7, 0, 0, 0);
-    const out = graph.evaluate(hostLocalDriveMs(now), {
+    const out = graph.evaluate(wallClockDriveMs(7, 0, 0), {
       alarmSet: { hour: 7, minute: 0 }, alarmEnabled: true, alarmSettingAngle: 1.23,
     });
     expect(readAlarmReleased(out)).toBe(true);
@@ -140,7 +138,7 @@ describe('알람 소형 거버너 증속비(sonnerie 패턴)', () => {
 
   it('실제 기어 체인을 1초 구동하면 거버너 피니언이 2π·ALARM_GOV_TURNS_PER_SEC·1초만큼 돈다', () => {
     const handle = buildAlarm(mats);
-    const graph = new MechanismGraph();
+    const graph = new MechanismGraph().add(benchHourWheel());
     registerAlarm(graph, handle);
     const drive = { active: true, elapsed: 1, durationSeconds: 5 };
     const out = graph.evaluate(0, { alarmDrive: drive, alarmSet: { hour: 7, minute: 0 } });

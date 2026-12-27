@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { createMaterials } from '../src/scene/materials';
 import { createMovement } from '../src/movement/assembly';
 import { MovementKinematics } from '../src/movement/kinematics';
+import { TimeEngine } from '../src/core/timeEngine';
 import { Chronograph } from '../src/core/chronograph';
 import {
   buildChronographWorks, buildChronographGraph, ChronoMechanismDriver, chronoGraphState,
@@ -497,13 +498,15 @@ describe('조립·그래프 통합', () => {
   });
 
   it('키네마틱스 update가 크로노 바늘 각도와 기구 회전을 채운다', () => {
+    const engine = new TimeEngine(new Date(Date.UTC(2026, 6, 28, 5, 17, 42, 500)));
     const kinematics = new MovementKinematics(movement);
     const chrono = new Chronograph();
     chrono.start();
     chrono.tick(95.5);
     const run = (elapsedSeconds: number): void => {
       kinematics.update({
-        now: new Date(Date.UTC(2026, 6, 28, 5, 17, 42, 500)),
+        trainMs: engine.trainMs,
+        setMs: engine.setMs,
         running: true,
         movementWind: 0.8,
         strikingWind: 0.6,

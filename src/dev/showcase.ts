@@ -19,7 +19,9 @@ import {
 import { createHand } from '../geometry/hands';
 import { createMoonDisc } from '../geometry/dialParts';
 import { DIAL_Z, MOON_DISC } from '../dials/dialLayout';
-import { buildMotionWorks, buildMotionWorksGraph, wallClockDriveMs } from '../movement/modules/motionWorks';
+import {
+  buildMotionWorks, buildMotionWorksGraph, benchCenterArbor, benchHourWheel, wallClockDriveMs,
+} from '../movement/modules/motionWorks';
 import { buildKeylessWorks, ClickSpec } from '../movement/modules/keyless';
 import {
   buildPerpetualCalendar, buildPerpetualCalendarGraph, calendarDriveMs,
@@ -42,7 +44,7 @@ import {
   buildSonnerie, registerSonnerie, sonnerieGraphState, SonnerieMechanismDriver,
 } from '../movement/modules/sonnerie';
 import {
-  buildAlarm, registerAlarm, AlarmSettingDriver, AlarmMechanismDriver, hostLocalDriveMs,
+  buildAlarm, registerAlarm, AlarmSettingDriver, AlarmMechanismDriver,
 } from '../movement/modules/alarm';
 import {
   buildPowerReserve, registerPowerReserve, PowerReserveDriver, type PowerReserveState,
@@ -367,7 +369,7 @@ function buildAstroShowcase(handle: SceneHandle): void {
   moonDisc.position.set(MOON_DISC.x, MOON_DISC.y, DIAL_Z);
   scene.add(moonDisc);
 
-  const graph = new MechanismGraph();
+  const graph = new MechanismGraph().add(benchCenterArbor());
   registerAstroWorks(graph, astro, { moonDisc });
   registerEquationWorks(graph, equation);
 
@@ -488,9 +490,9 @@ function buildSonnerieShowcase(handle: SceneHandle): void {
     const h = Math.floor(minutes / 60) % 24;
     const m = minutes % 60;
     if (elapsed >= nextTrigger) {
-      const prev = new Date(2026, 0, 1, h, m, 0, 0);
+      const prev = new Date(Date.UTC(2026, 0, 1, h, m, 0, 0));
       const curr = new Date(prev.getTime() + 1000);
-      driver.trigger(engine.update(new Date(prev.getTime() - 1000), curr), elapsed);
+      driver.trigger(engine.update(new Date(prev.getTime() - 1000), curr, 'UTC'), elapsed);
       step += 1;
       nextTrigger = elapsed + 6;
     }
@@ -516,7 +518,7 @@ function buildAlarmShowcase(handle: SceneHandle): void {
   const powerReserve = buildPowerReserve(mats, dummyTourbillon);
   scene.add(alarm.group, powerReserve.group);
 
-  const graph = new MechanismGraph();
+  const graph = new MechanismGraph().add(benchHourWheel());
   registerAlarm(graph, alarm);
   registerPowerReserve(graph, powerReserve);
 
@@ -532,7 +534,7 @@ function buildAlarmShowcase(handle: SceneHandle): void {
   const prAlarm = new PowerReserveDriver(1);
 
   let simMinutes = 8 * 60 + 58;
-  let prevDate = new Date(2026, 0, 1, 8, 58, 0, 0);
+  let prevDate = new Date(Date.UTC(2026, 0, 1, 8, 58, 0, 0));
 
   handle.onFrame((dt, elapsed) => {
     simMinutes += (dt * 6) / 60;
@@ -540,8 +542,8 @@ function buildAlarmShowcase(handle: SceneHandle): void {
     const h = Math.floor(totalSeconds / 3600);
     const m = Math.floor((totalSeconds % 3600) / 60);
     const s = totalSeconds % 60;
-    const curr = new Date(2026, 0, 1, h, m, s, 0);
-    const fired = alarmEngine.update(prevDate, curr);
+    const curr = new Date(Date.UTC(2026, 0, 1, h, m, s, 0));
+    const fired = alarmEngine.update(prevDate, curr, 'UTC');
     if (fired) alarmDriver.trigger(fired, elapsed);
     prevDate = curr;
 
@@ -557,7 +559,7 @@ function buildAlarmShowcase(handle: SceneHandle): void {
     };
 
     const settingAngle = settingDriver.sample(dt, alarmEngine.hour, alarmEngine.minute);
-    graph.evaluate(hostLocalDriveMs(curr), {
+    graph.evaluate(wallClockDriveMs(h, m, s), {
       alarmSet: { hour: alarmEngine.hour, minute: alarmEngine.minute },
       alarmSettingAngle: settingAngle,
       alarmEnabled: alarmEngine.enabled,

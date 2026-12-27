@@ -707,9 +707,10 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     tourbillonPinion, barrelWheelA, barrelWheelB);
 
   train.push(
-    { id: 'centerWheel', mesh: centerWheel, teeth: 30, driverId: null, coaxial: false, theta: 0 },
-    { id: 'centerPinion', mesh: centerPinion, teeth: 10, driverId: 'centerWheel', coaxial: true, theta: 0 },
-    { id: 'barrelWheelA', mesh: barrelWheelA, teeth: 26, driverId: 'centerPinion', coaxial: false, theta: angleBetween(P_CENTER, P_BARREL_A) },
+    { id: 'barrelWheelA', mesh: barrelWheelA, teeth: 26, driverId: null, coaxial: false, theta: 0 },
+    { id: 'centerPinion', mesh: centerPinion, teeth: 10, driverId: 'barrelWheelA', coaxial: false, theta: angleBetween(P_BARREL_A, P_CENTER) },
+    { id: 'centerWheel', mesh: centerWheel, teeth: 30, driverId: 'centerPinion', coaxial: true, theta: 0 },
+    // 두 배럴이 센터 피니언을 양쪽에서 함께 민다. 그래프에서는 물림이 정한 각을 따른다.
     { id: 'barrelWheelB', mesh: barrelWheelB, teeth: 26, driverId: 'centerPinion', coaxial: false, theta: angleBetween(P_CENTER, P_BARREL_B) },
     { id: 'thirdPinion', mesh: thirdPinion, teeth: 6, driverId: 'centerWheel', coaxial: false, theta: angleBetween(P_CENTER, P_THIRD) },
     { id: 'thirdWheel', mesh: thirdWheel, teeth: 28, driverId: 'thirdPinion', coaxial: true, theta: 0 },
@@ -719,7 +720,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   );
 
   add('centerWheel', centerWheel, '센터 휠',
-    '1시간에 정확히 한 바퀴 도는 기준 기어다. 트윈 배럴의 토크를 받아 트레인 전체의 시간 기준이 된다.', [0, 0, 8], 'A');
+    '1시간에 정확히 한 바퀴 도는 기준 기어다. 트윈 배럴의 토크를 3번 휠로 넘기고 센터 아버를 마찰로 물어, 시각을 맞출 때는 아버만 미끄러진다.', [0, 0, 8], 'A');
   add('centerPinion', centerPinion, '센터 피니언',
     '센터 휠과 동축인 10날 피니언이다. 두 배럴 대기어와 동시에 맞물린다.', [0, -3, 10], 'A');
   add('barrelWheelA', barrelWheelA, '배럴 대기어 1',

@@ -37,7 +37,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   centerWheel: {
     name: 'Center wheel',
-    description: 'The reference gear that turns exactly once per hour. It receives torque from the twin barrels and sets the time base for the whole train.',
+    description: 'The reference gear that turns exactly once per hour. It carries torque from the twin barrels to the third wheel and grips the center arbor by friction, so the arbor alone slips when the time is set.',
   },
   centerPinion: {
     name: 'Center pinion',
@@ -295,7 +295,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   // ── src/movement/modules/motionWorks.ts ───────────────────────────────
   cannonPinion: {
     name: 'Cannon pinion',
-    description: 'A 10-tooth pinion friction-fitted to the center wheel arbor. It turns once per hour, driving the minute hand directly, and slips on the arbor when setting the time.',
+    description: 'A 10-tooth pinion pressed onto the end of the center arbor. It turns once per hour and drives the minute hand directly. When the time is set it turns together with the center arbor, while the friction-coupled center wheel stays put.',
   },
   minuteWheel: {
     name: 'Minute wheel',
@@ -693,7 +693,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   astroCenterPinion: {
     name: 'Astronomical drive pinion',
-    description: 'A 15-tooth pinion at the end of the astronomical transfer arbor. It is the drive source for the whole astronomical layer, turning once per hour.',
+    description: 'A 15-tooth pinion at the end of the astronomical transfer arbor. It drives the whole astronomical layer from the center arbor, turning once per hour, and is turned on the arbor to make up the difference when the time zone changes.',
   },
   astroDayReduction: {
     name: 'Astronomical 24-hour reduction wheel',

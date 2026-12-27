@@ -37,7 +37,9 @@ export class StrikingWiring {
    * 실제로 울렸는지를 돌려준다 — 기구(랙·개더링 팔레트) 애니메이션을 같은 조건에서만 돌리기 위해서다.
    */
   triggerRepeater(): boolean {
-    const events = this.app.striking.repeater(this.app.engine.now);
+    // 랙이 떨어지는 깊이는 세 스네일이 정하므로 소리도 기구가 읽은 값을 그대로 친다.
+    const { hour, quarter, minute } = this.kinematics.repeaterReading;
+    const events = this.app.striking.repeater(hour, quarter * 15 + minute);
     if (events.length === 0) return false;
     if (this.app.engine.strikingReserve <= 0) return false;
 
@@ -56,7 +58,7 @@ export class StrikingWiring {
   }
 
   private pollStriking(prev: Date, curr: Date): void {
-    const sequences = this.app.striking.update(prev, curr);
+    const sequences = this.app.striking.update(prev, curr, this.app.ownerCity.timeZone);
     if (sequences.length === 0) return;
     if (this.app.engine.strikingReserve <= 0) return;
 
@@ -79,7 +81,7 @@ export class StrikingWiring {
   }
 
   private pollAlarm(prev: Date, curr: Date): void {
-    const events = this.app.alarm.update(prev, curr);
+    const events = this.app.alarm.update(prev, curr, this.app.ownerCity.timeZone);
     if (!events || events.length === 0) return;
     if (this.app.engine.alarmReserve <= 0) return;
 

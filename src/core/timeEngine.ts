@@ -17,8 +17,10 @@ export const HOURS_PER_TURN = 1;
 
 /** 직렬화 가능한 엔진 내부 상태. */
 export interface TimeEngineState {
-  /** 시뮬레이션 시각(에폭 밀리초). */
-  nowMs: number;
+  /** 탈진기가 놓아준 만큼 트레인이 돈 시간(밀리초). 태엽이 있을 때만, 앞으로만 흐른다. */
+  trainMs: number;
+  /** 시각을 맞추느라 센터 아버를 트레인에서 미끄러뜨린 시간(밀리초). 시뮬레이션 시각 = trainMs + setMs. */
+  setMs: number;
   speed: number;
   /** 남은 무브먼트 파워리저브(시간). */
   movementHours: number;
@@ -28,6 +30,14 @@ export interface TimeEngineState {
   alarmHours: number;
   crownPosition: CrownPosition;
   alarmHatchOpen: boolean;
+}
+
+const MINUTE_MS = 60000;
+const HOUR_MS = 3600000;
+
+/** 음수에도 0 이상을 돌려주는 나머지. */
+function mod(value: number, m: number): number {
+  return ((value % m) + m) % m;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -43,8 +53,12 @@ export class TimeEngine {
   private readonly state: TimeEngineState;
 
   constructor(initial?: Date) {
+    const startMs = (initial ?? new Date()).getTime();
+    // 초침은 케이지에 물려 있으므로 트레인 시간의 초가 시각의 초와 같은 자리에서 시작한다.
+    const trainMs = mod(startMs, MINUTE_MS);
     this.state = {
-      nowMs: (initial ?? new Date()).getTime(),
+      trainMs,
+      setMs: startMs - trainMs,
       speed: 1,
       movementHours: MOVEMENT_MAX_HOURS,
       strikingHours: STRIKING_MAX_HOURS,
@@ -55,7 +69,15 @@ export class TimeEngine {
   }
 
   get now(): Date {
-    return new Date(this.state.nowMs);
+    return new Date(this.state.trainMs + this.state.setMs);
+  }
+
+  get trainMs(): number {
+    return this.state.trainMs;
+  }
+
+  get setMs(): number {
+    return this.state.setMs;
   }
 
   get speed(): number {
@@ -107,10 +129,15 @@ export class TimeEngine {
     if (!this.isRunning) return;
     const requestedSeconds = realDtSeconds * this.state.speed;
     if (requestedSeconds <= 0) return;
-    const availableSeconds = this.state.movementHours * 3600;
-    const usedSeconds = Math.min(requestedSeconds, availableSeconds);
-    this.state.nowMs += usedSeconds * 1000;
-    this.state.movementHours = Math.max(0, this.state.movementHours - usedSeconds / 3600);
+    this.runTrain(requestedSeconds * 1000);
+  }
+
+  /** 태엽이 남은 만큼만 트레인을 돌리고, 실제로 돈 시간(밀리초)을 돌려준다. */
+  private runTrain(ms: number): number {
+    const used = Math.min(ms, this.state.movementHours * HOUR_MS);
+    this.state.trainMs += used;
+    this.state.movementHours = Math.max(0, this.state.movementHours - used / HOUR_MS);
+    return used;
   }
 
   /** 크라운을 감아 무브먼트 배럴을 채운다. 1턴당 1시간. */
@@ -158,17 +185,25 @@ export class TimeEngine {
     );
   }
 
-  /** 크라운 세팅. 과거·미래 양방향 모두 허용한다. */
+  /**
+   * 크라운 세팅. 과거·미래 양방향 모두 허용한다.
+   * 크라운은 센터 아버를 분 단위로만 미끄러뜨린다. 초침은 케이지에 물려 있어 트레인이 돌아야 움직이므로, 맞는 초가 올
+   * 때까지 트레인을 최대 1분 더 돌린다(기다리는 시간은 건너뛰지만 태엽은 그만큼 풀린다). 태엽이 모자라면 초침이 선
+   * 자리의 초에 맞춰진다.
+   */
   setTime(target: Date): void {
-    this.state.nowMs = target.getTime();
+    const targetMs = target.getTime();
+    const wait = mod(targetMs - this.state.setMs - this.state.trainMs, MINUTE_MS);
+    const missing = wait - this.runTrain(wait);
+    this.state.setMs = Math.round(targetMs - missing - this.state.trainMs);
   }
 
   adjustMinutes(deltaMinutes: number): void {
     if (!Number.isFinite(deltaMinutes)) return;
-    this.state.nowMs += deltaMinutes * 60000;
+    this.state.setMs += deltaMinutes * MINUTE_MS;
   }
 
   syncToRealTime(): void {
-    this.state.nowMs = Date.now();
+    this.setTime(new Date());
   }
 }

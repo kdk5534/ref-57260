@@ -95,7 +95,7 @@ describe('소네리가 울리는 동안', () => {
     const solids = collectSolids(movement).filter((s) => s.meta.kind === 'mesh' && moving.test(partIdOf(s.id)));
     // 12:15 그랑 소네리: 1쿼터 멜로디 4음 뒤에 시 12타가 이어진다.
     const quarter = new Date(REFERENCE_TIME.getTime() - 162_250);
-    rig.kinematics.triggerSonnerie(new StrikingEngine().update(new Date(quarter.getTime() - 1000), quarter));
+    rig.kinematics.triggerSonnerie(new StrikingEngine().update(new Date(quarter.getTime() - 1000), quarter, 'Asia/Seoul'));
     const found = new Set<string>();
     let drum = 0;
     let rack = 0;

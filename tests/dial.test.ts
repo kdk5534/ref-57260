@@ -7,13 +7,12 @@ import { createMovement } from '../src/movement/assembly';
 import { valueToAngleDeg } from '../src/geometry/hands';
 import { createAppState } from '../src/appState';
 import { WORLD_CITIES, cityTime } from '../src/core/cities';
-import { zonedParts } from '../src/core/timezone';
 import { initialChronoReadout, type ChronoReadout } from '../src/movement/modules/chronograph';
 import { initialAstroReadout, type AstroReadout } from '../src/movement/modules/astro';
 import { initialHebrewReadout, type HebrewReadout } from '../src/movement/modules/hebrewCalendar';
 import { initialCalendarReadout, type CalendarReadout } from '../src/movement/modules/perpetualCalendar';
 import type { PowerReserveReadout } from '../src/movement/modules/powerReserve';
-import type { HandAngles } from '../src/movement/modules/motionWorks';
+import { benchCenterArbor, type RegulatorAngles } from '../src/movement/modules/motionWorks';
 import { EQUATION_RANGE_MIN } from '../src/movement/modules/equation';
 import {
   DISPLAY_INVENTORY, DIAL_LAYOUTS, DIAL_TOP, HAND_CEILING, SAPPHIRE_INNER_Z, DIAL_Z, CHAPTER_RING, RETRO_SCALE,
@@ -101,7 +100,7 @@ function solidDefects(geo: THREE.BufferGeometry): string {
 // ── 입력 묶음 ──
 interface Inputs {
   app: ReturnType<typeof createAppState>;
-  hands: HandAngles;
+  hands: RegulatorAngles;
   chrono: ChronoReadout;
   astro: AstroReadout;
   hebrew: HebrewReadout;
@@ -116,7 +115,7 @@ function baseInputs(): Inputs {
   app.engine.setTime(new Date('2026-12-14T03:17:42.250Z'));
   return {
     app,
-    hands: { hourRad: -1.1, minuteRad: -2.3 },
+    hands: { hourRad: -1.1, minuteRad: -2.3, secondRad: -4.4 },
     chrono: { ...initialChronoReadout(), minuteRad: -0.4, hourRad: -0.9 },
     astro: { ...initialAstroReadout(), moonAgeDays: 12.3, siderealDiscRad: -1.7, siderealMinuteRad: -4.1, sunriseHours: 7.6, sunsetHours: 17.3, dayLengthHours: 9.7 },
     hebrew: { ...initialHebrewReadout(), day: 23, goldenNumber: 12, daysToYomKippur: 280 },
@@ -185,7 +184,7 @@ describe('57개 표시 전수', () => {
   const perturb: Record<number, (i: Inputs) => void> = {
     1: (i) => { i.hands.hourRad += 0.3; },
     2: (i) => { i.hands.minuteRad += 0.3; },
-    3: (i) => { i.app.engine.setTime(new Date(i.app.engine.now.getTime() + 1300)); },
+    3: (i) => { i.hands.secondRad += 0.3; },
     4: (i) => { i.app.secondCity = WORLD_CITIES.find((c) => c.name === 'London')!; },
     5: (i) => { i.app.engine.setTime(new Date(i.app.engine.now.getTime() + 7 * 60000)); },
     6: (i) => { i.app.engine.setTime(new Date(i.app.engine.now.getTime() + 12 * 3600000)); },
@@ -273,8 +272,7 @@ describe('바인딩 — 기존 각도식 불변', () => {
   it('앞면: 시·분·초·크로노 4·알람 2·소네리·세계시 디스크', () => {
     expect(f.hour.mesh.rotation.z).toBe(i.hands.hourRad);
     expect(f.minute.mesh.rotation.z).toBe(i.hands.minuteRad);
-    const local = zonedParts(now, i.app.ownerCity.timeZone);
-    expect(f.seconds.mesh.rotation.z).toBeCloseTo(rz(valueToAngleDeg(local.second + now.getMilliseconds() / 1000, 0, 60, 0, 360)), 9);
+    expect(f.seconds.mesh.rotation.z).toBe(i.hands.secondRad);
     expect(f.chronoMinute.mesh.rotation.z).toBe(i.chrono.minuteRad);
     expect(f.chronoHour.mesh.rotation.z).toBe(i.chrono.hourRad);
     expect(f.chronoSeconds.mesh.rotation.z).toBe(i.chrono.secondRad);
@@ -522,7 +520,7 @@ describe('문페이즈 창 — 창 너머에는 문 디스크만 보인다', () 
   });
 
   it('기구가 도는 대로 그믐에는 창에 달이 없고 보름에는 두 창이 달로 가득 찬다(월령 바늘 readout과 같은 위상)', () => {
-    const graph = new MechanismGraph();
+    const graph = new MechanismGraph().add(benchCenterArbor());
     registerAstroWorks(graph, movement.astroWorks, { moonDisc: movement.moonDisc });
     const prev = movement.moonDisc.rotation.z;
     const ageAt = (ms: number): number => readAstro(graph.evaluate(astroDriveMs(new Date(ms))), movement.astroWorks, DEFAULT_OWNER_CITY).moonAgeDays;

@@ -5,6 +5,11 @@ import { createAppState } from '../../src/appState';
 import { applyFrontHands, applyBackHands } from '../../src/dials/dialBindings';
 import { StrikingEngine, AlarmEngine, type GongIndex } from '../../src/core/striking';
 
+/** 자세 하나의 입력. now는 엔진에 맞출 시각이다. */
+type PoseInput = Omit<
+  KinematicsInput, 'trainMs' | 'setMs' | 'chronograph' | 'elapsedSeconds' | 'dtSeconds' | 'displayTimeZone'
+> & { now: Date };
+
 /** 무브먼트 하나를 자세에서 자세로 옮기는 장치. 자세는 POSES 순서대로만 입힌다(결정적). */
 export class PoseRig {
   readonly kinematics: MovementKinematics;
@@ -16,12 +21,13 @@ export class PoseRig {
   }
 
   /** 같은 입력으로 dt씩 steps번 돌려 레버 전환·이징을 끝낸 뒤 바늘·케이스 조작부를 맞춘다. */
-  settle(input: Omit<KinematicsInput, 'chronograph' | 'elapsedSeconds' | 'dtSeconds' | 'displayTimeZone'>, steps = 12, dt = 0.05): void {
-    this.app.engine.setTime(input.now);
+  settle({ now, ...input }: PoseInput, steps = 12, dt = 0.05): void {
+    const { engine } = this.app;
+    engine.setTime(now);
     for (let i = 0; i < steps; i++) {
       this.elapsed += dt;
       this.kinematics.update({
-        ...input, chronograph: this.app.chrono, elapsedSeconds: this.elapsed, dtSeconds: dt,
+        ...input, trainMs: engine.trainMs, setMs: engine.setMs, chronograph: this.app.chrono, elapsedSeconds: this.elapsed, dtSeconds: dt,
         displayTimeZone: this.app.ownerCity.timeZone,
       });
     }
@@ -48,17 +54,15 @@ export class PoseRig {
   }
 
   /** 해머 애니메이션을 progress p(0~1) 지점에 세운다(0.4 = 백스윙 끝, 0.6 = 타격). */
-  hammersAt(p: number, input: Parameters<PoseRig['settle']>[0]): void {
+  hammersAt(p: number, input: PoseInput): void {
     for (const g of [0, 1, 2, 3, 4] as GongIndex[]) this.kinematics.strikeHammer(g);
     this.settle(input, 1, 0.15 * p);
   }
 }
 
-type Input = Parameters<PoseRig['settle']>[0];
-
 /** 기준 입력: 2026-12-14 12:17:42.25 KST, 태엽 0.8·0.6·0.5, 크라운 감기 위치, 그랑 소네리, 알람 꺼짐. */
 export const REFERENCE_TIME = new Date('2026-12-14T03:17:42.250Z');
-const BASE: Input = {
+const BASE: PoseInput = {
   now: REFERENCE_TIME, running: true, movementWind: 0.8, strikingWind: 0.6, alarmWind: 0.5,
   crownPosition: 'winding', sonnerieMode: 'grande', alarmHour: 7, alarmMinute: 0, alarmEnabled: false,
 };
@@ -128,7 +132,7 @@ export const POSES: readonly PoseDef[] = [
       const k = rig.kinematics;
       k.triggerRepeater(1);
       const engine = new StrikingEngine();
-      k.triggerSonnerie(engine.update(at(REFERENCE_TIME, -1000), REFERENCE_TIME));
+      k.triggerSonnerie(engine.update(at(REFERENCE_TIME, -1000), REFERENCE_TIME, 'Asia/Seoul'));
       const alarm = new AlarmEngine();
       alarm.sound = 'carillon';
       k.triggerAlarm(alarm.sequence());

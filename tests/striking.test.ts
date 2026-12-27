@@ -8,9 +8,12 @@ import {
   AlarmEngine,
 } from '../src/core/striking';
 
-/** 로컬 시간대 기준으로 Date를 만든다(엔진이 로컬 벽시계를 본다). */
+/** 오너 도시의 시간대. 엔진은 바늘이 가리키는 이 시간대의 벽시계를 본다. */
+const ZONE = 'Asia/Seoul';
+
+/** 오너 도시 벽시계로 Date를 만든다(서울은 UTC보다 9시간 앞선다). */
 function local(y: number, mo: number, d: number, h: number, mi: number, s = 0): Date {
-  return new Date(y, mo - 1, d, h, mi, s, 0);
+  return new Date(Date.UTC(y, mo - 1, d, h - 9, mi, s, 0));
 }
 
 describe('westminsterQuarter', () => {
@@ -60,13 +63,13 @@ describe('hourStrikes', () => {
 describe('StrikingEngine.update', () => {
   it('경계를 지나지 않으면 아무것도 울리지 않는다', () => {
     const engine = new StrikingEngine();
-    expect(engine.update(local(2026, 1, 1, 10, 1), local(2026, 1, 1, 10, 2))).toEqual([]);
+    expect(engine.update(local(2026, 1, 1, 10, 1), local(2026, 1, 1, 10, 2), ZONE)).toEqual([]);
   });
 
   it('그랑 소네리는 매 쿼터에 멜로디와 시각 타종을 함께 낸다', () => {
     const engine = new StrikingEngine();
     engine.config = { mode: 'grande', nightSilence: false };
-    const out = engine.update(local(2026, 1, 1, 10, 14, 59), local(2026, 1, 1, 10, 15, 0));
+    const out = engine.update(local(2026, 1, 1, 10, 14, 59), local(2026, 1, 1, 10, 15, 0), ZONE);
     expect(out).toHaveLength(2);
     expect(out[0].kind).toBe('grande');
     expect(out[0].events).toHaveLength(4);
@@ -79,7 +82,7 @@ describe('StrikingEngine.update', () => {
   it('쁘띠 소네리는 쿼터에는 멜로디만 낸다', () => {
     const engine = new StrikingEngine();
     engine.config = { mode: 'petite', nightSilence: false };
-    const out = engine.update(local(2026, 1, 1, 10, 14, 59), local(2026, 1, 1, 10, 15, 0));
+    const out = engine.update(local(2026, 1, 1, 10, 14, 59), local(2026, 1, 1, 10, 15, 0), ZONE);
     expect(out).toHaveLength(1);
     expect(out[0].kind).toBe('petite');
     expect(out[0].events).toHaveLength(4);
@@ -88,7 +91,7 @@ describe('StrikingEngine.update', () => {
   it('쁘띠 소네리도 정각에는 16음 뒤에 시각을 친다', () => {
     const engine = new StrikingEngine();
     engine.config = { mode: 'petite', nightSilence: false };
-    const out = engine.update(local(2026, 1, 1, 10, 59, 59), local(2026, 1, 1, 11, 0, 0));
+    const out = engine.update(local(2026, 1, 1, 10, 59, 59), local(2026, 1, 1, 11, 0, 0), ZONE);
     expect(out).toHaveLength(2);
     expect(out[0].events).toHaveLength(16);
     expect(out[1].kind).toBe('hour');
@@ -98,22 +101,22 @@ describe('StrikingEngine.update', () => {
   it('silence 모드는 언제나 빈 배열이다', () => {
     const engine = new StrikingEngine();
     engine.config = { mode: 'silence', nightSilence: false };
-    expect(engine.update(local(2026, 1, 1, 10, 59, 59), local(2026, 1, 1, 11, 0, 0))).toEqual([]);
+    expect(engine.update(local(2026, 1, 1, 10, 59, 59), local(2026, 1, 1, 11, 0, 0), ZONE)).toEqual([]);
   });
 
   it('야간 무음이면 23시 정각에 울리지 않는다', () => {
     const engine = new StrikingEngine();
     engine.config = { mode: 'grande', nightSilence: true };
-    expect(engine.update(local(2026, 1, 1, 22, 59, 59), local(2026, 1, 1, 23, 0, 0))).toEqual([]);
-    expect(engine.update(local(2026, 1, 1, 6, 59, 59), local(2026, 1, 1, 7, 0, 0))).toEqual([]);
+    expect(engine.update(local(2026, 1, 1, 22, 59, 59), local(2026, 1, 1, 23, 0, 0), ZONE)).toEqual([]);
+    expect(engine.update(local(2026, 1, 1, 6, 59, 59), local(2026, 1, 1, 7, 0, 0), ZONE)).toEqual([]);
     // 08:00부터는 다시 울린다.
-    expect(engine.update(local(2026, 1, 1, 7, 59, 59), local(2026, 1, 1, 8, 0, 0)).length).toBe(2);
+    expect(engine.update(local(2026, 1, 1, 7, 59, 59), local(2026, 1, 1, 8, 0, 0), ZONE).length).toBe(2);
   });
 
   it('배속으로 여러 쿼터를 건너뛰어도 마지막 하나만 처리한다', () => {
     const engine = new StrikingEngine();
     engine.config = { mode: 'grande', nightSilence: false };
-    const out = engine.update(local(2026, 1, 1, 10, 0, 0), local(2026, 1, 1, 12, 0, 0));
+    const out = engine.update(local(2026, 1, 1, 10, 0, 0), local(2026, 1, 1, 12, 0, 0), ZONE);
     expect(out).toHaveLength(2);
     expect(out[0].events).toHaveLength(16); // 12:00 정각
     expect(out[1].events).toHaveLength(12);
@@ -123,7 +126,7 @@ describe('StrikingEngine.update', () => {
 describe('StrikingEngine.repeater', () => {
   it('3시 47분은 시 3타 + 쿼터 3회(6음) + 분 2타다', () => {
     const engine = new StrikingEngine();
-    const events = engine.repeater(local(2026, 1, 1, 3, 47));
+    const events = engine.repeater(3, 47);
     expect(events).toHaveLength(11);
     expect(events.filter((e) => e.gong === 0)).toHaveLength(3);
     expect(events.filter((e) => e.gong === 3)).toHaveLength(3);
@@ -134,21 +137,21 @@ describe('StrikingEngine.repeater', () => {
 
   it('정각에는 시각만 친다', () => {
     const engine = new StrikingEngine();
-    const events = engine.repeater(local(2026, 1, 1, 5, 0));
+    const events = engine.repeater(5, 0);
     expect(events).toHaveLength(5);
     expect(events.every((e) => e.gong === 0)).toBe(true);
   });
 
   it('12시 59분은 12 + 3쿼터(6음) + 14분이다', () => {
     const engine = new StrikingEngine();
-    const events = engine.repeater(local(2026, 1, 1, 12, 59));
+    const events = engine.repeater(12, 59);
     expect(events).toHaveLength(12 + 6 + 14);
   });
 
   it('야간 무음 설정과 무관하게 동작한다', () => {
     const engine = new StrikingEngine();
     engine.config = { mode: 'silence', nightSilence: true };
-    expect(engine.repeater(local(2026, 1, 1, 23, 30)).length).toBeGreaterThan(0);
+    expect(engine.repeater(23, 30).length).toBeGreaterThan(0);
   });
 });
 
@@ -157,7 +160,7 @@ describe('AlarmEngine', () => {
     const alarm = new AlarmEngine();
     alarm.hour = 7;
     alarm.minute = 0;
-    expect(alarm.update(local(2026, 1, 1, 6, 59, 59), local(2026, 1, 1, 7, 0, 0))).toBeNull();
+    expect(alarm.update(local(2026, 1, 1, 6, 59, 59), local(2026, 1, 1, 7, 0, 0), ZONE)).toBeNull();
   });
 
   it('설정 시각을 지나면 plain 시퀀스를 낸다', () => {
@@ -165,7 +168,7 @@ describe('AlarmEngine', () => {
     alarm.enabled = true;
     alarm.hour = 7;
     alarm.minute = 0;
-    const seq = alarm.update(local(2026, 1, 1, 6, 59, 59), local(2026, 1, 1, 7, 0, 0));
+    const seq = alarm.update(local(2026, 1, 1, 6, 59, 59), local(2026, 1, 1, 7, 0, 0), ZONE);
     expect(seq).not.toBeNull();
     expect(seq!.every((e) => e.gong === 0)).toBe(true);
     expect(seq!.length).toBeGreaterThan(10);
@@ -181,7 +184,7 @@ describe('AlarmEngine', () => {
     alarm.sound = 'carillon';
     alarm.hour = 7;
     alarm.minute = 30;
-    const seq = alarm.update(local(2026, 1, 1, 7, 29, 59), local(2026, 1, 1, 7, 30, 0));
+    const seq = alarm.update(local(2026, 1, 1, 7, 29, 59), local(2026, 1, 1, 7, 30, 0), ZONE);
     expect(seq).not.toBeNull();
     expect(seq!).toHaveLength(48);
     expect(seq!.every((e) => e.gong >= 1)).toBe(true);
@@ -192,6 +195,6 @@ describe('AlarmEngine', () => {
     alarm.enabled = true;
     alarm.hour = 7;
     alarm.minute = 0;
-    expect(alarm.update(local(2026, 1, 1, 7, 0, 1), local(2026, 1, 1, 7, 5, 0))).toBeNull();
+    expect(alarm.update(local(2026, 1, 1, 7, 0, 1), local(2026, 1, 1, 7, 5, 0), ZONE)).toBeNull();
   });
 });

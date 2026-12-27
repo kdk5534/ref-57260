@@ -10,7 +10,7 @@ import { ARBOR_FIT_CLEARANCE } from '../../geometry/hardware';
 import { bridgeFaceOffset } from '../../geometry/parts';
 import { jewelSeatZ } from '../hardware';
 import {
-  MechanismGraph, SourceNode, GearNode, CamFollowerNode, meshedAngle, rational, followerAngle, followerEnvelopeProfile, LeverSpringNode,
+  MechanismGraph, SlipNode, GearNode, CamFollowerNode, meshedAngle, CENTER_ARBOR_ID, followerAngle, followerEnvelopeProfile, LeverSpringNode,
   type CamProfile, type FollowerGeometry,
 } from '../graph';
 import type { PartEntry } from '../assembly';
@@ -31,9 +31,8 @@ const MS_PER_DAY = 86400000;
 // ────────────────────────────────────────────────────────────────────────────
 
 /**
- * 천문 기구 그래프의 기준 시각(에폭 ms). 2020-01-01T00:00:00Z.
- * 그래프에는 `now - ASTRO_ANCHOR_MS`를 넣어 각도 절댓값을 작게 유지한다
- * (1 시간/회전 소스를 에폭 UTC 그대로 돌리면 3e9 rad까지 커져 정밀도가 떨어진다).
+ * 천문 센터 피니언이 0도에 서는 시각(에폭 ms). 2020-01-01T00:00:00Z.
+ * 캠과 바늘을 이 시각에 맞춰 끼운다고 보고 모든 마운트 각을 여기서 유도한다.
  */
 export const ASTRO_ANCHOR_MS = Date.UTC(2020, 0, 1, 0, 0, 0);
 
@@ -49,7 +48,7 @@ export const MOON_DISC_PERIOD_DAYS = 2 * SYNODIC_MONTH;
 /** 평균 삭(신월) 기준 시각(ms). Meeus 49장 평균 삭 JDE 2451550.09766 → 2000-01-06T14:20:38Z. */
 const MEAN_NEW_MOON_MS = Date.UTC(2000, 0, 6, 14, 20, 38);
 
-/** 그래프 구동 밀리초. 앵커 상대 UTC다. */
+/** 앵커에서 UTC로 흐른 시간(ms). 천문 센터 피니언은 이 시간만큼 돌아 있어야 한다. */
 export function astroDriveMs(now: Date): number {
   return now.getTime() - ASTRO_ANCHOR_MS;
 }
@@ -639,6 +638,9 @@ export function makeFollower(
 // 7. 부품 조립
 // ────────────────────────────────────────────────────────────────────────────
 
+/** 천문 센터 피니언을 센터 아버에서 돌려 맞춘 각(rad)이 들어가는 state 키. */
+export const ASTRO_SETTING_KEY = 'astroSetting';
+
 /** 그래프 노드 id. */
 export const ASTRO_IDS = {
   centerPinion: 'astroCenterPinion',
@@ -773,7 +775,7 @@ export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWor
   centerPinion.position.set(0, 0, Z[0]);
   group.add(centerPinion);
   add('astroCenterPinion', centerPinion, '천문 구동 피니언',
-    '천문 전달 아버 끝의 15날 피니언이다. 천문 층 전체 구동원으로 1시간에 한 바퀴 돈다.',
+    '천문 전달 아버 끝의 15날 피니언이다. 센터 아버의 회전을 받아 1시간에 한 바퀴 돌며 천문 층 전체를 돌린다. 시간대를 바꾸면 그 차이만큼 아버에서 돌려 맞춘다.',
     [0, 0, -24]);
 
   // ── 24:1 감속 → 평균태양일 휠 ───────────────────────────────────────────
@@ -1016,18 +1018,18 @@ export interface AstroDiscs {
 
 /**
  * 천문 기구를 그래프에 배선한다.
- * 구동원은 센터 아버 연장(1시간 1회전)이고 시간 기준은 앵커 상대 UTC다.
- * 캘린더 24시간 휠과 물리적으로 같은 계열이지만 시간 기준이 달라 별도 소스를 쓴다(P4 전달 휠 선례).
+ * 센터 아버 뒤쪽 끝의 센터 피니언(1시간 1회전)이 전부를 돌린다. 천문 표시는 UTC를 따르고 센터 아버는 오너 도시
+ * 시각을 따르므로, 그 차이만큼은 피니언을 아버에서 돌려 맞춘다(시간대를 바꿀 때 한 번 하는 조정이다).
  */
 export function registerAstroWorks(
   graph: MechanismGraph, handle: AstroWorksHandle, discs: AstroDiscs,
 ): void {
   const ids = ASTRO_IDS;
 
-  graph.add(new SourceNode({
+  graph.add(new SlipNode({
     id: ids.centerPinion,
-    turnsPerHour: rational(-1, 1),
-    unbounded: true,
+    driverId: CENTER_ARBOR_ID,
+    key: ASTRO_SETTING_KEY,
     object: handle.centerPinion,
   }));
 

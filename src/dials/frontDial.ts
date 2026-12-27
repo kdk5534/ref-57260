@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { AppState } from '../appState';
 import { getLang, type Lang } from '../core/i18n';
-import { HandAngles } from '../movement/modules/motionWorks';
+import { RegulatorAngles } from '../movement/modules/motionWorks';
 import type { CalendarReadout } from '../movement/modules/perpetualCalendar';
 import type { ChronoReadout } from '../movement/modules/chronograph';
 import type { AstroReadout } from '../movement/modules/astro';
@@ -37,7 +37,7 @@ export interface DialHandle {
    * alarmSettingRad는 알람 세팅 디스크(12h 스네일 캠) 각도(rad)다 — 알람 설정 바늘 2개가 여기서 읽는다.
    */
   update(
-    app: AppState, dtSeconds: number, hands: HandAngles, calendar: CalendarReadout,
+    app: AppState, dtSeconds: number, hands: RegulatorAngles, calendar: CalendarReadout,
     chrono: ChronoReadout, astro: AstroReadout, equationMinutes: number,
     hebrew: HebrewReadout, powerReserve: PowerReserveReadout, alarmSettingRad: number,
   ): void;
@@ -307,7 +307,7 @@ export function createFrontDial(dial: DialStructure, app: AppState, canvasScale 
   atlas.paint(content(), true);
 
   function update(
-    appState: AppState, _dt: number, hands: HandAngles,
+    appState: AppState, _dt: number, hands: RegulatorAngles,
     _calendar: CalendarReadout, chrono: ChronoReadout,
     astro: AstroReadout, _equationMinutes: number, hebrewReadout: HebrewReadout,
     powerReserveReadout: PowerReserveReadout, alarmSettingRad: number,

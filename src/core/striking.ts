@@ -1,5 +1,7 @@
 // 그랑/쁘띠 소네리, 미닛 리피터, 알람의 타격 시퀀스를 만드는 상태 머신 모듈
 
+import { zonedParts } from './timezone';
+
 export type SonnerieMode = 'grande' | 'petite' | 'silence';
 export type AlarmSound = 'plain' | 'carillon';
 
@@ -110,7 +112,7 @@ function lastQuarterBoundary(prevMs: number, currMs: number): number | null {
 
 /**
  * 소네리 상태 머신.
- * 시각 해석은 호스트 로컬 시간대를 따른다(Date의 getHours/getMinutes 기준).
+ * 시각은 바늘과 스네일이 가리키는 시간대(오너 도시)로 읽는다. 랙이 떨어지는 깊이가 그 스네일에서 정해지기 때문이다.
  */
 export class StrikingEngine {
   config: StrikingConfig = { mode: 'grande', nightSilence: true };
@@ -119,17 +121,17 @@ export class StrikingEngine {
    * 시뮬레이션 시각이 prev→curr로 전진했을 때 울려야 할 시퀀스를 돌려준다.
    * 배속 때문에 여러 쿼터가 한 번에 지나가도 가장 최근 쿼터 하나만 처리해 폭주를 막는다.
    */
-  update(prev: Date, curr: Date): StrikeSequence[] {
+  update(prev: Date, curr: Date, timeZone: string): StrikeSequence[] {
     const mode = this.config.mode;
     if (mode === 'silence') return [];
     const boundary = lastQuarterBoundary(prev.getTime(), curr.getTime());
     if (boundary === null) return [];
 
-    const at = new Date(boundary);
-    const hour = at.getHours();
+    const at = zonedParts(new Date(boundary), timeZone);
+    const hour = at.hour;
     if (this.config.nightSilence && (hour >= 22 || hour < 8)) return [];
 
-    const quarter = quarterOfMinute(at.getMinutes());
+    const quarter = quarterOfMinute(at.minute);
     const melody = westminsterQuarter(quarter);
     const kind: 'grande' | 'petite' = mode;
     const result: StrikeSequence[] = [{ kind, events: melody }];
@@ -143,21 +145,20 @@ export class StrikingEngine {
   }
 
   /**
-   * 미닛 리피터. 요청 시각의 시(최저음) → 쿼터(딩동 2음) → 분(고음) 순으로 타격한다.
+   * 미닛 리피터. 스네일이 가리키는 시각의 시(최저음) → 쿼터(딩동 2음) → 분(고음) 순으로 타격한다.
    * 야간 무음이나 소네리 모드의 영향을 받지 않는다.
    */
-  repeater(time: Date): StrikeEvent[] {
+  repeater(hour: number, minute: number): StrikeEvent[] {
     const events: StrikeEvent[] = [];
     let t = 0;
 
-    const hour12 = time.getHours() % 12 === 0 ? 12 : time.getHours() % 12;
+    const hour12 = hour % 12 === 0 ? 12 : hour % 12;
     for (let i = 0; i < hour12; i += 1) {
       events.push({ atMs: t, gong: 0, strength: 1 });
       t += HOUR_INTERVAL_MS;
     }
     t += REPEATER_SECTION_GAP_MS;
 
-    const minute = time.getMinutes();
     const quarters = Math.floor(minute / 15);
     for (let i = 0; i < quarters; i += 1) {
       events.push({ atMs: t, gong: 3, strength: 1 });
@@ -183,7 +184,15 @@ const ALARM_PLAIN_END_MS = 150;
 const ALARM_CARILLON_REPEATS = 3;
 const ALARM_CARILLON_GAP_MS = 1600;
 
-/** 알람 상태 머신. hour/minute는 24시간제 로컬 시각. */
+const DAY_MS = 86400000;
+
+/** 지정 시간대의 벽시계를 UTC처럼 다룬 밀리초. */
+function wallMs(at: Date, timeZone: string): number {
+  const p = zonedParts(at, timeZone);
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second, at.getUTCMilliseconds());
+}
+
+/** 알람 상태 머신. hour/minute는 바늘이 가리키는 시간대(오너 도시)의 24시간제 시각. */
 export class AlarmEngine {
   enabled = false;
   sound: AlarmSound = 'plain';
@@ -191,29 +200,20 @@ export class AlarmEngine {
   minute = 0;
 
   /** 설정 시각을 지나갔으면 타격 시퀀스를, 아니면 null을 돌려준다. 한 번의 update에서 최대 1회만 울린다. */
-  update(prev: Date, curr: Date): StrikeEvent[] | null {
+  update(prev: Date, curr: Date, timeZone: string): StrikeEvent[] | null {
     if (!this.enabled) return null;
-    const prevMs = prev.getTime();
-    const currMs = curr.getTime();
-    if (currMs <= prevMs) return null;
-
-    const candidates = [this.instantOn(prev), this.instantOn(curr)];
+    if (curr.getTime() <= prev.getTime()) return null;
+    const prevMs = wallMs(prev, timeZone);
+    const currMs = wallMs(curr, timeZone);
+    const candidates = [this.instantOn(prevMs), this.instantOn(currMs)];
     const fired = candidates.some((ms) => ms > prevMs && ms <= currMs);
     if (!fired) return null;
     return this.sequence();
   }
 
-  /** 지정 Date의 로컬 날짜에 대한 알람 시각(에폭 밀리초). */
-  private instantOn(day: Date): number {
-    return new Date(
-      day.getFullYear(),
-      day.getMonth(),
-      day.getDate(),
-      this.hour,
-      this.minute,
-      0,
-      0,
-    ).getTime();
+  /** 벽시계 밀리초가 속한 날의 알람 시각(벽시계 밀리초). */
+  private instantOn(ms: number): number {
+    return Math.floor(ms / DAY_MS) * DAY_MS + (this.hour * 60 + this.minute) * 60000;
   }
 
   /** 설정된 소리 종류에 맞는 타격 시퀀스. */

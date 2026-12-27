@@ -4,6 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { createMaterials } from '../src/scene/materials';
 import { createMovement } from '../src/movement/assembly';
 import { MovementKinematics } from '../src/movement/kinematics';
+import { TimeEngine } from '../src/core/timeEngine';
 import { Chronograph } from '../src/core/chronograph';
 import { gregorianInfo, isLeapYear, daysInMonth } from '../src/core/gregorian';
 import {
@@ -359,8 +360,8 @@ describe('배치·조립', () => {
       monthWheel: new THREE.Object3D(),
     };
     const graph = buildPerpetualCalendarGraph(handle, discs);
-    // CAL_IDS 23개와 점퍼 판스프링 4개(Q8g).
-    expect(graph.size).toBe(Object.keys(CAL_IDS).length + 4);
+    // CAL_IDS 23개와 점퍼 판스프링 4개(Q8g), 시험대 아워 휠 1개.
+    expect(graph.size).toBe(Object.keys(CAL_IDS).length + 5);
     const out = graph.evaluate(calendarDriveMs(2026, 7, 28, 9, 30, 0));
     for (const id of Object.values(CAL_IDS)) expect(out.has(id)).toBe(true);
     expect(handle.dateStar.rotation.z).toBe(out.get(CAL_IDS.dateStar));
@@ -385,9 +386,11 @@ describe('배치·조립', () => {
   });
 
   it('키네마틱스가 캘린더 디스크를 스타와 동축으로 돌린다', () => {
+    const engine = new TimeEngine(new Date(Date.UTC(2024, 1, 29, 3, 0, 0)));
     const kinematics = new MovementKinematics(movement);
     kinematics.update({
-      now: new Date(Date.UTC(2024, 1, 29, 3, 0, 0)),
+      trainMs: engine.trainMs,
+      setMs: engine.setMs,
       running: true,
       movementWind: 0.8,
       strikingWind: 0.6,

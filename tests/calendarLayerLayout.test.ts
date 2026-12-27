@@ -97,7 +97,7 @@ describe('월 길이 레버', () => {
     const node = new MonthLengthLeverNode({ id: 'l', programId: 'p' });
     const pitch = (Math.PI * 2) / HEBREW_CYCLE_MONTHS;
     for (let slot = 0; slot < 40; slot += 1) for (let f = 0; f < 1; f += 0.05) {
-      const angle = node.evaluate({ epochMs: 0, out: new Map([['p', -(slot + f) * pitch]]), state: {} });
+      const angle = node.evaluate({ driveMs: 0, out: new Map([['p', -(slot + f) * pitch]]), state: {} });
       expect(lengthRollerGap(slot + f, angle), `칸 ${(slot + f).toFixed(2)}`).toBeGreaterThan(-0.003);
     }
   });

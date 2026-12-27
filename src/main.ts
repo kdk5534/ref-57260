@@ -142,11 +142,14 @@ if (location.search.includes('showcase')) {
   });
 
   handle.onFrame((dt, elapsed) => {
+    const trainBefore = engine.trainMs;
     engine.tick(dt);
-    chronograph.tick(dt);
+    // 크로노는 트레인에 물려 돈다. 배속을 따르고, 태엽이 다 풀리면 함께 선다.
+    chronograph.tick((engine.trainMs - trainBefore) / 1000);
     wiring.poll();
     kinematics.update({
-      now: engine.now,
+      trainMs: engine.trainMs,
+      setMs: engine.setMs,
       running: engine.isRunning,
       movementWind: engine.movementReserve,
       strikingWind: engine.strikingReserve,

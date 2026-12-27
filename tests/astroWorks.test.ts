@@ -13,6 +13,7 @@ import {
   ZODIAC_BOUNDARY_PHASES, solarLongitudeAtPhase,
   type AstroWorksHandle,
 } from '../src/movement/modules/astro';
+import { benchCenterArbor } from '../src/movement/modules/motionWorks';
 import { buildEquationWorks, registerEquationWorks, readEquation } from '../src/movement/modules/equation';
 import { WORLD_CITIES, DEFAULT_OWNER_CITY } from '../src/core/cities';
 import {
@@ -34,7 +35,7 @@ interface Rig {
 function makeRig(city = SEOUL): Rig {
   const handle = buildAstroWorks(mats, city);
   const equation = buildEquationWorks(mats);
-  const graph = new MechanismGraph();
+  const graph = new MechanismGraph().add(benchCenterArbor());
   registerAstroWorks(graph, handle, { moonDisc: new THREE.Object3D() });
   registerEquationWorks(graph, equation);
   return { handle, graph };

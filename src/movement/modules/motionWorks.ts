@@ -4,8 +4,10 @@ import { WatchMaterials } from '../../scene/materials';
 import { createGearGeometry } from '../../geometry/involuteGear';
 import { jewelSeatZ } from '../hardware';
 import { arborBore, studAxles, CENTER_ARBOR_RADIUS, DIAL_STUD_RADIUS, FRONT_PLATE_OUTER_Z, type HardwareSpec } from './hardware';
-import { MechanismGraph, SourceNode, GearNode, meshedAngle, rational } from '../graph';
+import { MechanismGraph, SourceNode, GearNode, meshedAngle, rational, CENTER_ARBOR_ID } from '../graph';
 import type { PartEntry } from '../assembly';
+
+const TWO_PI = Math.PI * 2;
 
 /** 모션 웍스 공통 모듈(mm). 잇수 × M / 2 = 피치 반지름. */
 export const MOTION_WORKS_MODULE = 0.5;
@@ -81,6 +83,11 @@ export interface HandAngles {
   hourRad: number;
 }
 
+/** 모션 웍스가 돌리는 시·분침에 투르비용 케이지가 돌리는 초침을 더한 레귤레이터 바늘 셋의 회전각(rad). */
+export interface RegulatorAngles extends HandAngles {
+  secondRad: number;
+}
+
 export interface MotionWorksHandle {
   /** 부품 4개를 담은 그룹. assembly가 무브먼트 그룹에 add한다. */
   group: THREE.Group;
@@ -123,7 +130,7 @@ export function buildMotionWorks(mats: WatchMaterials): MotionWorksHandle {
   // 앞 플레이트의 스터드에 끼우는 휠·피니언의 보어.
   const bore = arborBore({ arborRadius: DIAL_STUD_RADIUS });
 
-  // 캐논 피니언: 센터 휠 아버(assembly.ts가 트레인 브릿지에서 여기까지 세운다)에 마찰 결합되는 긴 피니언. 분침을 직접 물고 돈다.
+  // 캐논 피니언: 센터 휠 아버(assembly.ts가 트레인 브릿지에서 여기까지 세운다)에 압입되는 긴 피니언. 분침을 직접 물고 돈다.
   const cannonPinion = makeGear(MOTION_WORKS_TEETH.cannonPinion, 1.6, mats.pinion, { bore: arborBore({ arborRadius: CENTER_ARBOR_RADIUS }) });
   cannonPinion.position.set(c.x, c.y, MOTION_WORKS_Z.cannonPinion);
 
@@ -147,7 +154,7 @@ export function buildMotionWorks(mats: WatchMaterials): MotionWorksHandle {
   };
 
   add(MOTION_WORKS_IDS.cannonPinion, cannonPinion, '캐논 피니언',
-    '센터 휠 아버에 마찰 결합된 10날 피니언이다. 1시간에 한 바퀴 돌며 분침을 직접 구동하고, 시각을 맞출 때는 아버 위에서 미끄러진다.',
+    '센터 아버 끝에 압입된 10날 피니언이다. 1시간에 한 바퀴 돌며 분침을 직접 구동한다. 시각을 맞출 때는 센터 아버째로 돌고, 마찰로 물린 센터 휠은 그대로 서 있는다.',
     [0, 0, 14]);
   add(MOTION_WORKS_IDS.minuteWheel, minuteWheel, '미닛 휠',
     '캐논 피니언에 맞물리는 30날 휠이다. 여기서 3분의 1로 감속된다.', [0, 8, 12]);
@@ -166,16 +173,18 @@ export function buildMotionWorks(mats: WatchMaterials): MotionWorksHandle {
 
 /**
  * 모션 웍스를 그래프에 배선한다.
- * 캐논 피니언이 센터 아버(=센터 휠) 위에서 1시간 1회전하는 구동원이고, 나머지는 잇수비로 이어진다.
- * 소스의 반복 주기는 잇수비에서 자동 산출된다(현 구성 12시간).
+ * 캐논 피니언은 센터 아버에 압입돼 함께 돌고, 나머지는 잇수비로 이어진다.
  */
 export function registerMotionWorks(graph: MechanismGraph, handle: MotionWorksHandle): void {
   const t = MOTION_WORKS_TEETH;
   const ids = MOTION_WORKS_IDS;
 
-  graph.add(new SourceNode({
+  graph.add(new GearNode({
     id: ids.cannonPinion,
-    turnsPerHour: rational(-1, 1),
+    driverId: CENTER_ARBOR_ID,
+    driverTeeth: t.cannonPinion,
+    teeth: t.cannonPinion,
+    coaxial: true,
     object: handle.cannonPinion,
   }));
   graph.add(new GearNode({
@@ -202,28 +211,36 @@ export function registerMotionWorks(graph: MechanismGraph, handle: MotionWorksHa
     theta: THETA_TO_HOUR,
     object: handle.hourWheel,
   }));
-
-  const source = graph.node(ids.cannonPinion) as SourceNode;
-  source.setPeriodHours(graph.autoPeriodHours(ids.cannonPinion));
 }
 
 /**
- * 모션 웍스 전용 그래프를 만든다.
- * 트레인 그래프와 분리한 이유는 시간 기준이 달라서다 — 트레인은 에폭 UTC(위상이 표시와 무관),
- * 모션 웍스는 오너 도시 벽시계여야 바늘이 가리키는 시각이 맞는다.
+ * 트레인 없이 기구만 돌려 보는 시험대의 센터 아버. 손으로 1시간에 한 바퀴씩 돌리는 것과 같고, 구동 시간은 벽시계다.
  */
+export function benchCenterArbor(): SourceNode {
+  return new SourceNode({ id: CENTER_ARBOR_ID, turnsPerHour: -1 });
+}
+
+/** 아워 휠에서 힘을 받는 기구(캘린더·알람)를 혼자 돌려 보는 시험대의 아워 휠. */
+export function benchHourWheel(): SourceNode {
+  return new SourceNode({ id: MOTION_WORKS_IDS.hourWheel, turnsPerHour: rational(-1, 12), phase: HOUR_WHEEL_PHASE });
+}
+
+/** 모션 웍스만 시험대에 올린 그래프. */
 export function buildMotionWorksGraph(handle: MotionWorksHandle): MechanismGraph {
-  const graph = new MechanismGraph();
+  const graph = new MechanismGraph().add(benchCenterArbor());
   registerMotionWorks(graph, handle);
   return graph;
 }
 
-/**
- * 벽시계 시/분/초를 모션 웍스 구동에 쓸 에폭 상대 밀리초로 바꾼다.
- * 밀리초는 버린다 — 기존 분침이 초 단위로만 움직였으므로 표시를 그대로 유지하기 위해서다.
- */
+/** 벽시계 시/분/초를 시험대 구동 시간(ms)으로 바꾼다. */
 export function wallClockDriveMs(hour: number, minute: number, second: number): number {
   return (hour * 3600 + minute * 60 + second) * 1000;
+}
+
+/** 아워 휠 누적각이 가리키는 하루 안의 시각(0~24). 오전과 오후는 아워 휠이 돈 바퀴 수로 갈린다. */
+export function hourOfDayFrom(hourWheelAngle: number): number {
+  const hours = ((HOUR_WHEEL_PHASE - hourWheelAngle) / TWO_PI) * 12;
+  return ((hours % 24) + 24) % 24;
 }
 
 /**

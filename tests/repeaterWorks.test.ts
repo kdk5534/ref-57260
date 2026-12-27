@@ -35,7 +35,7 @@ const oracle = new StrikingEngine();
 
 /** striking.ts가 그 시각에 만드는 (시 타격, 쿼터 수, 분 타격) — 기구와 대조할 오라클. */
 function oracleCounts(hour: number, minute: number): RepeaterReading {
-  const events: StrikeEvent[] = oracle.repeater(new Date(2000, 0, 1, hour, minute, 0, 0));
+  const events: StrikeEvent[] = oracle.repeater(hour, minute);
   const h = events.filter((e) => e.gong === 0).length;
   const q = events.filter((e) => e.gong === 3).length;
   const m = events.filter((e) => e.gong === 1).length - q;
@@ -341,7 +341,7 @@ describe('배치·조립', () => {
     const s = repeaterSchedule(reading);
     const at = s.minuteGathers[3];
     const rackAt = (t: number): number => new RepeaterRackNode({ id: 'r', section: 'minute' }).evaluate({
-      epochMs: 0, out: new Map(), state: { repeater: { active: true, elapsed: t, schedule: s, slide: 1, armed: true } },
+      driveMs: 0, out: new Map(), state: { repeater: { active: true, elapsed: t, schedule: s, slide: 1, armed: true } },
     }) / RACK_TOOTH.minute;
     expect(rackAt(at)).toBeCloseTo(reading.minute - 3, 9);
     expect(rackAt(at + GATHER_SECONDS * 0.4)).toBeCloseTo(reading.minute - 3, 9);

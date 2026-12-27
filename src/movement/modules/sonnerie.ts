@@ -22,6 +22,7 @@ import {
 } from '../../core/striking';
 import { arborBore, overhungArbors, studScrews, BRIDGE_FACES, type HardwareSpec } from './hardware';
 import { jewelSeatZ } from '../hardware';
+import { MOTION_WORKS_IDS, hourOfDayFrom } from './motionWorks';
 
 const TWO_PI = Math.PI * 2;
 const DEG = Math.PI / 180;
@@ -599,10 +600,10 @@ export class SonnerieLeverNode implements MechanismNode {
   }
 }
 
-/** 야간 침묵 24시간 캠. 벽시계 구동 밀리초에서 하루 위상을 그대로 읽는다. */
+/** 야간 침묵 24시간 캠. 아워 휠 두 바퀴에 한 바퀴 돈다. */
 export class NightSilenceCamNode implements MechanismNode {
   readonly id: string;
-  readonly inputs: readonly string[] = [];
+  readonly inputs: readonly string[] = [MOTION_WORKS_IDS.hourWheel];
   readonly object?: THREE.Object3D;
   private readonly phase: number;
 
@@ -612,21 +613,15 @@ export class NightSilenceCamNode implements MechanismNode {
     this.object = o.object;
   }
 
-  /** 구동 밀리초에서 읽은 하루 안의 시각(0~24). */
-  static hourOfDay(epochMs: number): number {
-    return modHours(epochMs / 3600000);
-  }
-
   evaluate(ctx: EvalContext): number {
-    const h = NightSilenceCamNode.hourOfDay(ctx.epochMs);
-    return this.phase - (TWO_PI * h) / 24;
+    return this.phase - (TWO_PI * hourOfDayFrom(requireInput(ctx, MOTION_WORKS_IDS.hourWheel, this.id))) / 24;
   }
 }
 
 /** 야간 침묵 감지 레버. 캠 계단을 짚어 두 자세를 오간다. */
 export class NightSilenceLeverNode implements MechanismNode {
   readonly id: string;
-  readonly inputs: readonly string[] = [];
+  readonly inputs: readonly string[] = [MOTION_WORKS_IDS.hourWheel];
   readonly object?: THREE.Object3D;
 
   constructor(o: { id: string; object?: THREE.Object3D }) {
@@ -635,8 +630,7 @@ export class NightSilenceLeverNode implements MechanismNode {
   }
 
   evaluate(ctx: EvalContext): number {
-    const h = NightSilenceCamNode.hourOfDay(ctx.epochMs);
-    return NIGHT_LEVER_TRAVEL * nightSilenceLevel(h);
+    return NIGHT_LEVER_TRAVEL * nightSilenceLevel(hourOfDayFrom(requireInput(ctx, MOTION_WORKS_IDS.hourWheel, this.id)));
   }
 }
 
@@ -656,7 +650,7 @@ class SharedHourNode implements MechanismNode {
   };
   private readonly proxyState: Record<string, unknown> = { repeater: this.proxyDrive };
   private readonly proxyCtx: EvalContext = {
-    epochMs: 0, out: new Map<string, number>(), state: this.proxyState,
+    driveMs: 0, out: new Map<string, number>(), state: this.proxyState,
   };
 
   constructor(id: string, inner: MechanismNode, object?: THREE.Object3D) {
@@ -672,7 +666,6 @@ class SharedHourNode implements MechanismNode {
     if (son && son.schedule.hourCount > 0) {
       this.proxyDrive.elapsed = son.elapsed;
       this.proxyDrive.schedule = son.schedule.rack;
-      this.proxyCtx.epochMs = ctx.epochMs;
       return this.inner.evaluate(this.proxyCtx);
     }
     return 0;

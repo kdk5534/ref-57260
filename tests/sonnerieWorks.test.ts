@@ -55,8 +55,8 @@ const oracle = new StrikingEngine();
 /** striking.ts가 그 쿼터 경계에 만드는 시퀀스. 소네리 타이밍의 단일 출처다. */
 function oracleSequences(hour: number, minute: number, mode: SonnerieMode, nightSilence: boolean) {
   oracle.config = { mode, nightSilence };
-  const at = new Date(2026, 0, 1, hour, minute, 0, 0);
-  return oracle.update(new Date(at.getTime() - 1000), at);
+  const at = new Date(Date.UTC(2026, 0, 1, hour, minute, 0, 0));
+  return oracle.update(new Date(at.getTime() - 1000), at, 'UTC');
 }
 
 function scheduleAt(hour: number, minute: number, mode: SonnerieMode = 'grande'): SonnerieSchedule {

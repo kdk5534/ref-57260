@@ -7,14 +7,14 @@ import {
   PIVOT_EYE_RADIUS, PIVOT_HOLE_RADIUS,
 } from '../../geometry/flatPart';
 import {
-  MechanismGraph, SourceNode, GearNode, CamFollowerNode, rational,
+  MechanismGraph, SourceNode, GearNode, CamFollowerNode, rational, drivingAngle,
   requireInput, followerAngle, followerEnvelopeProfile, steppedCamProfile, LeverSpringNode,
   type CamProfile, type EvalContext, type FollowerGeometry,
   type MechanismNode, type OutputChannel,
 } from '../graph';
 import {
-  CalendarStarNode, JumperLeverNode, makeJumperSpring, calendarPhaseAt, readStarStep,
-  CAL_POS, type DayState,
+  CalendarStarNode, JumperLeverNode, makeJumperSpring, calendarPhaseAt, dayWheelDriveMs, readStarStep,
+  CAL_IDS, CAL_POS, CAL_TRANSFER_ZERO, type DayState, type DayWheelClock,
 } from './perpetualCalendar';
 import { hebrewInfo, nextYomKippur } from '../../core/hebrew';
 import type { PartEntry } from '../assembly';
@@ -616,7 +616,7 @@ export class HebrewIndexNode implements MechanismNode {
 
   constructor(o: HebrewIndexOptions) {
     this.id = o.id;
-    this.inputs = [o.driverId];
+    this.inputs = [o.driverId, HEB_DAY_CLOCK.id];
     this.valueOf = o.value;
     this.stepAngle = o.stepAngle;
     this.direction = o.direction ?? -1;
@@ -638,7 +638,8 @@ export class HebrewIndexNode implements MechanismNode {
   }
 
   evaluate(ctx: EvalContext): number {
-    return this.direction * this.progressAt(ctx.epochMs) * this.stepAngle;
+    const driveMs = dayWheelDriveMs(requireInput(ctx, HEB_DAY_CLOCK.id, this.id), HEB_DAY_CLOCK);
+    return this.direction * this.progressAt(driveMs) * this.stepAngle;
   }
 }
 
@@ -1085,6 +1086,12 @@ export interface HebrewDiscs {
 
 /** 24시간 휠 위상. 자정(하루 진행도 0)에 일 이송 핑거가 날짜 스타를 향한다. */
 const DAY_WHEEL_PHASE = angleBetween(P_DAY, P_DATE);
+/** 히브리력의 하루 휠. */
+const HEB_DAY_CLOCK: DayWheelClock = { id: HEB_IDS.dayWheel, zero: DAY_WHEEL_PHASE };
+/** 캘린더 전달 아버에 전달 피니언을 끼우는 각(rad). 자정에 일 이송 핑거가 날짜 스타를 향하게 한다. */
+const TRANSFER_PINION_MOUNT = drivingAngle(
+  DAY_WHEEL_PHASE, HEB_TEETH.transferPinion, HEB_TEETH.dayWheel, angleBetween(P_TRANSFER, P_DAY),
+) - CAL_TRANSFER_ZERO;
 
 /** 연도 카운터 한 칸의 각도(rad). 10치 휠이라 36°다. */
 export const YEAR_STEP_ANGLE = TWO_PI / HEB_TEETH.yearCounter;
@@ -1101,21 +1108,23 @@ export function registerHebrewCalendar(
 ): void {
   const ids = HEB_IDS;
 
-  // 24시간 휠은 P4와 같은 이유로 소스다 — 전달 피니언 위상은 표시와 무관해 역방향으로 유도한다.
-  graph.add(new SourceNode({
-    id: ids.dayWheel,
-    turnsPerHour: rational(-1, 24),
-    unbounded: true,
-    phase: DAY_WHEEL_PHASE,
-    object: handle.dayWheel,
-  }));
+  // 전달 피니언은 캘린더 전달 휠과 한 아버라 아워 휠이 돌린 만큼 돌고, 하루 휠을 하루에 한 바퀴 돌린다.
   graph.add(new GearNode({
     id: ids.transferPinion,
-    driverId: ids.dayWheel,
-    driverTeeth: HEB_TEETH.dayWheel,
+    driverId: CAL_IDS.transfer,
+    driverTeeth: HEB_TEETH.transferPinion,
     teeth: HEB_TEETH.transferPinion,
-    theta: angleBetween(P_DAY, P_TRANSFER),
+    coaxial: true,
+    keying: TRANSFER_PINION_MOUNT,
     object: handle.transferPinion,
+  }));
+  graph.add(new GearNode({
+    id: ids.dayWheel,
+    driverId: ids.transferPinion,
+    driverTeeth: HEB_TEETH.transferPinion,
+    teeth: HEB_TEETH.dayWheel,
+    theta: angleBetween(P_TRANSFER, P_DAY),
+    object: handle.dayWheel,
   }));
   graph.add(new GearNode({
     id: ids.dayFinger,
@@ -1130,6 +1139,7 @@ export function registerHebrewCalendar(
   graph.add(new CalendarStarNode({
     id: ids.dateStar,
     driverId: ids.dayFinger,
+    clock: HEB_DAY_CLOCK,
     teeth: HEB_TEETH.dateStar,
     step: (d) => fromDay(d).day - 1,
     object: handle.dateStar,
@@ -1164,6 +1174,7 @@ export function registerHebrewCalendar(
   graph.add(new CalendarStarNode({
     id: ids.monthStar,
     driverId: ids.monthFinger,
+    clock: HEB_DAY_CLOCK,
     teeth: HEB_TEETH.monthStar,
     step: (d) => fromDay(d).monthStep,
     object: handle.monthStar,
@@ -1189,6 +1200,7 @@ export function registerHebrewCalendar(
   graph.add(new CalendarStarNode({
     id: ids.programWheel,
     driverId: ids.programFinger,
+    clock: HEB_DAY_CLOCK,
     teeth: HEB_TEETH.programWheel,
     step: (d) => fromDay(d).slot,
     object: handle.programWheel,
@@ -1219,6 +1231,7 @@ export function registerHebrewCalendar(
   graph.add(new CalendarStarNode({
     id: ids.goldenStar,
     driverId: ids.goldenFinger,
+    clock: HEB_DAY_CLOCK,
     teeth: HEB_TEETH.goldenStar,
     step: (d) => fromDay(d).goldenNumber - 1,
     object: handle.goldenStar,
@@ -1285,11 +1298,15 @@ function registerHebrewSprings(graph: MechanismGraph, handle: HebrewCalendarHand
   ] as const) graph.add(new LeverSpringNode({ id, leverId, leverRest: JUMPER_ANGLE[key], object: handle.jumperSprings[key] }));
 }
 
-/** 히브리력 단독 그래프(쇼케이스·테스트용). 캘린더 구동 밀리초를 시간 기준으로 쓴다. */
+/** 히브리력만 시험대에 올린 그래프(쇼케이스·테스트용). 전달 아버를 캘린더 구동 밀리초로 직접 돌린다. */
 export function buildHebrewCalendarGraph(
   handle: HebrewCalendarHandle, discs: HebrewDiscs,
 ): MechanismGraph {
-  const graph = new MechanismGraph();
+  const graph = new MechanismGraph().add(new SourceNode({
+    id: CAL_IDS.transfer,
+    turnsPerHour: rational(HEB_TEETH.dayWheel, HEB_TEETH.transferPinion * 24),
+    phase: CAL_TRANSFER_ZERO,
+  }));
   registerHebrewCalendar(graph, handle, discs);
   return graph;
 }

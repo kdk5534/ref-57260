@@ -95,11 +95,10 @@ const strikingEngine = new StrikingEngine();
 
 /**
  * 스네일 읽기에 해당하는 타격 시퀀스를 core/striking.ts에서 그대로 가져온다.
- * repeater()가 로컬 시:분만 보므로 읽기 값을 그대로 담은 Date를 만들어 넘긴다 —
  * 기구가 읽은 값과 오디오 시퀀스가 어긋날 여지가 원천적으로 없다.
  */
 export function repeaterStrikeEvents(r: RepeaterReading): StrikeEvent[] {
-  return strikingEngine.repeater(new Date(2000, 0, 1, r.hour, r.quarter * 15 + r.minute, 0, 0));
+  return strikingEngine.repeater(r.hour, r.quarter * 15 + r.minute);
 }
 
 /** 마지막 타격 뒤 랙이 완전히 복귀할 때까지의 여운(초). */
