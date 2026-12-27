@@ -74,7 +74,7 @@ const polar = (r: number, a: number): THREE.Vector2 => new THREE.Vector2(r * Mat
  * 인벌류트 기어의 바깥 윤곽(반시계). 잇 k의 중심선은 k × 2π/z에 놓인다.
  * 이뿌리는 필렛으로, 이끝 모서리는 라운드로 굴린다(피치·이끝·이뿌리 반지름은 gearInfo 그대로).
  */
-function toothOutline(params: GearParams): THREE.Vector2[] {
+export function toothOutline(params: GearParams): THREE.Vector2[] {
   const m = params.module;
   const z = params.teeth;
   const pa = ((params.pressureAngleDeg ?? 20) * Math.PI) / 180;

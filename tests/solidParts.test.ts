@@ -2,7 +2,9 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import * as THREE from 'three';
 import { createBarrel } from '../src/geometry/mainspring';
-import { createHammer, hammerEyeHalfThickness, createGongs, createColumnWheel, columnWheelSeatFloor } from '../src/geometry/parts';
+import {
+  createHammer, hammerEyeHalfThickness, createGongs, createColumnWheel, columnWheelSeatFloor, GONG_START,
+} from '../src/geometry/parts';
 import { setPartDetail, PIVOT_EYE_RADIUS, PIVOT_HOLE_RADIUS } from '../src/geometry/flatPart';
 import { SCREW_SIZES } from '../src/geometry/hardware';
 import { createMaterials } from '../src/scene/materials';
@@ -354,7 +356,8 @@ describe('차임 공', () => {
       expect(min).toBeCloseTo(r - wireRadius, 4);
       expect(max).toBeCloseTo(r + wireRadius, 4);
       expect(top).toBeGreaterThan(wireRadius * 0.9);
-      expect(mesh.position.z).toBeCloseTo(i * 33 * 0.018, 9);
+      // Q8d: 계단을 뒤집어 바깥 공일수록 높다(해머 팔이 안쪽의 낮은 공 위를 지나 제 공을 친다).
+      expect(mesh.position.z).toBeCloseTo((4 - i) * 33 * 0.018, 9);
     });
     // 단면 고리 하나의 정점 수 = (전체 − 마개 2개의 중심·테) ÷ (세그먼트 + 1)
     const count = gongs[0].geometry.getAttribute('position').count;
@@ -362,15 +365,17 @@ describe('차임 공', () => {
     expect(radial).toBeGreaterThanOrEqual(8);
   });
 
-  it('공 블록은 와이어 뿌리 전부를 물고, 나사 자리 2개는 블록 윗면의 와이어 열 안팎 끝에 있다', () => {
-    const { group, gongs, blockScrews } = createGongs(5, 33, material, 120);
+  it('공 블록은 와이어 뿌리 전부를 물고, 나사 자리 2개는 와이어 열 안팎 끝의 낮은 귀 윗면에 있다', () => {
+    const { group, gongs, blockScrews, blockBottom } = createGongs(5, 33, material, 120);
     const block = group.children[5] as THREE.Mesh;
     group.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(block);
-    // 와이어 시작점(각도 0.35)이 블록 안에 있다.
+    // 밑면이 blockBottom이다(조립이 이 면을 뒤 플레이트 안쪽 면에 앉힌다).
+    expect(box.min.z).toBeCloseTo(blockBottom, 5);
+    // 와이어 시작점(각도 GONG_START) 바로 다음이 블록 안에 있다.
     gongs.forEach((mesh, i) => {
       const r = 33 - i * 33 * 0.035;
-      const root = new THREE.Vector3(r * Math.cos(0.36), r * Math.sin(0.36), mesh.position.z);
+      const root = new THREE.Vector3(r * Math.cos(GONG_START + 0.01), r * Math.sin(GONG_START + 0.01), mesh.position.z);
       const raycaster = new THREE.Raycaster(root.clone().setZ(50), new THREE.Vector3(0, 0, -1));
       const hits = raycaster.intersectObject(block);
       expect(hits.length, `공 ${i}`).toBeGreaterThan(0);
@@ -383,7 +388,10 @@ describe('차임 공', () => {
     expect(Math.min(...radii)).toBeLessThan(33 - 4 * 33 * 0.035 - dims.headRadius);
     expect(Math.max(...radii)).toBeGreaterThan(33 + dims.headRadius);
     for (const s of blockScrews) {
-      expect(s.z).toBeCloseTo(box.max.z, 5);
+      // Q8d: 나사는 블록 꼭대기가 아니라 귀 윗면에 앉아, 축부(2.4)가 귀를 지나 밑면 밖(플레이트)으로 나온다.
+      // 예전에는 꼭대기에 앉아 축부 끝이 블록 안에서 끝났다.
+      expect(s.z).toBeLessThan(box.max.z);
+      expect(dims.length).toBeGreaterThan(s.z - box.min.z + 0.5);
       for (let k = 0; k < 8; k++) {
         const a = (k / 8) * Math.PI * 2;
         const origin = new THREE.Vector3(s.x + dims.headRadius * Math.cos(a), s.y + dims.headRadius * Math.sin(a), 50);

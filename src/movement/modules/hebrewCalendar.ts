@@ -17,6 +17,7 @@ import {
 } from './perpetualCalendar';
 import { hebrewInfo, nextYomKippur } from '../../core/hebrew';
 import type { PartEntry } from '../assembly';
+import { SCREW_SIZES } from '../../geometry/hardware';
 import { arborJewels, arborBore, pivotScrews, type HardwareSpec } from './hardware';
 
 const TWO_PI = Math.PI * 2;
@@ -283,6 +284,10 @@ export const HEB_SLICE = {
 } as const;
 /** 히브리력 층 부품 두께(mm). */
 export const HEB_THICKNESS = 0.14;
+/** 히브리력 축의 다이얼 쪽 피벗 끝(보석 자리) z. 피벗 끝(+0.06)이 다이얼 밑면(16.65)에서 0.02 떨어진다. */
+const HEB_DIAL_PIVOT_Z = 16.57;
+/** 앞 플레이트 바깥 면(다이얼 쪽) z. s4 레버 스터드가 여기 선다. */
+const FRONT_PLATE_FACE_Z = 14.8;
 
 /** 표시 휠(hebrewWheel) z. assembly.ts가 고정한 값이다. */
 const HEBREW_DISC_Z = 11;
@@ -956,23 +961,33 @@ export function buildHebrewCalendar(mats: WatchMaterials): HebrewCalendarHandle 
     [14, -18, 16]);
 
   const hardware: HardwareSpec[] = [
-    // 회전 아버 6개(전달 피니언·24시간 휠·날짜/월/골든넘버 스타·연도 카운터)와 상하 보석.
+    // 회전 아버 6개(전달 피니언·24시간 휠·날짜/월/골든넘버 스타·연도 카운터)와 아래 보석.
+    // 다이얼 쪽 끝은 보석 없이 피벗만 둔다: 다이얼 밑면(16.65)까지 0.18밖에 없어 보석(두께 0.4)이 들어갈 판이 없다.
+    // 피벗 끝(+0.06)이 다이얼에서 0.02 떨어지게 줄이고, 축 끝 유격은 다이얼이 막는다.
     ...arborJewels(
       {
         hebTransferPinion: P.transferPinion, hebDayWheel: P.dayWheel, hebDateStar: P.dateStar,
         hebMonthStar: P.monthStar, hebGoldenStar: P.goldenStar, hebYearCounter: P.yearCounter,
       },
-      S.s0 - HEB_THICKNESS, S.s4 + HEB_THICKNESS,
-    ),
-    // 프로그램 휠(대형 링)은 s4 하나뿐이라 위아래 슬라이스 경계에 걸쳐 놓는다.
-    ...arborJewels({ hebProgramWheel: P.programWheel }, S.s4 + HEB_THICKNESS, S.s3 - HEB_THICKNESS),
-    // 점퍼 4세트(날짜·월·골든넘버·프로그램) + 월 길이 레버 + 욤키푸르 레버 피벗 고정 나사.
+      S.s0 - HEB_THICKNESS, HEB_DIAL_PIVOT_Z,
+    ).map((s) => ({ ...s, top: false as const })),
+    // 프로그램 휠(대형 링)은 s4 하나뿐이라 위아래 슬라이스 경계에 걸쳐 놓는다. 다이얼 쪽은 위와 같이 피벗만.
+    ...arborJewels({ hebProgramWheel: P.programWheel }, HEB_DIAL_PIVOT_Z, S.s3 - HEB_THICKNESS)
+      .map((s) => ({ ...s, top: false as const })),
+    // 점퍼 3세트(날짜·월·골든넘버) + 욤키푸르 레버 피벗 고정 나사.
     ...pivotScrews(
       parts,
-      ['hebDateJumper', 'hebMonthJumper', 'hebGoldenJumper', 'hebProgramJumper',
-        'hebMonthLengthLever', 'hebYomKippurLever'],
+      ['hebDateJumper', 'hebMonthJumper', 'hebGoldenJumper', 'hebYomKippurLever'],
       HEB_THICKNESS / 2,
     ),
+    // s4의 프로그램 점퍼·월 길이 레버는 나사 머리(0.24)가 다이얼 밑면에 닿아 앞 플레이트 바깥 면에 세운 스터드에 건다.
+    ...(['hebProgramJumper', 'hebMonthLengthLever'] as const).map((owner): HardwareSpec => {
+      const p = owner === 'hebProgramJumper' ? P.programJumper : P.lengthLever;
+      return {
+        kind: 'stud', owner, x: p.x, y: p.y, z: FRONT_PLATE_FACE_Z, r: SCREW_SIZES.pivot.shankRadius,
+        height: HEB_DIAL_PIVOT_Z + 0.03 - FRONT_PLATE_FACE_Z,
+      };
+    }),
   ];
 
   return {

@@ -589,7 +589,8 @@ describe('무브먼트의 하드웨어 배치', () => {
     const screws = hardware.items.filter((i) => i.screwSize === 'plate' || i.screwSize === 'bridge');
     // 플레이트 16 + 브릿지 22 + 고정 크라운 휠을 투르비용 코크에 매다는 브릿지 나사 2
     // Q8b: 센터 휠 브릿지 2·알람 브릿지 2·투르비용 뒤 코크 2가 더해져 브릿지 나사가 16 → 22다.
-    expect(screws.length).toBe(16 + 22 + 2);
+    // Q8c: 천문 브릿지 나사 5가 더해져 22 → 27이다.
+    expect(screws.length).toBe(16 + 27 + 2);
     for (const item of screws) {
       const dims = SCREW_SIZES[item.screwSize!];
       const axis = instanceAxis(item);
@@ -634,7 +635,9 @@ describe('무브먼트의 하드웨어 배치', () => {
     // + 타격 브릿지 1 + 알람 브릿지 1 + 크로노그래프 브릿지 3 + 뒤 플레이트 3(크로노 구동 휠·전달 휠 A·C 아래 끝)
     // Q8b: 고잉 트레인을 다시 놓으며 받침 없이 떠 있던 끝(센터·3번·4번 위, 케이지 뒤, 알람 배럴, 크로노 전달 축)에
     // 브릿지·코크·플레이트 자리를 줘 15 → 24다.
-    expect(seated.length).toBe(24);
+    // Q8c·Q8d: 천문 축 11개를 뒤 플레이트(위 끝 10)·천문 브릿지(아래 끝 11)·앞 플레이트(문 전달 아버 위 끝 1)에 걸고,
+    // 크로노 축 8개(센터·클러치·구동·시 스타·분 스타·주 랙·스플릿 랙·전달 휠 D)의 아래 끝을 뒤 플레이트 자리에 앉혀 24 → 54다.
+    expect(seated.length).toBe(54);
     for (const item of seated) {
       const c = instancePosition(item);
       const r = item.diameter / 2;

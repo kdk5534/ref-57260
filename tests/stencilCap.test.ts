@@ -100,11 +100,11 @@ describe('collectStencilCapTargets', () => {
     const batched = (mat: THREE.Material, kinds: string[]): number => movement.hardware.batches
       .filter((b) => b.mesh.material === mat && kinds.includes(b.kind))
       .reduce((sum, b) => sum + b.mesh.count, 0);
-    // 재질과 종류는 일대일이 아니다: 밸런스 타이밍 나사는 금이고, 케이지 필러는 아버와 같은 강재다.
+    // 재질과 종류는 일대일이 아니다: 밸런스 타이밍 나사는 금이고, 케이지 필러와 레버 피벗 스터드(Q8c·Q8d)는 아버와 같은 강재다.
     expect(instancesIn(mats.polishedSteel)).toBe(batched(mats.polishedSteel, ['screw']));
     expect(instancesIn(mats.ruby)).toBe(countOf('jewel'));
     expect(instancesIn(mats.polishedGold)).toBe(countOf('chaton') + batched(mats.polishedGold, ['screw']));
-    expect(instancesIn(mats.pinion)).toBe(countOf('arbor') + countOf('pillar'));
+    expect(instancesIn(mats.pinion)).toBe(countOf('arbor') + countOf('pillar') + countOf('stud'));
     expect(batched(mats.polishedSteel, ['screw']) + batched(mats.polishedGold, ['screw'])).toBe(countOf('screw'));
     expect(countOf('screw')).toBeGreaterThan(0);
     expect(countOf('jewel')).toBeGreaterThan(0);

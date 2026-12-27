@@ -6,8 +6,10 @@ import {
   createFlatPartGeometry, arcLineTo, camGeometry, defaultChamfer, PIVOT_EYE_RADIUS, PIVOT_HOLE_RADIUS,
 } from '../../geometry/flatPart';
 import { ARBOR_FIT_CLEARANCE } from '../../geometry/hardware';
+import { bridgeFaceOffset } from '../../geometry/parts';
+import { jewelSeatZ } from '../hardware';
 import {
-  MechanismGraph, SourceNode, GearNode, CamFollowerNode, meshedAngle, rational,
+  MechanismGraph, SourceNode, GearNode, CamFollowerNode, meshedAngle, rational, followerEnvelopeProfile,
   type CamProfile, type FollowerGeometry,
 } from '../graph';
 import type { PartEntry } from '../assembly';
@@ -129,16 +131,30 @@ export function moonTrainPeriodDays(): number {
 // ────────────────────────────────────────────────────────────────────────────
 
 /**
- * 뒷면 천문 층 z 슬라이스(mm). 뒤 플레이트 아랫면 −14.8과 뒤 다이얼 윗면 −16.65 사이의
- * 다이얼 쪽 층이다(앞면 모션 웍스 층 15.0~16.65의 뒷면 대칭 위치). P5 크로노 층(−11.65~−13.05)과
- * 겹치지 않고, 이 띠에는 기존 부품이 하나도 없다.
+ * 뒷면 천문 층 z 슬라이스(mm). 뒤 플레이트 바깥 면 −14.8과 천문 브릿지 윗면 −15.55 사이의 5장이다(Q8c).
+ * 축마다 위 보석은 뒤 플레이트 바깥 면에, 아래 보석은 천문 브릿지 바깥(다이얼 쪽) 면에 박힌다.
+ * 슬라이스 0 윗면(−14.90)은 뒤 플레이트 보석 돌출(−14.88) 밑, 슬라이스 4 밑면(−15.52)은 브릿지 윗면 위다.
  */
 export const ASTRO_SLICE_Z: readonly number[] =
-  Array.from({ length: 12 }, (_, i) => -15.0 - 0.13 * i);
+  Array.from({ length: 5 }, (_, i) => -14.95 - 0.13 * i);
 /** 천문 층 부품 두께(mm). */
 export const ASTRO_THICKNESS = 0.1;
-/** 천문 층 아버(슬라이스 띠 전체를 꿰는 축)에 끼우는 휠·피니언·캠의 보어 반지름. */
-export const ASTRO_ARBOR_BORE = arborBore({ span: ASTRO_SLICE_Z[0] - ASTRO_SLICE_Z[11] + ASTRO_THICKNESS });
+/** 뒤 플레이트 바깥 면(천문 층 쪽) z. */
+const BACK_PLATE_OUTER_Z = -14.8;
+/** 천문 브릿지 두께와 중심 z(assembly.ts의 브릿지 정의가 쓴다). 윗면이 슬라이스 4 밑면에서 0.03 떨어진 −15.55다. */
+export const ASTRO_BRIDGE_THICKNESS = 0.5;
+export const ASTRO_BRIDGE_Z = -15.55 - bridgeFaceOffset(ASTRO_BRIDGE_THICKNESS);
+/** 천문 브릿지 바깥(다이얼 쪽) 면 z. */
+const ASTRO_BRIDGE_FACE_Z = ASTRO_BRIDGE_Z - bridgeFaceOffset(ASTRO_BRIDGE_THICKNESS);
+/** 천문 축 보석 반지름(mm). 위 보석 돌출(0.08)이 슬라이스 0 윗면 밑으로 내려오지 않는 크기다. */
+export const ASTRO_JEWEL_RADIUS = 0.8;
+/** 천문 축 위·아래 보석 중심 z. 뒤 플레이트와 천문 브릿지의 보석 자리(jewelSeatZ)다. */
+export const ASTRO_TOP_JEWEL_Z = jewelSeatZ(BACK_PLATE_OUTER_Z, -1, ASTRO_JEWEL_RADIUS);
+export const ASTRO_BOTTOM_JEWEL_Z = jewelSeatZ(ASTRO_BRIDGE_FACE_Z, -1, ASTRO_JEWEL_RADIUS);
+/** 천문 층 아버(뒤 플레이트 보석 ~ 천문 브릿지 보석)에 끼우는 휠·피니언·캠의 보어 반지름. */
+export const ASTRO_ARBOR_BORE = arborBore({
+  r: ASTRO_JEWEL_RADIUS, span: ASTRO_TOP_JEWEL_Z - ASTRO_BOTTOM_JEWEL_Z,
+});
 
 function v2(x: number, y: number): THREE.Vector2 {
   return new THREE.Vector2(x, y);
@@ -163,10 +179,19 @@ function circleIntersection(
 
 /** 천문 층 공통 모듈(mm). 축간거리는 전부 (z1+z2)×모듈/2로 유도한다. */
 export const ASTRO_MODULE = 0.2;
+/**
+ * 센터 피니언(15) → 24시간 감속 휠(90) 단 모듈(mm). 감속 휠 이끝(6.9)이 평균태양일 축 아버를 덮지 않게 줄였다(Q8c).
+ */
+export const ASTRO_CENTER_MODULE = 0.15;
+/**
+ * 항성일 축 60날 → 항성분 중간 휠 15날 단 모듈(mm). 축간거리를 10.1로 벌려 82날 항성일 휠과 90날 항성분 휠이
+ * 서로의 아버를 덮지 않게 했다(Q8c).
+ */
+export const ASTRO_SIDMIN_MODULE = 0.27;
 /** 문페이즈 감속단 모듈(mm). 큰 휠이 무브먼트 반지름 36을 넘지 않게 낮췄다. */
 export const MOON_RED_MODULE = 0.13;
-/** 문 전달단 모듈(mm). */
-export const MOON_TRANSFER_MODULE = 0.15;
+/** 문 전달단 모듈(mm). 축간거리 8.8로 123날 감속 휠 이끝(8.1)이 문 전달 아버를 덮지 않는다(Q8c, 0.15에서 키움). */
+export const MOON_TRANSFER_MODULE = 0.22;
 /** 캘린더 층 문 링 평면 모듈(mm). */
 export const MOON_RING_MODULE = 0.25;
 
@@ -176,18 +201,23 @@ function cd(z1: number, z2: number, m: number): number {
 
 const T = ASTRO_TEETH;
 
+// 방위각(도)은 Q8c 재배치값이다: 어느 휠도 다른 축의 아버(몸통 + 0.11)를 덮지 않고, 보석이 뒤 플레이트 창에 걸리지 않으며,
+// 슬라이스 5장에 다 들어가는 배치를 탐색해 골랐다(context-notes.md Q8c·Q8d 절).
 const P_CENTER = v2(0, 0);
-const P_DAYRED = step(P_CENTER, 135, cd(T.centerPinion, T.dayRed1Wheel, ASTRO_MODULE));
-const P_SOLARDAY = step(P_DAYRED, 180, cd(T.dayRed1Pinion, T.solarDayWheel, ASTRO_MODULE));
-const P_SIDWHEEL1 = step(P_SOLARDAY, 80, cd(T.sidPinion1, T.sidWheel1, ASTRO_MODULE));
-const P_SIDDAY = step(P_SIDWHEEL1, -10, cd(T.sidPinion2, T.siderealDayWheel, ASTRO_MODULE));
-const P_SIDMIN1 = step(P_SIDDAY, 60, cd(T.sidMinPinion1, T.sidMinWheel1, ASTRO_MODULE));
-const P_SIDHOUR = step(P_SIDMIN1, 20, cd(T.sidMinPinion2, T.siderealHourWheel, ASTRO_MODULE));
-const P_ANN1 = step(P_SOLARDAY, 20, cd(T.annPinion1, T.annWheel1, ASTRO_MODULE));
-const P_ANN2 = step(P_ANN1, -20, cd(T.annPinion2, T.annWheel2, ASTRO_MODULE));
-const P_ANNUAL = step(P_ANN2, -30, cd(T.annPinion3, T.annualWheel, ASTRO_MODULE));
+const P_DAYRED = step(P_CENTER, 135, cd(T.centerPinion, T.dayRed1Wheel, ASTRO_CENTER_MODULE));
+const P_SOLARDAY = step(P_DAYRED, 175, cd(T.dayRed1Pinion, T.solarDayWheel, ASTRO_MODULE));
+const P_SIDWHEEL1 = step(P_SOLARDAY, -65, cd(T.sidPinion1, T.sidWheel1, ASTRO_MODULE));
+const P_SIDDAY = step(P_SIDWHEEL1, 15, cd(T.sidPinion2, T.siderealDayWheel, ASTRO_MODULE));
+const P_SIDMIN1 = step(P_SIDDAY, -10, cd(T.sidMinPinion1, T.sidMinWheel1, ASTRO_SIDMIN_MODULE));
+const P_SIDHOUR = step(P_SIDMIN1, 100, cd(T.sidMinPinion2, T.siderealHourWheel, ASTRO_MODULE));
+const P_ANN1 = step(P_SOLARDAY, 105, cd(T.annPinion1, T.annWheel1, ASTRO_MODULE));
+const P_ANN2 = step(P_ANN1, 5, cd(T.annPinion2, T.annWheel2, ASTRO_MODULE));
+const P_ANNUAL = step(P_ANN2, 15, cd(T.annPinion3, T.annualWheel, ASTRO_MODULE));
 
-/** 문페이즈 전달 아버 위치. 반지름 27은 공(최내 28.06)·배럴·브릿지를 모두 피하는 수직 통로다. */
+/**
+ * 문페이즈 전달 아버 위치. 반지름 27은 공(최내 28.06)·배럴·브릿지를 모두 피하는 수직 통로다.
+ * 아버는 천문 브릿지 보석에서 뒤 플레이트 구멍을 지나 앞 플레이트 안쪽 면 보석까지 한 줄이다.
+ */
 const P_MOON_ARBOR = v2(-27, 0);
 const P_MOONRED = circleIntersection(
   P_SOLARDAY, cd(T.moonPinion1, T.moonRedWheel, MOON_RED_MODULE),
@@ -207,6 +237,12 @@ const P_MOON_IDLER = circleIntersection(
   P_MOON_ARBOR, MOON_TOP_CD, MOON_DISC_CENTER, MOON_RING_CD, 1,
 );
 
+/** 일출·일몰 캠과 팔로워가 놓이는 슬라이스(시간방정식 키드니 캠은 equation.ts의 4). */
+const SUNRISE_SLICE = 2;
+const SUNSET_SLICE = 0;
+/** 천문 브릿지 PartEntry id(assembly.ts가 이 id로 브릿지를 만든다). */
+export const ASTRO_BRIDGE_ID = 'astroBridge';
+
 /** 캠 팔로워 공통 기하(mm). 캠 중심에서 13, 팔 8, 롤러 0.6. */
 const FOLLOWER_PIVOT_DISTANCE = 13;
 const FOLLOWER_ARM = 8;
@@ -221,8 +257,11 @@ function followerGeometry(pivotDeg: number): FollowerGeometry {
   };
 }
 
-/** 일출 캠 팔로워(연간 휠 중심 기준 +60도). */
-export const SUNRISE_FOLLOWER = followerGeometry(60);
+/**
+ * 일출 캠 팔로워(연간 휠 중심 기준 −30도). 60도·30도면 랙 뒤 섹터 끝(피벗에서 바깥쪽으로 약 5.6)이 케이스 밴드
+ * 레지(반지름 35.3, |z| 14.85~15.4)를 넘어 Q8c에서 돌렸다. −30도에서 한 해 최대 반지름은 30.41이다.
+ */
+export const SUNRISE_FOLLOWER = followerGeometry(-30);
 /** 일몰 캠 팔로워(−60도). */
 export const SUNSET_FOLLOWER = followerGeometry(-60);
 /** 시간방정식 키드니 캠 팔로워(0도) — equation.ts가 쓴다. */
@@ -245,7 +284,7 @@ export const ASTRO_POS = {
   moonArbor: P_MOON_ARBOR,
   moonIdler: P_MOON_IDLER,
   moonDisc: MOON_DISC_CENTER,
-  sunriseFollower: step(P_ANNUAL, 60, FOLLOWER_PIVOT_DISTANCE),
+  sunriseFollower: step(P_ANNUAL, -30, FOLLOWER_PIVOT_DISTANCE),
   sunsetFollower: step(P_ANNUAL, -60, FOLLOWER_PIVOT_DISTANCE),
   equationFollower: step(P_ANNUAL, 0, FOLLOWER_PIVOT_DISTANCE),
 } as const;
@@ -516,6 +555,33 @@ export function returnSpringGeometry(
   });
 }
 
+/** 오너 도시의 일출·일몰 샘플로 연간 캠 형상을 만든다(외형은 롤러 포락선). */
+function sunCamGeometry(samples: readonly number[], geom: FollowerGeometry): THREE.BufferGeometry {
+  return camGeometry(
+    followerEnvelopeProfile(annualCamProfile(samples, geom.pivotAngle), geom), ASTRO_THICKNESS, ASTRO_ARBOR_BORE, 240,
+  );
+}
+
+/**
+ * 일출·일몰 리턴 스프링 자리(팔로워 기준틀, mm·rad). 기준틀은 캠 기준 반지름(7.0)에서의 팔 방향(+x)이고,
+ * 블레이드는 랙 꼬리 밑(−y)에서 피벗 눈 쪽으로 뻗는다. 어느 도시든 캠 반지름 5.5~8.5 전 범위에서
+ * 랙과 0.02 떨어지고(Q8c 탐색), 일출 팔로워 자리에서도 반지름 35.2 안에 든다.
+ */
+const RETURN_SPRING = { length: 2.6, x: -2.5, y: -1.55, rotation: 0.3 } as const;
+
+function placeReturnSpring(spring: THREE.Object3D, geom: FollowerGeometry, pivot: THREE.Vector2, z: number): void {
+  const d = geom.pivotDistance;
+  const l = geom.armLength;
+  const rho = CAM_BASE_RADIUS + geom.rollerRadius;
+  const ref = geom.pivotAngle + Math.PI + Math.acos((d * d + l * l - rho * rho) / (2 * d * l));
+  const c = Math.cos(ref);
+  const s = Math.sin(ref);
+  spring.position.set(
+    pivot.x + RETURN_SPRING.x * c - RETURN_SPRING.y * s, pivot.y + RETURN_SPRING.x * s + RETURN_SPRING.y * c, z,
+  );
+  spring.rotation.z = ref + RETURN_SPRING.rotation;
+}
+
 /** 피벗 그룹 + 랙 + 루비 롤러. 회전은 그룹의 rotation.z로 준다. */
 export function makeFollower(
   pos: THREE.Vector2, z: number, geom: FollowerGeometry, mats: WatchMaterials,
@@ -608,21 +674,25 @@ export interface AstroWorksHandle {
   hardware: HardwareSpec[];
 }
 
-/** 동축 스택 그룹(휠 + 다른 슬라이스의 피니언 + 잇는 아버). */
+/** 동축 스택 그룹(휠 + 다른 슬라이스의 피니언). 둘을 꿰는 축은 하드웨어 레지스트리의 아버다. */
 function makeStack(
-  pos: THREE.Vector2, zA: number, a: THREE.Mesh, zB: number, b: THREE.Mesh, mat: THREE.Material,
+  pos: THREE.Vector2, zA: number, a: THREE.Mesh, zB: number, b: THREE.Mesh,
 ): THREE.Group {
   const g = new THREE.Group();
   a.position.z = 0;
   b.position.z = zB - zA;
-  const len = Math.abs(zB - zA);
-  const arbor = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, len, 10), mat);
-  arbor.rotation.x = Math.PI / 2;
-  arbor.position.z = (zB - zA) / 2;
-  g.add(a, b, arbor);
+  g.add(a, b);
   g.position.set(pos.x, pos.y, zA);
   return g;
 }
+
+/** 센터 아버 뒤쪽 피벗 끝 z. 트레인 브릿지 보석(중심 −10.448, 반지름 1.4)의 피벗 끝 −10.532 바로 밑이다. */
+const CENTER_PIVOT_END_Z = -10.535;
+/** 천문 전달 아버(센터 아버 뒤쪽 긴 피벗) 반지름. 트레인 브릿지 보석 구멍(0.196)을 지나는 굵기다. */
+const CENTER_EXTENSION_RADIUS = 0.15;
+/** 문 전달 아버의 보석 반지름과 위 보석 중심 z(앞 플레이트 안쪽 면 13.2 자리). */
+const MOON_ARBOR_JEWEL_RADIUS = 1.0;
+const MOON_ARBOR_TOP_Z = jewelSeatZ(13.2, -1, MOON_ARBOR_JEWEL_RADIUS);
 
 /** 천문 기구 부품을 만들어 배치한다. 그래프 배선은 registerAstroWorks가 맡는다. */
 export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWorksHandle {
@@ -641,20 +711,23 @@ export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWor
   };
 
   // ── 센터 아버 연장 + 구동 피니언 ────────────────────────────────────────
-  // 센터 휠 아버의 뒤쪽 피벗(트레인 브릿지 보석, 샤통 뒷면 z −10.8) 바로 밑에서 시작해 천문 층(z −15)까지 내려간다.
-  const arborTop = -10.9;
-  const arborLen = 4.1;
+  // 센터 휠 아버의 뒤쪽 피벗을 가늘게 늘린 막대다. 트레인 브릿지 보석 구멍과 뒤 플레이트 구멍을 지나
+  // 슬라이스 0의 구동 피니언까지 내려오고, 그 밑에서 끝난다(슬라이스 2의 82날 항성일 휠이 이 축 밑을 지난다).
+  const centerArborBottom = Z[0] - th / 2 - 0.015;
+  const centerArborLen = CENTER_PIVOT_END_Z - centerArborBottom;
   const centerArbor = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.5, 0.5, arborLen, 12), mats.pinion,
+    new THREE.CylinderGeometry(CENTER_EXTENSION_RADIUS, CENTER_EXTENSION_RADIUS, centerArborLen, 12), mats.pinion,
   );
   centerArbor.rotation.x = Math.PI / 2;
-  centerArbor.position.set(0, 0, arborTop - arborLen / 2);
+  centerArbor.position.set(0, 0, CENTER_PIVOT_END_Z - centerArborLen / 2);
   group.add(centerArbor);
   add('astroCenterArbor', centerArbor, '천문 전달 아버',
-    '센터 휠 아버의 뒤쪽 피벗을 트레인 브릿지 너머로 늘린 전달축이다. 1시간 1회전을 뒷면 천문 층으로 그대로 옮긴다.',
+    '센터 휠 아버의 뒤쪽 피벗을 트레인 브릿지 보석 너머로 가늘게 늘린 전달축이다. 1시간 1회전을 뒷면 천문 층으로 그대로 옮긴다.',
     [0, 0, -22]);
 
-  const centerPinion = makeGear(T.centerPinion, M, th, mats.pinion, { bore });
+  const centerPinion = makeGear(
+    T.centerPinion, ASTRO_CENTER_MODULE, th, mats.pinion, { bore: CENTER_EXTENSION_RADIUS + ARBOR_FIT_CLEARANCE },
+  );
   centerPinion.position.set(0, 0, Z[0]);
   group.add(centerPinion);
   add('astroCenterPinion', centerPinion, '천문 구동 피니언',
@@ -662,16 +735,16 @@ export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWor
     [0, 0, -24]);
 
   // ── 24:1 감속 → 평균태양일 휠 ───────────────────────────────────────────
-  const dayRed1Wheel = makeGear(T.dayRed1Wheel, M, th, mats.wheel, { bore, spokes: 5 });
+  const dayRed1Wheel = makeGear(T.dayRed1Wheel, ASTRO_CENTER_MODULE, th, mats.wheel, { bore, spokes: 5 });
   const dayRed1Pinion = makeGear(T.dayRed1Pinion, M, th, mats.pinion, { bore });
-  const dayRed1 = makeStack(P_DAYRED, Z[0], dayRed1Wheel, Z[1], dayRed1Pinion, mats.pinion);
+  const dayRed1 = makeStack(P_DAYRED, Z[0], dayRed1Wheel, Z[3], dayRed1Pinion);
   group.add(dayRed1);
   add('astroDayReduction', dayRed1, '천문 24시간 감속 휠',
     '90날 휠과 15날 피니언이 한 아버에 물린 감속단이다. 다음 60날 휠과 합쳐 정확히 24:1을 만든다.',
     [-10, 10, -20]);
 
   const solarDayWheel = makeGear(T.solarDayWheel, M, th, mats.wheel, { bore, spokes: 4 });
-  solarDayWheel.position.set(P_SOLARDAY.x, P_SOLARDAY.y, Z[1]);
+  solarDayWheel.position.set(P_SOLARDAY.x, P_SOLARDAY.y, Z[3]);
   group.add(solarDayWheel);
   add('astroSolarDayWheel', solarDayWheel, '평균태양일 휠',
     '평균태양일에 정확히 한 바퀴 도는 60날 휠이다. 항성시·문페이즈·연간 캠 세 계열이 모두 여기서 갈라진다.',
@@ -679,7 +752,7 @@ export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWor
 
   // ── 항성시 트레인 ───────────────────────────────────────────────────────
   const sidPinion1 = makeGear(T.sidPinion1, M, th, mats.wheel, { bore });
-  sidPinion1.position.set(P_SOLARDAY.x, P_SOLARDAY.y, Z[2]);
+  sidPinion1.position.set(P_SOLARDAY.x, P_SOLARDAY.y, Z[4]);
   group.add(sidPinion1);
   add('astroSiderealPinion1', sidPinion1, '항성시 51날 휠',
     '평균태양일 휠과 동축인 51날 휠이다. 이어지는 49/79/82날과 함께 1.002737680의 항성시 비를 만든다(오차 0.02초/일).',
@@ -687,41 +760,41 @@ export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWor
 
   const sidWheel1 = makeGear(T.sidWheel1, M, th, mats.wheel, { bore, spokes: 4 });
   const sidPinion2 = makeGear(T.sidPinion2, M, th, mats.wheel, { bore, spokes: 5 });
-  const sidStack = makeStack(P_SIDWHEEL1, Z[2], sidWheel1, Z[3], sidPinion2, mats.pinion);
+  const sidStack = makeStack(P_SIDWHEEL1, Z[4], sidWheel1, Z[2], sidPinion2);
   group.add(sidStack);
   add('astroSiderealStack', sidStack, '항성시 중간 휠',
     '49날 휠과 79날 휠이 한 아버에 실린 항성시 트레인 중간단이다.', [-18, 20, -20]);
 
   const siderealDayWheel = makeGear(T.siderealDayWheel, M, th, mats.wheel, { bore, spokes: 6 });
-  siderealDayWheel.position.set(P_SIDDAY.x, P_SIDDAY.y, Z[3]);
+  siderealDayWheel.position.set(P_SIDDAY.x, P_SIDDAY.y, Z[2]);
   group.add(siderealDayWheel);
   add('astroSiderealDayWheel', siderealDayWheel, '항성일 휠',
     '1 항성일(23시간 56분 4초)에 한 바퀴 도는 82날 휠이다. 뒷면 별자리 원판과 항성시 시침을 직접 구동한다.',
     [4, 18, -22]);
 
-  const sidMinPinion1 = makeGear(T.sidMinPinion1, M, th, mats.wheel, { bore, spokes: 4 });
+  const sidMinPinion1 = makeGear(T.sidMinPinion1, ASTRO_SIDMIN_MODULE, th, mats.wheel, { bore, spokes: 4 });
   sidMinPinion1.position.set(P_SIDDAY.x, P_SIDDAY.y, Z[4]);
   group.add(sidMinPinion1);
   add('astroSiderealMinutePinion1', sidMinPinion1, '항성분 증속 휠',
     '항성일 휠과 동축인 60날 휠이다. 이어지는 15/90/15날과 함께 24배로 증속해 항성시 분침을 돌린다.',
     [6, 16, -24]);
 
-  const sidMin1Wheel = makeGear(T.sidMinWheel1, M, th, mats.pinion, { bore });
+  const sidMin1Wheel = makeGear(T.sidMinWheel1, ASTRO_SIDMIN_MODULE, th, mats.pinion, { bore });
   const sidMinPinion2 = makeGear(T.sidMinPinion2, M, th, mats.wheel, { bore, spokes: 5 });
-  const sidMin1 = makeStack(P_SIDMIN1, Z[4], sidMin1Wheel, Z[5], sidMinPinion2, mats.pinion);
+  const sidMin1 = makeStack(P_SIDMIN1, Z[4], sidMin1Wheel, Z[1], sidMinPinion2);
   group.add(sidMin1);
   add('astroSiderealMinuteStack', sidMin1, '항성분 중간 휠',
     '15날 휠과 90날 휠이 한 아버에 실린 증속단이다.', [10, 24, -20]);
 
   const siderealHourWheel = makeGear(T.siderealHourWheel, M, th, mats.pinion, { bore });
-  siderealHourWheel.position.set(P_SIDHOUR.x, P_SIDHOUR.y, Z[5]);
+  siderealHourWheel.position.set(P_SIDHOUR.x, P_SIDHOUR.y, Z[1]);
   group.add(siderealHourWheel);
   add('astroSiderealHourWheel', siderealHourWheel, '항성시 휠',
     '1 항성시에 한 바퀴 도는 15날 휠이다. 뒷면 항성시 서브다이얼의 분침을 구동한다.', [20, 28, -22]);
 
   // ── 연간 휠 3단 감속 ────────────────────────────────────────────────────
   const annPinion1 = makeGear(T.annPinion1, M, th, mats.pinion, { bore });
-  annPinion1.position.set(P_SOLARDAY.x, P_SOLARDAY.y, Z[6]);
+  annPinion1.position.set(P_SOLARDAY.x, P_SOLARDAY.y, Z[2]);
   group.add(annPinion1);
   add('astroAnnualPinion1', annPinion1, '연간 감속 피니언 1',
     '평균태양일 휠과 동축인 12날 피니언이다. 89/97/99날로 이어지는 3단 감속의 첫 마디다.',
@@ -729,20 +802,20 @@ export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWor
 
   const annWheel1 = makeGear(T.annWheel1, M, th, mats.wheel, { bore, spokes: 6 });
   const annPinion2 = makeGear(T.annPinion2, M, th, mats.pinion, { bore });
-  const annual1 = makeStack(P_ANN1, Z[6], annWheel1, Z[7], annPinion2, mats.pinion);
+  const annual1 = makeStack(P_ANN1, Z[2], annWheel1, Z[1], annPinion2);
   group.add(annual1);
   add('astroAnnualStack1', annual1, '연간 감속 휠 1',
     '89날 휠과 13날 피니언이 한 아버에 실린 감속단이다.', [-8, 14, -22]);
 
   const annWheel2 = makeGear(T.annWheel2, M, th, mats.wheel, { bore, spokes: 6 });
   const annPinion3 = makeGear(T.annPinion3, M, th, mats.pinion, { bore });
-  const annual2 = makeStack(P_ANN2, Z[7], annWheel2, Z[8], annPinion3, mats.pinion);
+  const annual2 = makeStack(P_ANN2, Z[1], annWheel2, Z[3], annPinion3);
   group.add(annual2);
   add('astroAnnualStack2', annual2, '연간 감속 휠 2',
     '97날 휠과 15날 피니언이 한 아버에 실린 감속단이다.', [6, 10, -22]);
 
   const annualWheel = makeGear(T.annualWheel, M, th, mats.wheel, { bore, spokes: 6 });
-  annualWheel.position.set(P_ANNUAL.x, P_ANNUAL.y, Z[8]);
+  annualWheel.position.set(P_ANNUAL.x, P_ANNUAL.y, Z[3]);
   group.add(annualWheel);
   add('astroAnnualWheel', annualWheel, '연간 휠',
     '회귀년 365.2422일에 정확히 한 바퀴 도는 99날 휠이다. 일출·일몰 캠과 시간방정식 키드니 캠이 이 아버에 얹힌다.',
@@ -750,50 +823,42 @@ export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWor
 
   // ── 연간 캠 2개(일출/일몰) + 랙 팔로워 ──────────────────────────────────
   const camData = bakeSunCams(city);
-  const sunriseCam = new THREE.Mesh(
-    camGeometry(annualCamProfile(camData.sunrise.samples, SUNRISE_FOLLOWER.pivotAngle), th, bore, 240),
-    mats.polishedSteel,
-  );
-  sunriseCam.position.set(P_ANNUAL.x, P_ANNUAL.y, Z[4]);
+  const sunriseCam = new THREE.Mesh(sunCamGeometry(camData.sunrise.samples, SUNRISE_FOLLOWER), mats.polishedSteel);
+  sunriseCam.position.set(P_ANNUAL.x, P_ANNUAL.y, Z[SUNRISE_SLICE]);
   group.add(sunriseCam);
   add('astroSunriseCam', sunriseCam, '일출 연간 캠',
     '오너 도시 위경도로 1년치 일출 시각을 깎아 넣은 연간 캠이다. 도시를 바꾸면 실물처럼 캠을 새로 깎아 끼운다.',
     [16, 12, -26]);
 
-  const sunriseFollower = makeFollower(ASTRO_POS.sunriseFollower, Z[4], SUNRISE_FOLLOWER, mats);
+  const sunriseFollower = makeFollower(ASTRO_POS.sunriseFollower, Z[SUNRISE_SLICE], SUNRISE_FOLLOWER, mats);
   group.add(sunriseFollower);
   add('astroSunriseFollower', sunriseFollower, '일출 랙 팔로워',
     '루비 롤러로 일출 캠 깊이를 읽어 뒷면 일출 바늘을 돌리는 랙이다.', [24, 16, -26]);
-  const sunriseSpring = new THREE.Mesh(returnSpringGeometry(4.0, 0.5, th), mats.springSteel);
-  sunriseSpring.position.set(ASTRO_POS.sunriseFollower.x + 1.6, ASTRO_POS.sunriseFollower.y + 1.4, Z[4]);
-  sunriseSpring.rotation.z = -1.2;
+  const sunriseSpring = new THREE.Mesh(returnSpringGeometry(RETURN_SPRING.length, 0.5, th), mats.springSteel);
+  placeReturnSpring(sunriseSpring, SUNRISE_FOLLOWER, ASTRO_POS.sunriseFollower, Z[SUNRISE_SLICE]);
   group.add(sunriseSpring);
   add('astroSunriseSpring', sunriseSpring, '일출 랙 리턴 스프링',
     '일출 랙 롤러를 캠 면에 눌러 붙이는 판스프링이다.', [26, 18, -26]);
 
-  const sunsetCam = new THREE.Mesh(
-    camGeometry(annualCamProfile(camData.sunset.samples, SUNSET_FOLLOWER.pivotAngle), th, bore, 240),
-    mats.polishedSteel,
-  );
-  sunsetCam.position.set(P_ANNUAL.x, P_ANNUAL.y, Z[5]);
+  const sunsetCam = new THREE.Mesh(sunCamGeometry(camData.sunset.samples, SUNSET_FOLLOWER), mats.polishedSteel);
+  sunsetCam.position.set(P_ANNUAL.x, P_ANNUAL.y, Z[SUNSET_SLICE]);
   group.add(sunsetCam);
   add('astroSunsetCam', sunsetCam, '일몰 연간 캠',
     '오너 도시 기준 1년치 일몰 시각을 깎아 넣은 연간 캠이다.', [16, -10, -26]);
 
-  const sunsetFollower = makeFollower(ASTRO_POS.sunsetFollower, Z[5], SUNSET_FOLLOWER, mats);
+  const sunsetFollower = makeFollower(ASTRO_POS.sunsetFollower, Z[SUNSET_SLICE], SUNSET_FOLLOWER, mats);
   group.add(sunsetFollower);
   add('astroSunsetFollower', sunsetFollower, '일몰 랙 팔로워',
     '일몰 캠 깊이를 읽어 뒷면 일몰 바늘을 돌리는 랙이다.', [24, -14, -26]);
-  const sunsetSpring = new THREE.Mesh(returnSpringGeometry(4.0, 0.5, th), mats.springSteel);
-  sunsetSpring.position.set(ASTRO_POS.sunsetFollower.x + 1.6, ASTRO_POS.sunsetFollower.y - 1.4, Z[5]);
-  sunsetSpring.rotation.z = 1.2;
+  const sunsetSpring = new THREE.Mesh(returnSpringGeometry(RETURN_SPRING.length, 0.5, th), mats.springSteel);
+  placeReturnSpring(sunsetSpring, SUNSET_FOLLOWER, ASTRO_POS.sunsetFollower, Z[SUNSET_SLICE]);
   group.add(sunsetSpring);
   add('astroSunsetSpring', sunsetSpring, '일몰 랙 리턴 스프링',
     '일몰 랙 롤러를 캠 면에 눌러 붙이는 판스프링이다.', [26, -16, -26]);
 
   // ── 문페이즈 정밀 트레인 ────────────────────────────────────────────────
   const moonPinion1 = makeGear(T.moonPinion1, MOON_RED_MODULE, th, mats.pinion, { bore });
-  moonPinion1.position.set(P_SOLARDAY.x, P_SOLARDAY.y, Z[9]);
+  moonPinion1.position.set(P_SOLARDAY.x, P_SOLARDAY.y, Z[1]);
   group.add(moonPinion1);
   add('astroMoonPinion1', moonPinion1, '문페이즈 구동 피니언',
     '평균태양일 휠과 동축인 14날 피니언이다. 여기서 문 디스크까지 4단으로 59.0611562일 1회전을 만든다.',
@@ -801,29 +866,22 @@ export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWor
 
   const moonRedWheelMesh = makeGear(T.moonRedWheel, MOON_RED_MODULE, th, mats.wheel, { bore, spokes: 6 });
   const moonPinion2 = makeGear(T.moonPinion2, MOON_TRANSFER_MODULE, th, mats.pinion, { bore });
-  const moonRedWheel = makeStack(P_MOONRED, Z[9], moonRedWheelMesh, Z[10], moonPinion2, mats.pinion);
+  const moonRedWheel = makeStack(P_MOONRED, Z[1], moonRedWheelMesh, Z[0], moonPinion2);
   group.add(moonRedWheel);
   add('astroMoonReductionWheel', moonRedWheel, '문페이즈 감속 휠',
     '123날 휠과 13날 피니언이 한 아버에 실린 문페이즈 감속단이다.', [-26, 2, -24]);
 
-  // 문 전달 아버: 천문 층 → 캘린더 층 문 링 평면까지 올라가는 긴 축.
-  const MOON_ARBOR_RADIUS = 0.4;
+  // 문 전달 아버: 천문 층 67날 휠과 캘린더 층 문 링 평면의 46날 피니언을 한 축(레지스트리 아버)에 싣는다.
+  const moonArborBore = arborBore({ r: MOON_ARBOR_JEWEL_RADIUS });
   const moonTransferArbor = new THREE.Group();
   const moonTransferWheel = makeGear(
-    T.moonTransferWheel, MOON_TRANSFER_MODULE, th, mats.wheel, { bore: MOON_ARBOR_RADIUS + ARBOR_FIT_CLEARANCE, spokes: 4 },
+    T.moonTransferWheel, MOON_TRANSFER_MODULE, th, mats.wheel, { bore: moonArborBore, spokes: 4 },
   );
   moonTransferArbor.add(moonTransferWheel);
-  const moonArborLen = MOON_RING_Z - Z[10];
-  const moonArborRod = new THREE.Mesh(
-    new THREE.CylinderGeometry(MOON_ARBOR_RADIUS, MOON_ARBOR_RADIUS, moonArborLen, 12), mats.pinion,
-  );
-  moonArborRod.rotation.x = Math.PI / 2;
-  moonArborRod.position.z = moonArborLen / 2;
-  moonTransferArbor.add(moonArborRod);
-  const moonTopPinion = makeGear(T.moonTopPinion, MOON_RING_MODULE, MOON_RING_THICKNESS, mats.wheel, { bore: MOON_ARBOR_RADIUS + ARBOR_FIT_CLEARANCE });
-  moonTopPinion.position.z = moonArborLen;
+  const moonTopPinion = makeGear(T.moonTopPinion, MOON_RING_MODULE, MOON_RING_THICKNESS, mats.wheel, { bore: moonArborBore });
+  moonTopPinion.position.z = MOON_RING_Z - Z[0];
   moonTransferArbor.add(moonTopPinion);
-  moonTransferArbor.position.set(P_MOON_ARBOR.x, P_MOON_ARBOR.y, Z[10]);
+  moonTransferArbor.position.set(P_MOON_ARBOR.x, P_MOON_ARBOR.y, Z[0]);
   group.add(moonTransferArbor);
   add('astroMoonTransferArbor', moonTransferArbor, '문페이즈 전달 아버',
     '뒷면 천문 층에서 앞면 캘린더 층까지 28mm를 관통해 올라가는 전달축이다. 반지름 27 자리는 차임 공(최내 28.1)·배럴·브릿지를 모두 피하는 유일한 수직 통로다.',
@@ -844,29 +902,31 @@ export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWor
     '문 디스크 아버에 끼운 60날 살 휠이다. 아이들러에서 받은 회전을 아버를 통해 다이얼 밑 문페이즈 디스크로 올린다.',
     [0, 14, 26]);
 
-  const bandTop = ASTRO_SLICE_Z[0] + ASTRO_THICKNESS / 2;
-  const bandBottom = ASTRO_SLICE_Z[11] - ASTRO_THICKNESS / 2;
   const hardware: HardwareSpec[] = [
-    // 천문 층 회전 아버 11개(항성시 트레인 7 + 연간 휠 트레인 3 + 문페이즈 감속 1)와 상하 보석.
+    // 천문 층 회전 아버 10개(24시간 감속·평균태양일·항성시 4·연간 4·문페이즈 감속).
+    // 위 보석은 뒤 플레이트 바깥 면, 아래 보석은 천문 브릿지 바깥 면에 박힌다.
     ...arborJewels(
       {
-        astroCenterPinion: P_CENTER, astroDayReduction: P_DAYRED, astroSolarDayWheel: P_SOLARDAY,
+        astroDayReduction: P_DAYRED, astroSolarDayWheel: P_SOLARDAY,
         astroSiderealStack: P_SIDWHEEL1, astroSiderealDayWheel: P_SIDDAY,
         astroSiderealMinuteStack: P_SIDMIN1, astroSiderealHourWheel: P_SIDHOUR,
         astroAnnualStack1: P_ANN1, astroAnnualStack2: P_ANN2, astroAnnualWheel: P_ANNUAL,
         astroMoonReductionWheel: P_MOONRED,
       },
-      bandTop, bandBottom,
-    ),
-    // 문 전달 아버는 자체 축 막대가 앞면 층까지 올라가므로 천문 층 쪽 보석 2개만 놓는다.
-    { kind: 'jewel', owner: 'astroMoonTransferArbor', x: P_MOON_ARBOR.x, y: P_MOON_ARBOR.y, z: bandTop, r: 1.0 },
-    { kind: 'jewel', owner: 'astroMoonTransferArbor', x: P_MOON_ARBOR.x, y: P_MOON_ARBOR.y, z: bandBottom, r: 1.0, back: true },
+      ASTRO_TOP_JEWEL_Z, ASTRO_BOTTOM_JEWEL_Z, { r: ASTRO_JEWEL_RADIUS },
+    ).map((s) => ({ ...s, top: { mount: 'backPlate' }, bottom: { mount: ASTRO_BRIDGE_ID } })),
+    // 문 전달 아버: 천문 브릿지 보석에서 뒤 플레이트 구멍을 지나 앞 플레이트 안쪽 면 보석까지.
+    {
+      kind: 'arbor', owner: 'astroMoonTransferArbor', x: P_MOON_ARBOR.x, y: P_MOON_ARBOR.y,
+      zTop: MOON_ARBOR_TOP_Z, zBottom: jewelSeatZ(ASTRO_BRIDGE_FACE_Z, -1, MOON_ARBOR_JEWEL_RADIUS),
+      r: MOON_ARBOR_JEWEL_RADIUS, top: { mount: 'frontPlate' }, bottom: { mount: ASTRO_BRIDGE_ID },
+    },
     // 아이들러와 문 링은 앞면 캘린더 층의 문 링 평면에서 돈다.
     ...arborJewels({ astroMoonIdler: P_MOON_IDLER }, MOON_RING_Z + 0.3, MOON_RING_Z - 0.3),
     ...arborJewels(
       { astroMoonRing: MOON_DISC_CENTER }, MOON_RING_Z + MOON_RING_THICKNESS, MOON_RING_Z - MOON_RING_THICKNESS,
     ),
-    // 일출·일몰 팔로워 피벗 고정 나사(시간방정식 팔로워는 equation.ts가 담당). 뒷면 층이라 뒤(−Z)에서 조인다.
+    // 일출·일몰 팔로워 피벗 고정 나사(시간방정식 팔로워는 equation.ts가 담당). 머리는 다이얼 쪽, 생크는 뒤 플레이트에 박힌다.
     ...pivotScrews(parts, ['astroSunriseFollower', 'astroSunsetFollower'], ASTRO_THICKNESS / 2, true),
   ];
 
@@ -1106,16 +1166,11 @@ export function setAstroOwnerCity(
   const camData = bakeSunCams(city);
   handle.camData = camData;
   handle.city = city;
-  const th = ASTRO_THICKNESS;
 
   handle.sunriseCam.geometry.dispose();
-  handle.sunriseCam.geometry = camGeometry(
-    annualCamProfile(camData.sunrise.samples, SUNRISE_FOLLOWER.pivotAngle), th, ASTRO_ARBOR_BORE, 240,
-  );
+  handle.sunriseCam.geometry = sunCamGeometry(camData.sunrise.samples, SUNRISE_FOLLOWER);
   handle.sunsetCam.geometry.dispose();
-  handle.sunsetCam.geometry = camGeometry(
-    annualCamProfile(camData.sunset.samples, SUNSET_FOLLOWER.pivotAngle), th, ASTRO_ARBOR_BORE, 240,
-  );
+  handle.sunsetCam.geometry = sunCamGeometry(camData.sunset.samples, SUNSET_FOLLOWER);
 
   graph.replace(makeSunFollowerNode(
     ASTRO_IDS.sunriseFollower, ASTRO_IDS.sunriseCam, camData.sunrise,

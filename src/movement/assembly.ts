@@ -10,13 +10,16 @@ import {
 } from '../geometry/tourbillon';
 import {
   createBridgeGeometry, bridgeFaceOffset, createMainPlateGeometry,
-  createHammer, hammerEyeHalfThickness, createGongs, createColumnWheel, columnWheelSeatFloor,
+  createHammer, hammerEyeHalfThickness, hammerStrikeEdge, createGongs, createColumnWheel, columnWheelSeatFloor,
 } from '../geometry/parts';
+import { CONTACT as HAMMER_CONTACT } from './kinematics';
 import { buildMotionWorks, MotionWorksHandle } from './modules/motionWorks';
 import { buildKeylessWorks, KeylessHandle, ClickSpec } from './modules/keyless';
 import { buildPerpetualCalendar, PerpetualCalendarHandle } from './modules/perpetualCalendar';
 import { buildChronographWorks, ChronographHandle } from './modules/chronograph';
-import { buildAstroWorks, AstroWorksHandle, MOON_DISC_INLAY_RAD } from './modules/astro';
+import {
+  buildAstroWorks, AstroWorksHandle, MOON_DISC_INLAY_RAD, ASTRO_BRIDGE_ID, ASTRO_BRIDGE_Z, ASTRO_BRIDGE_THICKNESS,
+} from './modules/astro';
 import { buildEquationWorks, EquationWorksHandle } from './modules/equation';
 import { buildHebrewCalendar, HebrewCalendarHandle } from './modules/hebrewCalendar';
 import { buildRepeater, RepeaterHandle } from './modules/repeater';
@@ -169,6 +172,16 @@ const ALARM_JEWEL_RADIUS = 1.3;
 const MOVEMENT_R = 36;
 /** 타격 해머의 길이(피벗에서 머리 중심까지, mm). */
 const HAMMER_LENGTH = 9;
+/**
+ * 해머 i(= 공 i를 치는 해머)의 방위(°). 공 블록(−1.1°) 바로 뒤, 크로노 아워 카운터(34°)에 못 미치는 6.5~26°에
+ * 4.875°씩 벌린다. 가장 안쪽·낮은 공 4번의 해머가 블록에 가장 가깝다.
+ */
+const HAMMER_DEG = [26, 21.125, 16.25, 11.375, 6.5] as const;
+/** 타격 각(HAMMER_CONTACT)에서 해머 타격면 끝 모서리가 와이어 메시 꼭대기에 겹치는 깊이(mm). 감사 허용 오차 0.01의 절반이다. */
+const HAMMER_STRIKE_DEPTH = 0.005;
+/** 해머 피벗 스터드 반지름과 해머 눈 옆면과의 틈(mm). 피벗 나사(생크 1.0)가 눈을 꿰고 스터드에 0.26 박힌다. */
+const HAMMER_STUD_RADIUS = 0.45;
+const HAMMER_STUD_GAP = 0.02;
 /** 컬럼 휠의 반지름(래칫 이끝, mm). */
 const COLUMN_WHEEL_RADIUS = 3.5;
 /** 컬럼 휠 아버의 보석 반지름(mm). */
@@ -176,6 +189,8 @@ const COLUMN_JEWEL_RADIUS = 1.1;
 
 /** 브릿지 나사 중심이 브릿지 외곽 변에서 떨어지는 거리(mm). 나사 머리 반지름 0.8 + 여유. */
 const BRIDGE_SCREW_CLEARANCE = 1.25;
+/** 판에서 떨어진 브릿지를 받치는 필러 반지름(mm). 브릿지 나사 생크(0.36)가 속을 지난다. */
+const BRIDGE_STANDOFF_RADIUS = 0.7;
 
 /** 플레이트 둘레 나사가 놓이는 반지름(mm). */
 const PLATE_SCREW_RADIUS = 34;
@@ -313,11 +328,16 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     { x: 0, y: -25, r: 8 },
   ];
   // 투르비용 창은 케이지 축 둘레로 반지름 10 — 뒤 다이얼 개구부(9.1)보다 조금 크고, 뒤 코크의 발(11.9)이 살 위에 앉는다.
+  // 가운데 창(0, 8) r13은 Q8c에서 막았다: 그 자리 바깥 면에 천문 축 위 보석이, 안쪽 면에 크로노 축 아래 보석이 박힌다.
+  // 대신 센터 아버 긴 피벗(반지름 0.15)과 문 전달 아버(몸통 0.42)가 지나는 구멍만 뚫는다.
+  // 오른쪽 위 창은 (24, 13) r7 → (27.5, 13.5) r4.5로 줄였다(Q8d): 크로노 시 카운터 축(18.96, 12.92)의 밑 보석 자리가
+  // 창 안에 떨어졌고, 해머 0번 피벗 스터드(21.5, 9.5)도 이 살 위에 선다.
   const backCutouts = [
-    { x: P_TOURBILLON.x, y: P_TOURBILLON.y, r: 10 }, { x: 0, y: 8, r: 13 },
-    { x: -24, y: 13, r: 7 }, { x: 24, y: 13, r: 7 },
+    { x: P_TOURBILLON.x, y: P_TOURBILLON.y, r: 10 },
+    { x: -24, y: 13, r: 7 }, { x: 27.5, y: 13.5, r: 4.5 },
     { x: -25, y: -8, r: 7 }, { x: 25, y: -8, r: 7 },
     { x: 0, y: 28, r: 6.5 },
+    { x: 0, y: 0, r: 0.3 }, { x: -27, y: 0, r: 0.6 },
   ];
   // 플레이트·브릿지 형상은 자기에게 박힌 하드웨어(보석·샤통·묻힌 나사)의 자리를 파야 하므로,
   // 하드웨어가 풀리는 맨 끝(hardware.build 뒤)에서 만들어 넣는다.
@@ -358,6 +378,8 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     side: 1 | -1;
     /** 고정 나사를 박을 외곽 꼭짓점 번호. 생략하면 꼭짓점 셋마다 하나씩 박는다. */
     screws?: number[];
+    /** 판에서 떨어져 매달리는 브릿지면 나사마다 세우는 필러가 닿는 판 면의 z. 나사 생크가 필러 속을 지나 판에 박힌다. */
+    standoff?: number;
   }
   const bridgeFace = (def: BridgeDef): number => def.z + def.side * bridgeFaceOffset(def.thickness);
   const bridgeDefs: BridgeDef[] = [
@@ -437,6 +459,21 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
         [14.4, -10.4], [19, -8.4], [22.2, -5.4], [26.5, 0.6], [30.2, 1.4], [31.3, -1.6], [28.4, -5.2], [27.9, -10.2],
         [24.6, -11.6], [19.5, -12.9], [14.6, -13.3],
       ],
+    },
+    {
+      id: ASTRO_BRIDGE_ID, nameKo: '천문 브릿지',
+      description: '뒷면 천문 층(슬라이스 5장) 밑을 덮어 천문 축 10개와 문 전달 아버의 다이얼 쪽 피벗을 보석으로 받치는 브릿지다. 위 피벗은 뒤 플레이트에 박혀 있다. 기어가 비는 다섯 자리에 필러를 세워 뒤 플레이트에 나사로 매단다.',
+      // 윗면 −15.55(슬라이스 4 밑면 −15.52 아래), 바깥 면 −16.23 — 뒤 다이얼 밑면(−16.65)까지 보석·나사 머리가 들어간다.
+      // 분해 뷰에서 천문 휠·캠(−20 ~ −28)보다 멀리, 뒤 다이얼(−32)보다 덜 빠져 둘 사이에 선다.
+      z: ASTRO_BRIDGE_Z, thickness: ASTRO_BRIDGE_THICKNESS, explode: [0, 6, -30], side: -1,
+      // 투르비용 개구부(0, −20) r 8.7에서 1 이상, 뒤 코크(y < −18)와 떨어지게 아래 가장자리를 y −9.6에서 꺾는다.
+      // 나사 자리(꼭짓점을 1.25 안으로 물린 점)는 모든 천문 기어 이끝·팔로워에서 1.0 이상, 뒤 플레이트 창에서 0.9 이상 떨어진다.
+      outline: [
+        [-16.5, -11.2], [-6, -9.6], [6, -9.6], [10.5, -11.2], [31.5, -0.5], [31.5, 8.5], [21.5, 25.5], [-12, 30],
+        [-22, 24], [-30.5, 6], [-30.5, -5], [-21, -8.5],
+      ],
+      screws: [0, 3, 4, 6, 7],
+      standoff: -14.8,
     },
   ];
   /** 브릿지 bridgeId의 자유면에 박는 반지름 r짜리 보석의 중심 z. */
@@ -572,6 +609,12 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
         kind: 'screw', owner: def.id, size: 'bridge', x: p.x, y: p.y, z: bridgeFace(def),
         back: def.side < 0, sunk: true,
       });
+      if (def.standoff !== undefined) {
+        hardware.add({
+          kind: 'pillar', owner: def.id, x: p.x, y: p.y,
+          zTop: def.standoff, zBottom: def.z - def.side * bridgeFaceOffset(def.thickness), r: BRIDGE_STANDOFF_RADIUS,
+        });
+      }
     }
   }
 
@@ -639,7 +682,9 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
 
   // ── 5. 캘린더 휠 4개 + 문페이즈 디스크 ────────────────────────────────
   const CAL_Z = 11;
-  const dateWheel = makeGear(56, 1.2, mats.calendarDisc, { bore: 21 });
+  // 날짜 링 모듈 0.82(이끝 23.78): 다이얼 12시 문 디스크 아버(0, 25, 몸통 0.42)가 이 링의 이빨 띠를 지나므로
+  // 이끝을 24.58 안으로 들였다(Q8c, 0.9에서 줄임). 이 이는 아무것과도 물리지 않는다(날짜 스타와 동축 구동).
+  const dateWheel = makeGear(56, 1.2, mats.calendarDisc, { module: 0.82, bore: 21 });
   dateWheel.position.set(0, 0, 12.5);
   const displayBore = arborBore({ r: DISPLAY_JEWEL_RADIUS });
   const dayWheel = makeGear(14, 1.2, mats.wheel, { module: 1.0, spokes: 3, bore: displayBore });
@@ -746,35 +791,51 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   })));
 
   // ── 7. 차임 공 5개 + 해머 5개 ─────────────────────────────────────────
-  // 가장 안쪽 공 4번은 투르비용 창 앞(방위 257°)에서 끝난다 — 끝까지 두르면 뒤 개구부 안을 지난다.
+  // 공 블록 밑면이 뒤 플레이트 안쪽 면에 앉는다. 바깥 공일수록 높은 계단이다(createGongs).
+  // 가장 안쪽 공 4번은 233°(타격 배럴 밑)에서 끝난다 — 끝까지 두르면 투르비용 뒤 개구부(270°) 안을 지난다.
+  const backPlateFace = backPlate.position.z + 1.6 / 2;
   const gongSet = createGongs(5, 33, mats.gong, quality.gongSegments, [0.89, 0.89, 0.89, 0.89, 0.65]);
-  gongSet.group.position.z = -12;
+  gongSet.group.position.z = backPlateFace - gongSet.blockBottom;
   group.add(gongSet.group);
   add('gongs', gongSet.group, '차임 공 5개',
     '무브먼트 둘레를 도는 원형 공 5개다. 웨스트민스터 차임의 5음을 낸다.', [0, 0, -32], 'G');
-  // 공 블록(힐) 고정 나사 2개: 블록 윗면에서 뒤 플레이트 쪽으로 조인다.
+  // 공 블록(힐) 고정 나사 2개: 블록 양끝 귀 윗면에서 블록을 지나 뒤 플레이트에 박힌다.
   hardware.add(...gongSet.blockScrews.map((p): ScrewSpec => (
     { kind: 'screw', owner: 'gongs', size: 'gongBlock', x: p.x, y: p.y, z: p.z + gongSet.group.position.z }
   )));
 
+  // 해머 i가 공 i를 친다(kinematics.strikeHammer). 피벗은 접선 방향(로컬 X) 수평축이고, 팔은 방사 방향으로 뻗어
+  // 안쪽 공들(더 낮다) 위를 지나 머리가 자기 공 와이어 바로 위에 온다. 피벗 높이와 반지름은 타격 각에서 타격면 끝
+  // 모서리가 와이어 꼭대기에 HAMMER_STRIKE_DEPTH만큼 닿도록 정하므로, 쉬는 자리(0)에서는 와이어 위에 떠 있다.
   const hammers: THREE.Group[] = [];
   const hammerRoot = new THREE.Group();
+  const edge = hammerStrikeEdge(HAMMER_LENGTH);
+  const edgeReach = edge.y * Math.cos(HAMMER_CONTACT) - edge.z * Math.sin(HAMMER_CONTACT);
+  const edgeDrop = edge.y * Math.sin(HAMMER_CONTACT) + edge.z * Math.cos(HAMMER_CONTACT);
+  const flank = hammerEyeHalfThickness(HAMMER_LENGTH);
   for (let i = 0; i < 5; i++) {
-    const deg = 18 + i * 9;
-    const a = (deg * Math.PI) / 180;
+    const a = (HAMMER_DEG[i] * Math.PI) / 180;
+    const reach = gongSet.radii[i] - edgeReach;
+    const wireTop = gongSet.group.position.z + gongSet.gongs[i].position.z + gongSet.wireTop;
     const mount = new THREE.Group();
-    mount.position.set(21 * Math.cos(a), 21 * Math.sin(a), -11);
+    mount.position.set(reach * Math.cos(a), reach * Math.sin(a), wireTop - HAMMER_STRIKE_DEPTH - edgeDrop);
     mount.rotation.z = a - Math.PI / 2;
     const hammer = createHammer(HAMMER_LENGTH, mats.polishedSteel);
     mount.add(hammer);
     hammerRoot.add(mount);
     hammers.push(hammer);
-    // 피벗 나사: 해머는 로컬 X축(무브먼트에서는 접선 방향)으로 흔들린다 — 그 축을 따라 눈 옆면에 박는다.
-    const axis = [Math.sin(a), -Math.cos(a), 0] as const;
-    const flank = hammerEyeHalfThickness(HAMMER_LENGTH);
+    // 피벗: 눈의 시계 방향 옆면(로컬 +X) 곁에 스터드가 플레이트에서 서고, 반대 옆면에 머리를 둔 피벗 나사가
+    // 눈을 꿰어 스터드 옆구리에 박힌다.
+    const x = [Math.sin(a), -Math.cos(a)] as const;
+    const { x: px, y: py, z: pz } = mount.position;
     hardware.add({
-      kind: 'screw', owner: 'hammers', size: 'pivot', axis,
-      x: mount.position.x + axis[0] * flank, y: mount.position.y + axis[1] * flank, z: mount.position.z,
+      kind: 'screw', owner: 'hammers', size: 'pivot', axis: [-x[0], -x[1], 0],
+      x: px - x[0] * flank, y: py - x[1] * flank, z: pz,
+    });
+    const stud = flank + HAMMER_STUD_GAP + HAMMER_STUD_RADIUS;
+    hardware.add({
+      kind: 'stud', owner: 'hammers', r: HAMMER_STUD_RADIUS,
+      x: px + x[0] * stud, y: py + x[1] * stud, z: backPlateFace, height: pz + HAMMER_STUD_RADIUS - backPlateFace,
     });
   }
   group.add(hammerRoot);

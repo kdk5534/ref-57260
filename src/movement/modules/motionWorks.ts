@@ -93,8 +93,11 @@ export interface MotionWorksHandle {
   hardware: HardwareSpec[];
 }
 
-/** 모션 웍스 층 z 띠(앞 플레이트 상단 14.8 ~ 앞 다이얼 하단 16.65, P2 노트). */
-const MOTION_WORKS_Z_BAND = { top: 16.6, bottom: 14.85 } as const;
+/**
+ * 모션 웍스 층 z 띠(앞 플레이트 상단 14.8 ~ 앞 다이얼 하단 16.65, P2 노트). top은 다이얼 쪽 피벗 끝 자리다:
+ * 보석 없이 피벗(끝 +0.06)만 두어 다이얼 밑면에서 0.02 떨어지고, 축 끝 유격은 다이얼이 막는다.
+ */
+const MOTION_WORKS_Z_BAND = { top: 16.57, bottom: 14.85 } as const;
 
 function makeGear(
   teeth: number, thickness: number, mat: THREE.Material,
@@ -151,11 +154,11 @@ export function buildMotionWorks(mats: WatchMaterials): MotionWorksHandle {
   add(MOTION_WORKS_IDS.hourWheel, hourWheel, '아워 휠',
     '캐논 피니언 파이프에 동축으로 끼워진 32날 휠이다. 12시간에 한 바퀴 돌며 시침을 구동한다.', [0, -6, 12]);
 
-  // 회전 아버 2개(센터: 캐논 피니언·아워 휠 동축 / 미닛: 미닛 휠·피니언 동축)와 상하 보석.
+  // 회전 아버 2개(센터: 캐논 피니언·아워 휠 동축 / 미닛: 미닛 휠·피니언 동축)와 아래 보석. 다이얼 쪽 끝은 피벗만 둔다.
   const hardware = arborJewels(
     { [MOTION_WORKS_IDS.cannonPinion]: c, [MOTION_WORKS_IDS.minuteWheel]: m },
     MOTION_WORKS_Z_BAND.top, MOTION_WORKS_Z_BAND.bottom,
-  );
+  ).map((s) => ({ ...s, top: false as const }));
 
   return { group, parts, cannonPinion, minuteWheel, minutePinion, hourWheel, hardware };
 }

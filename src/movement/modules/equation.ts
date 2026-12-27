@@ -5,14 +5,14 @@ import { MechanismGraph, CamFollowerNode, GearNode } from '../graph';
 import type { PartEntry } from '../assembly';
 import { camGeometry } from '../../geometry/flatPart';
 import {
-  ASTRO_IDS, ASTRO_POS, ASTRO_SLICE_Z, ASTRO_THICKNESS, ASTRO_TEETH, ASTRO_ARBOR_BORE,
+  ASTRO_IDS, ASTRO_POS, ASTRO_SLICE_Z, ASTRO_THICKNESS, ASTRO_TEETH, ASTRO_ARBOR_BORE, ASTRO_JEWEL_RADIUS,
   EQUATION_FOLLOWER, EQUATION_CAM_SAMPLES, EQUATION_CAM_K, CAM_BASE_RADIUS,
   annualCamProfile, camRadiusFromFollower, makeFollower, returnSpringGeometry,
 } from './astro';
 import { arborJewels, pivotScrews, type HardwareSpec } from './hardware';
 
-/** 키드니 캠과 팔로워가 놓이는 천문 층 슬라이스 인덱스(0-based). */
-export const EQUATION_SLICE = 11;
+/** 키드니 캠과 팔로워가 놓이는 천문 층 슬라이스 인덱스(0-based). 맨 아래 슬라이스로 천문 브릿지 바로 위다(Q8c). */
+export const EQUATION_SLICE = 4;
 
 /** 그래프 노드 id. */
 export const EQUATION_IDS = {
@@ -75,10 +75,10 @@ export function buildEquationWorks(mats: WatchMaterials): EquationWorksHandle {
     [32, 2, -28]);
 
   const hardware: HardwareSpec[] = [
-    // 키드니 캠 축. 연간 휠과 동축이라 천문 층의 연간 휠 아버와 하나로 합쳐지고, 아래 끝 보석만 이 캠 밑에 남는다.
-    ...arborJewels({ equationKidneyCam: ASTRO_POS.annual }, z + th, z - th),
-    // 팔로워·스프링 피벗 나사. 뒷면 층이라 뒤(−Z)에서 조인다.
-    ...pivotScrews(parts, ['equationFollower', 'equationReturnSpring'], th / 2, true),
+    // 키드니 캠 축. 연간 휠과 동축이라 천문 층의 연간 휠 아버(뒤 플레이트 ~ 천문 브릿지)에 합쳐져 보석을 따로 두지 않는다.
+    ...arborJewels({ equationKidneyCam: ASTRO_POS.annual }, z + th, z - th, { r: ASTRO_JEWEL_RADIUS }),
+    // 팔로워·스프링 피벗 나사. 머리는 플레이트 쪽, 생크는 바로 밑 천문 브릿지에 박힌다.
+    ...pivotScrews(parts, ['equationFollower', 'equationReturnSpring'], th / 2),
   ];
 
   return { group, parts, kidneyCam, follower, hardware };

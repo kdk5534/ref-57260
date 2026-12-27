@@ -8,7 +8,7 @@ export { MechanismGraph } from './graph';
 export { SourceNode, type SourceOptions } from './sourceNode';
 export { GearNode, meshedAngle, type GearOptions } from './gearNode';
 export {
-  CamFollowerNode, followerAngle, CAM_LUT_SAMPLES,
+  CamFollowerNode, followerAngle, followerEnvelopeProfile, CAM_LUT_SAMPLES,
   type CamProfile, type FollowerGeometry, type CamFollowerOptions,
 } from './camFollowerNode';
 export { SnailRackNode, type SnailRackOptions } from './snailRackNode';

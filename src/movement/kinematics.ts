@@ -73,8 +73,12 @@ export interface KinematicsInput {
 const STRIKE_DURATION = 0.15;
 /** 백스윙 최대 각(rad). 해머 팔이 공에서 멀어지는 방향. */
 const BACKSWING = 0.3;
-/** 타격 순간 공을 파고드는 각(rad). */
-const CONTACT = -0.12;
+/**
+ * 타격 순간 해머가 공 와이어에 닿는 각(rad). 조립(assembly.ts)이 이 각에서 타격면 끝 모서리가 와이어 꼭대기에
+ * 0.005 닿도록 해머 피벗 높이를 정하므로, 쉬는 자리(0)에서는 와이어 위로 약 0.38mm 떠 있다
+ * (Q8d: 예전 −0.12는 와이어를 파고드는 각이었다).
+ */
+export const CONTACT = -0.04;
 /** 태엽 지오메트리를 다시 쓰는 최소 변화량. */
 const WIND_EPSILON = 0.005;
 

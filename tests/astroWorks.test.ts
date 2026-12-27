@@ -6,7 +6,7 @@ import { createMovement } from '../src/movement/assembly';
 import { MechanismGraph } from '../src/movement/graph';
 import {
   buildAstroWorks, registerAstroWorks, setAstroOwnerCity, readAstro, astroDriveMs,
-  ASTRO_ANCHOR_MS, ASTRO_TEETH, ASTRO_POS, ASTRO_SLICE_Z, ASTRO_MODULE,
+  ASTRO_ANCHOR_MS, ASTRO_TEETH, ASTRO_POS, ASTRO_SLICE_Z, ASTRO_MODULE, ASTRO_CENTER_MODULE, ASTRO_SIDMIN_MODULE,
   MOON_RING_MODULE, MOON_RED_MODULE, MOON_TRANSFER_MODULE, MOON_RING_Z, MOON_RING_THICKNESS,
   SIDEREAL_RATIO, TROPICAL_YEAR_DAYS, MOON_DISC_PERIOD_DAYS,
   siderealTrainRatio, annualTrainPeriodDays, moonTrainPeriodDays, meanMoonAge,
@@ -264,7 +264,8 @@ describe('기구 배치·조립', () => {
     // Q6에서 케이스 외장 부품 9개(크라운 튜브, 모노푸셔, 크라운 위치 창 지시판, 라트라팡트 푸셔, 리피터 밴드 슬라이드, 셀렉터 3개, 알람 크라운)가 더해져 242다.
     // Q7에서 다이얼 부품 37개(앞·뒤 다이얼 판, 챕터 링, 어플라이드 로마 숫자, 세계시 디스크, 별자리 디스크, 바늘 31개)가 더해져 279다.
     // Q8b에서 브릿지 3개(센터 휠 브릿지, 알람 브릿지, 투르비용 뒤 코크)가 더해져 282다.
-    expect(movement.parts).toHaveLength(282);
+    // Q8c에서 천문 축의 뒤 다이얼 쪽 보석을 받는 천문 브릿지 1개가 더해져 283이다.
+    expect(movement.parts).toHaveLength(283);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
     for (const id of ['astroCenterPinion', 'astroSolarDayWheel', 'astroSiderealDayWheel',
@@ -278,12 +279,13 @@ describe('기구 배치·조립', () => {
     const T = ASTRO_TEETH;
     const P = ASTRO_POS;
     const M = ASTRO_MODULE;
+    // Q8c: 센터 단과 항성분 단은 축이 다른 아버를 덮지 않게 모듈을 따로 둔다(ASTRO_CENTER_MODULE·ASTRO_SIDMIN_MODULE).
     const pairs: Array<[string, THREE.Vector2, THREE.Vector2, number, number, number]> = [
-      ['centerPinion→dayRed1', P.centerPinion, P.dayRed1, T.centerPinion, T.dayRed1Wheel, M],
+      ['centerPinion→dayRed1', P.centerPinion, P.dayRed1, T.centerPinion, T.dayRed1Wheel, ASTRO_CENTER_MODULE],
       ['dayRed1→solarDay', P.dayRed1, P.solarDay, T.dayRed1Pinion, T.solarDayWheel, M],
       ['solarDay→sidWheel1', P.solarDay, P.sidWheel1, T.sidPinion1, T.sidWheel1, M],
       ['sidWheel1→siderealDay', P.sidWheel1, P.siderealDay, T.sidPinion2, T.siderealDayWheel, M],
-      ['siderealDay→sidMin1', P.siderealDay, P.sidMin1, T.sidMinPinion1, T.sidMinWheel1, M],
+      ['siderealDay→sidMin1', P.siderealDay, P.sidMin1, T.sidMinPinion1, T.sidMinWheel1, ASTRO_SIDMIN_MODULE],
       ['sidMin1→siderealHour', P.sidMin1, P.siderealHour, T.sidMinPinion2, T.siderealHourWheel, M],
       ['solarDay→annual1', P.solarDay, P.annual1, T.annPinion1, T.annWheel1, M],
       ['annual1→annual2', P.annual1, P.annual2, T.annPinion2, T.annWheel2, M],
@@ -306,7 +308,8 @@ describe('기구 배치·조립', () => {
       // P5 크로노 층은 -11.65 ~ -13.05.
       expect(z).toBeLessThan(-13.05);
     }
-    expect(ASTRO_SLICE_Z).toHaveLength(12);
+    // Q8c: 휠을 겹치지 않게 다시 놓아 슬라이스 12장 → 5장(−14.95 ~ −15.47)으로 줄이고, 그 밑에 천문 브릿지를 둔다.
+    expect(ASTRO_SLICE_Z).toHaveLength(5);
   });
 
   it('문 링은 문 디스크 아버에 끼운 살 휠이고, 배럴 브릿지와 날짜 링 기어 사이 평면에서 돈다', () => {

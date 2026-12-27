@@ -95,6 +95,10 @@ export const PARTS_EN: Record<string, PartTranslation> = {
     name: 'Chronograph bridge',
     description: 'A bridge holding the three column wheels and the rattrapante lever. It distributes the operating actions of the double retrograde chronograph.',
   },
+  astroBridge: {
+    name: 'Astronomical bridge',
+    description: 'A bridge covering the underside of the astronomical layer on the back (five wheel slices). Its jewels carry the dial-side pivots of ten astronomical arbors and the moon transfer arbor, whose other pivots are set in the back plate. Pillars stand in five gaps between the wheels and hold it to the back plate with screws.',
+  },
   alarmBridge: {
     name: 'Alarm bridge',
     description: 'A bridge whose jewel carries the upper end of the alarm barrel arbor and from which the alarm barrel click hangs. Its two feet, outside the drum, are screwed down.',
