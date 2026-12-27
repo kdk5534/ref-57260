@@ -49,7 +49,7 @@ import {
 } from '../movement/modules/powerReserve';
 import { MechanismGraph } from '../movement/graph';
 import { HardwareRegistry } from '../movement/hardware';
-import { arborBore, type HardwareSpec } from '../movement/modules/hardware';
+import { arborBore, BRIDGE_FACES, type HardwareSpec } from '../movement/modules/hardware';
 import { DEFAULT_OWNER_CITY } from '../core/cities';
 import { Chronograph } from '../core/chronograph';
 import { StrikingEngine, AlarmEngine } from '../core/striking';
@@ -223,12 +223,12 @@ function buildKeylessShowcase(handle: SceneHandle): void {
     {
       id: 'showcaseClickA', nameKo: '클릭 A', description: '',
       center: new THREE.Vector2(-12.4, 10.4), radius: 6.05, z: 7.7, teeth: 24,
-      bearing: 2.6, groupId: 'I',
+      bearing: 2.6, face: BRIDGE_FACES.barrelBridge[0], groupId: 'I',
     },
     {
       id: 'showcaseClickB', nameKo: '클릭 B', description: '',
       center: new THREE.Vector2(12.4, 10.4), radius: 6.05, z: 7.7, teeth: 24,
-      bearing: 0.5, groupId: 'I',
+      bearing: 0.5, face: BRIDGE_FACES.barrelBridge[0], groupId: 'I',
     },
   ];
   const keyless = buildKeylessWorks(mats, clickSpecs);

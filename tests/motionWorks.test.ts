@@ -15,6 +15,7 @@ import {
   buildKeylessWorks, clutchY, clickAngle, CLUTCH_SLIDE_SECONDS, CLICK_LIFT,
   KEYLESS_POS, KEYLESS_TEETH, KEYLESS_MODULE, SETTING_MODULE, STEM_X, type ClickSpec,
 } from '../src/movement/modules/keyless';
+import { BRIDGE_FACES } from '../src/movement/modules/hardware';
 
 const TWO_PI = Math.PI * 2;
 
@@ -143,7 +144,7 @@ describe('키리스 웍스 클러치 슬라이드 상태 매핑', () => {
   const specs: ClickSpec[] = [{
     id: 'testClick', nameKo: '테스트 클릭', description: '',
     center: KEYLESS_POS.ratchetWheel, radius: 6.05, z: 7.7, teeth: 24,
-    bearing: 0.5, groupId: 'I',
+    bearing: 0.5, face: BRIDGE_FACES.barrelBridge[0], groupId: 'I',
   }];
 
   it('진행도 0/1이 감기·세팅 위치에 정확히 매핑된다', () => {
@@ -261,7 +262,8 @@ describe('조립 통합', () => {
     // Q8b에서 브릿지 3개(센터 휠 브릿지, 알람 브릿지, 투르비용 뒤 코크)가 더해져 282다.
     // Q8c에서 천문 축의 뒤 다이얼 쪽 보석을 받는 천문 브릿지 1개가 더해져 283이다.
     // Q8e에서 클러치와 세팅 휠 1 사이에 세팅 중간 휠 1개가 더해져 284다.
-    expect(movement.parts).toHaveLength(288);
+    // Q8h에서 받침이 없던 축을 잡는 브릿지 7개(크로노 휠·알람 트레인·소네리·키리스·리프팅 레버·리피터·소네리 앞)가 더해져 295다.
+    expect(movement.parts).toHaveLength(295);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
     for (const id of ['cannonPinion', 'minuteWheel', 'minutePinion', 'hourWheel',

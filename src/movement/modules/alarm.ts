@@ -10,7 +10,7 @@ import {
 import type { PartEntry } from '../assembly';
 import type { StrikeEvent } from '../../core/striking';
 import {
-  arborJewels, arborBore, pivotScrews, ALARM_BRIDGE_FACE_Z, BARREL_BRIDGE_FACE_Z, type HardwareSpec,
+  arborJewels, arborBore, overhungArbors, studScrews, ALARM_BRIDGE_FACE_Z, BARREL_BRIDGE_FACE_Z, BRIDGE_FACES, type HardwareSpec,
 } from './hardware';
 import { jewelSeatZ } from '../hardware';
 
@@ -291,10 +291,9 @@ export const ALARM_Z = {
 const TH = 0.16;
 
 const P_CAM = new THREE.Vector2(2, 20);
-/** 세팅 디스크 아버의 보석 반지름과 두 보석 중심 사이 거리(mm). 아래 보석은 배럴 브릿지 윗면에 박힌다. */
+/** 세팅 디스크 아버의 보석 반지름과, 디스크 바로 위에서 끝나는 위 끝 z(mm). 배럴 브릿지 안에서 두 군데로 잡힌다. */
 const SETTING_DISC_JEWEL_RADIUS = 0.54;
-const SETTING_DISC_SPAN = 0.6;
-const SETTING_DISC_JEWEL_Z = jewelSeatZ(BARREL_BRIDGE_FACE_Z, 1, SETTING_DISC_JEWEL_RADIUS);
+const SETTING_DISC_ARBOR_TOP_Z = 10.1;
 export const ALARM_CAM_RADIUS = 3.4;
 const P_RELEASE = polar(P_CAM.x, P_CAM.y, ALARM_CAM_RADIUS + 3.4, 0);
 const RELEASE_ARM = 2.6;
@@ -303,9 +302,13 @@ const ONOFF_ARM = 2.2;
 
 /** 트레인 아버의 보석 반지름(mm). */
 const ALARM_JEWEL_RADIUS = 0.6;
-/** 트레인 아버의 양 끝 z(두 보석 중심). 아래 보석은 알람 브릿지 윗면에 박히고, 배럴 축은 알람 배럴 보석의 샤통(윗면 −2.96) 바로 위에서 시작하는 배럴 아버의 연장이다. */
+/**
+ * 트레인 아버의 양 끝 z(두 보석 중심). 아래 보석은 알람 브릿지 윗면에, 위 보석은 알람 트레인 브릿지 앞면에 박힌다. 배럴 축은 알람 배럴
+ * 보석의 샤통(윗면 −2.96) 바로 위에서 시작하는 배럴 아버의 연장이라 위 보석만 둔다.
+ */
 const ALARM_ARBOR_Z = {
-  barrel: [-2.92, -2.08], bridge: jewelSeatZ(ALARM_BRIDGE_FACE_Z, 1, ALARM_JEWEL_RADIUS), reduction: -1.85, governor: -1.62,
+  barrel: -2.92, bridge: jewelSeatZ(ALARM_BRIDGE_FACE_Z, 1, ALARM_JEWEL_RADIUS),
+  top: jewelSeatZ(BRIDGE_FACES.alarmTrainBridge[1], 1, ALARM_JEWEL_RADIUS),
 } as const;
 
 /** 알람 배럴의 실제 XY(assembly.ts와 같은 값). */
@@ -445,19 +448,18 @@ export function buildAlarm(mats: WatchMaterials): AlarmHandle {
     [10, 2, 10]);
 
   const hardware: HardwareSpec[] = [
-    // 회전 아버 5개(세팅 디스크·배럴 휠·중간 기어 2·거버너)와 상하 보석.
+    // 해머 트레인 아버 4개(배럴 휠·중간 기어 2·거버너)와 상하 보석.
     ...arborJewels(
-      { alarmReduction1: P_INT1, alarmReduction2: P_INT2 }, ALARM_ARBOR_Z.bridge, ALARM_ARBOR_Z.reduction, { r: ALARM_JEWEL_RADIUS },
-    ).concat(arborJewels(
-      { alarmGovernor: P_GOV }, ALARM_ARBOR_Z.bridge, ALARM_ARBOR_Z.governor, { r: ALARM_JEWEL_RADIUS },
-    )).map((s) => ({ ...s, bottom: { mount: 'alarmBridge' } })),
-    ...arborJewels({ alarmBarrelWheel: ALARM_BARREL_XY }, ...ALARM_ARBOR_Z.barrel, { r: ALARM_JEWEL_RADIUS })
-      .map((s) => ({ ...s, bottom: false as const })),
-    ...arborJewels(
-      { alarmSettingDisc: P_CAM }, SETTING_DISC_JEWEL_Z, SETTING_DISC_JEWEL_Z + SETTING_DISC_SPAN, { r: SETTING_DISC_JEWEL_RADIUS },
-    ).map((s) => ({ ...s, bottom: { mount: 'barrelBridge' } })),
-    // 릴리즈·온오프 레버 피벗 고정 나사.
-    ...pivotScrews(parts, ['alarmReleaseLever', 'alarmOnOffLever'], TH / 2),
+      { alarmReduction1: P_INT1, alarmReduction2: P_INT2, alarmGovernor: P_GOV },
+      ALARM_ARBOR_Z.top, ALARM_ARBOR_Z.bridge, { r: ALARM_JEWEL_RADIUS },
+    ).map((s) => ({ ...s, top: { mount: 'alarmTrainBridge' }, bottom: { mount: 'alarmBridge' } })),
+    ...arborJewels({ alarmBarrelWheel: ALARM_BARREL_XY }, ALARM_ARBOR_Z.top, ALARM_ARBOR_Z.barrel, { r: ALARM_JEWEL_RADIUS })
+      .map((s) => ({ ...s, top: { mount: 'alarmTrainBridge' }, bottom: false as const })),
+    ...overhungArbors(
+      { alarmSettingDisc: P_CAM }, 'barrelBridge', BRIDGE_FACES.barrelBridge[0], SETTING_DISC_ARBOR_TOP_Z, SETTING_DISC_JEWEL_RADIUS,
+    ),
+    // 릴리즈·온오프 레버: 배럴 브릿지 윗면에 선 스터드에 나사로 건다.
+    ...studScrews(parts, ['alarmReleaseLever', 'alarmOnOffLever'], TH / 2, BARREL_BRIDGE_FACE_Z),
   ];
 
   return {

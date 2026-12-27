@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { WatchMaterials } from '../../scene/materials';
 import { createGearGeometry, WHEEL_TIP_ROUND } from '../../geometry/involuteGear';
 import {
-  createFlatPartGeometry, starWheelGeometry, camGeometry, fingerGeometry, jumperGeometry,
+  createFlatPartGeometry, starWheelGeometry, camGeometry, fingerGeometry, jumperGeometry, arcLineTo,
+  PIVOT_EYE_RADIUS, PIVOT_HOLE_RADIUS,
 } from '../../geometry/flatPart';
 import {
   MechanismGraph, SourceNode, GearNode, CamFollowerNode, rational,
@@ -18,9 +19,8 @@ import {
 import { hebrewInfo, nextYomKippur } from '../../core/hebrew';
 import type { PartEntry } from '../assembly';
 import { SCREW_SIZES } from '../../geometry/hardware';
-import { jewelSeatZ } from '../hardware';
 import {
-  arborJewels, arborBore, pivotScrews, DISPLAY_JEWEL_RADIUS, FRONT_PLATE_OUTER_Z, type HardwareSpec,
+  arborJewels, arborBore, springPins, studAxles, studScrews, DIAL_STUD_RADIUS, DISPLAY_JEWEL_RADIUS, FRONT_PLATE_OUTER_Z, type HardwareSpec,
 } from './hardware';
 
 const TWO_PI = Math.PI * 2;
@@ -287,8 +287,6 @@ export const HEB_THICKNESS = 0.14;
 const HEB_DIAL_PIVOT_Z = 16.57;
 /** 월 휠 아버의 위 끝 z. 프로그램 링(16.40~) 밑을 지나므로 링 아래에서 끝낸다. */
 const HEB_MONTH_ARBOR_TOP_Z = 16.32;
-/** 앞 플레이트 바깥 면에 박는 축 보석의 중심 z. */
-const HEB_JEWEL_Z = jewelSeatZ(FRONT_PLATE_OUTER_Z, 1, 1.0);
 
 function angleBetween(from: THREE.Vector2, to: THREE.Vector2): number {
   return Math.atan2(to.y - from.y, to.x - from.x);
@@ -682,18 +680,25 @@ function programRingGeometry(thickness: number): THREE.BufferGeometry {
   return createFlatPartGeometry(shape, thickness);
 }
 
-/** 욤 키푸르 카운트다운 포인터. 허브 + 부채꼴 눈금 테 + 지침. */
+/** 욤 키푸르 카운트다운 포인터. 피벗 눈(원점) + +X로 뻗은 살 + 부채꼴 눈금 테. */
 function rackSectorGeometry(
   radius: number, spanRad: number, thickness: number,
 ): THREE.BufferGeometry {
   const s = new THREE.Shape();
   const half = spanRad / 2;
-  s.moveTo(0.5, -0.35);
-  s.absarc(0, 0, radius, -half, half, false);
-  s.lineTo(radius * 0.82 * Math.cos(half), radius * 0.82 * Math.sin(half));
-  s.absarc(0, 0, radius * 0.82, half, -half, true);
+  const inner = radius * 0.82;
+  const w = 0.35;
+  const eye = Math.asin(w / PIVOT_EYE_RADIUS);
+  const root = Math.asin(w / inner);
+  s.moveTo(PIVOT_EYE_RADIUS * Math.cos(eye), -w);
+  for (const [r, a0, a1] of [
+    [inner, -root, -half], [radius, -half, half], [inner, half, root], [PIVOT_EYE_RADIUS, eye, Math.PI * 2 - eye],
+  ]) {
+    s.lineTo(r * Math.cos(a0), r * Math.sin(a0));
+    arcLineTo(s, 0, 0, r, a0, a1);
+  }
   s.closePath();
-  return createFlatPartGeometry(s, thickness);
+  return createFlatPartGeometry(s, thickness, { bore: PIVOT_HOLE_RADIUS });
 }
 
 function makeGear(teeth: number, thickness: number, mat: THREE.Material, bore = 0, tipRound?: number): THREE.Mesh {
@@ -1014,14 +1019,14 @@ export function buildHebrewCalendar(mats: WatchMaterials): HebrewCalendarHandle 
     [14, -18, 16]);
 
   const hardware: HardwareSpec[] = [
-    // 회전 아버 6개. 24시간·월·골든 넘버·연도 축은 앞 플레이트 바깥 면 보석에 서고, 전달·날짜 축은 배럴 브릿지에서 플레이트를
-    // 지나 올라온 아버(calendarTransferWheel·hebrewWheel)와 하나로 합쳐진다.
-    // 다이얼 쪽 끝은 보석 없이 피벗만 둔다: 다이얼 밑면(16.65)까지 0.18밖에 없어 보석(두께 0.4)이 들어갈 판이 없다.
-    // 피벗 끝(+0.06)이 다이얼에서 0.02 떨어지게 줄이고, 축 끝 유격은 다이얼이 막는다.
-    ...arborJewels({ hebDayWheel: P.dayWheel, hebGoldenStar: P.goldenStar, hebYearCounter: P.yearCounter }, HEB_DIAL_PIVOT_Z, HEB_JEWEL_Z)
-      .map((s) => ({ ...s, top: false as const, bottom: { mount: 'frontPlate' } })),
-    ...arborJewels({ hebMonthStar: P.monthStar }, HEB_MONTH_ARBOR_TOP_Z, HEB_JEWEL_Z)
-      .map((s) => ({ ...s, top: false as const, bottom: { mount: 'frontPlate' } })),
+    // 24시간·월·골든 넘버·연도 축은 앞 플레이트 바깥 면에 박힌 스터드다(다이얼이 위를 막는다). 전달·날짜 축은 배럴 브릿지에서
+    // 플레이트를 지나 올라온 아버(calendarTransferWheel·hebrewWheel)와 하나로 합쳐진다. 다이얼 밑면(16.65)까지 0.18밖에 없어
+    // 다이얼 쪽에는 보석(두께 0.4)이 들어갈 판이 없고, 축 끝 유격은 다이얼이 막는다.
+    ...studAxles(
+      { hebDayWheel: P.dayWheel, hebGoldenStar: P.goldenStar, hebYearCounter: P.yearCounter },
+      FRONT_PLATE_OUTER_Z, HEB_DIAL_PIVOT_Z, DIAL_STUD_RADIUS, false,
+    ),
+    ...studAxles({ hebMonthStar: P.monthStar }, FRONT_PLATE_OUTER_Z, HEB_MONTH_ARBOR_TOP_Z, DIAL_STUD_RADIUS, false),
     ...arborJewels({ hebTransferPinion: P.transferPinion, hebDateStar: P.dateStar }, HEB_DIAL_PIVOT_Z, FRONT_PLATE_OUTER_Z)
       .map((s) => ({ ...s, top: false as const })),
     // 프로그램 링: 플레이트에 세운 스터드 셋에 안내 롤러와, 링을 밑에서 받치는 플랜지를 끼운다.
@@ -1036,15 +1041,15 @@ export function buildHebrewCalendar(mats: WatchMaterials): HebrewCalendarHandle 
         { kind: 'washer', ...at, z: ringBottom, rOuter: G.roller, thickness: HEB_THICKNESS },
       ];
     }),
-    // 점퍼 3세트(날짜·월·골든넘버) + 욤키푸르 레버: 앞 플레이트에 세운 피벗 기둥에 나사로 건다.
-    ...pivotScrews(
-      parts,
-      ['hebDateJumper', 'hebMonthJumper', 'hebGoldenJumper', 'hebYomKippurLever'],
-      HEB_THICKNESS / 2,
-    ).flatMap((screw): HardwareSpec[] => [screw, {
-      kind: 'stud', owner: screw.owner, x: screw.x, y: screw.y, z: FRONT_PLATE_OUTER_Z, r: 0.4,
-      height: screw.z - HEB_THICKNESS - 0.01 - FRONT_PLATE_OUTER_Z,
-    }]),
+    // 점퍼 3세트(날짜·월·골든넘버) + 욤키푸르 레버·포인터: 앞 플레이트에 세운 피벗 기둥에 나사로 건다.
+    ...studScrews(
+      parts, ['hebDateJumper', 'hebMonthJumper', 'hebGoldenJumper', 'hebYomKippurLever', 'hebYomKippurRack'],
+      HEB_THICKNESS / 2, FRONT_PLATE_OUTER_Z,
+    ),
+    ...springPins(
+      parts, ['hebDateJumperSpring', 'hebMonthJumperSpring', 'hebGoldenJumperSpring', 'hebProgramJumperSpring'],
+      HEB_THICKNESS / 2, FRONT_PLATE_OUTER_Z,
+    ),
     // s4의 프로그램 점퍼·월 길이 레버는 나사 머리(0.24)가 다이얼 밑면에 닿아 앞 플레이트 바깥 면에 세운 스터드에 건다.
     ...(['hebProgramJumper', 'hebMonthLengthLever'] as const).map((owner): HardwareSpec => {
       const p = owner === 'hebProgramJumper' ? P.programJumper : P.lengthLever;

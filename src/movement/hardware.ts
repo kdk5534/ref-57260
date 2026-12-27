@@ -9,7 +9,7 @@ import {
   type ScrewSize,
 } from '../geometry/hardware';
 import type { PlateSeat } from '../geometry/flatPart';
-import type { HardwareSpec, ArborSpec, JewelSetting, GroupId, Axis } from './modules/hardware';
+import { SLEEVE_GAP, type HardwareSpec, type ArborSpec, type JewelSetting, type GroupId, type Axis } from './modules/hardware';
 
 export type HardwareKind = 'screw' | 'jewel' | 'chaton' | 'arbor' | 'steadyPin' | 'pillar' | 'stud' | 'washer';
 
@@ -63,6 +63,8 @@ export interface ResolvedHardware {
   pullOut: number;
   /** 머리 절반이 owner 면 아래 자리에 묻히는 나사인지(나사만). */
   sunk?: boolean;
+  /** 보석 자리의 관통 구멍을 아버 몸통에 꽉 맞춰 둘째 베어링으로 쓰는지(보석만). */
+  sleeve?: boolean;
 }
 
 /** 배치가 끝난 하드웨어 인스턴스. mesh의 index번째 인스턴스가 이 부품이다. */
@@ -199,7 +201,7 @@ export function resolveHardware(
     const position = new THREE.Vector3(j.x, j.y, j.z);
     const common = { groupId, owner, mount, coOwners: [], position, axis: j.axis, spin: 0, scale: j.r, pullOut: 0 };
     out.push({
-      ...common, kind: 'jewel', material: 'ruby',
+      ...common, kind: 'jewel', material: 'ruby', sleeve: setting.sleeve,
       diameter: 2 * j.r, length: 2 * JEWEL_PROPORTIONS.halfThickness * j.r,
       geometryKey: 'jewel', createGeometry: createJewelGeometry,
     });
@@ -300,8 +302,8 @@ export function resolveHardware(
         out.push({
           kind: 'stud', diameter: 2 * s.r, length: s.height,
           groupId: groupOf(s), owner: partOf(s.owner), mount: partOf(s.owner), coOwners: [], material: s.material ?? 'pinion',
-          geometryKey: `stud:${s.r}:${s.height}`,
-          createGeometry: (segments) => createStudGeometry(s.r, s.height, segments),
+          geometryKey: `stud:${s.r.toFixed(3)}:${s.height.toFixed(3)}:${s.plain ?? false}`,
+          createGeometry: (segments) => createStudGeometry(s.r, s.height, segments, s.plain),
           position: new THREE.Vector3(s.x, s.y, s.z), axis: axisOf(s), spin: 0, scale: 1, pullOut: 0,
         });
         break;
@@ -359,7 +361,8 @@ export function plateSeats(resolved: readonly ResolvedHardware[], partId: string
         seats.set(key, {
           x, y, side, radius,
           floor: z - zCenter - side * JEWEL_PROPORTIONS.halfThickness * h.scale,
-          holeRadius: Math.max(SEAT_HOLE_RATIO * h.scale, arbor ? arbor.diameter / 2 + SEAT_ARBOR_CLEARANCE : 0),
+          holeRadius: h.sleeve && arbor ? arbor.diameter / 2 + SLEEVE_GAP
+            : Math.max(SEAT_HOLE_RATIO * h.scale, arbor ? arbor.diameter / 2 + SEAT_ARBOR_CLEARANCE : 0),
         });
       }
     } else if (h.kind === 'screw' && h.sunk && h.owner.id === partId) {
@@ -372,10 +375,13 @@ export function plateSeats(resolved: readonly ResolvedHardware[], partId: string
       });
     }
   }
-  // 판 양쪽 면의 같은 자리에 두 축의 보석이 마주 박히면(앞 플레이트의 요일 축과 미닛 휠 축) 관통 구멍 없이 막힌 자리로 판다.
+  // 판 반대쪽 면의 같은 자리에 다른 보석이나 스터드가 박히면(앞 플레이트의 요일 축과 미닛 휠 스터드) 관통 구멍 없이 막힌 자리로 판다.
   const list = [...seats.values()];
+  const studs = resolved.filter((h) => h.kind === 'stud' && Math.abs(h.position.z - zCenter) < 1).map((h) => ({
+    x: h.position.x, y: h.position.y, side: h.position.z >= zCenter ? 1 : -1, radius: h.diameter / 2,
+  }));
   for (const a of list) {
-    if (list.some((b) => b.side !== a.side && Math.hypot(b.x - a.x, b.y - a.y) < a.radius + b.radius)) a.holeRadius = 0;
+    if ([...list, ...studs].some((b) => b.side !== a.side && Math.hypot(b.x - a.x, b.y - a.y) < a.radius + b.radius)) a.holeRadius = 0;
   }
   return list;
 }

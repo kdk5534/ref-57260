@@ -15,8 +15,8 @@ import type { PartEntry } from '../assembly';
 import { jewelSeatZ } from '../hardware';
 import { HOUR_WHEEL_PHASE, MOTION_WORKS_TEETH } from './motionWorks';
 import {
-  arborJewels, arborBore, pivotScrews, DISPLAY_JEWEL_RADIUS, BARREL_BRIDGE_FACE_Z, FRONT_PLATE_INNER_Z, FRONT_PLATE_OUTER_Z,
-  CENTER_TUBE, type HardwareSpec,
+  arborJewels, arborBore, springPins, studScrews, DISPLAY_JEWEL_RADIUS, BARREL_BRIDGE_FACE_Z, BRIDGE_FACES, FRONT_PLATE_INNER_Z,
+  FRONT_PLATE_OUTER_Z, CENTER_TUBE, type HardwareSpec,
 } from './hardware';
 
 const TWO_PI = Math.PI * 2;
@@ -909,11 +909,14 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
     // 전달 아버는 앞 플레이트를 지나 올라가 히브리 전달 피니언 아버(hebrewCalendar)와 하나로 합쳐진다.
     ...arborJewels({ calendarTransferWheel: CAL_POS.transfer }, FRONT_PLATE_OUTER_Z + 0.4, CAL_ARBOR_BOTTOM_Z)
       .map((s) => ({ ...s, bottom: { mount: 'barrelBridge' } })),
-    // 그랑 르비에·윤년 레버·점퍼 4세트 피벗 고정 나사.
-    ...pivotScrews(
-      parts, ['grandeBascule', 'leapCamLever', 'dateJumper', 'dayJumper', 'monthJumper', 'weekJumper'],
-      CAL_THICKNESS / 2,
+    // 그랑 르비에·윤년 레버·점퍼는 앞 플레이트 안쪽 면에 매달린 스터드에, 월 점퍼는 소네리 앞 브릿지 위에 선 스터드에 건다.
+    ...studScrews(
+      parts, ['grandeBascule', 'leapCamLever', 'dateJumper', 'dayJumper', 'weekJumper'], CAL_THICKNESS / 2, FRONT_PLATE_INNER_Z,
     ),
+    ...studScrews(parts, ['monthJumper'], CAL_THICKNESS / 2, BRIDGE_FACES.sonnerieTopBridge[1]),
+    // 점퍼 스프링 고정단의 핀은 그 점퍼와 같은 판에 박는다.
+    ...springPins(parts, ['dateJumperSpring', 'dayJumperSpring', 'weekJumperSpring'], CAL_THICKNESS / 2, FRONT_PLATE_INNER_Z),
+    ...springPins(parts, ['monthJumperSpring'], CAL_THICKNESS / 2, BRIDGE_FACES.sonnerieTopBridge[1]),
   ];
 
   return {

@@ -221,6 +221,8 @@ export function createCageBridgeGeometry(jewelHole: boolean): THREE.BufferGeomet
 
 /** 고정 휠 1의 허브를 코크에 조이는 나사 자리(구 중심 기준 XY, 조립체 로컬). */
 export const FIXED_WHEEL_SCREWS: ReadonlyArray<readonly [number, number]> = [[1.8, 0], [-1.8, 0]];
+/** 허브에 뚫는 나사 구멍의 반지름(조립체 로컬). 배율을 곱하면 0.39라 브릿지 나사 축부(0.36)가 꼭 맞게 문다. */
+const HUB_SCREW_HOLE = 0.3;
 
 /**
  * 무브먼트에 고정된 크라운 휠 1: 이가 난 링과, 링을 투르비용 코크 밑면의 허브에 매다는 비스듬한 스포크 3개.
@@ -237,7 +239,7 @@ export function createFixedWheelGeometry(hubTop: number): THREE.BufferGeometry {
   const half = 0.45;
   // 가운데는 케이지 앞 축이 지나는 구멍, 양옆은 코크에서 내려오는 고정 나사의 구멍이다.
   const holes: PlateLoop[] = [{ points: boreLoop(0.6), chamfer: 0.04 }];
-  for (const [x, y] of FIXED_WHEEL_SCREWS) holes.push({ points: circlePoints(0.38, ringSteps(0.38), x, y), chamfer: 0.02 });
+  for (const [x, y] of FIXED_WHEEL_SCREWS) holes.push({ points: circlePoints(HUB_SCREW_HOLE, ringSteps(HUB_SCREW_HOLE), x, y), chamfer: 0.02 });
   const hub = plate(circlePoints(hubRadius, ringSteps(hubRadius)), holes, hubTop - thickness, hubTop, 0.07);
   // 스포크는 윗면이 허브 테두리의 윗모서리에서 시작해 곧게 내려가는 납작한 막대다. 링 안쪽 가장자리에서
   // 밑면이 링 뒷면보다 0.1 낮도록 기울기를 잡는다(막대의 수직 두께가 기울기에 따라 달라져 몇 번 되풀이해 맞춘다).

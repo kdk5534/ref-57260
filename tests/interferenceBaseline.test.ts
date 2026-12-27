@@ -11,6 +11,10 @@ const writeMode = import.meta.env.INTERFERENCE_WRITE_BASELINE === '1';
 const fullMode = writeMode || import.meta.env.INTERFERENCE_FULL === '1';
 
 describe('간섭 기준선(래칫)', () => {
+  it('기준선이 비어 있다 — 어떤 부품도 다른 부품을 뚫지 않는다(Q8h에서 고정)', () => {
+    expect(parseBaseline(baselineText)).toEqual([]);
+  });
+
   it(fullMode ? '모든 자세의 간섭 쌍이 기준선을 넘지 않는다' : 'P0 간섭 쌍이 기준선을 넘지 않는다', async () => {
     const run = runAudit({ auditPoses: fullMode });
     if (writeMode) {

@@ -20,7 +20,8 @@ import {
   westminsterQuarter,
   type GongIndex, type SonnerieMode, type StrikeEvent, type StrikeSequence,
 } from '../../core/striking';
-import { arborBore, pivotScrews, type HardwareSpec } from './hardware';
+import { arborBore, overhungArbors, studScrews, BRIDGE_FACES, type HardwareSpec } from './hardware';
+import { jewelSeatZ } from '../hardware';
 
 const TWO_PI = Math.PI * 2;
 const DEG = Math.PI / 180;
@@ -705,21 +706,16 @@ export const SON_Z = {
   /** 모드 레버와 표시 캠. */
   mode: 10.2,
 } as const;
-/** 왼쪽 묶음 회전 아버의 보석 반지름(mm)과 아버마다의 양 끝 z(두 보석 중심). 보석은 그 축 부품과 이웃 단 사이에 선다. */
+/** 왼쪽 묶음 회전 아버의 보석 반지름(mm). */
 const SON_JEWEL_RADIUS = 0.8;
-export const SON_ARBOR_Z = {
-  // 대기어 아버의 아래 끝은 타격 배럴 아버 보석의 샤통(윗면 −1.48) 바로 위다 — 배럴 아버가 그대로 올라온 연장이다.
-  barrel: [-1.4, 5.1],
-  intermediate: [4.5, 5.85],
-  drum: [5.2, 9.25],
-  fly: [8.6, 9.5],
-  governor: [8.9, 9.85],
-  night: [9.65, 10.5],
-  mode: [9.9, 10.38],
+/**
+ * 아버마다 부품을 싣고 뜬 끝의 z(mm). 중간 휠 축은 소네리 브릿지에 서고, 드럼·플라이·야간·모드 축은 소네리 앞 브릿지에 매달린다.
+ * 대기어 아버는 타격 배럴 아버의 연장이라 배럴 보석의 샤통(윗면 −1.48) 바로 위에서 시작해 소네리 브릿지의 구멍을 지나온다.
+ */
+const SON_ARBOR_END_Z = {
+  barrel: [-1.4, 5.1], intermediate: 5.85, drum: 5.2, fly: 8.6, night: 9.65, mode: 9.9,
 } as const;
-const sonArborBore = (axis: keyof typeof SON_ARBOR_Z): number => (
-  arborBore({ r: SON_JEWEL_RADIUS, span: SON_ARBOR_Z[axis][1] - SON_ARBOR_Z[axis][0] })
-);
+const SON_ARBOR_BORE = arborBore({ r: SON_JEWEL_RADIUS });
 
 /** 타격 트레인 기어 모듈(mm). */
 export const SON_MODULE = 0.5;
@@ -911,13 +907,13 @@ function nightCamGeometry(thickness: number): THREE.BufferGeometry {
   // 캠 로컬 각도 a에 오는 시각. 캠은 -2π·h/24로 도므로 h = -a·24/2π다.
   return camGeometry(
     (a) => (nightSilenceAt(modHours((-a * 24) / TWO_PI)) ? NIGHT_CAM_RADIUS.silent : NIGHT_CAM_RADIUS.active),
-    thickness, sonArborBore('night'), 240,
+    thickness, SON_ARBOR_BORE, 240,
   );
 }
 
 /** 3위치 표시 캠. 120°마다 노치가 하나씩 있다. */
 function modeCamGeometry(radius: number, thickness: number): THREE.BufferGeometry {
-  return camGeometry((a) => radius - (Math.cos(3 * a) > 0.86 ? 0.8 : 0), thickness, sonArborBore('mode'), 120);
+  return camGeometry((a) => radius - (Math.cos(3 * a) > 0.86 ? 0.8 : 0), thickness, SON_ARBOR_BORE, 120);
 }
 
 /** 피벗 눈(원점, 반지름 0.95) + 로컬 +X 방향 팔. bore는 눈 가운데 구멍(기본은 피벗 나사 구멍). */
@@ -1011,7 +1007,7 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
   };
 
   // ── 타격 트레인: 배럴 아버 → 중간 휠 → 드럼 ──────────────────────────────
-  const barrelWheel = makeGear(SON_TEETH.barrelWheel, SON_MODULE, th, mats.wheel, sonArborBore('barrel'), 4);
+  const barrelWheel = makeGear(SON_TEETH.barrelWheel, SON_MODULE, th, mats.wheel, SON_ARBOR_BORE, 4);
   barrelWheel.position.set(P_BARREL.x, P_BARREL.y, SON_Z.barrel);
   group.add(barrelWheel);
   add('sonnerieBarrelWheel', barrelWheel, '타격 배럴 대기어',
@@ -1019,9 +1015,9 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     [-16, -8, 22]);
 
   const intermediate = new THREE.Group();
-  const interWheel = makeGear(SON_TEETH.intermediateWheel, SON_MODULE, th, mats.wheel, sonArborBore('intermediate'));
+  const interWheel = makeGear(SON_TEETH.intermediateWheel, SON_MODULE, th, mats.wheel, SON_ARBOR_BORE);
   interWheel.position.z = SON_Z.intermediate - SON_Z.barrel;
-  const interPinion = makeGear(SON_TEETH.intermediatePinion, SON_MODULE, th, mats.pinion, sonArborBore('intermediate'));
+  const interPinion = makeGear(SON_TEETH.intermediatePinion, SON_MODULE, th, mats.pinion, SON_ARBOR_BORE);
   intermediate.add(interWheel, interPinion);
   intermediate.position.set(P_INTERMEDIATE.x, P_INTERMEDIATE.y, SON_Z.barrel);
   group.add(intermediate);
@@ -1031,7 +1027,7 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
 
   const pinDrum = new THREE.Group();
   const drumBody = new THREE.Mesh(pinDrumGeometry(), mats.wheel);
-  const drumPinion = makeGear(SON_TEETH.drumPinion, SON_MODULE, th, mats.pinion, sonArborBore('drum'));
+  const drumPinion = makeGear(SON_TEETH.drumPinion, SON_MODULE, th, mats.pinion, SON_ARBOR_BORE);
   drumPinion.position.z = SON_Z.intermediate;
   pinDrum.add(drumBody, drumPinion);
   pinDrum.position.set(P_DRUM.x, P_DRUM.y, 0);
@@ -1040,7 +1036,7 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     '4쿼터 멜로디 40음이 그대로 핀으로 박힌 원통이다. 한 시간분 차임이 정확히 한 바퀴이고, 핀이 지나가며 해머 리프팅 레버 꼬리를 들었다 놓는다.',
     [-14, -20, 24]);
 
-  const drumFlyWheel = makeGear(SON_TEETH.drumFlyWheel, FLY_MODULE, th, mats.wheel, sonArborBore('drum'), 4);
+  const drumFlyWheel = makeGear(SON_TEETH.drumFlyWheel, FLY_MODULE, th, mats.wheel, SON_ARBOR_BORE, 4);
   drumFlyWheel.position.set(P_DRUM.x, P_DRUM.y, SON_Z.drumFly);
   group.add(drumFlyWheel);
   add('sonnerieDrumFlyWheel', drumFlyWheel, '드럼 플라이 구동 휠',
@@ -1050,7 +1046,7 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
   const flyIntermediate = new THREE.Group();
   // 플라이·거버너 피니언은 이뿌리가 아버 몸통보다 가늘어 구멍을 낼 수 없다 — 아버에서 깎아 낸 일체형 잎으로 둔다.
   const flyPinion = makeGear(SON_TEETH.flyPinion, FLY_MODULE, th, mats.pinion);
-  const flyWheel = makeGear(SON_TEETH.flyWheel, FLY_MODULE, th, mats.wheel, sonArborBore('fly'), 4);
+  const flyWheel = makeGear(SON_TEETH.flyWheel, FLY_MODULE, th, mats.wheel, SON_ARBOR_BORE, 4);
   flyWheel.position.z = SON_Z.fly - SON_Z.drumFly;
   flyIntermediate.add(flyPinion, flyWheel);
   flyIntermediate.position.set(P_FLY.x, P_FLY.y, SON_Z.drumFly);
@@ -1154,7 +1150,7 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     [-26, -6, 28]);
 
   // ── 야간 침묵 캠 ─────────────────────────────────────────────────────────
-  const nightWheel = makeGear(SON_TEETH.nightWheel, SON_MODULE, th, mats.wheel, sonArborBore('night'), 4);
+  const nightWheel = makeGear(SON_TEETH.nightWheel, SON_MODULE, th, mats.wheel, SON_ARBOR_BORE, 4);
   nightWheel.position.set(P_NIGHT.x, P_NIGHT.y, SON_Z.nightWheel);
   group.add(nightWheel);
   add('sonnerieNightWheel', nightWheel, '야간 침묵 24시간 휠',
@@ -1177,25 +1173,35 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     [-26, -6, 20]);
 
   const hardware: HardwareSpec[] = [
-    // 회전 아버 7개(타격 트레인 3 + 플라이·거버너 + 야간 캠·모드 캠)와 상하 보석.
-    ...([
-      ['sonnerieBarrelWheel', P_BARREL, 'barrel'], ['sonnerieIntermediateWheel', P_INTERMEDIATE, 'intermediate'],
-      ['sonneriePinDrum', P_DRUM, 'drum'], ['sonnerieFlyIntermediate', P_FLY, 'fly'],
-      ['sonnerieGovernor', P_GOVERNOR, 'governor'], ['sonnerieModeCam', P_MODE_CAM, 'mode'],
-      ['sonnerieNightWheel', P_NIGHT, 'night'],
-    ] as const).map(([owner, p, axis]): HardwareSpec => ({
-      kind: 'arbor', owner, x: p.x, y: p.y, zBottom: SON_ARBOR_Z[axis][0], zTop: SON_ARBOR_Z[axis][1], r: SON_JEWEL_RADIUS,
-      // 대기어 아버는 배럴 아버의 연장이라 아래 끝에 보석이 없다.
-      bottom: axis === 'barrel' ? false : undefined,
-    })),
-    // 리프팅 레버 4개·시 리프팅 레버·쿼터 트립·랙 훅·모드/야간 레버 피벗 고정 나사.
-    ...pivotScrews(
-      parts,
-      ['sonnerieLiftLever1', 'sonnerieLiftLever2', 'sonnerieLiftLever3', 'sonnerieLiftLever4',
-        'sonnerieHourLiftLever', 'sonnerieQuarterTrip', 'sonnerieRackHook',
-        'sonnerieModeLever', 'sonnerieNightLever'],
-      th / 2,
+    // 대기어 아버: 아래 끝은 타격 배럴 아버에 물리고 몸통은 소네리 브릿지의 구멍이 잡는다.
+    {
+      kind: 'arbor', owner: 'sonnerieBarrelWheel', x: P_BARREL.x, y: P_BARREL.y,
+      zBottom: SON_ARBOR_END_Z.barrel[0], zTop: SON_ARBOR_END_Z.barrel[1], r: SON_JEWEL_RADIUS, top: false, bottom: false,
+    },
+    ...overhungArbors(
+      { sonnerieIntermediateWheel: P_INTERMEDIATE },
+      'sonnerieBridge', BRIDGE_FACES.sonnerieBridge[0], SON_ARBOR_END_Z.intermediate, SON_JEWEL_RADIUS,
     ),
+    ...([
+      ['sonneriePinDrum', P_DRUM, 'drum'], ['sonnerieFlyIntermediate', P_FLY, 'fly'],
+      ['sonnerieModeCam', P_MODE_CAM, 'mode'], ['sonnerieNightWheel', P_NIGHT, 'night'],
+    ] as const).flatMap(([owner, p, axis]) => overhungArbors(
+      { [owner]: p }, 'sonnerieTopBridge', BRIDGE_FACES.sonnerieTopBridge[1], SON_ARBOR_END_Z[axis], SON_JEWEL_RADIUS,
+    )),
+    // 거버너 아버는 리프팅 레버 브릿지 윗면과 소네리 앞 브릿지 밑면 사이에 걸린다.
+    {
+      kind: 'arbor', owner: 'sonnerieGovernor', x: P_GOVERNOR.x, y: P_GOVERNOR.y, r: SON_JEWEL_RADIUS,
+      zBottom: jewelSeatZ(BRIDGE_FACES.sonnerieLeverBridge[1], 1, SON_JEWEL_RADIUS), bottom: { mount: 'sonnerieLeverBridge' },
+      zTop: jewelSeatZ(BRIDGE_FACES.sonnerieTopBridge[0], -1, SON_JEWEL_RADIUS), top: { mount: 'sonnerieTopBridge' },
+    },
+    // 리프팅 레버 4개는 리프팅 레버 브릿지 밑에, 시 리프팅 레버·쿼터 트립·랙 훅은 리피터 플레이트 위에, 모드·야간 레버는
+    // 소네리 앞 브릿지 밑에 스터드로 건다.
+    ...studScrews(
+      parts, ['sonnerieLiftLever1', 'sonnerieLiftLever2', 'sonnerieLiftLever3', 'sonnerieLiftLever4'],
+      th / 2, BRIDGE_FACES.sonnerieLeverBridge[0],
+    ),
+    ...studScrews(parts, ['sonnerieHourLiftLever', 'sonnerieQuarterTrip', 'sonnerieRackHook'], th / 2, BRIDGE_FACES.repeaterPlate[1]),
+    ...studScrews(parts, ['sonnerieModeLever', 'sonnerieNightLever'], th / 2, BRIDGE_FACES.sonnerieTopBridge[0]),
   ];
 
   return {

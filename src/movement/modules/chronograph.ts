@@ -13,8 +13,11 @@ import {
 import { JumperLeverNode } from './perpetualCalendar';
 import type { PartEntry } from '../assembly';
 import type { Chronograph } from '../../core/chronograph';
+import { ARBOR_BODY_RATIO } from '../../geometry/hardware';
 import { jewelSeatZ } from '../hardware';
-import { arborJewels, arborBore, pivotScrews, type ArborSpec, type HardwareSpec } from './hardware';
+import {
+  arborJewels, arborBore, pivotScrews, studAxles, studScrews, BACK_PLATE_INNER_Z, BRIDGE_FACES, type HardwareSpec,
+} from './hardware';
 
 const TWO_PI = Math.PI * 2;
 const DEG2RAD = Math.PI / 180;
@@ -631,27 +634,21 @@ const P_FOURTH = new THREE.Vector2(10.88, -11.84);
  * 연장 피벗이라 여기서 시작해 뒤 플레이트의 보석까지 간다.
  */
 const FOURTH_PIVOT_Z = -10.72;
-/** 트레인 브릿지 자유면(뒤쪽, z −10.588)에 박는 반지름 1 보석의 중심 z(mm). 전달 휠 1·2의 위 끝이 여기 앉는다. */
+/** 트레인 브릿지 자유면(뒤쪽, z −10.588)에 박는 반지름 1 보석의 중심 z(mm). 전달 휠 셋의 위 끝이 여기 앉는다. */
 const TRAIN_BRIDGE_SEAT_Z = -10.488;
 /** 연장 피벗의 보석 반지름(mm). 몸통(× 0.42)이 가늘어 바로 옆 전달 휠 1의 16날 휠 이끝과 떨어진다. */
 const DRIVE_PIVOT_JEWEL_RADIUS = 0.45;
-/** 뒤 메인 플레이트 윗면(mm). 크로노 아버의 밑 보석은 모두 이 면의 자리(카운터보어)에 박힌다(Q8d). */
-const BACK_PLATE_INNER_Z = -13.2;
 /** 크로노 회전축의 보석 반지름(mm, arborJewels 기본값). */
 const CHRONO_JEWEL_RADIUS = 1.0;
 /** 뒤 플레이트 자리에 박힌 밑 보석의 중심 z(mm). 보석 윗면이 -13.1이라 s6 밑면(-13.04)과 떨어진다. */
 const CHRONO_BOTTOM_JEWEL_Z = jewelSeatZ(BACK_PLATE_INNER_Z, 1, CHRONO_JEWEL_RADIUS);
+/** 크로노 휠 브릿지 앞면에 박는 위 보석의 중심 z(mm). */
+const CHRONO_TOP_JEWEL_Z = jewelSeatZ(BRIDGE_FACES.chronoWheelBridge[1], 1, CHRONO_JEWEL_RADIUS);
 /**
- * 축의 맨 위 부품이 놓인 슬라이스 바로 위 위 보석 중심 z(mm). 보석 반두께(0.2 × r)에 0.01을 더 띄운다 —
- * 예전처럼 슬라이스 윗면에 걸치면(0.09) 그 슬라이스에서 도는 랙·피니언이 보석을 긁었다.
+ * 클러치 구동 휠 스터드의 반지름(mm). 뒤 플레이트에 박힌 이 스터드에서 구동 휠(s6)과 클러치 캐리어(s5)가 따로 돈다. 끝을 잡는
+ * 캡 나사 머리(반지름 0.5)가 s4의 메인 역행 랙 이끝(랙 축에서 8.5, 여기까지 9.32)에 닿지 않는 자리다.
  */
-const topJewelZ = (slice: number, r = CHRONO_JEWEL_RADIUS): number => slice + CHRONO_THICKNESS / 2 + 0.2 * r + 0.01;
-/**
- * 클러치 구동 휠 축의 보석 반지름(mm). 이 축은 구동 휠(s6)·클러치 캐리어(s5)만 싣고 s5 바로 위에서 끝나는데, 그 위 보석이
- * s4의 메인 역행 랙 이끝(랙 축에서 8.5)에 닿지 않게(축까지 9.32) 줄였다. 반지름 1이면 0.18 겹치고, 축을 s1까지 올리면
- * 스플릿 역행 랙의 테가 아버를 쓸었다.
- */
-const DRIVING_JEWEL_RADIUS = 0.6;
+const DRIVING_STUD_RADIUS = 0.6 * ARBOR_BODY_RATIO;
 /** 크로노 센터 아버. 뒤 플레이트 컷아웃(0,8,r13) 안이라 뒤에서 기구가 그대로 보인다. */
 const P_CHRONO = new THREE.Vector2(0, 16);
 
@@ -1048,7 +1045,7 @@ export function buildChronographWorks(mats: WatchMaterials): ChronographHandle {
   add('chronoTransmissionD', transmissionD, '크로노 전달 휠 3',
     '전달 트레인의 마지막 아이들러다. 클러치 캐리어가 얹힌 구동 휠을 민다.', [2, -4, -14]);
 
-  const drivingBore = arborBore({ r: DRIVING_JEWEL_RADIUS });
+  const drivingBore = arborBore({ arborRadius: DRIVING_STUD_RADIUS });
   const drivingWheel = makeGear(T.drivingWheel, CHRONO_THICKNESS, mats.wheel, drivingBore);
   drivingWheel.position.set(P.drivingArbor.x, P.drivingArbor.y, S.s6);
   group.add(drivingWheel);
@@ -1279,7 +1276,6 @@ export function buildChronographWorks(mats: WatchMaterials): ChronographHandle {
     '정지할 때 크로노 센터 휠의 테를 눌러 잡는 블로킹 레버다. 클러치가 빠지는 순간 물려서 초침이 관성으로 흐르지 않게 한다.',
     [-8, 8, -18]);
 
-  const onBackPlate = (a: ArborSpec): ArborSpec => ({ ...a, bottom: { mount: 'backPlate' } });
   const hardware: HardwareSpec[] = [
     // 구동 휠의 연장 피벗: 4번 휠 보석 바로 밑에서 뒤 플레이트의 보석까지. 위 끝은 4번 휠 아버로 이어져 보석이 없다.
     {
@@ -1287,36 +1283,29 @@ export function buildChronographWorks(mats: WatchMaterials): ChronographHandle {
       zTop: FOURTH_PIVOT_Z, zBottom: jewelSeatZ(BACK_PLATE_INNER_Z, 1, DRIVE_PIVOT_JEWEL_RADIUS),
       r: DRIVE_PIVOT_JEWEL_RADIUS, top: false, bottom: { mount: 'backPlate' },
     },
-    // 전달 휠 1·2: 위 끝은 트레인 브릿지 자유면에, 밑 끝은 뒤 플레이트에 박힌 보석에 앉는다.
+    // 전달 휠 셋: 위 끝은 트레인 브릿지 자유면에, 밑 끝은 뒤 플레이트에 박힌 보석에 앉는다.
     ...arborJewels(
-      { chronoTransmissionA: P.transmissionA, chronoTransmissionC: P.transmissionC },
+      { chronoTransmissionA: P.transmissionA, chronoTransmissionC: P.transmissionC, chronoTransmissionD: P.transmissionD },
       TRAIN_BRIDGE_SEAT_Z, CHRONO_BOTTOM_JEWEL_Z,
     ).map((a): HardwareSpec => ({ ...a, top: { mount: 'trainBridge' }, bottom: { mount: 'backPlate' } })),
-    // 회전 아버 8개(전달 휠 3 + 클러치·크로노 센터·분/시 카운터·역행 랙 2)와 상하 보석. 밑 보석은 뒤 플레이트 윗면의
-    // 자리에 박히고(Q8d), 위 보석은 그 축의 맨 위 부품 바로 위에 선다 — 분·시 카운터 축은 s4에서 끝나 차임 해머 밑(-11.72)에 머문다.
+    // 클러치·크로노 센터·분/시 카운터·역행 랙 둘: 밑 보석은 뒤 플레이트(Q8d), 위 보석은 크로노 휠 브릿지에 박힌다(Q8h).
     ...arborJewels(
       {
-        chronoTransmissionD: P.transmissionD, chronoClutchWheel: P.clutchWheel,
-        chronoCenterWheel: P.chronoCenter, chronoMainRack: P.mainRack, chronoSplitRack: P.splitRack,
+        chronoClutchWheel: P.clutchWheel, chronoCenterWheel: P.chronoCenter, chronoMainRack: P.mainRack,
+        chronoSplitRack: P.splitRack, chronoMinuteStar: P.minuteCounter, chronoHourStar: P.hourCounter,
       },
-      topJewelZ(S.s1), CHRONO_BOTTOM_JEWEL_Z,
-    ).map(onBackPlate),
-    ...arborJewels(
-      { chronoDrivingWheel: P.drivingArbor },
-      topJewelZ(S.s5, DRIVING_JEWEL_RADIUS), jewelSeatZ(BACK_PLATE_INNER_Z, 1, DRIVING_JEWEL_RADIUS),
-      { r: DRIVING_JEWEL_RADIUS },
-    ).map(onBackPlate),
-    ...arborJewels(
-      { chronoMinuteStar: P.minuteCounter, chronoHourStar: P.hourCounter }, topJewelZ(S.s4), CHRONO_BOTTOM_JEWEL_Z,
-    ).map(onBackPlate),
+      CHRONO_TOP_JEWEL_Z, CHRONO_BOTTOM_JEWEL_Z,
+    ).map((a): HardwareSpec => ({ ...a, top: { mount: 'chronoWheelBridge' }, bottom: { mount: 'backPlate' } })),
+    ...studAxles(
+      { chronoDrivingWheel: P.drivingArbor }, BACK_PLATE_INNER_Z, S.s5 + CHRONO_THICKNESS / 2 + 0.02, DRIVING_STUD_RADIUS,
+    ),
     // 맨 밑 슬라이스(s6)의 브레이크·분 카운터 점퍼는 머리를 위로 두고 생크를 뒤 플레이트에 박는다(Q8d). 뒤에서 조이면 머리가 플레이트에 묻혔다.
     ...pivotScrews(parts, ['chronoBrake', 'chronoMinuteJumper'], CHRONO_THICKNESS / 2),
-    // 해머·집게·아이솔레이터·롤러·시 카운터 점퍼 피벗 고정 나사. 뒷면 층이라 뒤(−Z)에서 조인다.
-    ...pivotScrews(
-      parts,
-      ['chronoResetHammer', 'chronoClampLeft', 'chronoClampRight',
-        'chronoIsolator', 'chronoSplitRoller', 'chronoHourJumper'],
-      CHRONO_THICKNESS / 2, true,
+    // 리셋 해머·시 카운터 점퍼는 뒤 플레이트에 선 스터드에, 집게·아이솔레이터·스플릿 롤러는 크로노 휠 브릿지에 매달린 스터드에 건다.
+    ...studScrews(parts, ['chronoResetHammer', 'chronoHourJumper'], CHRONO_THICKNESS / 2, BACK_PLATE_INNER_Z),
+    ...studScrews(
+      parts, ['chronoClampLeft', 'chronoClampRight', 'chronoIsolator', 'chronoSplitRoller'],
+      CHRONO_THICKNESS / 2, BRIDGE_FACES.chronoWheelBridge[0],
     ),
   ];
 

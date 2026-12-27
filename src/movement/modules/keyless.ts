@@ -3,15 +3,16 @@ import * as THREE from 'three';
 import { WatchMaterials } from '../../scene/materials';
 import { createGearGeometry } from '../../geometry/involuteGear';
 import {
-  createFlatPartGeometry, arcLineTo, detailSteps, PIVOT_HOLE_RADIUS, PIVOT_EYE_RADIUS,
+  createFlatPartGeometry, arcLineTo, detailSteps, PIVOT_HOLE_RADIUS, PIVOT_EYE_RADIUS, SPRING_PIN_HOLE,
 } from '../../geometry/flatPart';
 import { mergeSolids } from '../../geometry/cageParts';
 import { revolveSolid } from '../../geometry/caseParts';
-import { ARBOR_FIT_CLEARANCE } from '../../geometry/hardware';
+import { ARBOR_BODY_RATIO, ARBOR_FIT_CLEARANCE } from '../../geometry/hardware';
 import { meshedAngle } from '../graph';
 import type { PartEntry } from '../assembly';
-import { jewelSeatZ } from '../hardware';
-import { arborJewels, arborBore, pivotScrews, type HardwareSpec } from './hardware';
+import {
+  arborBore, springPins, studAxles, studScrews, BRIDGE_FACES, DIAL_STUD_RADIUS, FRONT_PLATE_OUTER_Z, type HardwareSpec,
+} from './hardware';
 import { MOTION_WORKS_TEETH, MOTION_WORKS_MODULE, MOTION_WORKS_MINUTE_ARBOR } from './motionWorks';
 
 /** 감기 트레인과 다이얼 쪽 세팅 물림(세팅 휠 1 피니언 → 세팅 휠 2 → 미닛 휠)의 모듈(mm). */
@@ -263,6 +264,8 @@ export interface ClickSpec {
   teeth: number;
   /** 배럴 중심에서 본 클릭 피벗 방향각(rad). */
   bearing: number;
+  /** 클릭과 그 스프링을 매다는 브릿지 밑면 z(mm). */
+  face: number;
   groupId: PartEntry['groupId'];
 }
 
@@ -300,12 +303,11 @@ function makeGear(
   }), mat);
 }
 
-/** 크라운 휠·세팅 중간 휠 아버의 보석 반지름과 세팅 휠 두께(mm). */
-const CROWN_WHEEL_JEWEL_RADIUS = 0.8;
-const SETTING_IDLER_JEWEL_RADIUS = 0.8;
+/** 크라운 휠·전달 휠·세팅 중간 휠이 도는 스터드의 반지름과 휠 두께(mm). */
+const WINDING_STUD_RADIUS = 0.8 * ARBOR_BODY_RATIO;
+const WINDING_WHEEL_THICKNESS = 0.7;
 const SETTING_WHEEL_THICKNESS = 0.5;
-/** 앞 플레이트 바깥 면(다이얼 쪽) z와, 보석 없이 끝나는 다이얼 쪽 피벗 자리 z(motionWorks·hebrewCalendar와 같은 값). */
-const FRONT_PLATE_FACE_Z = 14.8;
+/** 보석 없이 끝나는 다이얼 쪽 피벗 자리 z(motionWorks·hebrewCalendar와 같은 값). */
 const DIAL_PIVOT_Z = 16.57;
 
 /** 스템에 끼우는 부품의 보어 반지름(mm). */
@@ -532,7 +534,7 @@ export function buildKeylessWorks(mats: WatchMaterials, clickSpecs: readonly Cli
     '손가락 끝을 클러치 홈에 걸고 있는 레버다. 세팅 레버에 밀려 회전하며 클러치를 스템 축 방향으로 옮긴다.', [10, 4, 4]);
 
   const yokeSpring = new THREE.Mesh(
-    createFlatPartGeometry(yokeSpringShape(), YOKE_SPRING_THICKNESS, { chamfer: 0.02 }), mats.springSteel,
+    createFlatPartGeometry(yokeSpringShape(), YOKE_SPRING_THICKNESS, { bore: SPRING_PIN_HOLE, chamfer: 0.02 }), mats.springSteel,
   );
   yokeSpring.position.set(YOKE_SPRING.foot.x, YOKE_SPRING.foot.y, KEYLESS_Z + LEVER_Z);
   group.add(yokeSpring);
@@ -558,24 +560,22 @@ export function buildKeylessWorks(mats: WatchMaterials, clickSpecs: readonly Cli
     '핀으로 스템 목의 홈을 물고 있는 레버다. 크라운을 당기면 먼저 이 레버가 돌고 반대쪽 부리가 요크를 민다.', [10, 8, 4]);
 
   // ── 4. 감기 트레인: 크라운 휠 → 전달 휠 → 라체 휠 ─────────────────────
-  // 감기 트레인 휠 보어는 아버(아래 arborJewels, 축 길이 2.0)에 끼워 맞춘다.
-  const windingBore = arborBore({ span: 2.0 });
-  const crownWheel = makeGear(t.crownWheel, 0.7, mats.ratchet, {
-    spokes: 4, bore: arborBore({ r: CROWN_WHEEL_JEWEL_RADIUS, span: 2.0 }),
-  });
+  // 크라운 휠·전달 휠은 크로노그래프 브릿지의 스터드에서 돌고, 라체 휠은 배럴 2 아버의 연장(assembly.ts)에 끼워 맞춘다.
+  const windingBore = arborBore({ arborRadius: WINDING_STUD_RADIUS });
+  const crownWheel = makeGear(t.crownWheel, WINDING_WHEEL_THICKNESS, mats.ratchet, { spokes: 4, bore: windingBore });
   crownWheel.position.set(P.crownWheel.x, P.crownWheel.y, WINDING_Z);
   group.add(crownWheel);
   add('crownWheel', crownWheel, '크라운 휠',
     '스템 밑에 누워 와인딩 피니언과 직각으로 맞물리는 휠이다. 크라운을 한 방향으로 돌릴 때만 배럴 쪽으로 힘이 간다.', [6, 10, -6]);
 
-  const intermediateWheel = makeGear(t.intermediateWheel, 0.7, mats.wheel, { spokes: 5, bore: windingBore });
+  const intermediateWheel = makeGear(t.intermediateWheel, WINDING_WHEEL_THICKNESS, mats.wheel, { spokes: 5, bore: windingBore });
   intermediateWheel.position.set(P.intermediateWheel.x, P.intermediateWheel.y, WINDING_Z);
   group.add(intermediateWheel);
   add('intermediateWindingWheel', intermediateWheel, '감기 전달 휠',
     '크라운 휠과 라체 휠 사이를 잇는 전달 휠이다. 크라운이 12시 쪽에 있어 배럴까지 거리가 멀어 한 단을 더 두었다.',
     [4, 6, -8]);
 
-  const ratchetWheel = makeGear(t.ratchetWheel, 0.7, mats.ratchet, { spokes: 4, bore: windingBore });
+  const ratchetWheel = makeGear(t.ratchetWheel, WINDING_WHEEL_THICKNESS, mats.ratchet, { spokes: 4, bore: arborBore() });
   ratchetWheel.position.set(P.ratchetWheel.x, P.ratchetWheel.y, WINDING_Z);
   group.add(ratchetWheel);
   add('ratchetWheel', ratchetWheel, '라체 휠',
@@ -584,7 +584,7 @@ export function buildKeylessWorks(mats: WatchMaterials, clickSpecs: readonly Cli
 
   // ── 5. 세팅 트레인: 세팅 중간 휠 → 세팅 휠 1(층간 전달) → 세팅 휠 2 → 미닛 휠 ──
   const idler = makeGear(t.settingIdler, SETTING_WHEEL_THICKNESS, mats.steelWheel, {
-    module: SETTING_MODULE, spokes: 4, bore: arborBore({ r: SETTING_IDLER_JEWEL_RADIUS }),
+    module: SETTING_MODULE, spokes: 4, bore: windingBore,
   });
   idler.position.set(P.settingIdler.x, P.settingIdler.y, SETTING_Z);
   group.add(idler);
@@ -603,7 +603,7 @@ export function buildKeylessWorks(mats: WatchMaterials, clickSpecs: readonly Cli
   add('settingWheel1', sw1, '세팅 휠 1',
     '세팅 중간 휠과 맞물리는 세팅 휠이다. 스템 옆 층과 다이얼 쪽 모션 웍스 층을 긴 아버로 잇는다.', [-10, 8, 4]);
 
-  const sw2 = makeGear(t.settingWheel2, 0.55, mats.steelWheel, { spokes: 5, bore: arborBore() });
+  const sw2 = makeGear(t.settingWheel2, 0.55, mats.steelWheel, { spokes: 5, bore: arborBore({ arborRadius: DIAL_STUD_RADIUS }) });
   sw2.position.set(P.settingWheel2.x, P.settingWheel2.y, SETTING_UPPER_Z);
   group.add(sw2);
   add('settingWheel2', sw2, '세팅 휠 2',
@@ -634,7 +634,7 @@ export function buildKeylessWorks(mats: WatchMaterials, clickSpecs: readonly Cli
 
     // 스프링은 클릭과 같은 평면에서 팔 바깥쪽에 서고, 발을 축으로 클릭과 같은 각만큼 휘어 팔을 따라간다.
     const spring = new THREE.Mesh(
-      createFlatPartGeometry(clickSpringShape(lay.length, lay.depth), CLICK_SPRING_THICKNESS, { chamfer: 0.03 }),
+      createFlatPartGeometry(clickSpringShape(lay.length, lay.depth), CLICK_SPRING_THICKNESS, { bore: SPRING_PIN_HOLE, chamfer: 0.03 }),
       mats.springSteel,
     );
     spring.position.set(
@@ -709,23 +709,31 @@ export function buildKeylessWorks(mats: WatchMaterials, clickSpecs: readonly Cli
   applyClutch();
 
   const hardware: HardwareSpec[] = [
-    // 회전 아버(크라운 휠·전달 휠·라체 휠)와 상하 보석 — WINDING_Z 평면 위아래.
-    // 스템·와인딩 피니언은 Y축으로 도는 축이라 Z 방향 보석 쌍으로 받칠 수 없어 넣지 않는다.
-    // 크라운 휠 위 보석은 세팅 위치의 클러치 이(y 29.77~)에 닿지 않게 작게 쓴다.
-    ...arborJewels({ crownWheel: P.crownWheel }, WINDING_Z + 1.0, WINDING_Z - 1.0, { r: CROWN_WHEEL_JEWEL_RADIUS }),
-    ...arborJewels(
-      { intermediateWindingWheel: P.intermediateWheel, ratchetWheel: P.ratchetWheel }, WINDING_Z + 1.0, WINDING_Z - 1.0,
+    // 크라운 휠·전달 휠: 크로노그래프 브릿지 윗면에 선 스터드에서 돌고, 끝의 캡 나사가 잡는다.
+    // 스템·와인딩 피니언은 Y축으로 도는 축이라 케이스의 스템 구멍이 받친다.
+    ...studAxles(
+      { crownWheel: P.crownWheel, intermediateWindingWheel: P.intermediateWheel },
+      BRIDGE_FACES.chronoBridge[1], WINDING_Z + WINDING_WHEEL_THICKNESS / 2 + 0.05, WINDING_STUD_RADIUS,
     ),
-    ...arborJewels({ settingIdler: P.settingIdler }, SETTING_Z + 0.9, SETTING_Z - 0.87, { r: SETTING_IDLER_JEWEL_RADIUS }),
-    // 세팅 휠 1·2의 다이얼 쪽 끝은 모션 웍스와 같이 보석 없이 피벗만 둔다(다이얼 밑면까지 보석이 들어갈 자리가 없다).
-    // 세팅 휠 2의 아래 보석은 앞 플레이트 바깥 면에 박힌다.
-    ...arborJewels({ settingWheel1: P.settingWheel1 }, DIAL_PIVOT_Z, SETTING_Z - 0.87).map((s) => ({ ...s, top: false as const })),
-    ...arborJewels({ settingWheel2: P.settingWheel2 }, DIAL_PIVOT_Z, jewelSeatZ(FRONT_PLATE_FACE_Z, 1, 1.0))
-      .map((s) => ({ ...s, top: false as const, bottom: { mount: 'frontPlate' } })),
-    // 요크·세팅 레버 피벗 나사: 레버 윗면(다이얼 쪽)에서 조인다.
-    ...pivotScrews(parts, ['yoke', 'settingLever'], LEVER_THICKNESS / 2),
-    // 클릭 4세트 피벗 나사: 머리가 클릭 밑면(드럼 옆)에 앉고 축부가 클릭을 지나 위의 브릿지 밑면에 박힌다.
-    ...pivotScrews(parts, clickSpecs.map((s) => s.id), CLICK_THICKNESS / 2, true),
+    // 세팅 중간 휠은 키리스 브릿지 밑면에 매달린 스터드에서 돈다.
+    ...studAxles(
+      { settingIdler: P.settingIdler }, BRIDGE_FACES.keylessBridge[0], SETTING_Z - SETTING_WHEEL_THICKNESS / 2 - 0.05, WINDING_STUD_RADIUS,
+    ),
+    // 세팅 휠 1의 긴 아버는 키리스 브릿지와 앞 플레이트의 구멍 둘이 잡고, 세팅 휠 2는 앞 플레이트 바깥 면의 스터드에서 돈다.
+    {
+      kind: 'arbor', owner: 'settingWheel1', x: P.settingWheel1.x, y: P.settingWheel1.y,
+      zTop: DIAL_PIVOT_Z, zBottom: SETTING_Z - 0.6, r: 1.0, top: false, bottom: false,
+    },
+    ...studAxles({ settingWheel2: P.settingWheel2 }, FRONT_PLATE_OUTER_Z, DIAL_PIVOT_Z, DIAL_STUD_RADIUS, false),
+    // 요크는 크로노그래프 브릿지에 선 스터드에, 세팅 레버는 키리스 브릿지에 매달린 스터드에 건다.
+    ...studScrews(parts, ['yoke'], LEVER_THICKNESS / 2, BRIDGE_FACES.chronoBridge[1]),
+    ...studScrews(parts, ['settingLever'], LEVER_THICKNESS / 2, BRIDGE_FACES.keylessBridge[0]),
+    ...springPins(parts, ['yokeSpring'], YOKE_SPRING_THICKNESS / 2, BRIDGE_FACES.keylessBridge[0]),
+    // 클릭은 그 배럴 위 브릿지의 밑면에 매달린 스터드에 걸고, 스프링 고정단의 핀도 같은 면에 박는다.
+    ...clickSpecs.flatMap((c) => [
+      ...studScrews(parts, [c.id], CLICK_THICKNESS / 2, c.face),
+      ...springPins(parts, [`${c.id}Spring`], CLICK_SPRING_THICKNESS / 2, c.face),
+    ]),
   ];
 
   const handle: KeylessHandle = {

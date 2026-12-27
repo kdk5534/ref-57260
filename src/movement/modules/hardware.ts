@@ -1,6 +1,7 @@
 // 각 기구 모듈이 자신의 회전축·레버 피벗 좌표에서 하드웨어(보석·아버·나사·핀·필러·스터드·와셔) 배치 스펙을 뽑아내는 공용 헬퍼.
 import type { PartEntry } from '../assembly';
-import { ARBOR_BODY_RATIO, ARBOR_FIT_CLEARANCE, JEWEL_RADIUS_PER_SPAN, type ScrewSize } from '../../geometry/hardware';
+import { ARBOR_BODY_RATIO, ARBOR_FIT_CLEARANCE, JEWEL_PROPORTIONS, JEWEL_RADIUS_PER_SPAN, type ScrewSize } from '../../geometry/hardware';
+import { SPRING_PIN_RADIUS } from '../../geometry/flatPart';
 import type { WatchMaterials } from '../../scene/materials';
 
 export type GroupId = PartEntry['groupId'];
@@ -48,6 +49,11 @@ export interface JewelSetting {
    * 이 부품을 따라간다. 생략하면 owner에 박힌 것으로 본다.
    */
   mount?: string;
+  /**
+   * true면 보석 자리에서 판 반대쪽 면까지 뚫는 구멍을 아버 몸통에 틈 SLEEVE_GAP으로 맞춰 둘째 베어링으로 쓴다.
+   * 받칠 판이 한쪽에만 있는 축은 이렇게 판 한 장 안에서 두 군데로 잡힌다.
+   */
+  sleeve?: boolean;
 }
 
 /**
@@ -99,6 +105,8 @@ export interface StudSpec extends SpecBase, Oriented {
   x: number; y: number; z: number;
   r: number;
   height: number;
+  /** true면 받침 칼라 없이 판에 압입한 기둥이다(판 바로 위에서 도는 휠의 고정 축). */
+  plain?: boolean;
 }
 
 /** 와셔. (x, y, z)가 밑면, 방향 쪽으로 thickness만큼 두껍다. */
@@ -135,9 +143,34 @@ export const BARREL_BRIDGE_FACE_Z = 9.55;
 /** 알람 브릿지 윗면 z(mm). 브릿지 정의(assembly.ts)와, 이 면에 아버를 세우는 알람 해머 트레인이 함께 쓴다. */
 export const ALARM_BRIDGE_FACE_Z = -3.156;
 
+/**
+ * 브릿지마다의 아래·위 면 z(mm). 브릿지 정의(assembly.ts)와, 이 면에 보석·스터드를 세우는 모듈이 함께 쓴다.
+ * - chronoWheelBridge: 스플릿 랙 윗면(−11.45)과 트레인 브릿지 밑면(−10.59) 높이 사이. 크로노 축들의 위 피벗을 받친다.
+ * - alarmTrainBridge: 알람 거버너 윗면(−1.86) 위. 알람 해머 트레인의 위 피벗을 받친다.
+ * - sonnerieBridge: 타격 대기어 밑면(4.65) 아래. sonnerieLeverBridge: 리프팅 레버 4(윗면 8.29)와 플라이 휠(밑면 9.11) 사이.
+ *   sonnerieTopBridge: 문 전달 기어 윗면(10.55)과 날짜 링 밑면(11.9) 사이.
+ * - keylessBridge: 크라운 위치 캠(윗면 3.3)과 배럴 브릿지 밑면 사이.
+ * - repeaterPlate: 투르비용 브릿지 윗면(8.84)과 리피터 맨 아래 슬라이스(밑면 9.64) 사이.
+ */
+export const BRIDGE_FACES = {
+  chronoWheelBridge: [-11.4, -10.62],
+  chronoBridge: [-6.452, -4.548],
+  strikingBridge: [-3.602, -1.698],
+  alarmBridge: [-4.244, ALARM_BRIDGE_FACE_Z],
+  alarmTrainBridge: [-1.7, -0.9],
+  sonnerieBridge: [3.55, 4.45],
+  keylessBridge: [4.45, 5.25],
+  barrelBridge: [7.918, BARREL_BRIDGE_FACE_Z],
+  sonnerieLeverBridge: [8.56, 9.01],
+  repeaterPlate: [8.88, 9.5],
+  sonnerieTopBridge: [10.7, 11.6],
+} as const;
+
 /** 앞 메인 플레이트의 안쪽 면(캘린더 층 쪽)과 바깥 면(다이얼 쪽) z(mm). */
 export const FRONT_PLATE_INNER_Z = 13.2;
 export const FRONT_PLATE_OUTER_Z = 14.8;
+/** 뒤 메인 플레이트의 안쪽 면 z(mm). 브릿지 필러와 크로노 축의 밑 보석이 여기에 선다. */
+export const BACK_PLATE_INNER_Z = -13.2;
 
 /** 센터 아버(트레인 브릿지 → 캐논 피니언)의 몸통 반지름과 보석 반지름(mm). 센터 휠·리피터 구동 휠·캐논 피니언이 여기에 끼워진다. */
 export const CENTER_ARBOR_RADIUS = 0.9;
@@ -147,7 +180,7 @@ export const CENTER_JEWEL_RADIUS = 1.4;
  * 앞 플레이트 한가운데 박힌 센터 튜브(mm). 센터 아버가 속을 지나 캐논 피니언까지 올라가고,
  * 날짜 스타와 월 이송 핑거가 겉을 돈다. 아래 끝 턱이 날짜 스타를 받친다.
  */
-export const CENTER_TUBE = { inner: 1.0, outer: 1.35, collar: 1.9, bottom: 11.28, collarTop: 11.46 } as const;
+export const CENTER_TUBE = { inner: 0.93, outer: 1.35, collar: 1.9, bottom: 11.28, collarTop: 11.46 } as const;
 
 /** 표시 휠(요일·월·히브리) 아버의 보석 반지름(mm). 같은 축에 얹히는 캘린더 모듈 부품의 보어도 이 아버에 맞춘다. */
 export const DISPLAY_JEWEL_RADIUS = 1.1;
@@ -176,5 +209,76 @@ export function pivotScrews(
     if (!part) throw new Error(`pivotScrews: 부품 '${id}'가 없다`);
     const { x, y, z } = part.object.position;
     return { kind: 'screw', owner: id, size: 'pivot', x, y, z: z + (back ? -halfThickness : halfThickness), back };
+  });
+}
+
+/** 스터드 뿌리와 판 면 사이의 틈(mm). 두 면이 한 평면에 겹쳐 어른거리지 않는 값이다. */
+const STUD_ROOT_GAP = 0.005;
+
+/**
+ * 받칠 판이 한쪽에만 있는 휠의 고정 축: 판 면 face에 압입한 기둥이 end까지 서고(또는 매달리고) 그 둘레를 휠이 돈다.
+ * 끝의 캡 나사가 휠이 빠지지 않게 잡는다. r은 기둥 반지름(그 축 부품의 보어 − 틈)이다. 다이얼이나 이웃 부품이 바로 위를
+ * 덮어 빠질 수 없는 축은 cap을 끈다.
+ */
+export function studAxles(
+  sites: Readonly<Record<string, Vec2Like>>, face: number, end: number, r: number, cap = true,
+): HardwareSpec[] {
+  const back = end < face;
+  const root = face + (back ? -STUD_ROOT_GAP : STUD_ROOT_GAP);
+  return Object.entries(sites).flatMap(([owner, p]): HardwareSpec[] => [
+    { kind: 'stud', owner, x: p.x, y: p.y, z: root, r, height: Math.abs(end - root), plain: true, back },
+    ...(cap ? [{ kind: 'screw', owner, size: 'pivot', x: p.x, y: p.y, z: end, back } as const] : []),
+  ]);
+}
+
+/** 슬리브 구멍과 아버 몸통 사이의 반지름 틈(mm). */
+export const SLEEVE_GAP = 0.03;
+
+/**
+ * 받칠 판이 한쪽에만 있는 회전 아버: 판 mount의 먼 쪽 면(farFace)에 보석을 면과 같은 높이로 묻고, 몸통이 판을 꽉 맞게 지나
+ * end까지 뻗어 휠·피니언을 싣는다. 여러 부품이 한 축에 묶여 도는 자리에 쓴다(따로 도는 휠 하나는 studAxles).
+ */
+export function overhungArbors(
+  sites: Readonly<Record<string, Vec2Like>>, mount: string, farFace: number, end: number, r: number,
+): ArborSpec[] {
+  const up = end > farFace;
+  const seat = farFace + (up ? 1 : -1) * JEWEL_PROPORTIONS.halfThickness * r;
+  const bearing: JewelSetting = { mount, sleeve: true, chaton: false };
+  return Object.entries(sites).map(([owner, p]) => ({
+    kind: 'arbor', owner, x: p.x, y: p.y, zTop: Math.max(seat, end), zBottom: Math.min(seat, end), r,
+    top: up ? false : bearing, bottom: up ? bearing : false,
+  }));
+}
+
+/** 판스프링 고정단의 핀: 판 면 face에 압입해 스프링 발(부품 원점)의 구멍을 지나 반대쪽 면 바로 너머까지 선다. */
+export function springPins(
+  parts: readonly PartEntry[], ids: readonly string[], halfThickness: number, face: number,
+): SteadyPinSpec[] {
+  return pivotScrews(parts, ids, 0).map(({ owner, x, y, z }) => {
+    const back = z < face;
+    const root = face + (back ? -STUD_ROOT_GAP : STUD_ROOT_GAP);
+    return { kind: 'steadyPin', owner, x, y, z: root, r: SPRING_PIN_RADIUS, length: Math.abs(z - root) + halfThickness + 0.04, back };
+  });
+}
+
+/** 앞 플레이트 바깥 면에 박혀 다이얼 밑 휠을 싣는 스터드의 반지름(mm). */
+export const DIAL_STUD_RADIUS = ARBOR_BODY_RATIO;
+
+/** 레버 피벗 스터드 반지름(mm). 피벗 나사 생크(0.22)가 속에 박히고 나사 머리(0.5)보다 가늘다. */
+const LEVER_STUD_RADIUS = 0.4;
+/** 스터드 끝과 레버 면 사이의 틈(mm). */
+const LEVER_STUD_GAP = 0.01;
+
+/** 레버 피벗: 판 면 face에 스터드를 세워 레버를 얹고, 레버의 반대쪽 면에서 나사를 스터드에 박는다. */
+export function studScrews(
+  parts: readonly PartEntry[], ids: readonly string[], halfThickness: number, face: number,
+): HardwareSpec[] {
+  return ids.flatMap((id): HardwareSpec[] => {
+    const back = parts.find((p) => p.id === id)!.object.position.z < face;
+    const [screw] = pivotScrews(parts, [id], halfThickness, back);
+    return [screw, {
+      kind: 'stud', owner: id, x: screw.x, y: screw.y, z: face + (back ? -STUD_ROOT_GAP : STUD_ROOT_GAP), r: LEVER_STUD_RADIUS, back,
+      height: Math.abs(face - screw.z) - 2 * halfThickness - LEVER_STUD_GAP - STUD_ROOT_GAP,
+    }];
   });
 }

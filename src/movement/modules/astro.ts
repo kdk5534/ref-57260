@@ -4,6 +4,7 @@ import { WatchMaterials } from '../../scene/materials';
 import { createGearGeometry } from '../../geometry/involuteGear';
 import {
   createFlatPartGeometry, arcLineTo, camGeometry, defaultChamfer, PIVOT_EYE_RADIUS, PIVOT_HOLE_RADIUS,
+  SPRING_FOOT_RADIUS, SPRING_PIN_HOLE,
 } from '../../geometry/flatPart';
 import { ARBOR_FIT_CLEARANCE } from '../../geometry/hardware';
 import { bridgeFaceOffset } from '../../geometry/parts';
@@ -19,7 +20,7 @@ import {
   localSiderealTime, equationOfTime, sunTimes, solarLongitude, moonAge, SYNODIC_MONTH,
 } from '../../core/astronomy';
 import {
-  arborJewels, arborBore, pivotScrews, BARREL_BRIDGE_FACE_Z, FRONT_PLATE_INNER_Z, type HardwareSpec,
+  arborJewels, arborBore, overhungArbors, pivotScrews, springPins, BRIDGE_FACES, FRONT_PLATE_INNER_Z, type HardwareSpec,
 } from './hardware';
 
 const TWO_PI = Math.PI * 2;
@@ -553,23 +554,24 @@ export function rackGeometry(armLength: number, thickness: number): THREE.Buffer
 }
 
 /**
- * 랙을 캠에 눌러 붙이는 리턴 스프링. 원점이 고정단이다. foot을 주면 고정단에 나사 눈(원점 중심)과 구멍을 둔다.
+ * 랙을 캠에 눌러 붙이는 리턴 스프링. 원점이 고정단이고 핀이 지나는 둥근 발을 둔다. foot을 주면 발이 나사 눈이다.
  * 블레이드 끝이 가늘어 모따기는 폭에 맞춰 줄인다.
  */
 function returnSpringGeometry(
   length: number, width: number, thickness: number, foot = false,
 ): THREE.BufferGeometry {
   const s = new THREE.Shape();
-  const a = Math.asin(width / 2 / PIVOT_EYE_RADIUS);
-  const x0 = foot ? PIVOT_EYE_RADIUS * Math.cos(a) : 0;
+  const eye = foot ? PIVOT_EYE_RADIUS : SPRING_FOOT_RADIUS;
+  const a = Math.asin(width / 2 / eye);
+  const x0 = eye * Math.cos(a);
   s.moveTo(x0, -width / 2);
   s.quadraticCurveTo(length * 0.5, -width * 1.7, length, -width * 0.3);
   s.lineTo(length, width * 0.3);
   s.quadraticCurveTo(length * 0.5, -width * 0.7, x0, width / 2);
-  if (foot) arcLineTo(s, 0, 0, PIVOT_EYE_RADIUS, a, Math.PI * 2 - a);
+  arcLineTo(s, 0, 0, eye, a, Math.PI * 2 - a);
   s.closePath();
   return createFlatPartGeometry(s, thickness, {
-    bore: foot ? PIVOT_HOLE_RADIUS : 0, chamfer: Math.min(defaultChamfer(thickness), width * 0.1),
+    bore: foot ? PIVOT_HOLE_RADIUS : SPRING_PIN_HOLE, chamfer: Math.min(defaultChamfer(thickness), width * 0.1),
   });
 }
 
@@ -731,7 +733,6 @@ const CENTER_EXTENSION_RADIUS = 0.15;
 const MOON_ARBOR_JEWEL_RADIUS = 1.0;
 /** 문 아이들러 아버의 보석 반지름과 양 끝 z. 아래는 배럴 브릿지 윗면 보석, 위는 표시 휠 밑에서 끝나는 피벗이다. */
 const MOON_IDLER_JEWEL_RADIUS = 0.8;
-const MOON_IDLER_BOTTOM_Z = jewelSeatZ(BARREL_BRIDGE_FACE_Z, 1, MOON_IDLER_JEWEL_RADIUS);
 const MOON_IDLER_TOP_Z = 10.54;
 const MOON_ARBOR_TOP_Z = jewelSeatZ(FRONT_PLATE_INNER_Z, -1, MOON_ARBOR_JEWEL_RADIUS);
 
@@ -930,7 +931,7 @@ export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWor
     id: string, nameKo: string, description: string, teeth: number, pos: THREE.Vector2, ex: [number, number, number],
   ): THREE.Mesh => {
     const idler = makeGear(teeth, MOON_RING_MODULE, MOON_RING_THICKNESS, mats.wheel, {
-      bore: arborBore({ r: MOON_IDLER_JEWEL_RADIUS, span: MOON_IDLER_TOP_Z - MOON_IDLER_BOTTOM_Z }), spokes: 5,
+      bore: arborBore({ r: MOON_IDLER_JEWEL_RADIUS }), spokes: 5,
     });
     idler.position.set(pos.x, pos.y, MOON_RING_Z);
     group.add(idler);
@@ -976,16 +977,17 @@ export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWor
       zTop: MOON_ARBOR_TOP_Z, zBottom: jewelSeatZ(ASTRO_BRIDGE_FACE_Z, -1, MOON_ARBOR_JEWEL_RADIUS),
       r: MOON_ARBOR_JEWEL_RADIUS, top: { mount: 'frontPlate' }, bottom: { mount: ASTRO_BRIDGE_ID },
     },
-    // 아이들러 셋은 배럴 브릿지 윗면 보석에 선 짧은 아버다. 바로 위로 월 휠이 지나 위 끝은 피벗만 둔다.
-    ...arborJewels(
+    // 아이들러 셋은 배럴 브릿지에 선 짧은 아버다. 바로 위로 월 휠이 지나 위쪽을 받칠 자리가 없어 브릿지 안에서 두 군데로 잡는다.
+    ...overhungArbors(
       { astroMoonIdler1: P_MOON_IDLER1, astroMoonIdler2: P_MOON_IDLER2, astroMoonIdler3: P_MOON_IDLER3 },
-      MOON_IDLER_TOP_Z, MOON_IDLER_BOTTOM_Z, { r: MOON_IDLER_JEWEL_RADIUS },
-    ).map((s) => ({ ...s, top: false as const, bottom: { mount: 'barrelBridge' } })),
+      'barrelBridge', BRIDGE_FACES.barrelBridge[0], MOON_IDLER_TOP_Z, MOON_IDLER_JEWEL_RADIUS,
+    ),
     ...arborJewels(
       { astroMoonRing: MOON_DISC_CENTER }, MOON_RING_Z + MOON_RING_THICKNESS, MOON_RING_Z - MOON_RING_THICKNESS,
     ),
     // 일출·일몰 팔로워 피벗 고정 나사(시간방정식 팔로워는 equation.ts가 담당). 머리는 다이얼 쪽, 생크는 뒤 플레이트에 박힌다.
     ...pivotScrews(parts, ['astroSunriseFollower', 'astroSunsetFollower'], ASTRO_THICKNESS / 2, true),
+    ...springPins(parts, ['astroSunriseSpring', 'astroSunsetSpring'], ASTRO_THICKNESS / 2, BACK_PLATE_OUTER_Z),
   ];
 
   return {

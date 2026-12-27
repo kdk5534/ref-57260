@@ -103,6 +103,34 @@ export const PARTS_EN: Record<string, PartTranslation> = {
     name: 'Astronomical bridge',
     description: 'A bridge covering the underside of the astronomical layer on the back (five wheel slices). Its jewels carry the dial-side pivots of ten astronomical arbors and the moon transfer arbor, whose other pivots are set in the back plate. Pillars stand in five gaps between the wheels and hold it to the back plate with screws.',
   },
+  chronoWheelBridge: {
+    name: 'Chronograph wheel bridge',
+    description: 'A bridge whose jewels carry the upper pivots of the chronograph center, the clutch, the minute and hour counters and the two retrograde racks. The split-seconds clamps and the isolator lever also hang from its underside.',
+  },
+  alarmTrainBridge: {
+    name: 'Alarm train bridge',
+    description: 'A slender bridge whose jewels carry the front pivots of the four alarm hammer train arbors. It rests on three pillars raised on the alarm bridge.',
+  },
+  sonnerieBridge: {
+    name: 'Sonnerie bridge',
+    description: 'A bridge that steadies the great wheel arbor rising from the striking barrel in a bore and carries the fixed stud of the intermediate wheel. It rests on four pillars raised on the striking bridge.',
+  },
+  keylessBridge: {
+    name: 'Keyless bridge',
+    description: 'A bridge from which the setting idler, the crown position cam and the setting lever hang. It is fixed to the front plate by three pillars on the dial side of the stem.',
+  },
+  sonnerieLeverBridge: {
+    name: 'Lifting lever bridge',
+    description: 'A curved, band-shaped bridge that follows the edge of the pin drum. The four lifting levers raised by the drum pins hang from its underside, and the governor arbor stands on its upper face.',
+  },
+  repeaterPlate: {
+    name: 'Repeater plate',
+    description: 'The plate that carries the snails, racks and pallets of the repeater. The fixed studs the wheels turn on and the lever pivot posts are all set in it, and it hangs from the front plate on five pillars.',
+  },
+  sonnerieTopBridge: {
+    name: 'Sonnerie front bridge',
+    description: 'A bridge from which the fixed studs of the pin drum, the fly, the night wheel and the mode cam hang. The pivots of the mode lever, the night lever and the month jumper are fixed to it as well.',
+  },
   alarmBridge: {
     name: 'Alarm bridge',
     description: 'A bridge whose jewel carries the upper end of the alarm barrel arbor and from which the alarm barrel click hangs. Three arbors of the alarm hammer train stand on its upper face. Its two feet, outside the drum, are screwed down.',

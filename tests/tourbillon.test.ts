@@ -471,7 +471,8 @@ describe('간섭 — 케이지를 한 바퀴 돌려도 서로, 둘레 부품과 
 
   /**
    * 메시 표면을 STEP 간격으로 찍어 frame 로컬 좌표로 넘긴다(인스턴스 메시는 인스턴스마다).
-   * near를 주면 그 점에서 reach보다 먼 삼각형은 건너뛴다.
+   * near를 주면 그 점에서 reach보다 먼 삼각형은 건너뛴다. 가늘고 긴 삼각형을 헛되이 촘촘히 찍지 않도록,
+   * 가장 짧은 변을 따라 STEP마다 줄을 긋고 줄마다 제 길이만큼만 찍는다.
    */
   const surface = (
     mesh: THREE.Mesh, frame: THREE.Object3D, visit: (p: THREE.Vector3) => void, near?: THREE.Vector3, reach = Infinity,
@@ -484,6 +485,7 @@ describe('간섭 — 케이지를 한 바퀴 돌려도 서로, 둘레 부품과 
     const m = new THREE.Matrix4();
     const local = new THREE.Matrix4();
     const [a, b, c, p] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    const [from, to] = [new THREE.Vector3(), new THREE.Vector3()];
     if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
     const bound = mesh.geometry.boundingSphere!;
     for (let inst = 0; inst < (instanced ? instanced.count : 1); inst++) {
@@ -498,15 +500,16 @@ describe('간섭 — 케이지를 한 바퀴 돌려도 서로, 둘레 부품과 
         a.fromBufferAttribute(pos, at(0)).applyMatrix4(m);
         b.fromBufferAttribute(pos, at(1)).applyMatrix4(m);
         c.fromBufferAttribute(pos, at(2)).applyMatrix4(m);
-        const edge = Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a));
-        if (near && a.distanceTo(near) > reach + edge) continue;
-        const n = Math.max(1, Math.ceil(edge / STEP));
-        b.sub(a).divideScalar(n);
-        c.sub(a).divideScalar(n);
-        for (let u = 0; u <= n; u++) {
-          for (let v = 0; u + v <= n; v++) {
-            visit(p.set(a.x + b.x * u + c.x * v, a.y + b.y * u + c.y * v, a.z + b.z * u + c.z * v));
-          }
+        const [ab, bc, ca] = [a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)];
+        if (near && a.distanceTo(near) > reach + Math.max(ab, bc, ca)) continue;
+        // s–e가 가장 짧은 변, o가 맞은편 꼭짓점이다.
+        const [s, e, o] = ab <= bc && ab <= ca ? [a, b, c] : bc <= ca ? [b, c, a] : [c, a, b];
+        const rows = Math.max(1, Math.ceil(s.distanceTo(e) / STEP));
+        for (let u = 0; u <= rows; u++) {
+          from.lerpVectors(s, e, u / rows);
+          to.lerpVectors(o, e, u / rows);
+          const n = Math.max(1, Math.ceil(from.distanceTo(to) / STEP));
+          for (let v = 0; v <= n; v++) visit(p.lerpVectors(from, to, v / n));
         }
       }
     }

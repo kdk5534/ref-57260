@@ -15,7 +15,9 @@ import {
   MOTION_WORKS_IDS, MOTION_WORKS_TEETH, HOUR_WHEEL_PHASE,
 } from './motionWorks';
 import { StrikingEngine, type StrikeEvent } from '../../core/striking';
-import { arborJewels, arborBore, pivotScrews, CENTER_ARBOR_RADIUS, type HardwareSpec } from './hardware';
+import {
+  arborBore, overhungArbors, springPins, studScrews, BRIDGE_FACES, CENTER_ARBOR_RADIUS, type HardwareSpec,
+} from './hardware';
 
 const TWO_PI = Math.PI * 2;
 
@@ -480,12 +482,8 @@ export const REP_SLICE = {
 export const REP_THICKNESS = 0.18;
 /** 리피터 층 회전 아버의 보석 반지름(mm). */
 export const REP_JEWEL_RADIUS = 0.8;
-/** 보석 중심에서 이웃 부품 면까지의 거리(mm) = 보석 두께 절반 + 틈 0.04. */
-const REP_JEWEL_GAP = 0.2 * REP_JEWEL_RADIUS + 0.04;
-/** 회전 아버의 양 끝 z(두 보석 중심). 보석은 슬라이스 묶음 바깥에 선다. 보어 반지름은 그 아버에 끼우는 휠·스네일·팔레트의 것이다. */
-export const REP_ARBOR_Z = {
-  bottom: REP_SLICE.s1 - REP_THICKNESS / 2 - REP_JEWEL_GAP, top: REP_SLICE.s8 + REP_THICKNESS / 2 + REP_JEWEL_GAP,
-} as const;
+/** 회전 아버의 위 끝 z. 맨 위 슬라이스 바로 위다. 아래 끝은 리피터 플레이트 안에서 두 군데로 잡힌다. */
+const REP_ARBOR_TOP_Z = REP_SLICE.s8 + REP_THICKNESS / 2 + 0.2;
 export const REP_ARBOR_BORE = arborBore({ r: REP_JEWEL_RADIUS });
 
 /** 시 이송 피니언·휠의 모듈(mm). */
@@ -1078,22 +1076,26 @@ export function buildRepeater(mats: WatchMaterials): RepeaterHandle {
     [18, -24, 26]);
 
   const hardware: HardwareSpec[] = [
-    // 회전 아버 6개(쿼터·시 이송·시 스네일·팔레트 3)와 상하 보석. 구동 휠은 센터 아버(assembly.ts)에 끼운다.
-    ...arborJewels(
+    // 회전 아버 6개(쿼터·시 이송·시 스네일·팔레트 3)는 리피터 플레이트에 선다. 구동 휠은 센터 아버(assembly.ts)에 끼운다.
+    ...overhungArbors(
       {
         repeaterQuarterArborWheel: REP_POS.quarterArbor,
         repeaterHourIndexWheel: REP_POS.hourIndex, repeaterHourSnail: REP_POS.hourSnail,
         repeaterHourPallet: REP_POS.hourPallet, repeaterQuarterPallet: REP_POS.quarterPallet,
         repeaterMinutePallet: REP_POS.minutePallet,
       },
-      REP_ARBOR_Z.bottom, REP_ARBOR_Z.top, { r: REP_JEWEL_RADIUS },
+      'repeaterPlate', BRIDGE_FACES.repeaterPlate[0], REP_ARBOR_TOP_Z, REP_JEWEL_RADIUS,
     ),
-    // 랙 3개·슬라이드·트리거 레버·올오어나씽 피벗 고정 나사.
-    ...pivotScrews(
+    // 랙 3개·슬라이드·트리거 레버·올오어나씽·스타 점퍼: 리피터 플레이트에 선 스터드에 나사로 건다.
+    ...studScrews(
       parts,
       ['repeaterHourRack', 'repeaterQuarterRack', 'repeaterMinuteRack',
-        'repeaterSlide', 'repeaterTriggerLever', 'repeaterAllOrNothing'],
-      REP_THICKNESS / 2,
+        'repeaterSlide', 'repeaterTriggerLever', 'repeaterAllOrNothing', 'repeaterHourStarJumper'],
+      REP_THICKNESS / 2, BRIDGE_FACES.repeaterPlate[1],
+    ),
+    ...springPins(
+      parts, ['repeaterHourRackSpring', 'repeaterQuarterRackSpring', 'repeaterMinuteRackSpring'],
+      REP_THICKNESS / 2, BRIDGE_FACES.repeaterPlate[1],
     ),
   ];
 

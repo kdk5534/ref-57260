@@ -495,7 +495,8 @@ describe('무브먼트에 조립된 배럴·타종부·컬럼 휠', () => {
     const ids = ['barrelA', 'barrelB', 'strikingBarrel', 'alarmBarrel'];
     const m = new THREE.Matrix4();
     barrels.forEach((barrel, i) => {
-      const jewel = movement.hardware.items.find((item) => item.kind === 'jewel' && item.owner.id === ids[i])!;
+      // Q8h: 무브먼트 배럴은 아래 끝에도 보석(크로노그래프 브릿지)이 있으니 위쪽 브릿지의 것을 고른다.
+      const jewel = movement.hardware.items.find((item) => item.kind === 'jewel' && item.owner.id === ids[i] && item.mount.id !== 'chronoBridge')!;
       jewel.mesh.getMatrixAt(jewel.index, m);
       const center = new THREE.Vector3().setFromMatrixPosition(m.premultiply(jewel.mesh.matrixWorld));
       const box = new THREE.Box3().setFromObject(barrel.arbor);

@@ -111,6 +111,8 @@ export const SCREW_SIZES = {
   plate: { headRadius: 0.95, headHeight: 0.5, shankRadius: 0.42, length: 2.2 },
   /** 브릿지·코크 고정 나사. */
   bridge: { headRadius: 0.8, headHeight: 0.45, shankRadius: 0.36, length: 1.9 },
+  /** 두꺼운 브릿지를 지나 필러까지 닿는 긴 나사. */
+  thickBridge: { headRadius: 0.8, headHeight: 0.45, shankRadius: 0.36, length: 2.9 },
   /** 레버·점퍼·스프링 피벗 나사. */
   pivot: { headRadius: 0.5, headHeight: 0.24, shankRadius: 0.22, length: 1.0 },
   /** 샤통 고정 나사. */
@@ -315,11 +317,21 @@ export function createPillarGeometry(radius: number, length: number, baseSegment
   return finish(out);
 }
 
-/** 스터드(레버 피벗대): 원점이 플레이트에 닿는 밑면 중심. 넓은 받침 칼라 위에 반지름 radius의 포스트가 +Z로 선다. */
-export function createStudGeometry(radius: number, height: number, baseSegments = DEFAULT_HARDWARE_SEGMENTS): THREE.BufferGeometry {
+/**
+ * 스터드(레버 피벗대): 원점이 플레이트에 닿는 밑면 중심. 넓은 받침 칼라 위에 반지름 radius의 포스트가 +Z로 선다.
+ * plain이면 칼라 없는 압입 기둥이다(판 바로 위에서 휠이 도는 고정 축).
+ */
+export function createStudGeometry(
+  radius: number, height: number, baseSegments = DEFAULT_HARDWARE_SEGMENTS, plain = false,
+): THREE.BufferGeometry {
+  if (plain) {
+    const rod: number[] = [];
+    pushRevolved(rod, rodProfile(radius, 0, height, radius * 0.12), ringSegments(radius, baseSegments));
+    return finish(rod);
+  }
   const collarR = radius * 1.6;
   const collarH = Math.min(height * 0.3, radius * 0.6);
-  const c = radius * 0.12;
+  const c = Math.min(radius * 0.12, collarH * 0.4);
   const profile: RZ[] = [
     [0, 0], [collarR - c, 0], [collarR, c], [collarR, collarH - c], [collarR - c, collarH],
     [radius, collarH], [radius, height - c], [radius - c, height], [0, height],

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { WatchMaterials } from '../../scene/materials';
 import { createGearGeometry } from '../../geometry/involuteGear';
 import { jewelSeatZ } from '../hardware';
-import { arborJewels, arborBore, CENTER_ARBOR_RADIUS, FRONT_PLATE_OUTER_Z, type HardwareSpec } from './hardware';
+import { arborBore, studAxles, CENTER_ARBOR_RADIUS, DIAL_STUD_RADIUS, FRONT_PLATE_OUTER_Z, type HardwareSpec } from './hardware';
 import { MechanismGraph, SourceNode, GearNode, meshedAngle, rational } from '../graph';
 import type { PartEntry } from '../assembly';
 
@@ -120,8 +120,8 @@ export function buildMotionWorks(mats: WatchMaterials): MotionWorksHandle {
   const parts: PartEntry[] = [];
   const c = MOTION_WORKS_CENTER;
   const m = MOTION_WORKS_MINUTE_ARBOR;
-  // 아버에 끼우는 휠·피니언의 보어(아래 arborJewels와 같은 축 길이).
-  const bore = arborBore({ span: MOTION_WORKS_Z_BAND.top - MOTION_WORKS_Z_BAND.bottom });
+  // 앞 플레이트의 스터드에 끼우는 휠·피니언의 보어.
+  const bore = arborBore({ arborRadius: DIAL_STUD_RADIUS });
 
   // 캐논 피니언: 센터 휠 아버(assembly.ts가 트레인 브릿지에서 여기까지 세운다)에 마찰 결합되는 긴 피니언. 분침을 직접 물고 돈다.
   const cannonPinion = makeGear(MOTION_WORKS_TEETH.cannonPinion, 1.6, mats.pinion, { bore: arborBore({ arborRadius: CENTER_ARBOR_RADIUS }) });
@@ -156,10 +156,10 @@ export function buildMotionWorks(mats: WatchMaterials): MotionWorksHandle {
   add(MOTION_WORKS_IDS.hourWheel, hourWheel, '아워 휠',
     '캐논 피니언 파이프에 동축으로 끼워진 32날 휠이다. 12시간에 한 바퀴 돌며 시침을 구동한다.', [0, -6, 12]);
 
-  // 미닛 휠·피니언 아버와 아래 보석. 다이얼 쪽 끝은 피벗만 둔다. 캐논 피니언과 아워 휠은 센터 아버가 싣는다.
-  const hardware = arborJewels(
-    { [MOTION_WORKS_IDS.minuteWheel]: m }, MOTION_WORKS_Z_BAND.top, MOTION_WORKS_Z_BAND.bottom,
-  ).map((s) => ({ ...s, top: false as const, bottom: { mount: 'frontPlate' } }));
+  // 미닛 휠·피니언은 앞 플레이트에 박힌 스터드에서 돌고 다이얼이 위를 막는다. 캐논 피니언과 아워 휠은 센터 아버가 싣는다.
+  const hardware = studAxles(
+    { [MOTION_WORKS_IDS.minuteWheel]: m }, FRONT_PLATE_OUTER_Z, MOTION_WORKS_Z_BAND.top, DIAL_STUD_RADIUS, false,
+  );
 
   return { group, parts, cannonPinion, minuteWheel, minutePinion, hourWheel, hardware };
 }

@@ -473,15 +473,26 @@ export function jumperGeometry(armLength: number, thickness: number, halfWidth: 
   return createFlatPartGeometry(s, thickness, { bore: PIVOT_HOLE_RADIUS });
 }
 
-/** 점퍼·클릭을 눌러 붙이는 판스프링 블레이드. 원점이 고정단이고 +X로 휘어 뻗는다. 끝이 가늘어 모따기를 폭에 맞춰 줄인다. */
+/** 판스프링 고정단을 꿰는 핀의 반지름, 그 핀 구멍의 반지름, 구멍을 두르는 둥근 발의 반지름(mm). */
+export const SPRING_PIN_RADIUS = 0.15;
+export const SPRING_PIN_HOLE = SPRING_PIN_RADIUS + 0.02;
+export const SPRING_FOOT_RADIUS = 0.36;
+
+/**
+ * 점퍼·클릭을 눌러 붙이는 판스프링 블레이드. 원점이 고정단이고(핀이 지나는 둥근 발) +X로 휘어 뻗는다.
+ * 끝이 가늘어 모따기를 폭에 맞춰 줄인다.
+ */
 export function bladeGeometry(length: number, width: number, thickness: number): THREE.BufferGeometry {
   const s = new THREE.Shape();
-  s.moveTo(0, -width / 2);
+  const a = Math.asin(width / 2 / SPRING_FOOT_RADIUS);
+  const root = SPRING_FOOT_RADIUS * Math.cos(a);
+  s.moveTo(root, -width / 2);
   s.quadraticCurveTo(length * 0.5, -width * 1.6, length, -width * 0.3);
   s.lineTo(length, width * 0.3);
-  s.quadraticCurveTo(length * 0.5, -width * 0.6, 0, width / 2);
+  s.quadraticCurveTo(length * 0.5, -width * 0.6, root, width / 2);
+  arcLineTo(s, 0, 0, SPRING_FOOT_RADIUS, a, Math.PI * 2 - a);
   s.closePath();
-  return createFlatPartGeometry(s, thickness, { chamfer: Math.min(defaultChamfer(thickness), width * 0.1) });
+  return createFlatPartGeometry(s, thickness, { bore: SPRING_PIN_HOLE, chamfer: Math.min(defaultChamfer(thickness), width * 0.1) });
 }
 
 /** 뾰족한 이끝과 골이 번갈아 나오는 스타 휠. 잇수만큼 골이 있어 점퍼가 자리를 잡는다. 골 i는 i × 2π/teeth에 있다. */

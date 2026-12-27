@@ -9,8 +9,8 @@ import {
 } from '../graph';
 import type { PartEntry } from '../assembly';
 import type { CrownPosition } from '../../core/timeEngine';
-import { arborJewels, arborBore, BARREL_BRIDGE_FACE_Z, type HardwareSpec } from './hardware';
-import { jewelSeatZ } from '../hardware';
+import { ARBOR_BODY_RATIO } from '../../geometry/hardware';
+import { arborBore, overhungArbors, studAxles, BRIDGE_FACES, type HardwareSpec } from './hardware';
 
 const TWO_PI = Math.PI * 2;
 
@@ -182,11 +182,9 @@ function buildDifferential(mats: WatchMaterials, thickness: number): Differentia
 
 export const PR_Z = { sun: 9.72, carrier: 9.90, ring: 10.08 } as const;
 const PR_THICKNESS = 0.16;
-/** 차동 아버의 보석 반지름과 위 끝 z(mm). */
+/** 차동 아버의 보석 반지름과 위 끝 z(mm). 배럴 브릿지 안에서 두 군데로 잡히고 링 바로 위, 히브리 휠(밑면 10.30) 밑에서 끝난다. */
 const PR_JEWEL_RADIUS = 0.6;
-const PR_ARBOR_TOP_Z = 10.33;
-/** 무브먼트 세트는 히브리 휠(밑면 10.30) 밑이라 위 보석이 들어갈 자리가 없다 — 아버가 링 바로 위에서 끝난다. */
-const PR_MOVEMENT_ARBOR_TOP_Z = 10.24;
+const PR_ARBOR_TOP_Z = 10.24;
 
 export const PR_CENTERS = {
   movement: polar(0, 0, 22, 10),
@@ -201,8 +199,8 @@ export const PR_CENTERS = {
 const CROWN_CAM_POS = polar(0, 0, 32, 70);
 const CROWN_CAM_Z = 3.2;
 const CROWN_CAM_RADIUS = 2.4;
-/** 크라운 캠 아버의 위아래 보석 중심이 캠에서 떨어진 거리(mm). */
-const CROWN_CAM_JEWEL_GAP = 0.9;
+/** 키리스 브릿지 밑면에 매달려 크라운 캠을 싣는 스터드의 반지름(mm). */
+const CROWN_CAM_STUD_RADIUS = ARBOR_BODY_RATIO;
 
 /**
  * 인카블록 완충 지지 2개. 투르비용 안쪽 케이지의 받침 그룹(TourbillonHandle.incablocMount, 배율 0.5) 로컬 z 상/하로,
@@ -279,7 +277,7 @@ export function buildPowerReserve(mats: WatchMaterials, tourbillonGroup: THREE.G
 
   // ── 크라운 위치 인디케이터 캠 ──────────────────────────────────────────
   // 원판과 그 위에 얹힌 포인터가 아버(Z축) 둘레로 함께 돈다.
-  const crownCamBore = arborBore({ span: 2 * CROWN_CAM_JEWEL_GAP });
+  const crownCamBore = arborBore({ arborRadius: CROWN_CAM_STUD_RADIUS });
   const crownCam = new THREE.Mesh(
     camGeometry(() => CROWN_CAM_RADIUS, PR_THICKNESS, crownCamBore, detailSteps(48, 24)), mats.polishedSteel,
   );
@@ -311,16 +309,13 @@ export function buildPowerReserve(mats: WatchMaterials, tourbillonGroup: THREE.G
 
   // 회전 아버 4개(차동 3세트 + 크라운 캠)와 상하 보석. 차동 세트는 태양·유성·링이 동축이라
   // 스택 전체를 하나의 아버로 본다. 아래 보석은 배럴 브릿지에 박히고, 위 보석은 자리가 있는 두 세트에만 둔다.
-  const prJewelZ = jewelSeatZ(BARREL_BRIDGE_FACE_Z, 1, PR_JEWEL_RADIUS);
-  const inBridge = { bottom: { mount: 'barrelBridge' } } as const;
   const hardware: HardwareSpec[] = [
-    ...arborJewels(
-      { prStrikingSun: PR_CENTERS.striking, prAlarmSun: PR_CENTERS.alarm }, PR_ARBOR_TOP_Z, prJewelZ, { r: PR_JEWEL_RADIUS },
-    ).map((s) => ({ ...s, ...inBridge })),
-    ...arborJewels({ prMovementSun: PR_CENTERS.movement }, PR_MOVEMENT_ARBOR_TOP_Z, prJewelZ, { r: PR_JEWEL_RADIUS })
-      .map((s) => ({ ...s, ...inBridge, top: false as const })),
-    ...arborJewels(
-      { crownPositionCam: CROWN_CAM_POS }, CROWN_CAM_Z + CROWN_CAM_JEWEL_GAP, CROWN_CAM_Z - CROWN_CAM_JEWEL_GAP,
+    ...overhungArbors(
+      { prMovementSun: PR_CENTERS.movement, prStrikingSun: PR_CENTERS.striking, prAlarmSun: PR_CENTERS.alarm },
+      'barrelBridge', BRIDGE_FACES.barrelBridge[0], PR_ARBOR_TOP_Z, PR_JEWEL_RADIUS,
+    ),
+    ...studAxles(
+      { crownPositionCam: CROWN_CAM_POS }, BRIDGE_FACES.keylessBridge[0], CROWN_CAM_Z - PR_THICKNESS / 2 - 0.02, CROWN_CAM_STUD_RADIUS,
     ),
   ];
 
