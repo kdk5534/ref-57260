@@ -715,7 +715,7 @@ export const SON_ARBOR_Z = {
   fly: [8.6, 9.5],
   governor: [8.9, 9.85],
   night: [9.65, 10.5],
-  mode: [9.9, 10.5],
+  mode: [9.9, 10.38],
 } as const;
 const sonArborBore = (axis: keyof typeof SON_ARBOR_Z): number => (
   arborBore({ r: SON_JEWEL_RADIUS, span: SON_ARBOR_Z[axis][1] - SON_ARBOR_Z[axis][0] })

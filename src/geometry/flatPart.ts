@@ -335,7 +335,7 @@ export interface PlateSeat {
   radius: number;
   /** 자리 바닥의 z. 앉는 부품의 밑면이 여기에 닿는다. */
   floor: number;
-  /** 바닥 가운데를 반대쪽 면까지 뚫는 구멍의 반지름(mm). 피벗이나 나사 축부가 지난다. */
+  /** 바닥 가운데를 반대쪽 면까지 뚫는 구멍의 반지름(mm). 피벗이나 나사 축부가 지난다. 0이면 뚫지 않은 막힌 자리다. */
   holeRadius: number;
 }
 
@@ -353,11 +353,11 @@ export function seatReach(radius: number): number {
 /**
  * z0~z1 판에 파는 둥근 자리의 안쪽 면(가장자리 모따기 → 벽 → 바닥 → 관통 구멍 벽 → 반대쪽 모따기)을 쌓고,
  * 그 자리가 두 면에 내는 구멍 윤곽을 돌려준다. 윤곽은 pushPlate의 면별 소켓으로 넘겨야 닫힌 면이 된다 —
- * open은 자리가 열리는 면, back은 반대쪽 면의 것이다. chamfer는 자리 가장자리 모따기의 가로 폭이다.
+ * open은 자리가 열리는 면, back은 반대쪽 면의 것이다(막힌 자리는 null). chamfer는 자리 가장자리 모따기의 가로 폭이다.
  */
 export function pushSeat(
   b: SolidBuilder, seat: PlateSeat, chamfer: number, z0: number, z1: number,
-): { open: THREE.Vector2[]; back: THREE.Vector2[] } {
+): { open: THREE.Vector2[]; back: THREE.Vector2[] | null } {
   const n = ringSteps(seat.radius);
   const rp = seatReach(seat.radius);
   const rh = (seat.holeRadius * rp) / seat.radius;
@@ -367,15 +367,16 @@ export function pushSeat(
   const c = Math.min(chamfer, (Math.abs(zOpen - seat.floor) * 0.45) / CHAMFER_SLOPE);
   const e = Math.min(SEAT_EXIT_CHAMFER, chamfer);
   // 열린 면에서 반대쪽 면으로 가는 단면. 윗면에서 여는 자리는 이 순서가 곧 "오른쪽이 바깥"이다.
+  const blind = seat.holeRadius === 0;
   const profile: Array<[number, number]> = [
     [rp + c, zOpen], [rp, zOpen - seat.side * c * CHAMFER_SLOPE], [rp, seat.floor], [rh, seat.floor],
-    [rh, zBack + seat.side * e * CHAMFER_SLOPE], [rh + e, zBack],
   ];
+  if (!blind) profile.push([rh, zBack + seat.side * e * CHAMFER_SLOPE], [rh + e, zBack]);
   if (seat.side < 0) profile.reverse();
   // 모따기가 0이면 겹치는 점이 생긴다 — 길이 0인 구간은 뺀다.
   const distinct = profile.filter((p, i) => i === 0 || p[0] !== profile[i - 1][0] || p[1] !== profile[i - 1][1]);
   pushRevolved(b, distinct, n, seat.x, seat.y);
-  return { open: circlePoints(rp + c, n, seat.x, seat.y), back: circlePoints(rh + e, n, seat.x, seat.y) };
+  return { open: circlePoints(rp + c, n, seat.x, seat.y), back: blind ? null : circlePoints(rh + e, n, seat.x, seat.y) };
 }
 
 /** 판 두께에서 정하는 기본 모따기 폭(mm). */

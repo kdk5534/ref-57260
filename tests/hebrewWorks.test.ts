@@ -9,7 +9,7 @@ import {
   PROGRAM_MONTH_LENGTHS, WINDOW_YEAR_MONTHS, WINDOW_YEAR_DAYS, LEAP_GOLDEN_NUMBERS,
   HEBREW_WINDOW_START_YEAR, HEBREW_WINDOW_START_DAY, HEBREW_WINDOW_END_DAY,
   HEBREW_CYCLE_DAYS, HEBREW_CYCLE_MONTHS, HEB_POS, HEB_SLICE, HEB_THICKNESS,
-  HEB_RADIUS, HEB_FINGER, HEB_TEETH, PROGRAM_TRACK_RADIUS,
+  HEB_RADIUS, HEB_FINGER, HEB_TEETH, HEB_MODULE, PROGRAM_TRACK_RADIUS,
 } from '../src/movement/modules/hebrewCalendar';
 import { hebrewInfo, nextYomKippur } from '../src/core/hebrew';
 
@@ -270,9 +270,9 @@ describe('배치와 조립', () => {
     // 프로그램 휠 이송 핑거는 링 안쪽 톱니에 닿는다.
     expect(HEB_POS.dateStar.distanceTo(HEB_POS.programWheel) + HEB_FINGER.program)
       .toBeCloseTo(HEB_RADIUS.programTip, 12);
-    // 전달 피니언 ↔ 24시간 휠은 모듈 0.5 피치 반지름 합.
+    // 전달 피니언 ↔ 24시간 휠은 피치 반지름 합.
     expect(HEB_POS.transferPinion.distanceTo(HEB_POS.dayWheel))
-      .toBeCloseTo(((HEB_TEETH.transferPinion + HEB_TEETH.dayWheel) * 0.5) / 2, 12);
+      .toBeCloseTo(((HEB_TEETH.transferPinion + HEB_TEETH.dayWheel) * HEB_MODULE) / 2, 12);
   });
 
   it('층 z가 앞 플레이트(14.8)와 앞 다이얼(16.65) 사이에 있다', () => {
@@ -291,7 +291,7 @@ describe('배치와 조립', () => {
     const minute = new THREE.Vector2(0, 10);
     // s4(미닛 휠 위) 밖의 원판은 미닛 휠 이끝 원과 겹치지 않는다.
     const discs: Array<[THREE.Vector2, number]> = [
-      [HEB_POS.dayWheel, (HEB_TEETH.dayWheel * 0.5) / 2 + 0.5],
+      [HEB_POS.dayWheel, (HEB_TEETH.dayWheel * HEB_MODULE) / 2 + HEB_MODULE],
       [HEB_POS.dateStar, HEB_RADIUS.dateStarTip],
       [HEB_POS.monthStar, HEB_RADIUS.monthStarTip],
       [HEB_POS.goldenStar, HEB_RADIUS.goldenStarTip],
@@ -323,11 +323,11 @@ describe('배치와 조립', () => {
       .toBeLessThanOrEqual(HEB_RADIUS.programTip);
   });
 
-  it('신규 부품 23개가 PartEntry로 등록되고 전부 그룹 C다', () => {
-    expect(handle.parts).toHaveLength(23);
+  it('신규 부품 24개가 PartEntry로 등록되고 전부 그룹 C다', () => {
+    expect(handle.parts).toHaveLength(24);
     for (const p of handle.parts) expect(p.groupId).toBe('C');
     const ids = new Set(handle.parts.map((p) => p.id));
-    expect(ids.size).toBe(23);
+    expect(ids.size).toBe(24);
     for (const id of ['hebProgramWheel', 'hebMonthLengthLever', 'hebDateStar', 'hebMonthStar',
       'hebGoldenStar', 'hebYearCounter', 'hebYomKippurCam', 'hebYomKippurRack']) {
       expect(ids.has(id)).toBe(true);
@@ -341,7 +341,7 @@ describe('배치와 조립', () => {
     // Q8b에서 브릿지 3개(센터 휠 브릿지, 알람 브릿지, 투르비용 뒤 코크)가 더해져 282다.
     // Q8c에서 천문 축의 뒤 다이얼 쪽 보석을 받는 천문 브릿지 1개가 더해져 283이다.
     // Q8e에서 클러치와 세팅 휠 1 사이에 세팅 중간 휠 1개가 더해져 284다.
-    expect(movement.parts).toHaveLength(284);
+    expect(movement.parts).toHaveLength(288);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
     expect(ids.has('hebProgramWheel')).toBe(true);

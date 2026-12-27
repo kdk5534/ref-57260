@@ -67,7 +67,11 @@ function buildPanel(
   const circles = [...holes, ...seats.map((s) => ({ x: s.x, y: s.y, r: seatReach(s.radius) }))];
   const wanted = [wallChamfer, ...holes.map((h) => holeChamfer(h.r)), ...seats.map(() => SEAT_CHAMFER)];
   const share = wanted.map(() => 1);
+  // 0 = 외곽·관통 구멍(두 면 모두), ±1 = 막힌 자리(그 면에만 윤곽이 있다).
+  const faces = [0, ...holes.map(() => 0), ...seats.map((s) => (s.holeRadius === 0 ? s.side : 0))];
   const limit = (i: number, j: number, flesh: number): void => {
+    // 서로 반대 면에 판 막힌 자리끼리는 살이 두께로 갈라져 있어 모따기를 줄일 까닭이 없다.
+    if (faces[i] * faces[j] === -1) return;
     const k = Math.max(0, (WALL_SHARE * flesh) / (wanted[i] + wanted[j]));
     share[i] = Math.min(share[i], k);
     share[j] = Math.min(share[j], k);
@@ -84,7 +88,7 @@ function buildPanel(
   seats.forEach((seat, k) => {
     const rims = pushSeat(b, seat, chamfer[1 + holes.length + k], z0, z1);
     (seat.side > 0 ? top : bottom).push(rims.open);
-    (seat.side > 0 ? bottom : top).push(rims.back);
+    if (rims.back) (seat.side > 0 ? bottom : top).push(rims.back);
   });
   pushPlate(
     b, { points: wall, chamfer: chamfer[0] },
@@ -365,7 +369,7 @@ export function createColumnWheel(radius: number, columns: number, mat: THREE.Ma
       x: 0, y: 0, side: 1, radius: arborBore, floor: columnWheelSeatFloor(radius), holeRadius: PIVOT_HOLE_RADIUS,
     }, 0.05, 0, zBase);
     top.push(seat.open);
-    bottom.push(seat.back);
+    bottom.push(seat.back!);
   }
   pushPlate(b, { points: outline, chamfer: defaultChamfer(zBase) }, [], 0, zBase, { top, bottom });
   const geo = b.build();

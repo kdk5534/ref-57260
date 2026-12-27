@@ -135,6 +135,20 @@ export const BARREL_BRIDGE_FACE_Z = 9.55;
 /** 알람 브릿지 윗면 z(mm). 브릿지 정의(assembly.ts)와, 이 면에 아버를 세우는 알람 해머 트레인이 함께 쓴다. */
 export const ALARM_BRIDGE_FACE_Z = -3.156;
 
+/** 앞 메인 플레이트의 안쪽 면(캘린더 층 쪽)과 바깥 면(다이얼 쪽) z(mm). */
+export const FRONT_PLATE_INNER_Z = 13.2;
+export const FRONT_PLATE_OUTER_Z = 14.8;
+
+/** 센터 아버(트레인 브릿지 → 캐논 피니언)의 몸통 반지름과 보석 반지름(mm). 센터 휠·리피터 구동 휠·캐논 피니언이 여기에 끼워진다. */
+export const CENTER_ARBOR_RADIUS = 0.9;
+export const CENTER_JEWEL_RADIUS = 1.4;
+
+/**
+ * 앞 플레이트 한가운데 박힌 센터 튜브(mm). 센터 아버가 속을 지나 캐논 피니언까지 올라가고,
+ * 날짜 스타와 월 이송 핑거가 겉을 돈다. 아래 끝 턱이 날짜 스타를 받친다.
+ */
+export const CENTER_TUBE = { inner: 1.0, outer: 1.35, collar: 1.9, bottom: 11.28, collarTop: 11.46 } as const;
+
 /** 표시 휠(요일·월·히브리) 아버의 보석 반지름(mm). 같은 축에 얹히는 캘린더 모듈 부품의 보어도 이 아버에 맞춘다. */
 export const DISPLAY_JEWEL_RADIUS = 1.1;
 

@@ -254,7 +254,7 @@ describe('기구 배치·조립', () => {
   const movement = createMovement(mats);
 
   it('신규 부품이 그룹 D/E로 등록되고 총합이 144개다', () => {
-    expect(movement.astroWorks.parts).toHaveLength(25);
+    expect(movement.astroWorks.parts).toHaveLength(27);
     for (const p of movement.astroWorks.parts) expect(p.groupId).toBe('D');
     expect(movement.equationWorks.parts).toHaveLength(3);
     for (const p of movement.equationWorks.parts) expect(p.groupId).toBe('E');
@@ -266,7 +266,8 @@ describe('기구 배치·조립', () => {
     // Q8b에서 브릿지 3개(센터 휠 브릿지, 알람 브릿지, 투르비용 뒤 코크)가 더해져 282다.
     // Q8c에서 천문 축의 뒤 다이얼 쪽 보석을 받는 천문 브릿지 1개가 더해져 283이다.
     // Q8e에서 클러치와 세팅 휠 1 사이에 세팅 중간 휠 1개가 더해져 284다.
-    expect(movement.parts).toHaveLength(284);
+    // Q8g에서 문 아이들러가 1개에서 3개가 되고 센터 튜브와 골든 넘버 점퍼 스프링이 더해져 288이다.
+    expect(movement.parts).toHaveLength(288);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
     for (const id of ['astroCenterPinion', 'astroSolarDayWheel', 'astroSiderealDayWheel',
@@ -293,8 +294,10 @@ describe('기구 배치·조립', () => {
       ['annual2→annual', P.annual2, P.annual, T.annPinion3, T.annualWheel, M],
       ['solarDay→moonRed', P.solarDay, P.moonRed, T.moonPinion1, T.moonRedWheel, MOON_RED_MODULE],
       ['moonRed→moonArbor', P.moonRed, P.moonArbor, T.moonPinion2, T.moonTransferWheel, MOON_TRANSFER_MODULE],
-      ['moonArbor→idler', P.moonArbor, P.moonIdler, T.moonTopPinion, T.moonIdler, MOON_RING_MODULE],
-      ['idler→moonRing', P.moonIdler, P.moonDisc, T.moonIdler, T.moonRing, MOON_RING_MODULE],
+      ['moonArbor→idler1', P.moonArbor, P.moonIdler1, T.moonTopPinion, T.moonIdler1, MOON_RING_MODULE],
+      ['idler1→idler2', P.moonIdler1, P.moonIdler2, T.moonIdler1, T.moonIdler2, MOON_RING_MODULE],
+      ['idler2→idler3', P.moonIdler2, P.moonIdler3, T.moonIdler2, T.moonIdler3, MOON_RING_MODULE],
+      ['idler3→moonRing', P.moonIdler3, P.moonDisc, T.moonIdler3, T.moonRing, MOON_RING_MODULE],
     ];
     for (const [name, a, b, z1, z2, m] of pairs) {
       expect(a.distanceTo(b), name).toBeCloseTo(((z1 + z2) * m) / 2, 9);

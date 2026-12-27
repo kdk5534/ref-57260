@@ -32,20 +32,8 @@ function bundleOf(a: string, b: string): Bundle {
   return 'other';
 }
 
-/**
- * Q8g로 미룬 쌍: 캘린더 층의 문 아이들러(96날, 이끝 반지름 12.25)가 문 전달 축(−27, 0)과 문 디스크 축(0, 25)이
- * 정하는 자리에서 캘린더 축을 덮는다. 그 축들이 캘린더 층을 다 꿰어 빈 z가 없으므로 캘린더 재배치(Q8g)와 함께 푼다.
- * 이 목록 밖으로 늘면 안 된다.
- */
-const DEFERRED_TO_Q8G = new Set<string>([
-  'astroMoonIdler | dayWheel', 'astroMoonIdler | hw:arbor@dayWheel#0', 'astroMoonIdler | hw:arbor@leapStar#0',
-  'astroMoonIdler | hw:arbor@monthWheel#0', 'astroMoonIdler | hw:arbor@weekStar#0', 'astroMoonIdler | hw:jewel@leapStar#1',
-  'astroMoonIdler | hw:jewel@weekStar#1', 'astroMoonIdler | hw:screw.pivot@weekJumper#0', 'astroMoonIdler | monthWheel',
-  'hw:arbor@astroMoonIdler#0 | monthWheel', 'hw:jewel@astroMoonIdler#0 | monthStar', 'hw:jewel@astroMoonIdler#1 | monthWheel',
-]);
-
 describe('다이얼 판 밑면·천문·크로노·공-해머 묶음', () => {
-  it(fullMode ? '모든 자세에서 네 묶음의 간섭 쌍이 0이다(Q8g로 미룬 문 아이들러 쌍 말고)' : 'P0에서 네 묶음의 간섭 쌍이 0이다(Q8g로 미룬 문 아이들러 쌍 말고)', () => {
+  it(fullMode ? '모든 자세에서 네 묶음의 간섭 쌍이 0이다' : 'P0에서 네 묶음의 간섭 쌍이 0이다', () => {
     const run = runAudit({ auditPoses: fullMode });
     // 묶음 정의가 실제 부품을 가리키는지(id가 바뀌어 빈 검사가 되지 않는지) 먼저 본다.
     const count = (f: (p: string) => boolean): number => run.solids.filter((s) => f(partIdOf(s.id))).length;
@@ -54,7 +42,7 @@ describe('다이얼 판 밑면·천문·크로노·공-해머 묶음', () => {
     expect(count((p) => p.startsWith('chrono') || p.startsWith('columnWheel'))).toBeGreaterThan(60);
     expect(count((p) => p.startsWith('astro'))).toBeGreaterThan(40);
     const pairs = run.findings
-      .filter((f) => f.rule === null && bundleOf(f.a, f.b) !== 'other' && !DEFERRED_TO_Q8G.has(`${f.a} | ${f.b}`))
+      .filter((f) => f.rule === null && bundleOf(f.a, f.b) !== 'other')
       .map((f) => `${bundleOf(f.a, f.b)}: ${f.a} | ${f.b} 깊이 ${f.depth.toFixed(3)} (${f.pose})`);
     expect(pairs).toEqual([]);
   }, 900_000);

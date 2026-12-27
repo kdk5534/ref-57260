@@ -9,7 +9,7 @@ import { ARBOR_FIT_CLEARANCE } from '../../geometry/hardware';
 import { bridgeFaceOffset } from '../../geometry/parts';
 import { jewelSeatZ } from '../hardware';
 import {
-  MechanismGraph, SourceNode, GearNode, CamFollowerNode, meshedAngle, rational, followerEnvelopeProfile,
+  MechanismGraph, SourceNode, GearNode, CamFollowerNode, meshedAngle, rational, followerAngle, followerEnvelopeProfile, LeverSpringNode,
   type CamProfile, type FollowerGeometry,
 } from '../graph';
 import type { PartEntry } from '../assembly';
@@ -18,7 +18,9 @@ import { zonedParts } from '../../core/timezone';
 import {
   localSiderealTime, equationOfTime, sunTimes, solarLongitude, moonAge, SYNODIC_MONTH,
 } from '../../core/astronomy';
-import { arborJewels, arborBore, pivotScrews, type HardwareSpec } from './hardware';
+import {
+  arborJewels, arborBore, pivotScrews, BARREL_BRIDGE_FACE_Z, FRONT_PLATE_INNER_Z, type HardwareSpec,
+} from './hardware';
 
 const TWO_PI = Math.PI * 2;
 const MS_PER_DAY = 86400000;
@@ -102,7 +104,9 @@ export const ASTRO_TEETH = {
   moonPinion2: 13,
   moonTransferWheel: 67,
   moonTopPinion: 46,
-  moonIdler: 96,
+  moonIdler1: 48,
+  moonIdler2: 32,
+  moonIdler3: 32,
   moonRing: 60,
 } as const;
 
@@ -226,15 +230,23 @@ const P_MOONRED = circleIntersection(
 
 /** 문페이즈 디스크 중심(assembly.ts가 고정한 좌표). */
 export const MOON_DISC_CENTER = v2(0, 25);
-/** 캘린더 층 문 링 평면 z(mm). 캘린더 슬라이스 s1 아랫면 11.71 아래(문 디스크는 다이얼 판 밑면 자리로 올라갔다). */
-export const MOON_RING_Z = 11.65;
+/**
+ * 문 링 평면 z(mm). 배럴 브릿지 위 파워리저브 링(윗면 10.16)과 표시 휠(아랫면 10.6) 사이다(Q8g, 11.65에서 내림 —
+ * 그 높이는 캘린더 스타 축들이 다 꿰고 있다).
+ */
+export const MOON_RING_Z = 10.5;
 /** 문 링 평면 두께(mm). */
 export const MOON_RING_THICKNESS = 0.1;
 
-const MOON_TOP_CD = cd(T.moonTopPinion, T.moonIdler, MOON_RING_MODULE);
-const MOON_RING_CD = cd(T.moonIdler, T.moonRing, MOON_RING_MODULE);
-const P_MOON_IDLER = circleIntersection(
-  P_MOON_ARBOR, MOON_TOP_CD, MOON_DISC_CENTER, MOON_RING_CD, 1,
+/**
+ * 문 아이들러 3개의 중심. 96날 하나로는 월·요일·주차·윤년 축을 늘 덮어, 배럴 브릿지 왼쪽 위 가장자리를 따라 도는
+ * 작은 휠 셋으로 나눴다(Q8g). 셋이라 회전 방향과 잇수비는 하나일 때와 같다. 방위각은 이웃 축·보석과의 틈이 가장 넓은 값이다.
+ */
+const P_MOON_IDLER1 = step(P_MOON_ARBOR, 66, cd(T.moonTopPinion, T.moonIdler1, MOON_RING_MODULE));
+const P_MOON_IDLER3 = step(MOON_DISC_CENTER, 186, cd(T.moonIdler3, T.moonRing, MOON_RING_MODULE));
+const P_MOON_IDLER2 = circleIntersection(
+  P_MOON_IDLER1, cd(T.moonIdler1, T.moonIdler2, MOON_RING_MODULE),
+  P_MOON_IDLER3, cd(T.moonIdler2, T.moonIdler3, MOON_RING_MODULE), -1,
 );
 
 /** 일출·일몰 캠과 팔로워가 놓이는 슬라이스(시간방정식 키드니 캠은 equation.ts의 4). */
@@ -282,7 +294,9 @@ export const ASTRO_POS = {
   annual: P_ANNUAL,
   moonRed: P_MOONRED,
   moonArbor: P_MOON_ARBOR,
-  moonIdler: P_MOON_IDLER,
+  moonIdler1: P_MOON_IDLER1,
+  moonIdler2: P_MOON_IDLER2,
+  moonIdler3: P_MOON_IDLER3,
   moonDisc: MOON_DISC_CENTER,
   sunriseFollower: step(P_ANNUAL, -30, FOLLOWER_PIVOT_DISTANCE),
   sunsetFollower: step(P_ANNUAL, -60, FOLLOWER_PIVOT_DISTANCE),
@@ -314,8 +328,10 @@ const TH = {
   ann2ToAnnual: theta(P_ANN2, P_ANNUAL),
   solarToMoonRed: theta(P_SOLARDAY, P_MOONRED),
   moonRedToArbor: theta(P_MOONRED, P_MOON_ARBOR),
-  arborToIdler: theta(P_MOON_ARBOR, P_MOON_IDLER),
-  idlerToRing: theta(P_MOON_IDLER, MOON_DISC_CENTER),
+  arborToIdler1: theta(P_MOON_ARBOR, P_MOON_IDLER1),
+  idler1ToIdler2: theta(P_MOON_IDLER1, P_MOON_IDLER2),
+  idler2ToIdler3: theta(P_MOON_IDLER2, P_MOON_IDLER3),
+  idler3ToRing: theta(P_MOON_IDLER3, MOON_DISC_CENTER),
 } as const;
 
 const A0_DAYRED = meshedAngle(0, T.centerPinion, T.dayRed1Wheel, TH.centerToDayRed);
@@ -336,9 +352,11 @@ const A0_ANN2 = meshedAngle(A0_ANN1, T.annPinion2, T.annWheel2, TH.ann1ToAnn2);
 export const A0_ANNUAL = meshedAngle(A0_ANN2, T.annPinion3, T.annualWheel, TH.ann2ToAnnual);
 const A0_MOONRED = meshedAngle(A0_SOLARDAY, T.moonPinion1, T.moonRedWheel, TH.solarToMoonRed);
 const A0_MOONARBOR = meshedAngle(A0_MOONRED, T.moonPinion2, T.moonTransferWheel, TH.moonRedToArbor);
-const A0_MOONIDLER = meshedAngle(A0_MOONARBOR, T.moonTopPinion, T.moonIdler, TH.arborToIdler);
+const A0_MOONIDLER1 = meshedAngle(A0_MOONARBOR, T.moonTopPinion, T.moonIdler1, TH.arborToIdler1);
+const A0_MOONIDLER2 = meshedAngle(A0_MOONIDLER1, T.moonIdler1, T.moonIdler2, TH.idler1ToIdler2);
+const A0_MOONIDLER3 = meshedAngle(A0_MOONIDLER2, T.moonIdler2, T.moonIdler3, TH.idler2ToIdler3);
 /** 구동 0에서의 문 링 각도. 문 디스크 마운트 오프셋의 기준이다. */
-export const A0_MOON_RING = meshedAngle(A0_MOONIDLER, T.moonIdler, T.moonRing, TH.idlerToRing);
+export const A0_MOON_RING = meshedAngle(A0_MOONIDLER3, T.moonIdler3, T.moonRing, TH.idler3ToRing);
 
 // ────────────────────────────────────────────────────────────────────────────
 // 5. 연간 캠 프로파일 굽기 (365 샘플 · 선형보간)
@@ -538,7 +556,7 @@ export function rackGeometry(armLength: number, thickness: number): THREE.Buffer
  * 랙을 캠에 눌러 붙이는 리턴 스프링. 원점이 고정단이다. foot을 주면 고정단에 나사 눈(원점 중심)과 구멍을 둔다.
  * 블레이드 끝이 가늘어 모따기는 폭에 맞춰 줄인다.
  */
-export function returnSpringGeometry(
+function returnSpringGeometry(
   length: number, width: number, thickness: number, foot = false,
 ): THREE.BufferGeometry {
   const s = new THREE.Shape();
@@ -563,23 +581,37 @@ function sunCamGeometry(samples: readonly number[], geom: FollowerGeometry): THR
 }
 
 /**
- * 일출·일몰 리턴 스프링 자리(팔로워 기준틀, mm·rad). 기준틀은 캠 기준 반지름(7.0)에서의 팔 방향(+x)이고,
- * 블레이드는 랙 꼬리 밑(−y)에서 피벗 눈 쪽으로 뻗는다. 어느 도시든 캠 반지름 5.5~8.5 전 범위에서
- * 랙과 0.02 떨어지고(Q8c 탐색), 일출 팔로워 자리에서도 반지름 35.2 안에 든다.
+ * 일출·일몰·시간방정식 리턴 스프링 자리(팔로워 기준틀, mm). 기준틀은 캠 기준 반지름(7.0)에서의 팔 방향(+x)이다.
+ * 고정단은 팔 밑 캠 쪽에 있고, 블레이드가 피벗 밑을 지나 랙 꼬리를 밑에서 밀어 올린다 — 꼬리가 올라가면 롤러가 캠에 눌린다.
+ * 캠 반지름 5.5~8.5(어느 도시든 이 안이다) 내내 꼬리와 0.03~0.07 떨어져 따라간다(Q8g 2D 탐색).
  */
-const RETURN_SPRING = { length: 2.6, x: -2.5, y: -1.55, rotation: 0.3 } as const;
+const RETURN_SPRING = { x: 0.6, y: -1.6, tipX: -2.3, tipY: -0.88, width: 0.5 } as const;
 
-function placeReturnSpring(spring: THREE.Object3D, geom: FollowerGeometry, pivot: THREE.Vector2, z: number): void {
-  const d = geom.pivotDistance;
-  const l = geom.armLength;
-  const rho = CAM_BASE_RADIUS + geom.rollerRadius;
-  const ref = geom.pivotAngle + Math.PI + Math.acos((d * d + l * l - rho * rho) / (2 * d * l));
-  const c = Math.cos(ref);
-  const s = Math.sin(ref);
-  spring.position.set(
-    pivot.x + RETURN_SPRING.x * c - RETURN_SPRING.y * s, pivot.y + RETURN_SPRING.x * s + RETURN_SPRING.y * c, z,
+/** 캠 기준 반지름에서의 팔로워 각(rad). 리턴 스프링을 이 자세에 맞춰 놓는다. */
+export function followerRestAngle(geom: FollowerGeometry): number {
+  return followerAngle(() => CAM_BASE_RADIUS, geom, 0);
+}
+
+/** 랙 꼬리를 미는 리턴 스프링을 놓는다. foot이면 고정단에 나사 눈을 둔다. */
+export function makeReturnSpring(
+  geom: FollowerGeometry, pivot: THREE.Vector2, z: number, mat: THREE.Material, foot = false,
+): THREE.Mesh {
+  const R = RETURN_SPRING;
+  const ref = followerRestAngle(geom);
+  const spring = new THREE.Mesh(
+    returnSpringGeometry(Math.hypot(R.tipX - R.x, R.tipY - R.y), R.width, ASTRO_THICKNESS, foot), mat,
   );
-  spring.rotation.z = ref + RETURN_SPRING.rotation;
+  const base = new THREE.Vector2(R.x, R.y).rotateAround(new THREE.Vector2(), ref).add(pivot);
+  spring.position.set(base.x, base.y, z);
+  spring.rotation.z = ref + Math.atan2(R.tipY - R.y, R.tipX - R.x);
+  return spring;
+}
+
+/** 리턴 스프링이 팔로워를 따라 휘게 하는 노드. */
+export function returnSpringNode(id: string, leverId: string, geom: FollowerGeometry, object: THREE.Object3D): LeverSpringNode {
+  return new LeverSpringNode({
+    id, leverId, leverRest: followerRestAngle(geom), object, gain: RETURN_SPRING.tipX / (RETURN_SPRING.tipX - RETURN_SPRING.x),
+  });
 }
 
 /** 피벗 그룹 + 랙 + 루비 롤러. 회전은 그룹의 rotation.z로 준다. */
@@ -634,7 +666,9 @@ export const ASTRO_IDS = {
   moonPinion2: 'astroMoonPinion2',
   moonArbor: 'astroMoonTransferWheel',
   moonTopPinion: 'astroMoonTopPinion',
-  moonIdler: 'astroMoonIdler',
+  moonIdler1: 'astroMoonIdler1',
+  moonIdler2: 'astroMoonIdler2',
+  moonIdler3: 'astroMoonIdler3',
   moonRing: 'astroMoonRing',
   moonDisc: 'astroMoonDisc',
 } as const;
@@ -659,12 +693,15 @@ export interface AstroWorksHandle {
   annualWheel: THREE.Mesh;
   sunriseCam: THREE.Mesh;
   sunriseFollower: THREE.Group;
+  sunriseSpring: THREE.Mesh;
   sunsetCam: THREE.Mesh;
   sunsetFollower: THREE.Group;
+  sunsetSpring: THREE.Mesh;
   moonPinion1: THREE.Mesh;
   moonRedWheel: THREE.Group;
   moonTransferArbor: THREE.Group;
-  moonIdler: THREE.Mesh;
+  /** 전달 아버 쪽부터 문 링 쪽까지의 아이들러 3개. */
+  moonIdlers: [THREE.Mesh, THREE.Mesh, THREE.Mesh];
   moonRing: THREE.Mesh;
   /** 현재 굽혀 있는 일출·일몰 캠 데이터. 도시 변경 시 교체된다. */
   camData: { sunrise: SunCamData; sunset: SunCamData };
@@ -692,7 +729,11 @@ const CENTER_PIVOT_END_Z = -10.535;
 const CENTER_EXTENSION_RADIUS = 0.15;
 /** 문 전달 아버의 보석 반지름과 위 보석 중심 z(앞 플레이트 안쪽 면 13.2 자리). */
 const MOON_ARBOR_JEWEL_RADIUS = 1.0;
-const MOON_ARBOR_TOP_Z = jewelSeatZ(13.2, -1, MOON_ARBOR_JEWEL_RADIUS);
+/** 문 아이들러 아버의 보석 반지름과 양 끝 z. 아래는 배럴 브릿지 윗면 보석, 위는 표시 휠 밑에서 끝나는 피벗이다. */
+const MOON_IDLER_JEWEL_RADIUS = 0.8;
+const MOON_IDLER_BOTTOM_Z = jewelSeatZ(BARREL_BRIDGE_FACE_Z, 1, MOON_IDLER_JEWEL_RADIUS);
+const MOON_IDLER_TOP_Z = 10.54;
+const MOON_ARBOR_TOP_Z = jewelSeatZ(FRONT_PLATE_INNER_Z, -1, MOON_ARBOR_JEWEL_RADIUS);
 
 /** 천문 기구 부품을 만들어 배치한다. 그래프 배선은 registerAstroWorks가 맡는다. */
 export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWorksHandle {
@@ -834,8 +875,7 @@ export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWor
   group.add(sunriseFollower);
   add('astroSunriseFollower', sunriseFollower, '일출 랙 팔로워',
     '루비 롤러로 일출 캠 깊이를 읽어 뒷면 일출 바늘을 돌리는 랙이다.', [24, 16, -26]);
-  const sunriseSpring = new THREE.Mesh(returnSpringGeometry(RETURN_SPRING.length, 0.5, th), mats.springSteel);
-  placeReturnSpring(sunriseSpring, SUNRISE_FOLLOWER, ASTRO_POS.sunriseFollower, Z[SUNRISE_SLICE]);
+  const sunriseSpring = makeReturnSpring(SUNRISE_FOLLOWER, ASTRO_POS.sunriseFollower, Z[SUNRISE_SLICE], mats.springSteel);
   group.add(sunriseSpring);
   add('astroSunriseSpring', sunriseSpring, '일출 랙 리턴 스프링',
     '일출 랙 롤러를 캠 면에 눌러 붙이는 판스프링이다.', [26, 18, -26]);
@@ -850,8 +890,7 @@ export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWor
   group.add(sunsetFollower);
   add('astroSunsetFollower', sunsetFollower, '일몰 랙 팔로워',
     '일몰 캠 깊이를 읽어 뒷면 일몰 바늘을 돌리는 랙이다.', [24, -14, -26]);
-  const sunsetSpring = new THREE.Mesh(returnSpringGeometry(RETURN_SPRING.length, 0.5, th), mats.springSteel);
-  placeReturnSpring(sunsetSpring, SUNSET_FOLLOWER, ASTRO_POS.sunsetFollower, Z[SUNSET_SLICE]);
+  const sunsetSpring = makeReturnSpring(SUNSET_FOLLOWER, ASTRO_POS.sunsetFollower, Z[SUNSET_SLICE], mats.springSteel);
   group.add(sunsetSpring);
   add('astroSunsetSpring', sunsetSpring, '일몰 랙 리턴 스프링',
     '일몰 랙 롤러를 캠 면에 눌러 붙이는 판스프링이다.', [26, -16, -26]);
@@ -887,12 +926,28 @@ export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWor
     '뒷면 천문 층에서 앞면 캘린더 층까지 28mm를 관통해 올라가는 전달축이다. 반지름 27 자리는 차임 공(최내 28.1)·배럴·브릿지를 모두 피하는 유일한 수직 통로다.',
     [-30, 0, -18]);
 
-  const moonIdler = makeGear(T.moonIdler, MOON_RING_MODULE, MOON_RING_THICKNESS, mats.wheel, { bore: arborBore({ span: 0.6 }), spokes: 6 });
-  moonIdler.position.set(P_MOON_IDLER.x, P_MOON_IDLER.y, MOON_RING_Z);
-  group.add(moonIdler);
-  add('astroMoonIdler', moonIdler, '문페이즈 아이들러',
-    '전달 아버와 문 링을 잇는 96날 유동 휠이다. 잇수비에는 영향이 없고 회전 방향만 되돌린다.',
-    [-14, 12, 24]);
+  const makeMoonIdler = (
+    id: string, nameKo: string, description: string, teeth: number, pos: THREE.Vector2, ex: [number, number, number],
+  ): THREE.Mesh => {
+    const idler = makeGear(teeth, MOON_RING_MODULE, MOON_RING_THICKNESS, mats.wheel, {
+      bore: arborBore({ r: MOON_IDLER_JEWEL_RADIUS, span: MOON_IDLER_TOP_Z - MOON_IDLER_BOTTOM_Z }), spokes: 5,
+    });
+    idler.position.set(pos.x, pos.y, MOON_RING_Z);
+    group.add(idler);
+    add(id, idler, nameKo, description, ex);
+    return idler;
+  };
+  const moonIdlers: [THREE.Mesh, THREE.Mesh, THREE.Mesh] = [
+    makeMoonIdler('astroMoonIdler1', '문페이즈 아이들러 1',
+      '전달 아버에서 문 링까지 힘을 넘기는 유동 휠 셋 중 첫째다. 48날이며, 캘린더 축들을 피해 배럴 브릿지 가장자리를 따라 돈다.',
+      T.moonIdler1, P_MOON_IDLER1, [-20, 8, 24]),
+    makeMoonIdler('astroMoonIdler2', '문페이즈 아이들러 2',
+      '첫째와 셋째 아이들러를 잇는 32날 유동 휠이다. 아이들러가 홀수라 문 디스크가 제 방향으로 돈다.',
+      T.moonIdler2, P_MOON_IDLER2, [-16, 14, 24]),
+    makeMoonIdler('astroMoonIdler3', '문페이즈 아이들러 3',
+      '문 링에 직접 물리는 32날 유동 휠이다. 잇수비에는 영향이 없고 회전만 넘긴다.',
+      T.moonIdler3, P_MOON_IDLER3, [-10, 18, 24]),
+  ];
 
   // 문 디스크 아버(배럴 브릿지 → 다이얼 밑 문 디스크)에 끼운 살 휠. 이 회전이 아버를 타고 디스크로 올라간다.
   const moonRing = makeGear(T.moonRing, MOON_RING_MODULE, MOON_RING_THICKNESS, mats.wheel, { bore: arborBore({ r: 1.0 }), spokes: 6 });
@@ -921,8 +976,11 @@ export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWor
       zTop: MOON_ARBOR_TOP_Z, zBottom: jewelSeatZ(ASTRO_BRIDGE_FACE_Z, -1, MOON_ARBOR_JEWEL_RADIUS),
       r: MOON_ARBOR_JEWEL_RADIUS, top: { mount: 'frontPlate' }, bottom: { mount: ASTRO_BRIDGE_ID },
     },
-    // 아이들러와 문 링은 앞면 캘린더 층의 문 링 평면에서 돈다.
-    ...arborJewels({ astroMoonIdler: P_MOON_IDLER }, MOON_RING_Z + 0.3, MOON_RING_Z - 0.3),
+    // 아이들러 셋은 배럴 브릿지 윗면 보석에 선 짧은 아버다. 바로 위로 월 휠이 지나 위 끝은 피벗만 둔다.
+    ...arborJewels(
+      { astroMoonIdler1: P_MOON_IDLER1, astroMoonIdler2: P_MOON_IDLER2, astroMoonIdler3: P_MOON_IDLER3 },
+      MOON_IDLER_TOP_Z, MOON_IDLER_BOTTOM_Z, { r: MOON_IDLER_JEWEL_RADIUS },
+    ).map((s) => ({ ...s, top: false as const, bottom: { mount: 'barrelBridge' } })),
     ...arborJewels(
       { astroMoonRing: MOON_DISC_CENTER }, MOON_RING_Z + MOON_RING_THICKNESS, MOON_RING_Z - MOON_RING_THICKNESS,
     ),
@@ -937,8 +995,8 @@ export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWor
     sidPinion1, sidWheel1: sidStack, siderealDayWheel,
     sidMinPinion1, sidMin1, siderealHourWheel,
     annPinion1, annual1, annual2, annPinion3, annualWheel,
-    sunriseCam, sunriseFollower, sunsetCam, sunsetFollower,
-    moonPinion1, moonRedWheel, moonTransferArbor, moonIdler, moonRing,
+    sunriseCam, sunriseFollower, sunriseSpring, sunsetCam, sunsetFollower, sunsetSpring,
+    moonPinion1, moonRedWheel, moonTransferArbor, moonIdlers, moonRing,
     camData, city,
     hardware,
   };
@@ -1092,6 +1150,8 @@ export function registerAstroWorks(
   }));
   graph.add(makeSunFollowerNode(ids.sunriseFollower, ids.sunriseCam, handle.camData.sunrise, SUNRISE_FOLLOWER, handle.sunriseFollower));
   graph.add(makeSunFollowerNode(ids.sunsetFollower, ids.sunsetCam, handle.camData.sunset, SUNSET_FOLLOWER, handle.sunsetFollower));
+  graph.add(returnSpringNode('astroSunriseSpring', ids.sunriseFollower, SUNRISE_FOLLOWER, handle.sunriseSpring));
+  graph.add(returnSpringNode('astroSunsetSpring', ids.sunsetFollower, SUNSET_FOLLOWER, handle.sunsetSpring));
 
   // ── 문페이즈 정밀 트레인 ────────────────────────────────────────────────
   graph.add(new GearNode({
@@ -1119,19 +1179,35 @@ export function registerAstroWorks(
     object: handle.moonTransferArbor,
   }));
   graph.add(new GearNode({
-    id: ids.moonIdler,
+    id: ids.moonIdler1,
     driverId: ids.moonArbor,
     driverTeeth: T.moonTopPinion,
-    teeth: T.moonIdler,
-    theta: TH.arborToIdler,
-    object: handle.moonIdler,
+    teeth: T.moonIdler1,
+    theta: TH.arborToIdler1,
+    object: handle.moonIdlers[0],
+  }));
+  graph.add(new GearNode({
+    id: ids.moonIdler2,
+    driverId: ids.moonIdler1,
+    driverTeeth: T.moonIdler1,
+    teeth: T.moonIdler2,
+    theta: TH.idler1ToIdler2,
+    object: handle.moonIdlers[1],
+  }));
+  graph.add(new GearNode({
+    id: ids.moonIdler3,
+    driverId: ids.moonIdler2,
+    driverTeeth: T.moonIdler2,
+    teeth: T.moonIdler3,
+    theta: TH.idler2ToIdler3,
+    object: handle.moonIdlers[2],
   }));
   graph.add(new GearNode({
     id: ids.moonRing,
-    driverId: ids.moonIdler,
-    driverTeeth: T.moonIdler,
+    driverId: ids.moonIdler3,
+    driverTeeth: T.moonIdler3,
     teeth: T.moonRing,
-    theta: TH.idlerToRing,
+    theta: TH.idler3ToRing,
     object: handle.moonRing,
   }));
   graph.add(new GearNode({

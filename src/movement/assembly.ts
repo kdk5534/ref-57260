@@ -1,9 +1,9 @@
 // 무브먼트 부품을 실제 치수·맞물림 조건에 맞춰 배치하고 분해 뷰 메타데이터를 제공하는 조립 모듈.
 import * as THREE from 'three';
 import { WatchMaterials } from '../scene/materials';
-import { createGearGeometry } from '../geometry/involuteGear';
+import { createGearGeometry, WHEEL_TIP_ROUND } from '../geometry/involuteGear';
 import { setPartDetail, type PlateSeat } from '../geometry/flatPart';
-import { ARBOR_FIT_CLEARANCE, CHATON_PROPORTIONS, type ScrewSize } from '../geometry/hardware';
+import { ARBOR_FIT_CLEARANCE, CHATON_PROPORTIONS, createCenterTubeGeometry, type ScrewSize } from '../geometry/hardware';
 import { createBarrel, BarrelAssembly } from '../geometry/mainspring';
 import {
   createTourbillon, TourbillonHandle, TOURBILLON_DIMENSIONS, TOURBILLON_SCALE, FIXED_WHEEL_SCREWS, type CageSites,
@@ -13,17 +13,17 @@ import {
   createHammer, hammerEyeHalfThickness, hammerStrikeEdge, createGongs, createColumnWheel, columnWheelSeatFloor,
 } from '../geometry/parts';
 import { CONTACT as HAMMER_CONTACT } from './kinematics';
-import { buildMotionWorks, MotionWorksHandle } from './modules/motionWorks';
+import { buildMotionWorks, MotionWorksHandle, MOTION_WORKS_Z_BAND } from './modules/motionWorks';
 import { buildKeylessWorks, KeylessHandle, ClickSpec } from './modules/keyless';
-import { buildPerpetualCalendar, PerpetualCalendarHandle } from './modules/perpetualCalendar';
+import { buildPerpetualCalendar, PerpetualCalendarHandle, CAL_POS } from './modules/perpetualCalendar';
 import { buildChronographWorks, ChronographHandle } from './modules/chronograph';
 import {
   buildAstroWorks, AstroWorksHandle, MOON_DISC_INLAY_RAD, ASTRO_BRIDGE_ID, ASTRO_BRIDGE_Z, ASTRO_BRIDGE_THICKNESS,
 } from './modules/astro';
 import { buildEquationWorks, EquationWorksHandle } from './modules/equation';
-import { buildHebrewCalendar, HebrewCalendarHandle } from './modules/hebrewCalendar';
+import { buildHebrewCalendar, HebrewCalendarHandle, HEB_POS } from './modules/hebrewCalendar';
 import {
-  buildRepeater, RepeaterHandle, CENTER_ARBOR_RADIUS, CENTER_ARBOR_TOP_Z, CENTER_JEWEL_RADIUS,
+  buildRepeater, RepeaterHandle,
 } from './modules/repeater';
 import { buildSonnerie, SonnerieHandle } from './modules/sonnerie';
 import { buildAlarm, AlarmHandle } from './modules/alarm';
@@ -35,7 +35,8 @@ import { createMoonDisc } from '../geometry/dialParts';
 import { DEFAULT_OWNER_CITY } from '../core/cities';
 import { HardwareRegistry, jewelSeatZ } from './hardware';
 import {
-  arborBore, ALARM_BRIDGE_FACE_Z, BARREL_BRIDGE_FACE_Z, DISPLAY_JEWEL_RADIUS, type ScrewSpec, type JewelSpec, type PillarSpec,
+  arborBore, ALARM_BRIDGE_FACE_Z, BARREL_BRIDGE_FACE_Z, CENTER_ARBOR_RADIUS, CENTER_JEWEL_RADIUS, CENTER_TUBE, DISPLAY_JEWEL_RADIUS, FRONT_PLATE_INNER_Z, FRONT_PLATE_OUTER_Z,
+  type ScrewSpec, type JewelSpec, type PillarSpec,
 } from './modules/hardware';
 
 export interface PartEntry {
@@ -151,12 +152,6 @@ const M = 0.9;
  * 투르비용이 쓸고 가는 원통(반지름 11) 밖에 서도록 다시 키웠다.
  */
 const TRAIN_MODULE = { barrel: 1.0, center: 0.55, third: 0.5, fourth: 0.85 } as const;
-/**
- * 센터·3번·4번 휠의 이끝 라운드(이끝 랜드 반폭 대비). 이끝을 오지브 꼴로 끝까지 굴린다 — 6~8잎 피니언은 기초원 아래
- * 플랭크가 방사선이라, 이끝 모서리가 선 휠은 물림 한 주기에 그 플랭크를 0.013~0.024 파고든다(굴리면 0.007 이하).
- * 실물 시계 휠의 이끝도 둥근 오지브다.
- */
-const WHEEL_TIP_ROUND = 1;
 /** 3번·4번 휠 아버의 보석 반지름(mm). */
 const TRAIN_JEWEL_RADIUS = 1.2;
 /** 바깥 케이지 양 극에 꽂히는 축의 몸통 반지름(mm). 크로스 극의 구멍(0.44 × 배율)에 맞는다. */
@@ -323,11 +318,16 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
 
   // ── 1. 메인 플레이트 2장 ──────────────────────────────────────────────
   // 컷아웃 원들은 서로 겹치지 않게 잡았다 (캡 삼각분할이 겹침을 허용하지 않는다).
+  // 가운데 창(r15)과 오른쪽 위 창은 Q8g에서 막았다: 그 자리 안쪽 면에 캘린더 축 위 보석이, 바깥 면에 모션 웍스·히브리 축
+  // 아래 보석이 박힌다. 대신 캘린더 축들 사이에 작은 창 셋을 두고, 센터 튜브·전달 아버·히브리 날짜 아버가 지나는 구멍만 뚫는다.
   const frontCutouts = [
-    { x: 0, y: 0, r: 15 }, { x: 0, y: 25, r: 9 },
-    { x: -24, y: 14, r: 7 }, { x: 24, y: 14, r: 7 },
+    { x: 0, y: 25, r: 9 }, { x: -24, y: 14, r: 7 },
     { x: -22, y: -14, r: 9 }, { x: 22, y: -14, r: 9 },
     { x: 0, y: -25, r: 8 },
+    { x: 6, y: 2.5, r: 4 }, { x: 7, y: -8.5, r: 5 }, { x: -5.5, y: -8.5, r: 4 },
+    { x: 0, y: 0, r: CENTER_TUBE.outer },
+    { x: CAL_POS.transfer.x, y: CAL_POS.transfer.y, r: 0.6 },
+    { x: HEB_POS.dateStar.x, y: HEB_POS.dateStar.y, r: 0.65 },
   ];
   // 투르비용 창은 케이지 축 둘레로 반지름 10 — 뒤 다이얼 개구부(9.1)보다 조금 크고, 뒤 코크의 발(11.9)이 살 위에 앉는다.
   // 가운데 창(0, 8) r13은 Q8c에서 막았다: 그 자리 바깥 면에 천문 축 위 보석이, 안쪽 면에 크로노 축 아래 보석이 박힌다.
@@ -347,11 +347,15 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   frontPlate.position.z = 14;
   const backPlate = new THREE.Mesh(undefined, mats.plate);
   backPlate.position.z = -14;
-  group.add(frontPlate, backPlate);
+  // 센터 튜브: 앞 플레이트 한가운데 압입된 고정 관. 속으로 센터 아버가 지나가고 겉에서 날짜 스타와 월 이송 핑거가 돈다.
+  const centerTube = new THREE.Mesh(createCenterTubeGeometry(CENTER_TUBE, FRONT_PLATE_OUTER_Z), mats.polishedSteel);
+  group.add(frontPlate, backPlate, centerTube);
   add('frontPlate', frontPlate, '앞 메인 플레이트',
     '무브먼트 앞쪽 지지 플레이트다. 기어와 배럴이 보이도록 스켈레톤 컷아웃을 크게 냈다.', [0, 0, 26], 'base');
   add('backPlate', backPlate, '뒤 메인 플레이트',
     '무브먼트 뒤쪽 지지 플레이트다. 아래쪽 큰 개구부로 3축 투르비용이 노출된다.', [0, 0, -26], 'base');
+  add('centerTube', centerTube, '센터 튜브',
+    '앞 플레이트 한가운데 박힌 고정 관이다. 속으로 센터 아버가 지나 분침까지 회전을 나르고, 겉에서는 날짜 스타와 월 이송 핑거가 따로 돈다.', [0, 0, 26], 'base');
 
   // 플레이트 고정 나사: 둘레 8개씩, 머리가 플레이트 바깥면(z ±14.8)에 반쯤 묻힌다.
   for (let i = 0; i < 8; i++) {
@@ -396,8 +400,12 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
       z: BARREL_BRIDGE_FACE_Z - bridgeFaceOffset(1.2), thickness: 1.2, explode: [0, 8, 20], side: 1,
       bores: [CENTER_ARBOR_BORE],
       // 꼭대기 꼭짓점(0, 28) 바로 밑에는 문 디스크 보석(0, 25)이 박혀 나사 자리를 낼 수 없다 — 그 옆 꼭짓점에 박는다.
-      screws: [0, 4, 6, 9],
-      outline: [[-27, 6], [-25, 17], [-16, 25], [0, 28], [16, 25], [25, 17], [27, 6], [20, 1], [8, -2], [-8, -2], [-20, 1]],
+      // 왼쪽 아래 귀(−12.3, −2.6)~(−6, −3.4)는 윤년 축의 아래 보석이 박히는 자리다(Q8g).
+      screws: [0, 4, 6, 8],
+      outline: [
+        [-27, 6], [-25, 17], [-16, 25], [0, 28], [16, 25], [25, 17], [27, 6], [20, 1], [8, -2],
+        [-6, -3.4], [-9, -5.2], [-11.4, -4.6], [-12.3, -2.6], [-20, 1],
+      ],
     },
     {
       id: 'trainBridge', nameKo: '트레인 브릿지',
@@ -634,11 +642,12 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   // 보석이 앉는 카운터보어와 피벗 구멍은 브릿지 형상을 만들 때 이 mount에서 유도해 판다.
   hardware.add(
     // 센터·3번·4번 아버: 아래 끝은 트레인 브릿지에, 위 끝은 3번이 센터 휠 브릿지에, 4번이 투르비용 브릿지에 박힌다.
-    // 센터 아버는 센터 휠 브릿지와 배럴 브릿지를 지나 앞쪽 타격 층까지 올라가 리피터 구동 휠을 싣는다.
+    // 센터 아버는 센터 휠 브릿지·배럴 브릿지·앞 플레이트의 센터 튜브를 지나 다이얼 밑까지 올라가는 한 축이다.
+    // 센터 휠의 회전이 이 축으로 리피터 구동 휠과 캐논 피니언(→ 분침·시침)에 그대로 전해진다.
     {
       kind: 'arbor', owner: 'centerWheel', x: P_CENTER.x, y: P_CENTER.y,
-      zTop: CENTER_ARBOR_TOP_Z, zBottom: seat('trainBridge', CENTER_JEWEL_RADIUS),
-      r: CENTER_JEWEL_RADIUS, arborRadius: CENTER_ARBOR_RADIUS, top: { chatonScrews: false }, bottom: { mount: 'trainBridge' },
+      zTop: MOTION_WORKS_Z_BAND.top, zBottom: seat('trainBridge', CENTER_JEWEL_RADIUS),
+      r: CENTER_JEWEL_RADIUS, arborRadius: CENTER_ARBOR_RADIUS, top: false, bottom: { mount: 'trainBridge' },
     },
     {
       kind: 'arbor', owner: 'thirdWheel', x: P_THIRD.x, y: P_THIRD.y,
@@ -692,18 +701,20 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   );
 
   // ── 5. 캘린더 휠 4개 + 문페이즈 디스크 ────────────────────────────────
-  const CAL_Z = 11;
+  // 표시 휠 3장은 문 링 평면(10.5)과 캘린더 스타 층(11.51~) 사이의 얇은 원판이다(Q8g, 두께 1.2에서 줄임).
+  // 요일 휠은 요일 점퍼 나사 끝(10.73) 밑, 월·히브리 휠은 문 아이들러 위로 지나간다. 셋 다 아무 이와도 물리지 않는다.
+  const DISPLAY_WHEEL_THICKNESS = 0.3;
   // 날짜 링 모듈 0.82(이끝 23.78): 다이얼 12시 문 디스크 아버(0, 25, 몸통 0.42)가 이 링의 이빨 띠를 지나므로
   // 이끝을 24.58 안으로 들였다(Q8c, 0.9에서 줄임). 이 이는 아무것과도 물리지 않는다(날짜 스타와 동축 구동).
   const dateWheel = makeGear(56, 1.2, mats.calendarDisc, { module: 0.82, bore: 21 });
   dateWheel.position.set(0, 0, 12.5);
   const displayBore = arborBore({ r: DISPLAY_JEWEL_RADIUS });
-  const dayWheel = makeGear(14, 1.2, mats.wheel, { module: 1.0, spokes: 3, bore: displayBore });
-  dayWheel.position.set(0, 10, CAL_Z);
-  const monthWheel = makeGear(12, 1.2, mats.wheel, { module: 1.1, spokes: 3, bore: displayBore });
-  monthWheel.position.set(-15, 6, CAL_Z);
-  const hebrewWheel = makeGear(15, 1.2, mats.wheel, { module: 1.0, spokes: 5, bore: displayBore });
-  hebrewWheel.position.set(15, 6, CAL_Z);
+  const dayWheel = makeGear(14, DISPLAY_WHEEL_THICKNESS, mats.wheel, { module: 0.85, spokes: 3, bore: displayBore });
+  dayWheel.position.set(CAL_POS.dayStar.x, CAL_POS.dayStar.y, 10.5);
+  const monthWheel = makeGear(12, DISPLAY_WHEEL_THICKNESS, mats.wheel, { module: 0.95, spokes: 3, bore: displayBore });
+  monthWheel.position.set(CAL_POS.monthStar.x, CAL_POS.monthStar.y, 10.78);
+  const hebrewWheel = makeGear(15, DISPLAY_WHEEL_THICKNESS, mats.wheel, { module: 0.54, spokes: 5, bore: displayBore });
+  hebrewWheel.position.set(HEB_POS.dateStar.x, HEB_POS.dateStar.y, 10.78);
   group.add(dateWheel, dayWheel, monthWheel, hebrewWheel);
 
   add('dateWheel', dateWheel, '날짜 휠',
@@ -714,12 +725,15 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     '12스텝 월 스타와 동축인 표시 휠이다. 같은 아버에 12개월 스네일 캠과 48개월 캠 이송 핑거가 붙어 있다.', [-20, 8, 32], 'B');
   add('hebrewWheel', hebrewWheel, '히브리 캘린더 휠',
     '유대력 월 길이(29/30일)에 맞춰 도는 휠이다. Ref. 57260의 히브리 만세력 표시를 구동한다.', [20, 8, 32], 'C');
-  // 표시 휠 아버: 아래 끝은 배럴 브릿지 윗면에 박힌다. 요일·월 휠은 같은 축의 스타(퍼페추얼 캘린더 모듈)와
-  // 아버 하나로 합쳐진다.
-  for (const [owner, wheel] of [['dayWheel', dayWheel], ['monthWheel', monthWheel], ['hebrewWheel', hebrewWheel]] as const) {
+  // 표시 휠 아버: 아래 끝은 배럴 브릿지 윗면에 박힌다. 같은 축의 스타(요일·월은 퍼페추얼 캘린더, 히브리 휠은 앞 플레이트를
+  // 지나 히브리 날짜 스타)와 아버 하나로 합쳐진다.
+  for (const [owner, wheel, zTop] of [
+    ['dayWheel', dayWheel, FRONT_PLATE_INNER_Z - 0.4], ['monthWheel', monthWheel, FRONT_PLATE_INNER_Z - 0.4],
+    ['hebrewWheel', hebrewWheel, FRONT_PLATE_OUTER_Z + 0.4],
+  ] as const) {
     hardware.add({
       kind: 'arbor', owner, x: wheel.position.x, y: wheel.position.y,
-      zTop: 11.9, zBottom: seat('barrelBridge', DISPLAY_JEWEL_RADIUS), r: DISPLAY_JEWEL_RADIUS, bottom: { mount: 'barrelBridge' },
+      zTop, zBottom: seat('barrelBridge', DISPLAY_JEWEL_RADIUS), r: DISPLAY_JEWEL_RADIUS, bottom: { mount: 'barrelBridge' },
     });
   }
 

@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { WatchMaterials } from '../../scene/materials';
 import { createGearGeometry } from '../../geometry/involuteGear';
-import { arborJewels, arborBore, type HardwareSpec } from './hardware';
+import { jewelSeatZ } from '../hardware';
+import { arborJewels, arborBore, CENTER_ARBOR_RADIUS, FRONT_PLATE_OUTER_Z, type HardwareSpec } from './hardware';
 import { MechanismGraph, SourceNode, GearNode, meshedAngle, rational } from '../graph';
 import type { PartEntry } from '../assembly';
 
@@ -96,8 +97,9 @@ export interface MotionWorksHandle {
 /**
  * 모션 웍스 층 z 띠(앞 플레이트 상단 14.8 ~ 앞 다이얼 하단 16.65, P2 노트). top은 다이얼 쪽 피벗 끝 자리다:
  * 보석 없이 피벗(끝 +0.06)만 두어 다이얼 밑면에서 0.02 떨어지고, 축 끝 유격은 다이얼이 막는다.
+ * bottom은 앞 플레이트 바깥 면에 박힌 미닛 휠 아버 보석이다.
  */
-const MOTION_WORKS_Z_BAND = { top: 16.57, bottom: 14.85 } as const;
+export const MOTION_WORKS_Z_BAND = { top: 16.57, bottom: jewelSeatZ(FRONT_PLATE_OUTER_Z, 1, 1.0) } as const;
 
 function makeGear(
   teeth: number, thickness: number, mat: THREE.Material,
@@ -121,8 +123,8 @@ export function buildMotionWorks(mats: WatchMaterials): MotionWorksHandle {
   // 아버에 끼우는 휠·피니언의 보어(아래 arborJewels와 같은 축 길이).
   const bore = arborBore({ span: MOTION_WORKS_Z_BAND.top - MOTION_WORKS_Z_BAND.bottom });
 
-  // 캐논 피니언: 센터 휠 아버에 마찰 결합되는 긴 피니언. 분침을 직접 물고 돈다.
-  const cannonPinion = makeGear(MOTION_WORKS_TEETH.cannonPinion, 1.6, mats.pinion, { bore });
+  // 캐논 피니언: 센터 휠 아버(assembly.ts가 트레인 브릿지에서 여기까지 세운다)에 마찰 결합되는 긴 피니언. 분침을 직접 물고 돈다.
+  const cannonPinion = makeGear(MOTION_WORKS_TEETH.cannonPinion, 1.6, mats.pinion, { bore: arborBore({ arborRadius: CENTER_ARBOR_RADIUS }) });
   cannonPinion.position.set(c.x, c.y, MOTION_WORKS_Z.cannonPinion);
 
   // 아워 휠: 캐논 피니언 파이프에 동축으로 끼워지는 링 휠. 보어가 캐논 피니언 이끝보다 커야 한다.
@@ -154,11 +156,10 @@ export function buildMotionWorks(mats: WatchMaterials): MotionWorksHandle {
   add(MOTION_WORKS_IDS.hourWheel, hourWheel, '아워 휠',
     '캐논 피니언 파이프에 동축으로 끼워진 32날 휠이다. 12시간에 한 바퀴 돌며 시침을 구동한다.', [0, -6, 12]);
 
-  // 회전 아버 2개(센터: 캐논 피니언·아워 휠 동축 / 미닛: 미닛 휠·피니언 동축)와 아래 보석. 다이얼 쪽 끝은 피벗만 둔다.
+  // 미닛 휠·피니언 아버와 아래 보석. 다이얼 쪽 끝은 피벗만 둔다. 캐논 피니언과 아워 휠은 센터 아버가 싣는다.
   const hardware = arborJewels(
-    { [MOTION_WORKS_IDS.cannonPinion]: c, [MOTION_WORKS_IDS.minuteWheel]: m },
-    MOTION_WORKS_Z_BAND.top, MOTION_WORKS_Z_BAND.bottom,
-  ).map((s) => ({ ...s, top: false as const }));
+    { [MOTION_WORKS_IDS.minuteWheel]: m }, MOTION_WORKS_Z_BAND.top, MOTION_WORKS_Z_BAND.bottom,
+  ).map((s) => ({ ...s, top: false as const, bottom: { mount: 'frontPlate' } }));
 
   return { group, parts, cannonPinion, minuteWheel, minutePinion, hourWheel, hardware };
 }

@@ -10,7 +10,7 @@ import {
   buildPerpetualCalendar, buildPerpetualCalendarGraph, calendarDriveMs, calendarPhaseAt,
   dayStateOf, mechanicalDayIndex, monthLengthFromCams, monthSnailProfile, leapCamProfile,
   monthSnailRadiusAt, leapCamRadiusAt, readCalendar, readStarStep, jumperLift,
-  CalendarStarNode, CAL_IDS, CAL_TEETH, CAL_POS, CAL_RADIUS, CAL_MODULE, CAL_SLICE,
+  CalendarStarNode, CAL_IDS, CAL_TEETH, CAL_POS, CAL_RADIUS, CAL_MODULE, CAL_LOWER_MODULE, CAL_SLICE,
   CYCLE_DAYS, JUMP_WINDOW_HOURS, MONTH_SNAIL_LENGTHS, LEAP_CAM_FEBRUARY,
   BASCULE_GEOMETRY, LEAP_LEVER_GEOMETRY, followerAngle,
   type CalendarReadout,
@@ -311,11 +311,11 @@ describe('배치·조립', () => {
   });
 
   it('전달 트레인 축간거리가 피치 반지름 합과 일치하고 감속비가 정확히 2다', () => {
-    const r = (teeth: number): number => (teeth * CAL_MODULE) / 2;
+    const r = (teeth: number, module = CAL_MODULE): number => (teeth * module) / 2;
     const hourWheelPitch = (32 * 0.5) / 2; // 모션 웍스 아워 휠
     expect(CAL_POS.transfer.length()).toBeCloseTo(hourWheelPitch + r(CAL_TEETH.transferUpper), 2);
     expect(CAL_POS.transfer.distanceTo(CAL_POS.twentyFourHour))
-      .toBeCloseTo(r(CAL_TEETH.transferLower) + r(CAL_TEETH.twentyFourHour), 2);
+      .toBeCloseTo(r(CAL_TEETH.transferLower, CAL_LOWER_MODULE) + r(CAL_TEETH.twentyFourHour, CAL_LOWER_MODULE), 2);
     const ratio = (32 / CAL_TEETH.transferUpper) * (CAL_TEETH.transferLower / CAL_TEETH.twentyFourHour);
     expect(ratio).toBeCloseTo(0.5, 12);
   });
@@ -333,8 +333,8 @@ describe('배치·조립', () => {
 
   it('캘린더 층이 앞 플레이트와 기존 디스크 사이에 들어간다', () => {
     const zs = Object.values(CAL_SLICE);
-    // 요일/월/히브리 디스크 윗면 11.6과 앞 플레이트 아랫면 13.2 사이.
-    expect(Math.min(...zs) - 0.11).toBeGreaterThan(11.6);
+    // 월·히브리 표시 휠 윗면 10.93(z 10.78, 두께 0.3)과 앞 플레이트 아랫면 13.2 사이(Q8g).
+    expect(Math.min(...zs) - 0.11).toBeGreaterThan(10.93);
     expect(Math.max(...zs) + 0.11).toBeLessThan(13.2);
     // 날짜 링 보어 21 안쪽이라 링과 겹치지 않는다.
     const snailMax = Math.max(...Array.from({ length: 12 }, (_, i) => monthSnailRadiusAt(i)));
@@ -351,7 +351,7 @@ describe('배치·조립', () => {
     expect(outermost).toBeLessThan(21);
   });
 
-  it('그래프 노드 23개가 각 부품 오브젝트에 회전을 기록한다', () => {
+  it('그래프 노드 27개가 각 부품 오브젝트에 회전을 기록한다', () => {
     const handle = buildPerpetualCalendar(mats);
     const discs = {
       dateWheel: new THREE.Object3D(),
@@ -359,7 +359,8 @@ describe('배치·조립', () => {
       monthWheel: new THREE.Object3D(),
     };
     const graph = buildPerpetualCalendarGraph(handle, discs);
-    expect(graph.size).toBe(Object.keys(CAL_IDS).length);
+    // CAL_IDS 23개와 점퍼 판스프링 4개(Q8g).
+    expect(graph.size).toBe(Object.keys(CAL_IDS).length + 4);
     const out = graph.evaluate(calendarDriveMs(2026, 7, 28, 9, 30, 0));
     for (const id of Object.values(CAL_IDS)) expect(out.has(id)).toBe(true);
     expect(handle.dateStar.rotation.z).toBe(out.get(CAL_IDS.dateStar));

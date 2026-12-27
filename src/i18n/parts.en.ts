@@ -15,6 +15,10 @@ export const PARTS_EN: Record<string, PartTranslation> = {
     name: 'Back main plate',
     description: 'The rear support plate of the movement. A large lower aperture exposes the triple-axis tourbillon.',
   },
+  centerTube: {
+    name: 'Center tube',
+    description: 'A fixed tube pressed into the middle of the front plate. The center arbor runs inside it up to the minute hand, while the date star and the month advance finger turn on the outside.',
+  },
   barrelA: {
     name: 'Movement barrel 1',
     description: 'The left barrel of the twin-barrel pair. The mainspring winding and unwinding is visible through the windows of the openworked cover. Full wind lasts 60 hours.',
@@ -347,7 +351,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   // ── src/movement/modules/perpetualCalendar.ts ─────────────────────────
   calendarTransferWheel: {
     name: 'Calendar transfer wheel',
-    description: 'An inter-layer transfer wheel that takes power from the motion works hour wheel down into the calendar layer. With 20 teeth above and 5 below, it reduces the 24-hour wheel by exactly 2:1.',
+    description: 'An inter-layer transfer wheel that takes power from the motion works hour wheel down into the calendar layer. With 20 teeth above and 10 below, it reduces the 24-hour wheel by exactly 2:1.',
   },
   twentyFourHourWheel: {
     name: '24-hour wheel',
@@ -445,7 +449,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   // ── src/movement/modules/hebrewCalendar.ts ────────────────────────────
   hebTransferPinion: {
     name: 'Hebrew transfer pinion',
-    description: "A 5-tooth pinion extending the perpetual calendar's transfer arbor up into the Hebrew calendar layer. It brings the 16-tooth Hebrew 24-hour wheel to exactly one revolution per day.",
+    description: "A 10-tooth pinion extending the perpetual calendar's transfer arbor up into the Hebrew calendar layer. It brings the 32-tooth Hebrew 24-hour wheel to exactly one revolution per day.",
   },
   hebDayWheel: {
     name: 'Hebrew 24-hour wheel',
@@ -489,7 +493,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   hebProgramWheel: {
     name: '235-slot Metonic program wheel',
-    description: "A large ring with one step engraved for each of the 235 lunar months of the 19-year Metonic cycle. The advance finger pushes on the inner 235 teeth, while a radial step on the outer rim encodes that month's length (29-day slots are 0.4 mm deeper). It turns once every 19 years, and, just like the real mechanism, needs to be reset once it runs outside its window (years 5777-5795).",
+    description: "A large ring with one step engraved for each of the 235 lunar months of the 19-year Metonic cycle. The advance finger pushes on the inner 235 teeth, while a radial step on the outer rim encodes that month's length (29-day slots are 0.15 mm deeper). It turns once every 19 years, and, just like the real mechanism, needs to be reset once it runs outside its window (years 5777-5795).",
   },
   hebProgramJumper: {
     name: 'Program wheel jumper',
@@ -514,6 +518,10 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   hebGoldenJumper: {
     name: 'Golden number jumper',
     description: 'A jumper that locks the golden number wheel into its tooth valleys.',
+  },
+  hebGoldenJumperSpring: {
+    name: 'Golden number jumper spring',
+    description: 'A leaf spring that presses the golden number jumper into the tooth valleys.',
   },
   hebYearFinger: {
     name: 'Hebrew year advance finger',
@@ -743,9 +751,17 @@ export const PARTS_EN: Record<string, PartTranslation> = {
     name: 'Moon phase transfer arbor',
     description: 'A transfer shaft running 28 mm from the back astronomical layer up to the front calendar layer. At radius 27 it is the only vertical path that clears the chime gongs (innermost 28.1), barrels, and bridges.',
   },
-  astroMoonIdler: {
-    name: 'Moon phase idler',
-    description: 'A 96-tooth idler wheel linking the transfer arbor to the moon ring. It has no effect on the gear ratio and only reverses the direction of rotation.',
+  astroMoonIdler1: {
+    name: 'Moon phase idler 1',
+    description: 'A 48-tooth idler wheel driven by the pinion on the moon transfer arbor. It has no effect on the gear ratio and carries the motion along the edge of the barrel bridge.',
+  },
+  astroMoonIdler2: {
+    name: 'Moon phase idler 2',
+    description: 'A 32-tooth idler wheel between the first and third moon idlers. It has no effect on the gear ratio.',
+  },
+  astroMoonIdler3: {
+    name: 'Moon phase idler 3',
+    description: 'A 32-tooth idler wheel that drives the moon ring. With three idlers the moon disc turns the same way as it did with one.',
   },
   astroMoonRing: {
     name: 'Moon ring gear',

@@ -342,3 +342,18 @@ export function createWasherGeometry(
   pushRevolved(out, profile, ringSegments(outerRadius, baseSegments));
   return finish(out);
 }
+
+/**
+ * 센터 튜브(축 +Z, 월드 z). 아래 끝의 턱(collar, z bottom~collarTop)이 관에 끼워 도는 휠을 받치고, 관은 zTop까지 올라간다.
+ */
+export function createCenterTubeGeometry(
+  dims: { inner: number; outer: number; collar: number; bottom: number; collarTop: number }, zTop: number,
+  baseSegments = DEFAULT_HARDWARE_SEGMENTS,
+): THREE.BufferGeometry {
+  const out: number[] = [];
+  pushRevolved(out, [
+    [dims.inner, dims.bottom], [dims.collar, dims.bottom], [dims.collar, dims.collarTop], [dims.outer, dims.collarTop],
+    [dims.outer, zTop], [dims.inner, zTop],
+  ], ringSegments(dims.outer, baseSegments));
+  return finish(out);
+}

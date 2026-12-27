@@ -77,6 +77,26 @@ export function followerEnvelopeProfile(profile: CamProfile, geom: FollowerGeome
   };
 }
 
+/**
+ * 칸마다 반지름이 정해진 계단 캠의 운동 법칙. phase부터 steps칸이 이어지고, 칸 가운데서는 그 칸의 반지름을 그대로 주고
+ * 칸 경계 둘레의 ramp(칸 폭에 대한 비율)에서 코사인으로 오르내린다. 벽이 곧추선 계단은 롤러가 타 넘을 수 없다.
+ * 캠 외형은 이 법칙을 followerEnvelopeProfile에 넣어 깎는다.
+ */
+export function steppedCamProfile(
+  radiusAt: (step: number) => number, steps: number, phase: number, ramp: number,
+): CamProfile {
+  return (phi) => {
+    const t = ((((phi - phase) % TWO_PI) + TWO_PI) % TWO_PI) / (TWO_PI / steps);
+    const step = Math.min(Math.floor(t), steps - 1);
+    const off = t - step - 0.5;
+    const r = radiusAt(step);
+    const into = Math.abs(off) - (1 - ramp) / 2;
+    if (into <= 0) return r;
+    const next = radiusAt((step + (off > 0 ? 1 : steps - 1)) % steps);
+    return r + ((next - r) * (1 - Math.cos((Math.PI * into) / ramp))) / 2;
+  };
+}
+
 export interface CamFollowerOptions {
   id: string;
   /** 캠 각도를 주는 노드 id. */

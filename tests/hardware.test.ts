@@ -640,7 +640,8 @@ describe('무브먼트의 하드웨어 배치', () => {
     // Q8e: 세팅 휠 2의 아래 끝을 앞 플레이트 자리에 앉혀 55다.
     // Q8f: 센터 아버가 센터 휠 브릿지를 지나 올라가며 그 자리 보석이 빠지고(−1), 알람 트레인 3축의 아래 끝을 알람 브릿지에(+3),
     // 파워리저브 차동 3축과 알람 세팅 디스크의 아래 끝을 배럴 브릿지에(+4) 앉혀 61이다.
-    expect(seated.length).toBe(61);
+    // Q8g: 캘린더 축과 표시 휠 축, 문 아이들러 3개를 배럴 브릿지 윗면(+8)과 앞 플레이트(+9)에 앉혀 78이다.
+    expect(seated.length).toBe(78);
     for (const item of seated) {
       const c = instancePosition(item);
       const r = item.diameter / 2;
@@ -664,7 +665,11 @@ describe('무브먼트의 하드웨어 배치', () => {
         offenders.push(`${item.mount.id}←${item.owner.id} ${what}: ${got === null ? '빗나감' : got.toFixed(3)}`);
       };
       const center = hitZ(0, 0);
-      if (center !== null) report('가운데(피벗 구멍이어야 한다)', center);
+      // 같은 판의 반대 면에 같은 XY로 앉은 보석이 있으면 두 자리 사이가 막혀 있어야 한다(Q8g).
+      const blind = seated.some((o) => o.mount === item.mount && o !== item
+        && Math.hypot(instancePosition(o).x - c.x, instancePosition(o).y - c.y) < r + o.diameter / 2
+        && instancePosition(o).z > plate.position.z !== c.z > plate.position.z);
+      if (blind !== (center !== null)) report(blind ? '가운데(막혀 있어야 한다)' : '가운데(피벗 구멍이어야 한다)', center);
       // 스톤 밑면이 닿는 높이. 자리의 살은 여기까지 비어 있고 바닥은 남아 있다.
       const floorZ = c.z - side * JEWEL_PROPORTIONS.halfThickness * r;
       for (let k = 0; k < 8; k++) {
@@ -716,7 +721,8 @@ describe('무브먼트의 하드웨어 배치', () => {
     const rings = new Map<string, string>([
       ['hourWheel', '캐논 피니언 이끝 바깥을 도는 아워 휠'],
       ['dateWheel', '무브먼트 가장자리를 도는 날짜 링'],
-      ['hebProgramWheel', '안쪽 테에 톱니 235개가 난 프로그램 링'],
+      ['dateStar', '센터 튜브 바깥을 도는 날짜 스타(Q8g)'],
+      ['monthTransferFinger', '날짜 스타와 함께 센터 튜브 바깥을 도는 월 이송 핑거(Q8g)'],
       ['prMovementRing', '유성 기어열을 감싸는 링 기어'],
       ['prStrikingRing', '유성 기어열을 감싸는 링 기어'],
       ['prAlarmRing', '유성 기어열을 감싸는 링 기어'],
@@ -820,8 +826,8 @@ describe('무브먼트의 하드웨어 배치', () => {
     expect(mountOf('moonDisc', (z) => z < 10.5)).toEqual(['jewel:barrelBridge']);
     // 컬럼 휠: 브릿지 쪽 보석 1 + 밑에서 받치는 숄더 나사 1(owner·mount 모두 컬럼 휠).
     expect(mountOf('columnWheel0', () => true)).toEqual(['jewel:chronoBridge', 'screw:columnWheel0']);
-    // Q8f: 센터 아버는 센터 휠 브릿지와 배럴 브릿지의 구멍을 지나 리피터 구동 휠까지 올라간다. 위 끝을 받칠 브릿지는 Q8h에서 더한다.
-    expect(mountOf('centerWheel', (z) => z > 0)).toEqual(['chaton:centerWheel', 'jewel:centerWheel']);
+    // Q8g: 센터 아버는 센터 휠 브릿지와 배럴 브릿지의 구멍을 지나 모션 웍스까지 올라가고, 앞 플레이트의 센터 튜브 안에서 돈다(위 보석 없음).
+    expect(mountOf('centerWheel', (z) => z > 0)).toEqual([]);
   });
 
   it('분해 뷰에서 인스턴스가 박힌 부품을 따라 움직이고 0으로 돌아오면 제자리로 온다', () => {

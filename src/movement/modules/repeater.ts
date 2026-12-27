@@ -15,7 +15,7 @@ import {
   MOTION_WORKS_IDS, MOTION_WORKS_TEETH, HOUR_WHEEL_PHASE,
 } from './motionWorks';
 import { StrikingEngine, type StrikeEvent } from '../../core/striking';
-import { arborJewels, arborBore, pivotScrews, type HardwareSpec } from './hardware';
+import { arborJewels, arborBore, pivotScrews, CENTER_ARBOR_RADIUS, type HardwareSpec } from './hardware';
 
 const TWO_PI = Math.PI * 2;
 
@@ -487,12 +487,6 @@ export const REP_ARBOR_Z = {
   bottom: REP_SLICE.s1 - REP_THICKNESS / 2 - REP_JEWEL_GAP, top: REP_SLICE.s8 + REP_THICKNESS / 2 + REP_JEWEL_GAP,
 } as const;
 export const REP_ARBOR_BORE = arborBore({ r: REP_JEWEL_RADIUS });
-
-/** 구동 휠이 끼워지는 센터 아버의 몸통 반지름과 보석 반지름(mm). 아버는 assembly.ts가 트레인 브릿지에서 여기까지 세운다. */
-export const CENTER_ARBOR_RADIUS = 0.9;
-export const CENTER_JEWEL_RADIUS = 1.4;
-/** 센터 아버 위 끝 보석의 중심 z. 구동 휠 바로 위다. */
-export const CENTER_ARBOR_TOP_Z = REP_SLICE.s1 + REP_THICKNESS / 2 + 0.2 * CENTER_JEWEL_RADIUS + 0.04;
 
 /** 시 이송 피니언·휠의 모듈(mm). */
 export const REP_MODULE = 0.5;

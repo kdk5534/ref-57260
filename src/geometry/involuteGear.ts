@@ -5,6 +5,13 @@ import {
   CHAMFER_SLOPE, type PlateLoop,
 } from './flatPart';
 
+/**
+ * 잎 5~8개짜리 피니언을 미는 휠의 이끝 라운드(이끝 랜드 반폭 대비). 이끝을 오지브 꼴로 끝까지 굴린다 — 작은 피니언은 기초원 아래
+ * 플랭크가 방사선이라, 이끝 모서리가 선 휠은 물림 한 주기에 그 플랭크를 0.013~0.036 파고든다(굴리면 0.01 이하).
+ * 실물 시계 휠의 이끝도 둥근 오지브다.
+ */
+export const WHEEL_TIP_ROUND = 1;
+
 export interface GearParams {
   /** 모듈 (피치원 지름 / 잇수), mm */
   module: number;

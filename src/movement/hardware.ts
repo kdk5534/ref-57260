@@ -372,7 +372,12 @@ export function plateSeats(resolved: readonly ResolvedHardware[], partId: string
       });
     }
   }
-  return [...seats.values()];
+  // 판 양쪽 면의 같은 자리에 두 축의 보석이 마주 박히면(앞 플레이트의 요일 축과 미닛 휠 축) 관통 구멍 없이 막힌 자리로 판다.
+  const list = [...seats.values()];
+  for (const a of list) {
+    if (list.some((b) => b.side !== a.side && Math.hypot(b.x - a.x, b.y - a.y) < a.radius + b.radius)) a.holeRadius = 0;
+  }
+  return list;
 }
 
 /**
