@@ -246,6 +246,7 @@ function buildKeylessShowcase(handle: SceneHandle): void {
     const mode = Math.floor(elapsed / 3) % 2 === 0 ? 'winding' : 'setting';
     keyless.update({
       stemAngle: elapsed * 2.5,
+      minuteWheelAngle: motion.minuteWheel.rotation.z,
       mode,
       ratchetAngles: [elapsed * 1.2, elapsed * 1.2],
       dtSeconds: dt,

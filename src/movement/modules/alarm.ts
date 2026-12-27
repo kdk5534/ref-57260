@@ -285,6 +285,8 @@ export const ALARM_Z = { cam: 10.02, lever: 10.16, train: 10.02, governor: 10.30
 const TH = 0.16;
 
 const P_CAM = new THREE.Vector2(2, 20);
+/** 세팅 디스크 아버의 두 보석 중심 사이 거리(mm). */
+const SETTING_DISC_SPAN = 0.6;
 export const ALARM_CAM_RADIUS = 3.4;
 const P_RELEASE = polar(P_CAM.x, P_CAM.y, ALARM_CAM_RADIUS + 3.4, -60);
 const RELEASE_ARM = 2.6;
@@ -349,7 +351,7 @@ export function buildAlarm(mats: WatchMaterials): AlarmHandle {
   // ── 세팅 디스크(12h 스네일) ────────────────────────────────────────────
   // 이 축은 같은 자리의 크라운 위치 캠 아버(powerReserve.ts, z 9.86~10.46)와 하나로 합쳐져 조금 더 굵다.
   const settingDisc = new THREE.Mesh(
-    snailCamGeometry(ALARM_CAM_RADIUS, ALARM_CAM_RADIUS * 0.55, TH, arborBore({ span: 0.6 })), mats.polishedSteel,
+    snailCamGeometry(ALARM_CAM_RADIUS, ALARM_CAM_RADIUS * 0.55, TH, arborBore({ span: SETTING_DISC_SPAN })), mats.polishedSteel,
   );
   settingDisc.position.set(P_CAM.x, P_CAM.y, ALARM_Z.cam);
   group.add(settingDisc);
@@ -427,12 +429,11 @@ export function buildAlarm(mats: WatchMaterials): AlarmHandle {
   const hardware: HardwareSpec[] = [
     // 회전 아버 5개(세팅 디스크·배럴 휠·중간 기어 2·거버너)와 상하 보석.
     ...arborJewels(
-      {
-        alarmSettingDisc: P_CAM,
-        alarmReduction1: P_INT1, alarmReduction2: P_INT2, alarmGovernor: P_GOV,
-      },
+      { alarmReduction1: P_INT1, alarmReduction2: P_INT2, alarmGovernor: P_GOV },
       ALARM_Z.lever + TH, ALARM_Z.cam - TH,
     ),
+    // 세팅 디스크 아버는 디스크 보어(축 길이 0.6 기준)에 맞춘 길이다.
+    ...arborJewels({ alarmSettingDisc: P_CAM }, ALARM_Z.cam - TH + SETTING_DISC_SPAN, ALARM_Z.cam - TH),
     // 배럴 휠 축은 밑 보석을 0.04 더 내려, 보석 윗면의 돔이 휠 밑면(z 9.94)에 닿지 않게 한다.
     ...arborJewels({ alarmBarrelWheel: ALARM_BARREL_XY }, ALARM_Z.lever + TH, ALARM_Z.cam - TH - 0.04),
     // 릴리즈·온오프 레버 피벗 고정 나사.

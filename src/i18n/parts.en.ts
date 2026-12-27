@@ -281,19 +281,19 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   // ── src/movement/modules/keyless.ts ───────────────────────────────────
   windingStem: {
     name: 'Winding stem',
-    description: 'The squared stem running from the crown into the movement. Turning the crown turns this shaft; pulling it slides it axially into setting mode.',
+    description: 'The stem running from the crown through the crown tube into the movement. Turning the crown turns this shaft; pulling it draws the shaft out along its axis and swings the setting lever.',
   },
   windingPinion: {
     name: 'Winding pinion',
-    description: 'A pinion that free-spins on the stem. It meshes with the clutch only in the winding position, passing power to the crown wheel.',
+    description: 'A pinion that spins freely on the stem. Only in the winding position do the teeth on its end face engage the clutch, passing power to the crown wheel.',
   },
   slidingClutch: {
     name: 'Sliding clutch (castle wheel)',
-    description: 'A clutch keyed to the squared stem, turning with it. Pulling the crown makes the yoke push it, sliding it toward the setting wheel.',
+    description: 'A clutch keyed to the squared stem, turning with it. Pulling the crown makes the yoke push its groove, so it leaves the winding pinion and slides over the setting intermediate wheel.',
   },
   yoke: {
     name: 'Yoke (bascule)',
-    description: "A two-pronged fork wrapping the clutch's neck. Pushed by the setting lever, it pivots and shifts the clutch along the stem's axis.",
+    description: "A lever whose fingertip rides in the clutch's groove. Pushed by the setting lever, it pivots and shifts the clutch along the stem's axis.",
   },
   yokeSpring: {
     name: 'Yoke spring',
@@ -301,11 +301,11 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   settingLever: {
     name: 'Setting lever',
-    description: "A lever engaging the groove on the stem's neck. Pulling the crown pivots this lever first, and its force is passed to the yoke.",
+    description: "A lever whose pin engages the groove on the stem's neck. Pulling the crown pivots this lever first, and the beak on its other side pushes the yoke.",
   },
   crownWheel: {
     name: 'Crown wheel',
-    description: 'A wheel meshing at right angles with the winding pinion. Power passes toward the barrels only when the crown is turned in the winding direction.',
+    description: 'A wheel lying under the stem and meshing at right angles with the winding pinion. Power passes toward the barrels only when the crown is turned in the winding direction.',
   },
   intermediateWindingWheel: {
     name: 'Winding intermediate wheel',
@@ -315,9 +315,13 @@ export const PARTS_EN: Record<string, PartTranslation> = {
     name: 'Ratchet wheel',
     description: "A ratchet wheel fixed to movement barrel 2's arbor. Being on the same axis as the barrel's own ratchet and click, the mainspring tightens exactly as much as it is wound.",
   },
+  settingIdler: {
+    name: 'Setting intermediate wheel',
+    description: 'A wheel lying over the stem. When the clutch comes down to the setting position it meshes at right angles and turns setting wheel 1 beside it.',
+  },
   settingWheel1: {
     name: 'Setting wheel 1',
-    description: 'A setting wheel meshing with the clutch. A long arbor links the z-layer of the stem to the dial-side motion works layer.',
+    description: 'A setting wheel meshing with the setting intermediate wheel. A long arbor links the layer beside the stem to the dial-side motion works layer.',
   },
   settingWheel2: {
     name: 'Setting wheel 2',

@@ -340,7 +340,8 @@ describe('배치와 조립', () => {
     // Q7에서 다이얼 부품 37개(판·챕터 링·로마 숫자·표시 디스크 2개·바늘 31개)가 더해져 279다.
     // Q8b에서 브릿지 3개(센터 휠 브릿지, 알람 브릿지, 투르비용 뒤 코크)가 더해져 282다.
     // Q8c에서 천문 축의 뒤 다이얼 쪽 보석을 받는 천문 브릿지 1개가 더해져 283이다.
-    expect(movement.parts).toHaveLength(283);
+    // Q8e에서 클러치와 세팅 휠 1 사이에 세팅 중간 휠 1개가 더해져 284다.
+    expect(movement.parts).toHaveLength(284);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
     expect(ids.has('hebProgramWheel')).toBe(true);

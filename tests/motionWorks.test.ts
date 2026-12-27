@@ -13,7 +13,7 @@ import {
 } from '../src/movement/modules/motionWorks';
 import {
   buildKeylessWorks, clutchY, clickAngle, CLUTCH_SLIDE_SECONDS, CLICK_LIFT,
-  KEYLESS_POS, KEYLESS_TEETH, KEYLESS_MODULE, type ClickSpec,
+  KEYLESS_POS, KEYLESS_TEETH, KEYLESS_MODULE, SETTING_MODULE, STEM_X, type ClickSpec,
 } from '../src/movement/modules/keyless';
 
 const TWO_PI = Math.PI * 2;
@@ -159,7 +159,7 @@ describe('키리스 웍스 클러치 슬라이드 상태 매핑', () => {
   it('세팅으로 당기면 0.15초 안에 슬라이드가 끝난다', () => {
     const keyless = buildKeylessWorks(mats, specs);
     expect(keyless.clutchProgress).toBe(0);
-    const step = { stemAngle: 0, ratchetAngles: [0], dtSeconds: 0.05 };
+    const step = { stemAngle: 0, minuteWheelAngle: 0, ratchetAngles: [0], dtSeconds: 0.05 };
     keyless.update({ ...step, mode: 'setting' });
     expect(keyless.clutchProgress).toBeGreaterThan(0);
     expect(keyless.clutchProgress).toBeLessThan(1);
@@ -170,42 +170,54 @@ describe('키리스 웍스 클러치 슬라이드 상태 매핑', () => {
     expect(keyless.clutchProgress).toBe(0);
   });
 
-  it('감기 모드에서만 감기 트레인이, 세팅 모드에서만 세팅 트레인이 돈다', () => {
+  it('감기 트레인은 감기 모드의 크라운이, 세팅 트레인은 늘 물려 있는 미닛 휠이 돌린다', () => {
     const keyless = buildKeylessWorks(mats, specs);
     const find = (id: string): number => {
       const part = keyless.parts.find((p) => p.id === id);
       if (!part) throw new Error(`부품 없음: ${id}`);
       return part.object.rotation.z;
     };
-    keyless.update({ stemAngle: 0, mode: 'winding', ratchetAngles: [0], dtSeconds: 0.016 });
+    const base = { minuteWheelAngle: 0, ratchetAngles: [0], dtSeconds: 0.016 };
+    keyless.update({ ...base, stemAngle: 0, mode: 'winding' });
     const ratchet0 = find('ratchetWheel');
     const sw2Before = find('settingWheel2');
 
-    keyless.update({ stemAngle: 3, mode: 'winding', ratchetAngles: [0], dtSeconds: 0.016 });
+    keyless.update({ ...base, stemAngle: 3, mode: 'winding' });
     expect(find('ratchetWheel')).not.toBe(ratchet0);
     expect(find('settingWheel2')).toBe(sw2Before);
 
     const ratchet1 = find('ratchetWheel');
-    keyless.update({ stemAngle: 6, mode: 'setting', ratchetAngles: [0], dtSeconds: 0.016 });
+    keyless.update({ ...base, stemAngle: 6, mode: 'setting' });
     expect(find('ratchetWheel')).toBe(ratchet1);
-    expect(find('settingWheel2')).not.toBe(sw2Before);
+    expect(find('settingWheel2')).toBe(sw2Before);
+
+    // 미닛 휠이 돌면 모드와 관계없이 잇수비대로 따라 돈다(30 : 32, 32 : 12, 20 : 28).
+    const before = { sw1: find('settingWheel1'), idler: find('settingIdler') };
+    keyless.update({ ...base, stemAngle: 6, mode: 'winding', minuteWheelAngle: 0.2 });
+    const t = KEYLESS_TEETH;
+    const sw2 = -0.2 * (MOTION_WORKS_TEETH.minuteWheel / t.settingWheel2);
+    const sw1 = -sw2 * (t.settingWheel2 / t.settingWheel1Pinion);
+    expect(find('settingWheel2') - sw2Before).toBeCloseTo(sw2, 9);
+    expect(find('settingWheel1') - before.sw1).toBeCloseTo(sw1, 9);
+    expect(find('settingIdler') - before.idler).toBeCloseTo(-sw1 * (t.settingWheel1 / t.settingIdler), 9);
   });
 
   it('키리스 웍스 축간거리가 모두 피치 반지름 합과 일치한다', () => {
-    const r = (teeth: number): number => (teeth * KEYLESS_MODULE) / 2;
+    const r = (teeth: number, module = KEYLESS_MODULE): number => (teeth * module) / 2;
     const t = KEYLESS_TEETH;
     const P = KEYLESS_POS;
-    const stemSetting = { x: 0, y: P.clutchSettingY };
-    const stemWinding = { x: 0, y: P.windingPinionY };
     const dist = (a: { x: number; y: number }, b: { x: number; y: number }): number =>
       Math.hypot(a.x - b.x, a.y - b.y);
 
-    expect(dist(stemWinding, P.crownWheel)).toBeCloseTo(r(t.windingPinion) + r(t.crownWheel), 2);
+    // 스템(Y축)과 직각으로 물리는 두 휠은 축간거리 대신 중심이 스템 축 위에 있어야 한다.
+    expect(P.crownWheel.x).toBe(STEM_X);
+    expect(P.settingIdler.x).toBe(STEM_X);
     expect(dist(P.crownWheel, P.intermediateWheel))
       .toBeCloseTo(r(t.crownWheel) + r(t.intermediateWheel), 2);
     expect(dist(P.intermediateWheel, P.ratchetWheel))
       .toBeCloseTo(r(t.intermediateWheel) + r(t.ratchetWheel), 2);
-    expect(dist(stemSetting, P.settingWheel1)).toBeCloseTo(r(t.slidingClutch) + r(t.settingWheel1), 2);
+    expect(dist(P.settingIdler, P.settingWheel1))
+      .toBeCloseTo(r(t.settingIdler, SETTING_MODULE) + r(t.settingWheel1, SETTING_MODULE), 2);
     expect(dist(P.settingWheel1, P.settingWheel2))
       .toBeCloseTo(r(t.settingWheel1Pinion) + r(t.settingWheel2), 2);
     expect(dist(P.settingWheel2, P.minuteArbor))
@@ -238,9 +250,9 @@ describe('클릭 sawtooth', () => {
 describe('조립 통합', () => {
   const movement = createMovement(mats);
 
-  it('신규 부품 23개가 PartEntry로 등록된다', () => {
+  it('신규 부품 24개가 PartEntry로 등록된다', () => {
     expect(movement.motionWorks.parts).toHaveLength(4);
-    expect(movement.keyless.parts).toHaveLength(19);
+    expect(movement.keyless.parts).toHaveLength(20);
     // 총합은 단계마다 늘어난다: P2까지 64 + P4 캘린더 24 + P5 크로노 28 + P6 천문 25 + 이퀘이션 3 + P7 히브리력 23
     // + P8a 리피터 23 + P8b 소네리 19 + P9 알람 7 + P9 파워리저브 12 = 228. Q4a에서 나사·보석 세트 항목 2개가
     // 인스턴스 하드웨어 레지스트리로 옮겨 가 226이 됐다. Q5에서 투르비용 부품 7개(고정 크라운 휠, 중간·안쪽 케이지,
@@ -248,12 +260,13 @@ describe('조립 통합', () => {
     // Q7에서 다이얼 부품 37개(앞·뒤 다이얼 판, 챕터 링, 어플라이드 로마 숫자, 세계시 디스크, 별자리 디스크, 바늘 31개)가 더해져 279다.
     // Q8b에서 브릿지 3개(센터 휠 브릿지, 알람 브릿지, 투르비용 뒤 코크)가 더해져 282다.
     // Q8c에서 천문 축의 뒤 다이얼 쪽 보석을 받는 천문 브릿지 1개가 더해져 283이다.
-    expect(movement.parts).toHaveLength(283);
+    // Q8e에서 클러치와 세팅 휠 1 사이에 세팅 중간 휠 1개가 더해져 284다.
+    expect(movement.parts).toHaveLength(284);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
     for (const id of ['cannonPinion', 'minuteWheel', 'minutePinion', 'hourWheel',
       'windingStem', 'windingPinion', 'slidingClutch', 'yoke', 'yokeSpring', 'settingLever',
-      'crownWheel', 'intermediateWindingWheel', 'ratchetWheel', 'settingWheel1', 'settingWheel2',
+      'crownWheel', 'intermediateWindingWheel', 'ratchetWheel', 'settingIdler', 'settingWheel1', 'settingWheel2',
       'clickBarrelA', 'clickBarrelASpring', 'clickAlarm', 'clickAlarmSpring']) {
       expect(ids.has(id)).toBe(true);
     }

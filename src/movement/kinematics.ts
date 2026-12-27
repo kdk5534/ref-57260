@@ -347,6 +347,7 @@ export class MovementKinematics {
   private updateKeyless(input: KinematicsInput): void {
     this.movement.keyless.update({
       stemAngle: this.movement.crown.rotation.y,
+      minuteWheelAngle: this.movement.motionWorks.minuteWheel.rotation.z,
       mode: input.crownPosition,
       ratchetAngles: this.movement.clickBarrels.map((b) => this.ratchetAngles.get(b) ?? 0),
       dtSeconds: input.dtSeconds,

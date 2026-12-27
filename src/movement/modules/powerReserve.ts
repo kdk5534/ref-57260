@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { WatchMaterials } from '../../scene/materials';
 import { createGearGeometry } from '../../geometry/involuteGear';
+import { armGeometry, camGeometry, detailSteps, PIVOT_EYE_RADIUS } from '../../geometry/flatPart';
 import {
   DifferentialNode, StateLeverNode, MechanismGraph,
   type EvalContext, type MechanismNode,
@@ -190,9 +191,15 @@ export const PR_CENTERS = {
   alarm: polar(0, 0, 22, 125),
 } as const;
 
-/** 크라운 위치 인디케이터 캠 좌표. */
-const CROWN_CAM_POS = new THREE.Vector2(2, 20);
+/**
+ * 크라운 위치 인디케이터 캠 좌표와 z. 밴드의 크라운 위치 창(70°) 바로 안쪽, 키리스 레버 층(z 1.25)과 배럴 브릿지(7.91)
+ * 사이의 빈 층이다.
+ */
+const CROWN_CAM_POS = polar(0, 0, 32, 70);
+const CROWN_CAM_Z = 3.2;
 const CROWN_CAM_RADIUS = 2.4;
+/** 크라운 캠 아버의 위아래 보석 중심이 캠에서 떨어진 거리(mm). */
+const CROWN_CAM_JEWEL_GAP = 0.9;
 
 /**
  * 인카블록 완충 지지 2개. 투르비용 안쪽 케이지의 받침 그룹(TourbillonHandle.incablocMount, 배율 0.5) 로컬 z 상/하로,
@@ -268,14 +275,17 @@ export function buildPowerReserve(mats: WatchMaterials, tourbillonGroup: THREE.G
   });
 
   // ── 크라운 위치 인디케이터 캠 ──────────────────────────────────────────
+  // 원판과 그 위에 얹힌 포인터가 아버(Z축) 둘레로 함께 돈다.
+  const crownCamBore = arborBore({ span: 2 * CROWN_CAM_JEWEL_GAP });
   const crownCam = new THREE.Mesh(
-    new THREE.CylinderGeometry(CROWN_CAM_RADIUS, CROWN_CAM_RADIUS, PR_THICKNESS, 24), mats.polishedSteel,
+    camGeometry(() => CROWN_CAM_RADIUS, PR_THICKNESS, crownCamBore, detailSteps(48, 24)), mats.polishedSteel,
   );
-  crownCam.rotation.x = Math.PI / 2;
-  const pointer = new THREE.Mesh(new THREE.BoxGeometry(0.5, CROWN_CAM_RADIUS * 1.6, PR_THICKNESS * 1.1), mats.bluedSteel);
-  pointer.position.y = CROWN_CAM_RADIUS * 0.5;
+  const pointer = new THREE.Mesh(
+    armGeometry(CROWN_CAM_RADIUS * 1.3, 0.5, PR_THICKNESS, PIVOT_EYE_RADIUS, crownCamBore).rotateZ(Math.PI / 2), mats.bluedSteel,
+  );
+  pointer.position.z = PR_THICKNESS;
   crownCam.add(pointer);
-  crownCam.position.set(CROWN_CAM_POS.x, CROWN_CAM_POS.y, PR_Z.carrier);
+  crownCam.position.set(CROWN_CAM_POS.x, CROWN_CAM_POS.y, CROWN_CAM_Z);
   group.add(crownCam);
   add('crownPositionCam', crownCam, '크라운 위치 인디케이터 캠',
     '키리스 웍스의 크라운 위치(감기/시간조정)를 패널 표시와 같은 상태로 가리키는 캠이다.',
@@ -298,13 +308,15 @@ export function buildPowerReserve(mats: WatchMaterials, tourbillonGroup: THREE.G
 
   // 회전 아버 4개(차동 3세트 + 크라운 캠)와 상하 보석. 차동 세트는 태양·유성·링이 동축이라
   // 스택 전체를 하나의 아버로 보고 위아래에 보석 1개씩 둔다.
-  const hardware = arborJewels(
-    {
-      prMovementSun: PR_CENTERS.movement, prStrikingSun: PR_CENTERS.striking, prAlarmSun: PR_CENTERS.alarm,
-      crownPositionCam: CROWN_CAM_POS,
-    },
-    PR_Z.ring + PR_THICKNESS, PR_Z.sun - PR_THICKNESS,
-  );
+  const hardware = [
+    ...arborJewels(
+      { prMovementSun: PR_CENTERS.movement, prStrikingSun: PR_CENTERS.striking, prAlarmSun: PR_CENTERS.alarm },
+      PR_Z.ring + PR_THICKNESS, PR_Z.sun - PR_THICKNESS,
+    ),
+    ...arborJewels(
+      { crownPositionCam: CROWN_CAM_POS }, CROWN_CAM_Z + CROWN_CAM_JEWEL_GAP, CROWN_CAM_Z - CROWN_CAM_JEWEL_GAP,
+    ),
+  ];
 
   return { group, parts, movement, striking, alarm, crownCam, hardware };
 }

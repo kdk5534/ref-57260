@@ -10,9 +10,9 @@ import {
   CASE_DIMENSIONS, bandOuterRadius, createCaseBandGeometry, createBezelGeometry, createCrystalGeometry,
   createCrownGeometry, createMonopusherGeometry, createCrownTubeGeometry, createPendantGeometry, createBowGeometry,
   createPusherGeometry, createAlarmCrownGeometry, createCurvedBlockGeometry, createSlideKnobGeometry,
-  createBandEngravingPatch, createBezelHallmarkPatch, ENGRAVING_ATLAS, atlasUV, type BandFeature,
+  createBandEngravingPatch, createBezelHallmarkPatch, ENGRAVING_ATLAS, atlasUV, type BandFeature, type BandSlotFeature,
 } from '../../geometry/caseParts';
-import { KEYLESS_Z } from './keyless';
+import { KEYLESS_Z, STEM_TRAVEL } from './keyless';
 
 const deg = (d: number): number => (d * Math.PI) / 180;
 
@@ -22,8 +22,13 @@ const deg = (d: number): number => (d * Math.PI) / 180;
  * 비워 둔다 — 손잡이가 밴드 밖으로 솟아 보우 포함 높이 131.7을 넘지 않게 한다.
  */
 export const CASE_CONTROLS = {
-  stemHole: { theta: deg(90), z: KEYLESS_Z, radius: 1.55 },
-  crownWindow: { theta: deg(70), z: 0, halfLength: 1.6, halfHeight: 1.25, corner: 0.35, depth: 1.2 },
+  /** 펜던트 밑동이 앉는 자리(seat)와 크라운 튜브가 지나는 관통 구멍(radius). */
+  stemHole: { theta: deg(90), z: KEYLESS_Z, seat: 5.7, seatDepth: 3.0, radius: 1.55 },
+  /** pocket은 창(1.6 × 1.25)보다 긴 표시판(반길이 4.6)이 ±3.0 미끄러지는 밴드 속 자리다. */
+  crownWindow: {
+    theta: deg(70), z: 0, halfLength: 1.6, halfHeight: 1.25, corner: 0.35, depth: 1.2,
+    pocket: { halfLength: 7.8, halfHeight: 1.5, lid: 0.7 },
+  },
   rattrapante: { theta: deg(120), z: 0, seat: 2.5, seatDepth: 1.0, hole: 1.3 },
   repeater: { theta: deg(200), z: 0, halfLength: 6.0, halfHeight: 1.1, depth: 1.6, rest: 3.4 },
   sonnerie: { theta: deg(240), z: 0, halfLength: 3.2, halfHeight: 0.85, depth: 1.1, positions: [-2, 0, 2] },
@@ -32,8 +37,8 @@ export const CASE_CONTROLS = {
   alarmCrown: { theta: deg(330), z: 0, seat: 3.4, seatDepth: 3.0, hole: 1.0 },
 } as const;
 
-/** 세팅 위치에서 크라운이 당겨지는 거리(mm). */
-export const CROWN_PULL = 1.2;
+/** 세팅 위치에서 크라운이 당겨지는 거리(mm). 스템이 함께 나온다. */
+export const CROWN_PULL = STEM_TRAVEL;
 /** 알람 크라운이 튀어나오는 거리(mm). */
 export const ALARM_CROWN_POP = 2.6;
 /** 크라운 위치 표시판의 글자 간격(mm)과 판 바깥면 반지름. */
@@ -86,11 +91,14 @@ export function buildCaseExterior(mats: WatchMaterials): CaseExteriorHandle {
   engraving.polygonOffsetUnits = -1;
 
   // ── 밴드 ──
-  const slot = (c: { theta: number; z: number; halfLength: number; halfHeight: number; depth: number }, corner = c.halfHeight): BandFeature => ({
-    kind: 'slot', theta: c.theta, z: c.z, halfLength: c.halfLength, halfHeight: c.halfHeight, corner, depth: c.depth,
+  const slot = (c: Omit<BandSlotFeature, 'kind' | 'corner'>, corner = c.halfHeight): BandFeature => ({
+    kind: 'slot', theta: c.theta, z: c.z, halfLength: c.halfLength, halfHeight: c.halfHeight, corner, depth: c.depth, pocket: c.pocket,
   });
   const features: BandFeature[] = [
-    { kind: 'round', theta: C.stemHole.theta, z: C.stemHole.z, steps: [{ radius: C.stemHole.radius, depth: 'through' }] },
+    {
+      kind: 'round', theta: C.stemHole.theta, z: C.stemHole.z,
+      steps: [{ radius: C.stemHole.seat, depth: C.stemHole.seatDepth }, { radius: C.stemHole.radius, depth: 'through' }],
+    },
     slot(C.crownWindow, C.crownWindow.corner),
     {
       kind: 'round', theta: C.rattrapante.theta, z: C.rattrapante.z,

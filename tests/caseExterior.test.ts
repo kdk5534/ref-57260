@@ -189,7 +189,7 @@ describe('케이스 외장 — 치수 계약', () => {
     expect(bandInnerRadius(ringTop - 0.01)).toBeGreaterThan(CHAPTER_RING.outer);
   });
 
-  it('크라운·펜던트·보우·크라운 튜브 축이 와인딩 스템 축(x 0, z −2.6)과 같다', () => {
+  it('크라운·펜던트·보우·크라운 튜브 축이 와인딩 스템 축(x 0, z KEYLESS_Z)과 같다', () => {
     for (const id of ['pendant', 'crownTube', 'bow', 'crown']) {
       const o = high.parts.find((p) => p.id === id)!.object;
       expect(o.position.x, id).toBe(0);

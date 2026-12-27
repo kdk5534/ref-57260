@@ -20,8 +20,7 @@ const TRANSITION_SECONDS = 0.8;
 // 시계 반지름 49(케이스 직경 98)와 보우까지의 높이(y −49 ~ 82.7, 가운데 y ≈ 17)를 감안한 프리셋 카메라.
 const PRESETS: Record<ViewPreset, PresetDef> = {
   front: { camera: new THREE.Vector3(0, 14, 170), target: new THREE.Vector3(0, 14, 0) },
-  // 크라운·보우 축(z −2.6)이 뒤 카메라 쪽으로 가까워 보우가 조금 크게 보인다 — 1mm 더 올려 위아래 여백을 맞춘다.
-  back: { camera: new THREE.Vector3(0, 15, -170), target: new THREE.Vector3(0, 15, 0) },
+  back: { camera: new THREE.Vector3(0, 14, -170), target: new THREE.Vector3(0, 14, 0) },
   // 측면은 내려다보는 각도라 위쪽 보우가 먼저 잘린다 — 대상을 조금 올리고 조금 물러선다.
   side: { camera: new THREE.Vector3(175, 51, 0), target: new THREE.Vector3(0, 19, 0) },
   movement: { camera: new THREE.Vector3(0, -10, 95), target: new THREE.Vector3(0, 0, 0), dialOpacity: 0.15 },

@@ -637,7 +637,8 @@ describe('무브먼트의 하드웨어 배치', () => {
     // 브릿지·코크·플레이트 자리를 줘 15 → 24다.
     // Q8c·Q8d: 천문 축 11개를 뒤 플레이트(위 끝 10)·천문 브릿지(아래 끝 11)·앞 플레이트(문 전달 아버 위 끝 1)에 걸고,
     // 크로노 축 8개(센터·클러치·구동·시 스타·분 스타·주 랙·스플릿 랙·전달 휠 D)의 아래 끝을 뒤 플레이트 자리에 앉혀 24 → 54다.
-    expect(seated.length).toBe(54);
+    // Q8e: 세팅 휠 2의 아래 끝을 앞 플레이트 자리에 앉혀 55다.
+    expect(seated.length).toBe(55);
     for (const item of seated) {
       const c = instancePosition(item);
       const r = item.diameter / 2;

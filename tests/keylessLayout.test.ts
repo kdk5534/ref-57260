@@ -1,0 +1,141 @@
+// Q8e 배치 게이트 — 키리스 웍스·크라운 위치 캠·케이스 12시 부품의 간섭이 0이고, 스템과 직각인 두 물림이 감기·세팅 위치에서 실제로 맞물리는지 검증
+/// <reference types="vite/client" />
+import { describe, it, expect } from 'vitest';
+import * as THREE from 'three';
+import { createMaterials } from '../src/scene/materials';
+import { createMovement } from '../src/movement/assembly';
+import { CLUTCH_SLIDE_SECONDS, KEYLESS_TEETH } from '../src/movement/modules/keyless';
+import { collectSolids, updateSolids, auditSolids, measure, PENETRATION_TOLERANCE, type Solid } from './interference/audit';
+import { MotionLog, classify } from './interference/rules';
+import { PoseRig, POSES } from './interference/poses';
+import { runAudit } from './interference/run';
+
+// 모든 자세로 보기(PowerShell): $env:INTERFERENCE_FULL=1; npx vitest run tests/keylessLayout.test.ts
+const fullMode = import.meta.env.INTERFERENCE_FULL === '1';
+
+/** 감사 id(`부품`, `부품/메시`, `hw:종류@주인#순번`)에서 부품 id를 꺼낸다. */
+const partIdOf = (id: string): string => /^hw:[^@]+@([^#]+)#/.exec(id)?.[1] ?? id.split('/')[0].split('#')[0];
+
+/** Q8e 묶음: 쌍의 어느 한쪽이 이 부품이면 이 게이트가 본다. */
+const KEYLESS_IDS = [
+  'windingStem', 'windingPinion', 'slidingClutch', 'yoke', 'yokeSpring', 'settingLever', 'crownWheel',
+  'intermediateWindingWheel', 'ratchetWheel', 'settingIdler', 'settingWheel1', 'settingWheel2',
+];
+const CASE_IDS = ['caseBand', 'pendant', 'bow', 'crown', 'crownTube', 'monopusher', 'crownPositionIndicator'];
+const BUNDLE = new Set([...KEYLESS_IDS, ...CASE_IDS, 'crownPositionCam']);
+const inBundle = (id: string): boolean => BUNDLE.has(partIdOf(id));
+
+describe('키리스·크라운 위치·케이스 12시 묶음', () => {
+  it(fullMode ? '모든 자세에서 간섭 쌍이 0이다' : 'P0에서 간섭 쌍이 0이다', () => {
+    const run = runAudit({ auditPoses: fullMode });
+    for (const id of BUNDLE) expect(run.solids.some((s) => partIdOf(s.id) === id), id).toBe(true);
+    const pairs = run.findings
+      .filter((f) => f.rule === null && (inBundle(f.a) || inBundle(f.b)))
+      .map((f) => `${f.a} | ${f.b} 깊이 ${f.depth.toFixed(3)} (${f.pose})`);
+    expect(pairs).toEqual([]);
+  }, 900_000);
+});
+
+describe('크라운을 돌리고 당기는 동안', () => {
+  const movement = createMovement(createMaterials());
+  const solids = collectSolids(movement);
+  const roots = [movement.group, movement.caseGroup];
+  POSES[0].apply(new PoseRig(movement));
+  updateSolids(roots, solids);
+  const own = new Set(solids.filter((s) => KEYLESS_IDS.includes(partIdOf(s.id))));
+  const mesh = (id: string): Solid => {
+    const s = solids.find((o) => o.meta.kind === 'mesh' && partIdOf(o.id) === id);
+    expect(s, id).toBeDefined();
+    return s!;
+  };
+  const object = (id: string): THREE.Object3D => movement.parts.find((p) => p.id === id)!.object;
+  const minute0 = movement.motionWorks.minuteWheel.rotation.z;
+  /** 스템 각·슬라이드 시간·미닛 휠 각을 주고 키리스를 한 번 갱신한다. */
+  const pose = (stemAngle: number, mode: 'winding' | 'setting', dtSeconds: number, minuteTurn = 0): void => {
+    movement.motionWorks.minuteWheel.rotation.z = minute0 + minuteTurn;
+    movement.keyless.update({
+      stemAngle, mode, minuteWheelAngle: minute0 + minuteTurn,
+      ratchetAngles: movement.clickBarrels.map((b) => b.ratchet.rotation.z), dtSeconds,
+    });
+    movement.crown.rotation.y = stemAngle;
+    movement.crown.position.y = object('windingStem').children[0].position.y;
+    updateSolids(roots, solids);
+  };
+
+  it('감기·세팅 위치와 그 사이 어디에서도, 기어 위상이 어떻든 키리스 부품이 무엇도 파고들지 않는다', () => {
+    const motion = new MotionLog();
+    const found = new Map<string, string>();
+    const raw: Array<{ label: string; p: ReturnType<typeof auditSolids>[number]; depth: number }> = [];
+    const look = (label: string): void => {
+      motion.record(solids);
+      for (const p of auditSolids(solids, { only: own })) {
+        if (classify(p, { motion, skipGeometric: false }) !== null && p.a.meta.part === p.b.meta.part) continue;
+        raw.push({ label, p, depth: p.depth });
+      }
+    };
+    const pinionPitch = (Math.PI * 2) / KEYLESS_TEETH.windingPinion;
+    let stem = 0;
+    // 감기: 피니언 한 피치를 7칸으로 나눠 본다.
+    for (let i = 0; i < 7; i++) look(`감기 위상 ${i}`), pose((stem += pinionPitch / 7), 'winding', 0);
+    // 당김: 여러 슬라이드 지점에서 멈춰 본다.
+    for (let i = 1; i <= 8; i++) pose(stem, 'setting', CLUTCH_SLIDE_SECONDS / 8), look(`당김 ${i}/8`);
+    // 세팅: 미닛 휠이 돌며 세팅 트레인 위상이 바뀐다.
+    for (let i = 1; i <= 7; i++) pose(stem, 'setting', 0, i * 0.041), look(`세팅 위상 ${i}`);
+    pose(stem, 'winding', CLUTCH_SLIDE_SECONDS);
+    look('되밀음');
+    for (const { label, p, depth } of raw) {
+      if (classify(p, { motion, skipGeometric: false }) !== null) continue;
+      const key = `${p.a.id} | ${p.b.id}`;
+      if (!found.has(key)) found.set(key, `${key} 깊이 ${depth.toFixed(3)} (${label})`);
+    }
+    expect([...found.values()]).toEqual([]);
+  }, 300_000);
+
+  it('감기 위치에서 와인딩 피니언과 크라운 휠이 직각으로 물린다 — 휠을 반 피치 돌리면 이끼리 파고든다', () => {
+    pose(0.3, 'winding', CLUTCH_SLIDE_SECONDS);
+    const [pinion, wheel] = [mesh('windingPinion'), mesh('crownWheel')];
+    expect(measure(pinion, wheel)?.depth ?? 0).toBeLessThanOrEqual(PENETRATION_TOLERANCE);
+    wheel.meta.mesh.rotation.z += Math.PI / KEYLESS_TEETH.crownWheel;
+    updateSolids(roots, solids);
+    expect(measure(pinion, wheel)?.depth ?? 0).toBeGreaterThan(0.15);
+  });
+
+  it('클러치 이는 세팅 위치에서만 세팅 중간 휠과 물리고, 캐슬 이빨은 감기 위치에서만 피니언과 물린다', () => {
+    const [clutch, idler, pinion] = [mesh('slidingClutch'), mesh('settingIdler'), mesh('windingPinion')];
+    const pitch = (Math.PI * 2) / KEYLESS_TEETH.slidingClutch;
+    /**
+     * 클러치를 제자리에서 어긋나게 돌렸을 때 상대를 파고드는 깊이(0이면 물려 있지 않다). 캐슬 이빨은 모양이 같아
+     * 반 피치면 딱 포개져 깊이가 얕게 나오므로 1/4 피치만 돌린다.
+     */
+    const bite = (other: Solid): number => {
+      const turn = other === pinion ? pitch / 4 : pitch / 2;
+      clutch.meta.mesh.rotation.z += turn;
+      updateSolids(roots, solids);
+      const depth = measure(clutch, other)?.depth ?? 0;
+      clutch.meta.mesh.rotation.z -= turn;
+      updateSolids(roots, solids);
+      return depth;
+    };
+    pose(0.3, 'winding', CLUTCH_SLIDE_SECONDS);
+    expect(bite(idler)).toBe(0);
+    expect(bite(pinion)).toBeGreaterThan(0.1);
+    pose(0.3, 'setting', CLUTCH_SLIDE_SECONDS);
+    expect(measure(clutch, idler)?.depth ?? 0).toBeLessThanOrEqual(PENETRATION_TOLERANCE);
+    expect(bite(idler)).toBeGreaterThan(0.1);
+    expect(bite(pinion)).toBe(0);
+  });
+
+  it('크라운 위치 캠은 제자리에서 Z축 둘레로 돌고, 원판 면이 기울지 않는다', () => {
+    const cam = object('crownPositionCam');
+    const normal = (): THREE.Vector3 => new THREE.Vector3(0, 0, 1).transformDirection(cam.matrixWorld);
+    const box = mesh('crownPositionCam').box.slice();
+    expect(normal().z).toBeCloseTo(1, 12);
+    cam.rotation.z = Math.PI * 0.42;
+    updateSolids(roots, solids);
+    expect(normal().z).toBeCloseTo(1, 12);
+    const turned = mesh('crownPositionCam').box;
+    expect(turned[2]).toBeCloseTo(box[2], 9);
+    expect(turned[5]).toBeCloseTo(box[5], 9);
+    cam.rotation.z = 0;
+  });
+});

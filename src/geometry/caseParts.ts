@@ -287,6 +287,11 @@ export interface BandSlotFeature {
   halfHeight: number;
   corner: number;
   depth: number;
+  /**
+   * 홈 속에서 넓어지는 자리(창보다 큰 표시판이 미끄러지는 공간). 바깥면에서 lid만큼 들어간 곳부터 홈 바닥까지
+   * 반길이·반높이가 이 값으로 넓어진다(모서리 반지름은 홈과 같다).
+   */
+  pocket?: { halfLength: number; halfHeight: number; lid: number };
 }
 
 export type BandFeature = BandRoundFeature | BandSlotFeature;
@@ -397,6 +402,23 @@ function roundedRect(hl: number, hh: number, rc: number, arcSteps: number, maxLe
     }
   }
   return out;
+}
+
+/** 꼭짓점 수가 같은 두 고리의 변 i를 똑같은 수로 나눈다. 나눈 수는 바깥 고리 b의 변이 maxLen 이하가 되게 정한다. */
+function subdividePair(
+  a: ReadonlyArray<[number, number]>, b: ReadonlyArray<[number, number]>, maxLen: number,
+): [Array<[number, number]>, Array<[number, number]>] {
+  const pieces = b.map((p, i) => {
+    const q = b[(i + 1) % b.length];
+    return Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / maxLen));
+  });
+  const split = (L: ReadonlyArray<[number, number]>): Array<[number, number]> => L.flatMap((p, i) => {
+    const q = L[(i + 1) % L.length];
+    return Array.from({ length: pieces[i] }, (_, k): [number, number] => (
+      [p[0] + ((q[0] - p[0]) * k) / pieces[i], p[1] + ((q[1] - p[1]) * k) / pieces[i]]
+    ));
+  });
+  return [split(a), split(b)];
 }
 
 /**
@@ -604,25 +626,29 @@ export function createCaseBandGeometry(features: readonly BandFeature[], segment
       }
     } else {
       const rc = bandOuterRadius(zc);
-      const outline = roundedRect(f.halfLength, f.halfHeight, f.corner, Math.max(3, detailSteps(6)), 0.5);
-      const m = outline.length;
+      const arcSteps = Math.max(3, detailSteps(6));
+      let outline = roundedRect(f.halfLength, f.halfHeight, f.corner, arcSteps, 0.5);
+      let pocketOutline: Array<[number, number]> = [];
+      if (f.pocket) {
+        [outline, pocketOutline] = subdividePair(
+          roundedRect(f.halfLength, f.halfHeight, f.corner, arcSteps, Infinity),
+          roundedRect(f.pocket.halfLength, f.pocket.halfHeight, f.corner, arcSteps, Infinity), 0.5,
+        );
+      }
       const thetaOf = (s: number): number => tc + s / rc;
-      const surfPts = outline.map(([s, dz]) => {
+      /** 바깥면에서 depth만큼 들인 면 위의 윤곽 점. */
+      const sunk = (L: ReadonlyArray<[number, number]>, depth: number): THREE.Vector3[] => L.map(([s, dz]) => {
         const t = thetaOf(s);
-        const r = bandOuterRadius(zc + dz);
+        const r = bandOuterRadius(zc + dz) - depth;
         return new THREE.Vector3(r * Math.cos(t), r * Math.sin(t), zc + dz);
       });
-      const floorPts = outline.map(([s, dz]) => {
-        const t = thetaOf(s);
-        const r = bandOuterRadius(zc + dz) - f.depth;
-        return new THREE.Vector3(r * Math.cos(t), r * Math.sin(t), zc + dz);
-      });
+      const surfPts = sunk(outline, 0);
       fillAround(outerSurf, tc, zc, surfPts.map((p) => ({ ...surfaceVertex(outerSurf, p), z: p.z })));
       // 벽 법선: (s, z) 윤곽의 안쪽(홈 쪽) 법선을 둘레 접선·z로 옮긴다. 꼭짓점마다 두 변 법선의 평균.
-      const wallN = outline.map((_, i) => {
-        const p = outline[(i - 1 + m) % m];
-        const q = outline[i];
-        const r = outline[(i + 1) % m];
+      const wallNormals = (L: ReadonlyArray<[number, number]>): THREE.Vector3[] => L.map((_, i) => {
+        const p = L[(i - 1 + L.length) % L.length];
+        const q = L[i];
+        const r = L[(i + 1) % L.length];
         const e1 = [q[0] - p[0], q[1] - p[1]];
         const e2 = [r[0] - q[0], r[1] - q[1]];
         const l1 = Math.hypot(e1[0], e1[1]);
@@ -633,9 +659,32 @@ export function createCaseBandGeometry(features: readonly BandFeature[], segment
         const t = thetaOf(q[0]);
         return new THREE.Vector3(-Math.sin(t) * ns / len, Math.cos(t) * ns / len, nz / len);
       });
-      const wallTop = surfPts.map((p, i) => acc.vec(p, wallN[i]));
-      const wallBottom = floorPts.map((p, i) => acc.vec(p, wallN[i]));
-      stripBetween(acc, wallTop, wallBottom);
+      const wall = (L: ReadonlyArray<[number, number]>, d0: number, d1: number): void => {
+        const wallN = wallNormals(L);
+        stripBetween(
+          acc, sunk(L, d0).map((p, i) => acc.vec(p, wallN[i])), sunk(L, d1).map((p, i) => acc.vec(p, wallN[i])),
+        );
+      };
+      let floorPts = sunk(outline, f.depth);
+      if (f.pocket) {
+        const { lid, halfLength } = f.pocket;
+        wall(outline, 0, lid);
+        // 넓은 자리의 천장: 창 윤곽에서 자리 윤곽까지 여러 겹으로 나눠 둥근 면을 따라간다(한 겹이면 현이 표시판을 파고든다).
+        const layers = Math.ceil((halfLength - f.halfLength) / 0.8);
+        let inner: number[] = [];
+        for (let k = 0; k <= layers; k++) {
+          const ringPts = sunk(outline.map(([s, dz], i): [number, number] => (
+            [s + ((pocketOutline[i][0] - s) * k) / layers, dz + ((pocketOutline[i][1] - dz) * k) / layers]
+          )), lid);
+          const outer = ringPts.map((p) => acc.vec(p, outerSurf.normal(Math.atan2(p.y, p.x), p.z).negate()));
+          if (k > 0) stripBetween(acc, outer, inner);
+          inner = outer;
+        }
+        wall(pocketOutline, lid, f.depth);
+        floorPts = sunk(pocketOutline, f.depth);
+      } else {
+        wall(outline, 0, f.depth);
+      }
       const floorRing = floorPts.map((p) => acc.vec(p, outerSurf.normal(Math.atan2(p.y, p.x), p.z)));
       const centerR = rc - f.depth;
       const center = acc.vec(
@@ -758,19 +807,21 @@ export function createCrownTubeGeometry(segments: number): THREE.BufferGeometry 
 }
 
 /**
- * 펜던트(축 +Y, 케이스 좌표 y). 밴드 속(y 46)에서 나와 밴드 곡면 위로 오목하게 좁아지는 목, 구슬 칼라,
- * 보어(r 1.55)와 양옆 보우 피벗 귀(X축 원통, y 53)를 겹친 닫힌 솔리드들이다.
+ * 펜던트(축 +Y, 케이스 좌표 y). 밴드 12시 자리(바닥 y 46, r 5.7)에 앉는 밑동에서 밴드 곡면 위로 오목하게 좁아지는 목,
+ * 구슬 칼라, 보어(r 1.55)와 양옆 보우 피벗 귀(X축 원통, y 53)를 겹친 닫힌 솔리드들이다. 귀에는 보우 핀 구멍(r 0.9)이 있다.
  */
 export function createPendantGeometry(segments: number): THREE.BufferGeometry {
   const D = CASE_DIMENSIONS;
   const body = zToY(revolveSolid([
-    [1.55, 46], [5.6, 46], [5.6, 48.5], [5.0, 49.3], [4.3, 49.9], [3.8, 50.5], [3.5, 51.2], [3.4, 52.0],
+    [1.55, 46], [5.6, 46], [5.6, 48.8], [5.0, 49.3], [4.3, 49.9], [3.8, 50.5], [3.5, 51.2], [3.4, 52.0],
     [3.7, 52.2], [4.2, 52.6], [4.3, 53.0], [4.2, 53.4], [3.7, 53.8], [3.5, 54.4], [3.2, 55.0], [1.55, 55.0],
   ], { segments }));
-  const ear = (x0: number, x1: number): THREE.BufferGeometry =>
-    zToX(revolveSolid([[0, x0], [1.3, x0], [1.3, x1], [0, x1]], { segments: Math.max(12, Math.round(segments / 2)) }))
-      .translate(0, D.bowPivotY, 0);
-  return mergeSolids([body, ear(3.0, 5.5), ear(-5.5, -3.0)]);
+  const ear = (): THREE.BufferGeometry => zToX(revolveSolid(
+    [[0, 3.0], [1.3, 3.0], [1.3, 5.5], [0.9, 5.5], [0.9, 4.55], [0, 4.55]], { segments: Math.max(12, Math.round(segments / 2)) },
+  ));
+  return mergeSolids([
+    body, ear().translate(0, D.bowPivotY, 0), ear().rotateY(Math.PI).translate(0, D.bowPivotY, 0),
+  ]);
 }
 
 /**
