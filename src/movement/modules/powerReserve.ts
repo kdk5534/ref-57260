@@ -9,7 +9,8 @@ import {
 } from '../graph';
 import type { PartEntry } from '../assembly';
 import type { CrownPosition } from '../../core/timeEngine';
-import { arborJewels, arborBore, type HardwareSpec } from './hardware';
+import { arborJewels, arborBore, BARREL_BRIDGE_FACE_Z, type HardwareSpec } from './hardware';
+import { jewelSeatZ } from '../hardware';
 
 const TWO_PI = Math.PI * 2;
 
@@ -148,11 +149,9 @@ export interface DifferentialAssembly {
 function buildDifferential(mats: WatchMaterials, thickness: number): DifferentialAssembly {
   const group = new THREE.Group();
 
-  // 태양 기어는 스택을 꿰는 아버(buildPowerReserve의 arborJewels와 같은 축 길이)에 끼운다.
-  const sun = gearMesh(
-    PR_TEETH.sun, thickness, mats.pinion, arborBore({ span: PR_Z.ring - PR_Z.sun + 2 * PR_THICKNESS }),
-  );
-  sun.position.z = -thickness;
+  // 태양 기어는 스택을 꿰는 아버(buildPowerReserve의 hardware)에 끼운다.
+  const sun = gearMesh(PR_TEETH.sun, thickness, mats.pinion, arborBore({ r: PR_JEWEL_RADIUS }));
+  sun.position.z = PR_Z.sun - PR_Z.carrier;
   group.add(sun);
 
   const carrier = new THREE.Group();
@@ -170,23 +169,27 @@ function buildDifferential(mats: WatchMaterials, thickness: number): Differentia
 
   const ringBore = PR_CARRIER_RADIUS + PITCH(PR_TEETH.planet) + 0.35;
   const ring = gearMesh(PR_TEETH.ring, thickness, mats.wheel, ringBore);
-  ring.position.z = thickness;
+  ring.position.z = PR_Z.ring - PR_Z.carrier;
   group.add(ring);
 
   return { group, sun, carrier, planetSpinGroups, ring };
 }
 
 // ────────────────────────────────────────────────────────────────────────────
-// 4. 배치 — s1/s2 층(z≤10.40, 캘린더 디스크가 닿지 않는 층)의 우측 반원. 우상단은 P9 신설이라
-//    허브(원점 반지름 8.75)와 투르비용(0,−19, 여유 5)만 피하면 된다(하단 사분면은 리피터 우하단 클러스터가
-//    z≥10.42에 몰려 있어 이 z에서는 겹치지 않는다).
+// 4. 배치 — 배럴 브릿지 윗면(9.55)과 표시 휠 밑면(10.30) 사이. 아버 아래 보석이 배럴 브릿지에 박힌다. 허브(원점 반지름 8.75)와
+//    투르비용(0,−19, 여유 5)을 피하고, 무브먼트 세트는 분 랙·팔레트 쪽을 비우려고 10° 위로 올렸다(Q8f).
 // ────────────────────────────────────────────────────────────────────────────
 
-export const PR_Z = { sun: 10.02, carrier: 10.16, ring: 10.30 } as const;
+export const PR_Z = { sun: 9.72, carrier: 9.90, ring: 10.08 } as const;
 const PR_THICKNESS = 0.16;
+/** 차동 아버의 보석 반지름과 위 끝 z(mm). */
+const PR_JEWEL_RADIUS = 0.6;
+const PR_ARBOR_TOP_Z = 10.33;
+/** 무브먼트 세트는 히브리 휠(밑면 10.30) 밑이라 위 보석이 들어갈 자리가 없다 — 아버가 링 바로 위에서 끝난다. */
+const PR_MOVEMENT_ARBOR_TOP_Z = 10.24;
 
 export const PR_CENTERS = {
-  movement: new THREE.Vector2(22, 0),
+  movement: polar(0, 0, 22, 10),
   striking: polar(0, 0, 22, 45),
   alarm: polar(0, 0, 22, 125),
 } as const;
@@ -251,7 +254,7 @@ export function buildPowerReserve(mats: WatchMaterials, tourbillonGroup: THREE.G
     id: string, spec: { center: THREE.Vector2; nameKo: string; desc: string },
   ): DifferentialAssembly => {
     const diff = buildDifferential(mats, PR_THICKNESS);
-    diff.group.position.set(spec.center.x, spec.center.y, PR_Z.sun);
+    diff.group.position.set(spec.center.x, spec.center.y, PR_Z.carrier);
     group.add(diff.group);
     add(`${id}Sun`, diff.sun, `${spec.nameKo} 태양 기어`,
       `${spec.desc} 감기(래칫) 쪽 누적 회전을 받는 태양 기어다.`, [spec.center.x * 0.3, spec.center.y * 0.3, 8]);
@@ -307,12 +310,15 @@ export function buildPowerReserve(mats: WatchMaterials, tourbillonGroup: THREE.G
     [0, 0, -8], 'A');
 
   // 회전 아버 4개(차동 3세트 + 크라운 캠)와 상하 보석. 차동 세트는 태양·유성·링이 동축이라
-  // 스택 전체를 하나의 아버로 보고 위아래에 보석 1개씩 둔다.
-  const hardware = [
+  // 스택 전체를 하나의 아버로 본다. 아래 보석은 배럴 브릿지에 박히고, 위 보석은 자리가 있는 두 세트에만 둔다.
+  const prJewelZ = jewelSeatZ(BARREL_BRIDGE_FACE_Z, 1, PR_JEWEL_RADIUS);
+  const inBridge = { bottom: { mount: 'barrelBridge' } } as const;
+  const hardware: HardwareSpec[] = [
     ...arborJewels(
-      { prMovementSun: PR_CENTERS.movement, prStrikingSun: PR_CENTERS.striking, prAlarmSun: PR_CENTERS.alarm },
-      PR_Z.ring + PR_THICKNESS, PR_Z.sun - PR_THICKNESS,
-    ),
+      { prStrikingSun: PR_CENTERS.striking, prAlarmSun: PR_CENTERS.alarm }, PR_ARBOR_TOP_Z, prJewelZ, { r: PR_JEWEL_RADIUS },
+    ).map((s) => ({ ...s, ...inBridge })),
+    ...arborJewels({ prMovementSun: PR_CENTERS.movement }, PR_MOVEMENT_ARBOR_TOP_Z, prJewelZ, { r: PR_JEWEL_RADIUS })
+      .map((s) => ({ ...s, ...inBridge, top: false as const })),
     ...arborJewels(
       { crownPositionCam: CROWN_CAM_POS }, CROWN_CAM_Z + CROWN_CAM_JEWEL_GAP, CROWN_CAM_Z - CROWN_CAM_JEWEL_GAP,
     ),

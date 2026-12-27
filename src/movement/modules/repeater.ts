@@ -6,7 +6,6 @@ import {
   createFlatPartGeometry, arcLineTo, starWheelGeometry, fingerGeometry, jumperGeometry, bladeGeometry,
   PIVOT_HOLE_RADIUS,
 } from '../../geometry/flatPart';
-import { ARBOR_FIT_CLEARANCE } from '../../geometry/hardware';
 import {
   MechanismGraph, GearNode, JumperNode, SnailRackNode, meshedAngle, smoothStep,
   requireInput, type EvalContext, type MechanismNode,
@@ -59,10 +58,18 @@ export const RACK_TEETH = { hour: 12, quarter: 3, minute: 14 } as const;
 /** 랙 톱니가 새겨진 부채꼴 반지름(mm). 피벗에서 잰다. */
 export const RACK_SECTOR_RADIUS = { hour: 8.0, quarter: 9.0, minute: 10.0 } as const;
 
-/** 개더링 팔레트 중심이 랙 피벗에서 떨어진 거리(mm) = 부채꼴 반지름 + 팔레트 도달. */
+/** 랙 톱니의 높이(mm). 이뿌리가 부채꼴 반지름이고 이끝이 그 바깥이다. */
+const RACK_TOOTH_HEIGHT = 0.32;
+/** 개더링 팔레트 중심이 랙 피벗에서 떨어진 거리(mm) = 부채꼴 반지름 + 이 값. */
 const PALLET_GAP = 1.6;
-/** 개더링 팔레트 핑거가 뻗는 길이(mm). 랙 톱니를 살짝 파고들도록 GAP보다 크다. */
-const PALLET_REACH = 1.8;
+/**
+ * 개더링 팔레트 핑거가 뻗는 길이(mm). 핑거 끝이 이끝 원 안에 머무는 동안 톱니 하나만큼만 옆으로 가도록
+ * 톱니 간격이 넓은 랙일수록 깊이 문다.
+ */
+const PALLET_REACH = { hour: 1.32, quarter: 1.37, minute: 1.3 } as const;
+/** 핑거 끝의 반폭과, 톱니와 닿는 것으로 치는 반폭(틈 포함, mm). */
+const PALLET_TIP = 0.03;
+const PALLET_CONTACT = 0.045;
 
 // ────────────────────────────────────────────────────────────────────────────
 // 2. 스네일 읽기 → 타격 시퀀스 (타이밍의 단일 출처는 core/striking.ts)
@@ -172,10 +179,51 @@ export function rackRemainingSteps(s: RepeaterSchedule, section: RepeaterSection
   return stepsOf(s, section) - gatheredSteps(s, section, t);
 }
 
-/** 회수 애니메이션을 섞은 실수 회수량. 각 회수가 GATHER_SECONDS에 걸쳐 진행된다. */
-function gatheredSmooth(s: RepeaterSchedule, section: RepeaterSection, t: number): number {
+/** 팔레트가 돈 바퀴 수(실수). 회수 한 번이 GATHER_SECONDS에 걸친 한 바퀴다. */
+export function palletTurns(s: RepeaterSchedule, section: RepeaterSection, t: number): number {
   let n = 0;
   for (const time of gathersOf(s, section)) n += clamp01((t - time) / GATHER_SECONDS);
+  return n;
+}
+
+/**
+ * 팔레트 핑거와 랙 톱니의 접촉. 핑거 끝이 이끝 원 안에 들어와 있는 동안만 톱니 옆면을 밀고, 원 밖으로 나가는 순간
+ * 정확히 톱니 하나만큼 올려놓는다. 각은 랙 피벗에서 팔레트 쪽 방향을 0으로 잰다(회수 방향이 +).
+ */
+function palletContact(section: RepeaterSection): { exitAngle: number; rackLift(turn: number): number } {
+  const tooth = RACK_TOOTH[section];
+  const tip = RACK_SECTOR_RADIUS[section] + RACK_TOOTH_HEIGHT;
+  const distance = RACK_SECTOR_RADIUS[section] + PALLET_GAP;
+  const reach = PALLET_REACH[section];
+  const half = PALLET_CONTACT / tip;
+  const engaged = Math.acos((distance ** 2 + reach ** 2 - tip ** 2) / (2 * distance * reach));
+  /** 핑거가 톱니 옆면에 닿아 있을 때 그 톱니 이끝의 각. */
+  const toothAt = (g: number): number => {
+    const x = distance - reach * Math.cos(g);
+    const y = reach * Math.sin(g);
+    return Math.atan2(y, x) + half + ((tip - Math.hypot(x, y)) * tooth) / (2 * RACK_TOOTH_HEIGHT);
+  };
+  const exitAngle = toothAt(engaged);
+  return {
+    exitAngle,
+    rackLift: (turn) => {
+      const g = TWO_PI * (turn - 0.5);
+      if (g <= -engaged) return 0;
+      if (g >= engaged) return 1;
+      return clamp01((toothAt(g) - exitAngle) / tooth + 1);
+    },
+  };
+}
+const PALLET_CONTACTS = {
+  hour: palletContact('hour'), quarter: palletContact('quarter'), minute: palletContact('minute'),
+} as const;
+
+/** 회수 도중의 랙 이동까지 담은 실수 회수량. 핑거가 톱니를 미는 동안에만 는다. */
+function gatheredSmooth(s: RepeaterSchedule, section: RepeaterSection, t: number): number {
+  let n = 0;
+  for (const time of gathersOf(s, section)) {
+    n += PALLET_CONTACTS[section].rackLift(clamp01((t - time) / GATHER_SECONDS));
+  }
   return n;
 }
 
@@ -389,7 +437,7 @@ export class RepeaterPalletNode implements MechanismNode {
   evaluate(ctx: EvalContext): number {
     const d = driveOf(ctx);
     if (!d) return 0;
-    return -TWO_PI * gatheredSmooth(d.schedule, this.section, d.elapsed);
+    return -TWO_PI * palletTurns(d.schedule, this.section, d.elapsed);
   }
 }
 
@@ -418,24 +466,38 @@ export class RepeaterSlideLeverNode implements MechanismNode {
 }
 
 // ────────────────────────────────────────────────────────────────────────────
-// 5. 배치 — 무브먼트 앞쪽 타격 층(z 9.90 ~ 11.48)
+// 5. 배치 — 무브먼트 앞쪽 타격 층(z 9.64 ~ 11.36)
 // ────────────────────────────────────────────────────────────────────────────
 
 /**
- * 슬라이스 z(mm). 배럴 브릿지 윗면 9.8과 캘린더 디스크 아랫면 10.4 / 날짜 링 아랫면 11.9 사이의
- * 앞쪽 타격 층이다. 자세한 근거는 context-notes.md P8 항목 참고.
+ * 슬라이스 z(mm). 배럴 브릿지 윗면 9.55와 날짜 링 아랫면 11.9 사이의 앞쪽 타격 층 8장이다. 아래 3장(윗면 10.26)은
+ * 요일·월·히브리 표시 휠 밑면(10.30) 밑으로도 지난다. 자세한 근거는 context-notes.md P8·Q8f 항목 참고.
  */
 export const REP_SLICE = {
-  s1: 9.99, s2: 10.19, s3: 10.39, s4: 10.59,
-  s5: 10.79, s6: 10.99, s7: 11.19, s8: 11.39,
+  s1: 9.73, s2: 9.95, s3: 10.17, s4: 10.39,
+  s5: 10.61, s6: 10.83, s7: 11.05, s8: 11.27,
 } as const;
 export const REP_THICKNESS = 0.18;
-/** 리피터 층 회전 아버의 양 끝 z(두 보석 중심)와, 그 아버에 끼우는 휠·스네일·팔레트의 보어 반지름. */
-export const REP_ARBOR_Z = { bottom: REP_SLICE.s1 + REP_THICKNESS, top: REP_SLICE.s8 - REP_THICKNESS } as const;
-export const REP_ARBOR_BORE = arborBore({ span: REP_ARBOR_Z.top - REP_ARBOR_Z.bottom });
+/** 리피터 층 회전 아버의 보석 반지름(mm). */
+export const REP_JEWEL_RADIUS = 0.8;
+/** 보석 중심에서 이웃 부품 면까지의 거리(mm) = 보석 두께 절반 + 틈 0.04. */
+const REP_JEWEL_GAP = 0.2 * REP_JEWEL_RADIUS + 0.04;
+/** 회전 아버의 양 끝 z(두 보석 중심). 보석은 슬라이스 묶음 바깥에 선다. 보어 반지름은 그 아버에 끼우는 휠·스네일·팔레트의 것이다. */
+export const REP_ARBOR_Z = {
+  bottom: REP_SLICE.s1 - REP_THICKNESS / 2 - REP_JEWEL_GAP, top: REP_SLICE.s8 + REP_THICKNESS / 2 + REP_JEWEL_GAP,
+} as const;
+export const REP_ARBOR_BORE = arborBore({ r: REP_JEWEL_RADIUS });
 
-/** 리피터 층 기어 모듈(mm). */
+/** 구동 휠이 끼워지는 센터 아버의 몸통 반지름과 보석 반지름(mm). 아버는 assembly.ts가 트레인 브릿지에서 여기까지 세운다. */
+export const CENTER_ARBOR_RADIUS = 0.9;
+export const CENTER_JEWEL_RADIUS = 1.4;
+/** 센터 아버 위 끝 보석의 중심 z. 구동 휠 바로 위다. */
+export const CENTER_ARBOR_TOP_Z = REP_SLICE.s1 + REP_THICKNESS / 2 + 0.2 * CENTER_JEWEL_RADIUS + 0.04;
+
+/** 시 이송 피니언·휠의 모듈(mm). */
 export const REP_MODULE = 0.5;
+/** 구동 휠 ↔ 쿼터 아버 휠의 모듈(mm). 쿼터 아버를 센터에 가까이 두어 바깥쪽에 랙과 팔레트가 설 자리를 낸다. */
+export const REP_DRIVE_MODULE = 0.35;
 
 /** 잇수. 구동 휠 ↔ 쿼터 아버, 시 이송 피니언 ↔ 이송 휠은 모두 1:1이다. */
 export const REP_TEETH = {
@@ -451,25 +513,61 @@ function polar(from: THREE.Vector2, distance: number, deg: number): THREE.Vector
   return new THREE.Vector2(from.x + distance * Math.cos(a), from.y + distance * Math.sin(a));
 }
 
+const DEG = Math.PI / 180;
+
+// 아래 방향각(°)은 부품 25개를 층별 원·캡슐로 놓고 서로의 틈이 가장 넓은 배치를 탐색해 얻은 값이다(Q8f).
 const P_DRIVE = new THREE.Vector2(0, 0);
-/** 축간거리 17.0 = (34 + 34) × 0.5 / 2. 방향 −45°는 무브먼트 우하단 빈 구역이다. */
-const P_QUARTER = polar(P_DRIVE, (REP_TEETH.drive + REP_TEETH.quarterArbor) * REP_MODULE / 2, -45);
+/** 축간거리 11.9 = (34 + 34) × 0.35 / 2. */
+const P_QUARTER = polar(P_DRIVE, ((REP_TEETH.drive + REP_TEETH.quarterArbor) * REP_DRIVE_MODULE) / 2, -47);
 /** 축간거리 8.0 = (16 + 16) × 0.5 / 2. */
-const P_HOUR_INDEX = polar(P_QUARTER, (REP_TEETH.hourIndexPinion + REP_TEETH.hourIndexWheel) * REP_MODULE / 2, 0);
+const P_HOUR_INDEX = polar(P_QUARTER, ((REP_TEETH.hourIndexPinion + REP_TEETH.hourIndexWheel) * REP_MODULE) / 2, -132);
 /** 이송 핑거 도달 4.6 + 시 스타 이끝 4.0. */
 export const HOUR_INDEX_REACH = 4.6;
 export const HOUR_STAR_TIP = 4.0;
-const P_HOUR_SNAIL = polar(P_HOUR_INDEX, HOUR_INDEX_REACH + HOUR_STAR_TIP, 240);
+const P_HOUR_SNAIL = polar(P_HOUR_INDEX, HOUR_INDEX_REACH + HOUR_STAR_TIP, -102);
 
-/** 랙 피벗은 "스네일 기준 반지름 + 팔 길이"만큼 떨어진다(스텝 0에서 팔이 스네일 중심을 향한다). */
-const P_HOUR_RACK = polar(P_HOUR_SNAIL, HOUR_SNAIL.baseRadius + RACK_ARM, 90);
-const P_QUARTER_RACK = polar(P_QUARTER, QUARTER_SNAIL.baseRadius + RACK_ARM, 135);
-const P_MINUTE_RACK = polar(P_QUARTER, MINUTE_SNAIL.baseRadius + RACK_ARM, 45);
+/** 스네일 중심에서 랙 부리가 계단을 짚는 방향(°). */
+const CONTACT_DEG = { hour: -33, quarter: -143, minute: -33 } as const;
+/** 랙 피벗에서 개더링 팔레트가 톱니를 무는 방향(°). */
+const PALLET_DEG = { hour: -66, quarter: -41, minute: -20 } as const;
+/** 부리 끝과 스네일 계단 면 사이의 틈(mm). */
+export const RACK_CLEARANCE = 0.05;
+/**
+ * 쉬는 랙의 부리 끝이 스네일 중심에서 떨어진 거리(mm). 시 랙은 1시(계단 0)에도 톱니 하나만큼 떨어져야 하므로
+ * 한 계단 더 멀리서 쉰다.
+ */
+export const RACK_REST_RADIUS = {
+  hour: HOUR_SNAIL.baseRadius + HOUR_SNAIL.dropPerStep + RACK_CLEARANCE,
+  quarter: QUARTER_SNAIL.baseRadius + RACK_CLEARANCE,
+  minute: MINUTE_SNAIL.baseRadius + RACK_CLEARANCE,
+} as const;
+/** 랙이 쉬는 자세에서 낙하 범위 가운데(팔이 스네일 반지름과 직각인 자세)까지 도는 각(rad). */
+const RACK_MID = {
+  hour: ((RACK_TEETH.hour + 1) * RACK_TOOTH.hour) / 2,
+  quarter: (RACK_TEETH.quarter * RACK_TOOTH.quarter) / 2,
+  minute: (RACK_TEETH.minute * RACK_TOOTH.minute) / 2,
+} as const;
 
-// 시 랙 부채꼴은 −60° 쪽으로 낸다. 0° 쪽이면 톱니 끝이 히브리 표시 휠(15,6,r8.5)에 닿는다.
-const P_HOUR_PALLET = polar(P_HOUR_RACK, RACK_SECTOR_RADIUS.hour + PALLET_GAP, -60);
-const P_QUARTER_PALLET = polar(P_QUARTER_RACK, RACK_SECTOR_RADIUS.quarter + PALLET_GAP, 225);
-const P_MINUTE_PALLET = polar(P_MINUTE_RACK, RACK_SECTOR_RADIUS.minute + PALLET_GAP, -45);
+/**
+ * 랙 피벗. 팔은 스네일 반지름과 직각으로 서서 부리 끝이 반지름 방향으로 떨어진다. 피벗은 짚는 방향에서 보아 반시계 쪽,
+ * 곧 이웃 계단이 완만하게 높아지는 쪽에 둔다(시계 쪽은 가장 깊은 계단 옆에 첫 계단의 절벽이 선다). 부리 끝은 낙하 범위의
+ * 양 끝에서 짚는 방향에 정확히 오고, 가운데에서는 깊은 계단 쪽으로 조금 치우친다 — 어느 쪽 이웃도 건드리지 않는다.
+ */
+function rackPivot(snail: THREE.Vector2, section: RepeaterSection): THREE.Vector2 {
+  const radial = polar(snail, RACK_REST_RADIUS[section] - RACK_ARM * Math.sin(RACK_MID[section]), CONTACT_DEG[section]);
+  return polar(radial, RACK_ARM * Math.cos(RACK_MID[section]), CONTACT_DEG[section] + 90);
+}
+const P_HOUR_RACK = rackPivot(P_HOUR_SNAIL, 'hour');
+const P_QUARTER_RACK = rackPivot(P_QUARTER, 'quarter');
+const P_MINUTE_RACK = rackPivot(P_QUARTER, 'minute');
+
+const P_HOUR_PALLET = polar(P_HOUR_RACK, RACK_SECTOR_RADIUS.hour + PALLET_GAP, PALLET_DEG.hour);
+const P_QUARTER_PALLET = polar(P_QUARTER_RACK, RACK_SECTOR_RADIUS.quarter + PALLET_GAP, PALLET_DEG.quarter);
+const P_MINUTE_PALLET = polar(P_MINUTE_RACK, RACK_SECTOR_RADIUS.minute + PALLET_GAP, PALLET_DEG.minute);
+
+/** 시 스타 점퍼가 스타를 누르는 방향(°, 스타 중심 → 점퍼 피벗)과 피벗 거리. 피벗 나사 머리가 스네일(반지름 7.0) 밖에 선다. */
+const HOUR_JUMPER_DEG = -90;
+const HOUR_JUMPER_DISTANCE = HOUR_SNAIL.baseRadius + 0.8;
 
 export const REP_POS = {
   drive: P_DRIVE,
@@ -482,20 +580,26 @@ export const REP_POS = {
   hourPallet: P_HOUR_PALLET,
   quarterPallet: P_QUARTER_PALLET,
   minutePallet: P_MINUTE_PALLET,
-  slide: new THREE.Vector2(27.5, -13.0),
-  allOrNothing: new THREE.Vector2(17.0, -19.0),
-  trigger: new THREE.Vector2(22.0, -23.0),
+  slide: new THREE.Vector2(28.5, -13.5),
+  allOrNothing: new THREE.Vector2(18.0, -19.5),
+  trigger: new THREE.Vector2(22.0, -21.5),
 } as const;
 
-/** 랙 부채꼴이 팔(피벗→스네일 방향)에서 얼마나 떨어져 붙어 있는지(rad). */
-const SECTOR_OFFSET = {
-  hour: Math.atan2(P_HOUR_PALLET.y - P_HOUR_RACK.y, P_HOUR_PALLET.x - P_HOUR_RACK.x)
-    - Math.atan2(P_HOUR_SNAIL.y - P_HOUR_RACK.y, P_HOUR_SNAIL.x - P_HOUR_RACK.x),
-  quarter: Math.atan2(P_QUARTER_PALLET.y - P_QUARTER_RACK.y, P_QUARTER_PALLET.x - P_QUARTER_RACK.x)
-    - Math.atan2(P_QUARTER.y - P_QUARTER_RACK.y, P_QUARTER.x - P_QUARTER_RACK.x),
-  minute: Math.atan2(P_MINUTE_PALLET.y - P_MINUTE_RACK.y, P_MINUTE_PALLET.x - P_MINUTE_RACK.x)
-    - Math.atan2(P_QUARTER.y - P_MINUTE_RACK.y, P_QUARTER.x - P_MINUTE_RACK.x),
+/** 쉬는 랙의 팔 방향(rad, 피벗 → 부리). 낙하하면 여기서 시계 방향으로 돈다. */
+const RACK_REST_ANGLE = {
+  hour: (CONTACT_DEG.hour - 90) * DEG + RACK_MID.hour,
+  quarter: (CONTACT_DEG.quarter - 90) * DEG + RACK_MID.quarter,
+  minute: (CONTACT_DEG.minute - 90) * DEG + RACK_MID.minute,
 } as const;
+
+/**
+ * 쉬는 랙에서 부채꼴 가운데가 팔에서 떨어진 각(rad). 쉬는 자세에서는 톱니가 전부 팔레트의 반시계 쪽에 있고(첫 톱니의
+ * 이끝이 핑거가 빠져나가는 각에 선다), 낙하한 톱니 수만큼 팔레트를 지나간다.
+ */
+function sectorOffset(section: RepeaterSection): number {
+  const firstTip = PALLET_DEG[section] * DEG + PALLET_CONTACTS[section].exitAngle;
+  return firstTip + ((RACK_TEETH[section] - 1) * RACK_TOOTH[section]) / 2 - RACK_REST_ANGLE[section];
+}
 
 // ────────────────────────────────────────────────────────────────────────────
 // 6. 위상 상수
@@ -547,11 +651,11 @@ export const HOUR_SNAIL_OFFSET = (0.5 * Math.PI) / 6;
 /** 서프라이즈 피스가 쿼터 경계 직전 2분에 걸쳐 넘어가도록 잡은 점프 창. */
 export const SURPRISE_JUMP = 2 / 15;
 
-/** 스네일 각도에서 랙이 접촉하는 방향(스네일 중심 → 랙 피벗). */
+/** 스네일 각도에서 랙이 접촉하는 방향(rad, 스네일 중심 → 부리 끝). */
 const FEELER_DIR = {
-  hour: angleBetween(P_HOUR_SNAIL, P_HOUR_RACK),
-  quarter: angleBetween(P_QUARTER, P_QUARTER_RACK),
-  minute: angleBetween(P_QUARTER, P_MINUTE_RACK),
+  hour: CONTACT_DEG.hour * DEG,
+  quarter: CONTACT_DEG.quarter * DEG,
+  minute: CONTACT_DEG.minute * DEG,
 } as const;
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -587,54 +691,66 @@ export function steppedSnailGeometry(
   return createFlatPartGeometry(shape, thickness, { bore });
 }
 
-/** 랙 팔: 피벗 허브(원점을 감싸는 눈)에서 뻗어 스네일 계단을 짚는 부리(로컬 +X 방향). */
-function rackArmGeometry(length: number, thickness: number): THREE.BufferGeometry {
-  const s = new THREE.Shape();
-  s.moveTo(0, 1.2);
-  arcLineTo(s, 0, 0, 1.2, Math.PI / 2, Math.PI * 1.5);
-  s.lineTo(length - 0.35, -0.34);
-  s.lineTo(length, -0.16);
-  s.lineTo(length, 0.16);
-  s.lineTo(length - 0.35, 0.34);
-  s.closePath();
-  return createFlatPartGeometry(s, thickness, { bore: PIVOT_HOLE_RADIUS });
-}
+/** 랙 허브 반지름·부채꼴 테의 폭·허브와 부채꼴을 잇는 살의 반폭(mm). */
+const RACK_HUB = 0.8;
+const RACK_RIM = 1.0;
+const RACK_SPOKE = 0.3;
+/** 부리 끝의 폭(mm). 뾰족한 끝이 뭉개지지 않도록 랙의 모따기는 이 폭의 1/4로 얕게 둔다. */
+const RACK_BEAK_TIP = 0.06;
 
 /**
- * 랙 톱니 부채꼴. 반지름 radius 바깥 테에 톱니 teeth개를 새긴다.
- * 부채꼴은 로컬 각도 center를 중심으로 좌우 대칭이다.
+ * 랙 한 장: 피벗 허브(원점)에서 스네일을 짚는 부리 팔(+X, 끝이 (RACK_ARM, 0))과 톱니 부채꼴이 뻗는다.
+ * 부리는 스네일 바깥쪽(+Y)으로 들린 팔 끝에서 안쪽으로 꺾여 내려온다 — 깊은 계단에 떨어져도 팔이 이웃 계단을 넘는다.
+ * 부리 바깥 면은 낙하 범위의 절반(lean)만큼 눕혀, 가장 깊이 떨어져도 첫 계단의 절벽 쪽으로 넘어가지 않는다.
+ * 부채꼴은 각도 center를 중심으로 좌우 대칭이고, 바깥 테에 톱니 teeth개를 새긴다.
  */
-function rackSectorGeometry(
-  radius: number, teeth: number, toothAngle: number, center: number, thickness: number,
+function rackGeometry(
+  radius: number, teeth: number, toothAngle: number, center: number, lean: number, thickness: number,
 ): THREE.BufferGeometry {
-  const span = teeth * toothAngle;
-  const a0 = center - span / 2;
-  const inner = radius - 1.5;
-  const tip = radius + 0.32;
   const s = new THREE.Shape();
-  s.moveTo(inner * Math.cos(a0), inner * Math.sin(a0));
+  const inner = radius - RACK_RIM;
+  const tip = radius + RACK_TOOTH_HEIGHT;
+  const half = (teeth * toothAngle) / 2;
+  const at = (r: number, a: number): [number, number] => [r * Math.cos(a), r * Math.sin(a)];
+  // 부리 팔(반시계로 아래 변 → 부리 끝 → 위 변).
+  s.moveTo(...at(RACK_HUB, -20 * DEG));
+  const slope = Math.tan(lean) + 0.02;
+  s.lineTo(1.4, 0.3);
+  s.lineTo(3.2, 1.0);
+  s.lineTo(RACK_ARM - 1.3, 1.1);
+  s.lineTo(RACK_ARM - RACK_BEAK_TIP - (slope + 0.3) * 0.9, 0.9);
+  s.lineTo(RACK_ARM - RACK_BEAK_TIP, 0);
+  s.lineTo(RACK_ARM, 0);
+  s.lineTo(RACK_ARM - slope * 0.9, 0.9);
+  s.lineTo(RACK_ARM - 0.8, 1.55);
+  s.lineTo(3.2, 1.55);
+  s.lineTo(...at(RACK_HUB, 28 * DEG));
+  // 부채꼴로 가는 살.
+  const c = ((center % TWO_PI) + TWO_PI) % TWO_PI;
+  const hubGap = Math.asin(RACK_SPOKE / RACK_HUB);
+  const rimGap = Math.asin(RACK_SPOKE / inner);
+  arcLineTo(s, 0, 0, RACK_HUB, 28 * DEG, c - hubGap);
+  s.lineTo(...at(inner, c - rimGap));
+  arcLineTo(s, 0, 0, inner, c - rimGap, c - half);
   for (let i = 0; i < teeth; i += 1) {
-    const b = a0 + i * toothAngle;
-    const m = b + toothAngle * 0.5;
-    const e = b + toothAngle;
-    s.lineTo(radius * Math.cos(b), radius * Math.sin(b));
-    s.lineTo(tip * Math.cos(m), tip * Math.sin(m));
-    s.lineTo(radius * Math.cos(e), radius * Math.sin(e));
+    const b = c - half + i * toothAngle;
+    s.lineTo(...at(radius, b));
+    s.lineTo(...at(tip, b + toothAngle * 0.5));
   }
-  const a1 = a0 + span;
-  s.lineTo(inner * Math.cos(a1), inner * Math.sin(a1));
-  const steps = Math.max(4, teeth * 2);
-  for (let i = steps - 1; i >= 0; i -= 1) {
-    const a = a0 + (span * i) / steps;
-    s.lineTo(inner * Math.cos(a), inner * Math.sin(a));
-  }
+  s.lineTo(...at(radius, c + half));
+  s.lineTo(...at(inner, c + half));
+  arcLineTo(s, 0, 0, inner, c + half, c + rimGap);
+  s.lineTo(...at(RACK_HUB, c + hubGap));
+  arcLineTo(s, 0, 0, RACK_HUB, c + hubGap, TWO_PI - 20 * DEG);
   s.closePath();
-  return createFlatPartGeometry(s, thickness);
+  return createFlatPartGeometry(s, thickness, { bore: PIVOT_HOLE_RADIUS, chamfer: RACK_BEAK_TIP / 4 });
 }
 
-function makeRepeaterGear(teeth: number, thickness: number, mat: THREE.Material, bore = 0): THREE.Mesh {
+function makeRepeaterGear(
+  teeth: number, thickness: number, mat: THREE.Material, bore = 0, module: number = REP_MODULE,
+): THREE.Mesh {
   return new THREE.Mesh(createGearGeometry({
-    module: REP_MODULE, teeth, thickness, boreRadius: bore, spokes: 0,
+    module, teeth, thickness, boreRadius: bore, spokes: 0,
   }), mat);
 }
 
@@ -721,7 +837,7 @@ export interface RepeaterHandle {
   slide: THREE.Group;
   triggerLever: THREE.Group;
   allOrNothing: THREE.Group;
-  /** 회전 아버 7개(구동·쿼터·시 이송·시 스네일·팔레트 3)와 상하 보석, 랙 3개·슬라이드·트리거·올오어나씽 피벗 고정 나사. */
+  /** 회전 아버 6개(쿼터·시 이송·시 스네일·팔레트 3)와 상하 보석, 랙 3개·슬라이드·트리거·올오어나씽 피벗 고정 나사. */
   hardware: HardwareSpec[];
 }
 
@@ -736,28 +852,40 @@ export function minuteSnailRadius(division: number): number {
   return MINUTE_SNAIL.baseRadius - (division % MINUTE_SNAIL.stepsPerLobe) * MINUTE_SNAIL.dropPerStep;
 }
 
-function makeRack(
-  pivot: THREE.Vector2, target: THREE.Vector2, z: number, section: RepeaterSection,
-  mats: WatchMaterials,
-): PivotedPart {
-  // 팔이 스네일 중심을 향하는 자세가 쉬는 자세다(랙 각변위는 구동 그룹에만 실린다).
-  const p = makePivot(pivot, z, angleBetween(pivot, target));
-  const arm = new THREE.Mesh(rackArmGeometry(RACK_ARM + 1.6, REP_THICKNESS), mats.leverSteel);
-  const sector = new THREE.Mesh(
-    rackSectorGeometry(
-      RACK_SECTOR_RADIUS[section], RACK_TEETH[section], RACK_TOOTH[section],
-      SECTOR_OFFSET[section], REP_THICKNESS,
-    ),
+function makeRack(pivot: THREE.Vector2, z: number, section: RepeaterSection, mats: WatchMaterials): PivotedPart {
+  const mount = new THREE.Group();
+  mount.position.set(pivot.x, pivot.y, z);
+  mount.rotation.z = RACK_REST_ANGLE[section];
+  // 랙은 시계 방향으로 떨어진다. 그래프 값은 "떨어진 각"(양수)이라, 랙을 팔 축(X) 둘레로 뒤집어 달아 부호를 맞춘다.
+  const flip = new THREE.Group();
+  flip.rotation.x = Math.PI;
+  const driven = new THREE.Group();
+  mount.add(flip.add(driven));
+  driven.add(new THREE.Mesh(
+    rackGeometry(
+      RACK_SECTOR_RADIUS[section], RACK_TEETH[section], RACK_TOOTH[section], sectorOffset(section),
+      RACK_MID[section], REP_THICKNESS,
+    ).rotateX(Math.PI),
     mats.leverSteel,
-  );
-  p.driven.add(arm, sector);
-  return p;
+  ));
+  return { mount, driven };
 }
 
-function makePallet(pos: THREE.Vector2, z: number, mats: WatchMaterials): THREE.Group {
+/** 개더링 팔레트. 끝이 뾰족한 핑거 하나이고, 쉬는 자세에서 랙 반대쪽을 본다. */
+function makePallet(pos: THREE.Vector2, z: number, section: RepeaterSection, mats: WatchMaterials): THREE.Group {
   const g = new THREE.Group();
   g.position.set(pos.x, pos.y, z);
-  const finger = new THREE.Mesh(fingerGeometry(0.9, PALLET_REACH, 0.6, REP_THICKNESS, REP_ARBOR_BORE), mats.leverSteel);
+  const hub = 0.9;
+  const root = 25 * DEG;
+  const reach = PALLET_REACH[section];
+  const s = new THREE.Shape();
+  s.moveTo(reach, -PALLET_TIP);
+  s.lineTo(reach, PALLET_TIP);
+  s.lineTo(hub * Math.cos(root), hub * Math.sin(root));
+  arcLineTo(s, 0, 0, hub, root, TWO_PI - root);
+  s.closePath();
+  const finger = new THREE.Mesh(createFlatPartGeometry(s, REP_THICKNESS, { bore: REP_ARBOR_BORE, chamfer: PALLET_TIP / 2 }), mats.leverSteel);
+  finger.rotation.z = PALLET_DEG[section] * DEG;
   g.add(finger);
   return g;
 }
@@ -778,19 +906,18 @@ export function buildRepeater(mats: WatchMaterials): RepeaterHandle {
 
   // ── 센터 아버에서 받는 구동 휠(1시간 1회전) ──────────────────────────────
   const driveWheel = new THREE.Group();
-  // 구동 휠은 자체 아버 막대(반지름 0.5)에 끼운다.
-  const driveGear = makeRepeaterGear(REP_TEETH.drive, th, mats.wheel, 0.5 + ARBOR_FIT_CLEARANCE);
-  const driveArbor = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 5.6, 10), mats.pinion);
-  driveArbor.rotation.x = Math.PI / 2;
-  driveArbor.position.z = -2.8;
-  driveWheel.add(driveGear, driveArbor);
+  driveWheel.add(makeRepeaterGear(
+    REP_TEETH.drive, th, mats.wheel, arborBore({ arborRadius: CENTER_ARBOR_RADIUS }), REP_DRIVE_MODULE,
+  ));
   driveWheel.position.set(REP_POS.drive.x, REP_POS.drive.y, S.s1);
   group.add(driveWheel);
   add('repeaterDriveWheel', driveWheel, '리피터 구동 휠',
     '센터 아버(1시간 1회전)에 압입된 34날 휠이다. 캐논 피니언과 같은 축이라 스네일 계열 전체가 시각과 정확히 물려 돈다.',
     [0, 0, 20]);
 
-  const quarterArborWheel = makeRepeaterGear(REP_TEETH.quarterArbor, th, mats.wheel, REP_ARBOR_BORE);
+  const quarterArborWheel = makeRepeaterGear(
+    REP_TEETH.quarterArbor, th, mats.wheel, REP_ARBOR_BORE, REP_DRIVE_MODULE,
+  );
   quarterArborWheel.position.set(REP_POS.quarterArbor.x, REP_POS.quarterArbor.y, S.s1);
   group.add(quarterArborWheel);
   add('repeaterQuarterArborWheel', quarterArborWheel, '쿼터 아버 휠',
@@ -820,8 +947,11 @@ export function buildRepeater(mats: WatchMaterials): RepeaterHandle {
     '시 이송 휠에 리벳으로 박힌 이송 핑거다. 정각마다 12치 스타를 한 칸 밀어 시각 스네일을 넘긴다.',
     [22, -13, 18]);
 
+  // 스타는 30° 칸으로만 서므로, 이골 하나가 점퍼 쪽을 보게 돌려 깎으면 어느 칸에서나 점퍼 코가 골에 앉는다.
   const hourStar = new THREE.Mesh(
-    starWheelGeometry(REP_TEETH.hourStar, HOUR_STAR_TIP, HOUR_STAR_TIP - 1.5, th, REP_ARBOR_BORE), mats.steelWheel,
+    starWheelGeometry(REP_TEETH.hourStar, HOUR_STAR_TIP, HOUR_STAR_TIP - 1.5, th, REP_ARBOR_BORE)
+      .rotateZ(HOUR_JUMPER_DEG * DEG),
+    mats.steelWheel,
   );
   hourStar.position.set(REP_POS.hourSnail.x, REP_POS.hourSnail.y, S.s3);
   group.add(hourStar);
@@ -829,13 +959,13 @@ export function buildRepeater(mats: WatchMaterials): RepeaterHandle {
     '시각 스네일을 이고 있는 12치 스타 휠이다. 정각마다 한 칸씩 튀어 스네일이 항상 정확한 시(時) 계단을 랙 앞에 둔다.',
     [16, -20, 18]);
 
-  const jumperPos = polar(REP_POS.hourSnail, HOUR_STAR_TIP + 1.5, 150);
-  const hourJumper = makeLever(
-    jumperPos, S.s3, 2.4, mats.leverSteel, angleBetween(jumperPos, REP_POS.hourSnail),
-  ).mount;
+  const jumperPos = polar(REP_POS.hourSnail, HOUR_JUMPER_DISTANCE, HOUR_JUMPER_DEG);
+  const jumperRest = angleBetween(jumperPos, REP_POS.hourSnail);
+  const hourJumper = makeLever(jumperPos, S.s3, HOUR_JUMPER_DISTANCE - 2.9, mats.leverSteel, jumperRest).mount;
+  // 판스프링은 피벗 눈 바깥(-76°)에서 뻗는다.
   const hourJumperSpring = new THREE.Mesh(bladeGeometry(3.0, 0.5, th), mats.springSteel);
-  hourJumperSpring.position.set(1.4, 1.1, 0);
-  hourJumperSpring.rotation.z = 1.2;
+  hourJumperSpring.rotation.z = -76 * DEG - jumperRest;
+  hourJumperSpring.position.set(1.2 * Math.cos(hourJumperSpring.rotation.z), 1.2 * Math.sin(hourJumperSpring.rotation.z), 0);
   hourJumper.add(hourJumperSpring);
   group.add(hourJumper);
   add('repeaterHourStarJumper', hourJumper, '시각 스타 점퍼',
@@ -888,32 +1018,34 @@ export function buildRepeater(mats: WatchMaterials): RepeaterHandle {
     [8, -20, 26]);
 
   // ── 랙 3개 + 스프링 ──────────────────────────────────────────────────────
-  const hourRack = makeRack(REP_POS.hourRack, REP_POS.hourSnail, S.s4, 'hour', mats);
+  const hourRack = makeRack(REP_POS.hourRack, S.s4, 'hour', mats);
   group.add(hourRack.mount);
   add('repeaterHourRack', hourRack.mount, '시 랙',
     '작동 시 시각 스네일에 떨어져 타종 수를 기억하는 랙이다. 톱니 12개가 개더링 팔레트에 한 타격당 하나씩 회수된다.',
     [18, -6, 20]);
 
-  const quarterRack = makeRack(REP_POS.quarterRack, REP_POS.quarterArbor, S.s5, 'quarter', mats);
+  const quarterRack = makeRack(REP_POS.quarterRack, S.s5, 'quarter', mats);
   group.add(quarterRack.mount);
   add('repeaterQuarterRack', quarterRack.mount, '쿼터 랙',
     '쿼터 스네일에 떨어져 딩동 2음을 몇 번 낼지 기억하는 랙이다. 톱니는 최대 3개다.', [4, -4, 22]);
 
-  const minuteRack = makeRack(REP_POS.minuteRack, REP_POS.quarterArbor, S.s6, 'minute', mats);
+  const minuteRack = makeRack(REP_POS.minuteRack, S.s6, 'minute', mats);
   group.add(minuteRack.mount);
   add('repeaterMinuteRack', minuteRack.mount, '분 랙',
     '미닛 스네일에 떨어져 마지막 쿼터 이후의 분(0~14)을 기억하는 랙이다. 톱니 14개로 리피터에서 가장 촘촘하다.',
     [22, -3, 24]);
 
-  const springSpecs: Array<[string, string, THREE.Vector2, number, [number, number, number]]> = [
-    ['repeaterHourRackSpring', '시 랙 스프링', REP_POS.hourRack, S.s4, [20, -5, 20]],
-    ['repeaterQuarterRackSpring', '쿼터 랙 스프링', REP_POS.quarterRack, S.s5, [3, -2, 22]],
-    ['repeaterMinuteRackSpring', '분 랙 스프링', REP_POS.minuteRack, S.s6, [24, -2, 24]],
+  // 스프링은 랙 허브 바로 밖에서 랙이 쓸지 않는 방향(°)으로 뻗는다.
+  const springSpecs: Array<[string, string, THREE.Vector2, number, number, [number, number, number]]> = [
+    ['repeaterHourRackSpring', '시 랙 스프링', REP_POS.hourRack, S.s4, 4, [20, -5, 20]],
+    ['repeaterQuarterRackSpring', '쿼터 랙 스프링', REP_POS.quarterRack, S.s5, -104, [3, -2, 22]],
+    ['repeaterMinuteRackSpring', '분 랙 스프링', REP_POS.minuteRack, S.s6, 41, [24, -2, 24]],
   ];
-  for (const [id, nameKo, pos, z, ex] of springSpecs) {
-    const spring = new THREE.Mesh(bladeGeometry(3.6, 0.5, th), mats.springSteel);
-    spring.position.set(pos.x, pos.y + 1.7, z);
-    spring.rotation.z = 0.5;
+  for (const [id, nameKo, pos, z, deg, ex] of springSpecs) {
+    const spring = new THREE.Mesh(bladeGeometry(3.2, 0.5, th), mats.springSteel);
+    const root = polar(pos, 1.75, deg);
+    spring.position.set(root.x, root.y, z);
+    spring.rotation.z = deg * DEG;
     group.add(spring);
     add(id, spring, nameKo,
       '랙을 스네일 계단에 눌러 붙이는 판스프링이다. 개더링 팔레트가 회수한 만큼 랙이 되돌아가도 항상 접촉을 유지한다.',
@@ -921,9 +1053,9 @@ export function buildRepeater(mats: WatchMaterials): RepeaterHandle {
   }
 
   // ── 개더링 팔레트 3개 ────────────────────────────────────────────────────
-  const hourPallet = makePallet(REP_POS.hourPallet, S.s4, mats);
-  const quarterPallet = makePallet(REP_POS.quarterPallet, S.s5, mats);
-  const minutePallet = makePallet(REP_POS.minutePallet, S.s6, mats);
+  const hourPallet = makePallet(REP_POS.hourPallet, S.s4, 'hour', mats);
+  const quarterPallet = makePallet(REP_POS.quarterPallet, S.s5, 'quarter', mats);
+  const minutePallet = makePallet(REP_POS.minutePallet, S.s6, 'minute', mats);
   group.add(hourPallet, quarterPallet, minutePallet);
   add('repeaterHourPallet', hourPallet, '시 개더링 팔레트',
     '타격 한 번마다 정확히 한 바퀴 돌며 시 랙 톱니를 하나씩 회수하는 팔레트다. 랙이 다 회수되면 타격이 멈춘다.',
@@ -934,33 +1066,33 @@ export function buildRepeater(mats: WatchMaterials): RepeaterHandle {
     '분 랙 톱니를 고음 한 타격마다 하나씩 회수하는 팔레트다.', [32, -12, 24]);
 
   // ── 슬라이드·트리거 레버·올-오어-나씽 피스 ───────────────────────────────
-  const slide = makeLever(REP_POS.slide, S.s8, 9.0, mats.leverSteel, (200 * Math.PI) / 180);
+  const slide = makeLever(REP_POS.slide, S.s8, 9.0, mats.leverSteel, 175 * DEG);
   group.add(slide.mount);
   add('repeaterSlide', slide.mount, '리피터 슬라이드',
     '패널의 미닛 리피터 버튼이 미는 작동 슬라이드다. 끝까지 밀어야 타격 트레인이 풀리고, 타격이 진행되는 동안 서서히 제자리로 돌아온다.',
     [34, -14, 26]);
 
-  const triggerLever = makeLever(REP_POS.trigger, S.s8, 7.0, mats.leverSteel, (160 * Math.PI) / 180);
+  const triggerLever = makeLever(REP_POS.trigger, S.s8, 7.0, mats.leverSteel, 92 * DEG);
   group.add(triggerLever.mount);
   add('repeaterTriggerLever', triggerLever.mount, '리피터 트리거 레버',
     '슬라이드의 움직임을 랙 3개와 개더링 트레인으로 분배하는 레버다.', [26, -28, 26]);
 
-  const allOrNothing = makeLever(REP_POS.allOrNothing, S.s8, 5.0, mats.leverSteel, Math.PI / 2);
+  const allOrNothing = makeLever(REP_POS.allOrNothing, S.s8, 5.0, mats.leverSteel, 222 * DEG);
   group.add(allOrNothing.mount);
   add('repeaterAllOrNothing', allOrNothing.mount, '올-오어-나씽 피스',
     '슬라이드를 끝까지 밀지 않으면 타격 트레인을 붙잡아 아예 울리지 않게 하는 안전 장치다. 절반만 밀어 시각을 잘못 알리는 일을 원천적으로 막는다.',
     [18, -24, 26]);
 
   const hardware: HardwareSpec[] = [
-    // 회전 아버 7개(구동·쿼터·시 이송·시 스네일·팔레트 3)와 상하 보석.
+    // 회전 아버 6개(쿼터·시 이송·시 스네일·팔레트 3)와 상하 보석. 구동 휠은 센터 아버(assembly.ts)에 끼운다.
     ...arborJewels(
       {
-        repeaterDriveWheel: REP_POS.drive, repeaterQuarterArborWheel: REP_POS.quarterArbor,
+        repeaterQuarterArborWheel: REP_POS.quarterArbor,
         repeaterHourIndexWheel: REP_POS.hourIndex, repeaterHourSnail: REP_POS.hourSnail,
         repeaterHourPallet: REP_POS.hourPallet, repeaterQuarterPallet: REP_POS.quarterPallet,
         repeaterMinutePallet: REP_POS.minutePallet,
       },
-      REP_ARBOR_Z.bottom, REP_ARBOR_Z.top,
+      REP_ARBOR_Z.bottom, REP_ARBOR_Z.top, { r: REP_JEWEL_RADIUS },
     ),
     // 랙 3개·슬라이드·트리거 레버·올오어나씽 피벗 고정 나사.
     ...pivotScrews(

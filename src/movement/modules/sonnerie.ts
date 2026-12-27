@@ -7,20 +7,20 @@ import {
   createFlatPartGeometry, arcLineTo, armGeometry, camGeometry, weightArmGeometry, PIVOT_HOLE_RADIUS,
 } from '../../geometry/flatPart';
 import {
-  MechanismGraph, GearNode, StateLeverNode, smoothStep,
+  MechanismGraph, GearNode, StateLeverNode, requireInput, smoothStep,
   type EvalContext, type MechanismNode,
 } from '../graph';
 import type { PartEntry } from '../assembly';
 import {
   RepeaterRackNode, RepeaterPalletNode, REP_IDS, REP_POS, REP_SLICE, REP_THICKNESS, REP_ARBOR_BORE,
-  RACK_SECTOR_RADIUS, RACK_TEETH, RACK_TOOTH,
+  RACK_SECTOR_RADIUS, RACK_TEETH, RACK_TOOTH, palletTurns,
   type RepeaterDrive, type RepeaterSchedule, type RepeaterHandle,
 } from './repeater';
 import {
   westminsterQuarter,
   type GongIndex, type SonnerieMode, type StrikeEvent, type StrikeSequence,
 } from '../../core/striking';
-import { arborJewels, arborBore, pivotScrews, type HardwareSpec } from './hardware';
+import { arborBore, pivotScrews, type HardwareSpec } from './hardware';
 
 const TWO_PI = Math.PI * 2;
 const DEG = Math.PI / 180;
@@ -142,8 +142,6 @@ export function quarterOfMelody(noteCount: number): QuarterIndex {
 
 /** 마지막 타격 뒤 랙·레버가 완전히 쉬기까지의 여운(초). */
 const TAIL_SECONDS = 0.5;
-/** 리프팅 레버가 핀에 들려 올라가는 시간(초). */
-export const LIFT_SECONDS = 0.22;
 /** 릴리즈(해머 낙하) 직후 레버가 제자리로 떨어지는 시간(초). */
 export const RELEASE_SECONDS = 0.12;
 
@@ -204,27 +202,31 @@ export function sonnerieScheduleFrom(sequences: readonly StrikeSequence[]): Sonn
     hourEvents,
     hourCount: hourEvents.length,
     melodyEndSeconds: melodyEnd,
-    durationSeconds: last + TAIL_SECONDS,
+    // 멜로디만 있는 쿼터에서도 드럼이 다음 구역까지 다 돌고 나서 끝난다.
+    durationSeconds: Math.max(last + TAIL_SECONDS, melodyEnd + DRUM_GAP_MS / 1000),
     rack,
   };
 }
 
-/** 정지 상태용 빈 운행표(1쿼터 자리에 멈춰 선 드럼). */
-const IDLE_SCHEDULE: SonnerieSchedule = {
-  mode: 'grande',
-  quarter: 1,
-  melodyEvents: [],
-  hourEvents: [],
-  hourCount: 0,
-  melodyEndSeconds: 0,
-  durationSeconds: 0,
-  rack: {
-    reading: { hour: 0, quarter: 0, minute: 0 },
-    hourSteps: 0, quarterSteps: 0, minuteSteps: 0,
-    hourGathers: [], quarterGathers: [], minuteGathers: [],
+/** 정지 상태용 빈 운행표. 4쿼터 멜로디를 마친 드럼이 1쿼터 첫 핀 앞에 멈춰 서 있다. */
+const IDLE_SCHEDULE: SonnerieSchedule = (() => {
+  const melody = westminsterQuarter(4);
+  return {
+    mode: 'grande',
+    quarter: 4,
+    melodyEvents: [],
+    hourEvents: [],
+    hourCount: 0,
+    melodyEndSeconds: melody[melody.length - 1].atMs / 1000,
     durationSeconds: 0,
-  },
-};
+    rack: {
+      reading: { hour: 0, quarter: 0, minute: 0 },
+      hourSteps: 0, quarterSteps: 0, minuteSteps: 0,
+      hourGathers: [], quarterGathers: [], minuteGathers: [],
+      durationSeconds: 0,
+    },
+  };
+})();
 
 // ────────────────────────────────────────────────────────────────────────────
 // 3. 구동 상태 — 트리거 시각 기준 순수 함수
@@ -331,19 +333,69 @@ export function liftLeverPhase(s: SonnerieSchedule, gong: GongIndex, t: number):
 }
 
 /**
- * 레버 들림량 0~1. 핀이 꼬리를 물고 올라가는 동안 0→1로 커지고,
- * 릴리즈 순간 0으로 떨어진 뒤 짧은 되튐만 남는다(해머 낙하 타이밍과 같은 순간이다).
+ * 핀이 레버 꼬리를 미는 접촉. 핀 끝의 앞 모서리가 꼬리 옆 변을 밀고, 꼬리 끝이 핀 끝 원에 올라앉은 채 핀 폭만큼
+ * 지나가면 떨어진다. 각은 핀 쪽 축에서 레버 피벗 방향을 0으로, 핀이 도는 방향을 +로 잰다.
+ */
+export interface LiftContact {
+  /** 핀 축에서 레버 피벗까지, 레버 꼬리 길이, 핀 끝 원 반지름(틈 포함, mm). */
+  distance: number;
+  arm: number;
+  radius: number;
+  /** 핀 끝 반폭이 핀 축에서 차지하는 각(rad). */
+  pinAngle: number;
+  /** 꼬리 끝이 핀 끝 원에 올라앉는 각, 꼬리를 놓는 순간의 핀 각, 쉬는 레버가 핀 축 방향에서 기운 각(rad). */
+  tipAngle: number;
+  releaseAngle: number;
+  restTilt: number;
+}
+
+function liftContact(distance: number, arm: number, pinRadius: number, pinHalfWidth: number): LiftContact {
+  const radius = pinRadius + LIFT_CLEARANCE;
+  const edge = Math.hypot(arm, LIFT_TAIL_HALF);
+  const tilt = Math.atan2(LIFT_TAIL_HALF, arm)
+    + Math.acos((distance ** 2 + edge ** 2 - radius ** 2) / (2 * distance * edge));
+  const tipAngle = Math.atan2(
+    arm * Math.sin(tilt) - LIFT_TAIL_HALF * Math.cos(tilt), distance - arm * Math.cos(tilt) - LIFT_TAIL_HALF * Math.sin(tilt),
+  );
+  const pinAngle = Math.asin((pinHalfWidth + LIFT_CLEARANCE) / radius);
+  return { distance, arm, radius, pinAngle, tipAngle, releaseAngle: tipAngle + pinAngle, restTilt: tilt - LIFT_TRAVEL };
+}
+
+/** 핀이 놓는 자리까지 toRelease(rad, 음수면 아직 못 미침)만큼 왔을 때의 레버 들림량 0~1. 놓는 자리에 서 있으면 들린 채다. */
+export function liftByPin(c: LiftContact, toRelease: number): number {
+  const u = Math.atan2(Math.sin(toRelease), Math.cos(toRelease));
+  if (u > 1e-6) return 0;
+  const corner = c.releaseAngle + u + c.pinAngle;
+  if (corner >= c.tipAngle) return 1;
+  const x = c.distance - c.radius * Math.cos(corner);
+  const y = c.radius * Math.sin(corner);
+  const tilt = Math.atan2(y, x) + Math.asin(LIFT_TAIL_HALF / Math.hypot(x, y));
+  return clamp01((tilt - c.restTilt) / LIFT_TRAVEL);
+}
+
+/** 드럼 각도에서 공 g 레버의 들림량. 그 트랙의 핀 가운데 꼬리에 닿은 핀이 든다. */
+export function drumLift(gong: 1 | 2 | 3 | 4, drumAngle: number): number {
+  let lift = 0;
+  for (const pin of WESTMINSTER_PINS) {
+    if (pin.gong === gong) lift = Math.max(lift, liftByPin(DRUM_LIFT, pin.angle + drumAngle - LIFT_CONTACT_DEG[gong] * DEG));
+  }
+  return lift;
+}
+
+/** 시 타격 핀 각도(그래프 값, 시계 방향이 −)에서 시 리프팅 레버의 들림량. 쉬는 자리(0)가 놓기 직전이다. */
+export function hourPinLift(pinAngle: number): number {
+  return liftByPin(HOUR_LIFT, -pinAngle);
+}
+
+/**
+ * 레버 들림량 0~1. 핀이 꼬리를 밀고 가는 동안 0→1로 커지고, 릴리즈 순간 0으로 떨어진 뒤 짧은 되튐만 남는다
+ * (해머 낙하 타이밍과 같은 순간이다). 드럼은 다음 쿼터의 첫 핀이 레버를 든 채로 멈춰 서므로 첫 음은 트리거 순간 떨어진다.
  */
 export function liftLeverLift(s: SonnerieSchedule, gong: GongIndex, t: number): number {
-  const times = strikeTimes(s, gong);
-  let lift = 0;
-  for (const at of times) {
-    if (t >= at && t < at + RELEASE_SECONDS) {
-      // 릴리즈 직후 되튐. 0에 가깝게 유지해 "낙하 직후"가 각도로도 구분된다.
-      lift = Math.max(lift, 0.08 * (1 - (t - at) / RELEASE_SECONDS));
-    } else if (t < at && at - t <= LIFT_SECONDS) {
-      lift = Math.max(lift, smoothStep(1 - (at - t) / LIFT_SECONDS));
-    }
+  let lift = gong === 0 ? hourPinLift(-TWO_PI * palletTurns(s.rack, 'hour', t)) : drumLift(gong, pinDrumAngle(s, t));
+  for (const at of strikeTimes(s, gong)) {
+    // 릴리즈 직후 되튐. 0에 가깝게 유지해 "낙하 직후"가 각도로도 구분된다.
+    if (t >= at && t < at + RELEASE_SECONDS) lift = Math.max(lift, 0.08 * (1 - (t - at) / RELEASE_SECONDS));
   }
   return lift;
 }
@@ -360,8 +412,6 @@ const SON_TEETH_GOVERNOR_PINION = 6;
 /** 플라이 2단 증속비. 드럼 플라이 구동 휠(60) → 피니언(6) → 플라이 휠(48) → 거버너 피니언(6). */
 export const FLY_RATIO =
   (SON_TEETH_FLY_DRIVE / SON_TEETH_FLY_PINION) * (SON_TEETH_FLY_WHEEL / SON_TEETH_GOVERNOR_PINION);
-/** 완전히 풀린 거버너의 회전수(rev/s). 드럼 회전수 × 플라이 증속비다. */
-export const GOVERNOR_TURNS_PER_SEC = (1000 / DRUM_TOTAL_MS) * FLY_RATIO;
 /** 웨이트가 완전히 접혔을 때의 팔 각도(rad). 벌어지면 0이 된다. */
 export const GOVERNOR_FOLD = 1.15;
 /** 웨이트 피벗이 거버너 중심에서 떨어진 거리와 팔 길이(mm). */
@@ -370,24 +420,14 @@ export const GOVERNOR_ARM = 1.9;
 /** 웨이트가 완전히 벌어졌을 때 쓸고 지나가는 반지름(mm). */
 export const GOVERNOR_SWEEP_RADIUS = GOVERNOR_PIVOT_R + GOVERNOR_ARM;
 
-/** 거버너 회전 정도 0~1. 시작에서 서서히 올라가고 끝에서 다시 내려온다(웨이트가 벌어지는 정도). */
+/** 거버너 회전 정도 0~1. 드럼이 도는 동안 서서히 올라갔다가 멈추기 전에 내려온다(웨이트가 벌어지는 정도). */
 export function governorLevel(d: SonnerieDrive): number {
   if (!d.active) return 0;
   const t = d.elapsed;
-  const total = d.schedule.durationSeconds;
+  const total = d.schedule.melodyEndSeconds + DRUM_GAP_MS / 1000;
   const up = smoothStep(clamp01(t / GOVERNOR_SPINUP));
   const down = smoothStep(clamp01((total - t) / GOVERNOR_SPINUP));
   return Math.min(up, down);
-}
-
-/**
- * 거버너 아버 누적 회전각(rad). 시퀀스 동안 단조 증가하고 끝나면 그 자리에 선다.
- * 드럼은 시각 타종 중 멈추지만 타격 트레인 자체는 계속 풀리므로 거버너는 시퀀스 내내 돈다.
- */
-export function governorSpin(d: SonnerieDrive): number {
-  if (!d.active) return 0;
-  const t = Math.min(Math.max(d.elapsed, 0), d.schedule.durationSeconds);
-  return -TWO_PI * GOVERNOR_TURNS_PER_SEC * t;
 }
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -471,7 +511,7 @@ export class PinDrumNode implements MechanismNode {
   }
 }
 
-/** 해머 리프팅 레버. 핀(또는 시 타격 핀)이 꼬리를 들었다 놓는 그 타이밍의 순수 함수다. */
+/** 멜로디 해머 리프팅 레버. 드럼 핀이 꼬리를 들었다 놓는다. 멈춰 선 동안에도 핀이 받치고 있으면 들린 채다. */
 export class LiftingLeverNode implements MechanismNode {
   readonly id: string;
   readonly inputs: readonly string[] = [];
@@ -487,26 +527,28 @@ export class LiftingLeverNode implements MechanismNode {
   }
 
   evaluate(ctx: EvalContext): number {
-    const d = activeDriveOf(ctx);
-    if (!d) return 0;
-    return this.travel * liftLeverLift(d.schedule, this.gong, d.elapsed);
+    const d = driveOf(ctx);
+    if (d) return this.travel * liftLeverLift(d.schedule, this.gong, d.active ? d.elapsed : Number.POSITIVE_INFINITY);
+    return this.travel * liftLeverLift(IDLE_SCHEDULE, this.gong, Number.POSITIVE_INFINITY);
   }
 }
 
-/** 원심 거버너 스핀. */
-export class GovernorSpinNode implements MechanismNode {
+/** 최저음 리프팅 레버. 시 타격 핀의 각도에서 들림량을 읽으므로 소네리와 리피터 어느 쪽 타종에서도 핀과 함께 움직인다. */
+export class HourLiftNode implements MechanismNode {
   readonly id: string;
-  readonly inputs: readonly string[] = [];
+  readonly inputs: readonly string[];
   readonly object?: THREE.Object3D;
+  private readonly pinId: string;
 
-  constructor(o: { id: string; object?: THREE.Object3D }) {
+  constructor(o: { id: string; pinId: string; object?: THREE.Object3D }) {
     this.id = o.id;
+    this.pinId = o.pinId;
+    this.inputs = [o.pinId];
     this.object = o.object;
   }
 
   evaluate(ctx: EvalContext): number {
-    const d = driveOf(ctx);
-    return d ? governorSpin(d) : 0;
+    return LIFT_TRAVEL * hourPinLift(requireInput(ctx, this.pinId, this.id));
   }
 }
 
@@ -637,25 +679,52 @@ class SharedHourNode implements MechanismNode {
 }
 
 // ────────────────────────────────────────────────────────────────────────────
-// 8. 배치 — 리피터 층(z 9.90~11.48)의 좌측 반원 + 우하단 시 타격 계열
+// 8. 배치 — 왼쪽 아래 빈 자리(타격 배럴 위, z 4.3 ~ 10.7) + 리피터 층의 시 타격 계열
 // ────────────────────────────────────────────────────────────────────────────
 
-/** 슬라이스는 P8a 리피터 층과 같은 8장을 그대로 쓴다. */
+/** 리피터 층에서 함께 도는 부품(시 타격 핀·시 리프팅 레버·쿼터 트립·랙 훅)은 그 층의 슬라이스를 쓴다. */
 export const SON_SLICE = REP_SLICE;
 export const SON_THICKNESS = REP_THICKNESS;
 /**
- * 거버너 웨이트 전용 슬라이스(mm). 플라이 휠과 같은 평면에 두면 웨이트가 벌어지며 부딪히므로
- * 리피터 층 위로 한 장 더 올렸다. 윗면 11.66은 날짜 링 아랫면 11.9 아래다.
+ * 왼쪽 묶음의 z(mm, 부품 두께 중심). 타격 브릿지 윗면(−1.7) 위가 다이얼 밑까지 통째로 비어 있어, 배럴 쪽에서 다이얼 쪽으로
+ * 대기어 → 중간 휠 → 드럼 → 플라이 → 거버너 순으로 쌓는다. 다른 단의 아버 끝 보석이 사이사이에 들어갈 틈을 둔다.
  */
-export const SON_SLICE_TOP = 11.57;
-/** 소네리 회전 아버의 양 끝 z(두 보석 중심)와, 그 아버에 끼우는 휠·피니언·캠의 보어 반지름. */
-const SON_ARBOR_Z = { bottom: SON_SLICE.s1 + SON_THICKNESS, top: SON_SLICE_TOP - SON_THICKNESS } as const;
-const SON_ARBOR_BORE = arborBore({ span: SON_ARBOR_Z.top - SON_ARBOR_Z.bottom });
+export const SON_Z = {
+  /** 대기어 + 중간 피니언. */
+  barrel: 4.8,
+  /** 중간 휠 + 드럼 피니언. */
+  intermediate: 5.5,
+  /** 드럼 플라이 구동 휠 + 플라이 피니언. */
+  drumFly: 8.9,
+  /** 플라이 휠 + 거버너 피니언. */
+  fly: 9.2,
+  governor: 9.5,
+  /** 야간 캠·감지 레버와 24시간 휠. */
+  nightCam: 9.95,
+  nightWheel: 10.2,
+  /** 모드 레버와 표시 캠. */
+  mode: 10.2,
+} as const;
+/** 왼쪽 묶음 회전 아버의 보석 반지름(mm)과 아버마다의 양 끝 z(두 보석 중심). 보석은 그 축 부품과 이웃 단 사이에 선다. */
+const SON_JEWEL_RADIUS = 0.8;
+export const SON_ARBOR_Z = {
+  // 대기어 아버의 아래 끝은 타격 배럴 아버 보석의 샤통(윗면 −1.48) 바로 위다 — 배럴 아버가 그대로 올라온 연장이다.
+  barrel: [-1.4, 5.1],
+  intermediate: [4.5, 5.85],
+  drum: [5.2, 9.25],
+  fly: [8.6, 9.5],
+  governor: [8.9, 9.85],
+  night: [9.65, 10.5],
+  mode: [9.9, 10.5],
+} as const;
+const sonArborBore = (axis: keyof typeof SON_ARBOR_Z): number => (
+  arborBore({ r: SON_JEWEL_RADIUS, span: SON_ARBOR_Z[axis][1] - SON_ARBOR_Z[axis][0] })
+);
 
 /** 타격 트레인 기어 모듈(mm). */
 export const SON_MODULE = 0.5;
-/** 플라이(거버너) 증속단 모듈(mm). 잇수가 많아 작은 모듈을 쓴다. */
-export const FLY_MODULE = 0.2;
+/** 플라이(거버너) 증속단 모듈(mm). 잇수가 많아 작은 모듈을 쓰되, 플라이 아버가 드럼 핀 원(7.0) 밖에 서는 만큼은 키운다. */
+export const FLY_MODULE = 0.24;
 
 /** 잇수. */
 export const SON_TEETH = {
@@ -675,13 +744,15 @@ export const SON_TEETH = {
 
 const P_BARREL = new THREE.Vector2(-24, -10);
 /** 축간거리 9.0 = (28 + 8) × 0.5 / 2. */
-const P_INTERMEDIATE = polar(P_BARREL, ((SON_TEETH.barrelWheel + SON_TEETH.intermediatePinion) * SON_MODULE) / 2, 0);
-/** 축간거리 8.0 = (24 + 8) × 0.5 / 2. 240° 방향이 좌하단 빈 구역이다. */
-const P_DRUM = polar(P_INTERMEDIATE, ((SON_TEETH.intermediateWheel + SON_TEETH.drumPinion) * SON_MODULE) / 2, 240);
-/** 축간거리 6.6 = (60 + 6) × 0.2 / 2. */
-const P_FLY = polar(P_DRUM, ((SON_TEETH.drumFlyWheel + SON_TEETH.flyPinion) * FLY_MODULE) / 2, 0);
-/** 축간거리 5.4 = (48 + 6) × 0.2 / 2. */
-const P_GOVERNOR = polar(P_FLY, ((SON_TEETH.flyWheel + SON_TEETH.governorPinion) * FLY_MODULE) / 2, 40);
+const P_INTERMEDIATE = polar(P_BARREL, ((SON_TEETH.barrelWheel + SON_TEETH.intermediatePinion) * SON_MODULE) / 2, -10);
+/** 축간거리 8.0 = (24 + 8) × 0.5 / 2. 타격 배럴 바로 위로 되돌아와 투르비용 브릿지의 왼쪽 발(x −15.6)을 비켜 선다. */
+const P_DRUM = polar(P_INTERMEDIATE, ((SON_TEETH.intermediateWheel + SON_TEETH.drumPinion) * SON_MODULE) / 2, 190);
+/** 잎이 6장뿐인 피니언은 잎 밑동이 상대 이끝에 닿으므로 축간거리를 이만큼(mm) 더 벌린다. */
+const LEAF_PLAY = 0.03;
+/** 축간거리 7.95 = (60 + 6) × 0.24 / 2 + 여유. 1번·2번 리프팅 레버(20°·60°) 사이로 아버가 선다. */
+const P_FLY = polar(P_DRUM, ((SON_TEETH.drumFlyWheel + SON_TEETH.flyPinion) * FLY_MODULE) / 2 + LEAF_PLAY, 40);
+/** 축간거리 6.51 = (48 + 6) × 0.24 / 2 + 여유. */
+const P_GOVERNOR = polar(P_FLY, ((SON_TEETH.flyWheel + SON_TEETH.governorPinion) * FLY_MODULE) / 2 + LEAF_PLAY, -20);
 
 /** 핀 드럼 제원(mm). */
 export const PIN_DRUM = {
@@ -690,8 +761,8 @@ export const PIN_DRUM = {
   pinRadius: 7.0,
   /** 핀 굵기(반지름). z로도 이만큼 부풀므로 트랙 z를 잡을 때 함께 본다. */
   pinThickness: 0.16,
-  bottomZ: 10.3,
-  topZ: 11.08,
+  bottomZ: 5.8,
+  topZ: 8.5,
 } as const;
 
 /** 리프팅 레버 피벗이 드럼 중심에서 떨어진 거리(mm). */
@@ -700,14 +771,23 @@ export const LIFT_PIVOT_DISTANCE = 10.5;
 export const LIFT_ARM = LIFT_PIVOT_DISTANCE - PIN_DRUM.pinRadius + 0.5;
 /** 리프팅 레버가 핀에 완전히 들렸을 때의 각도(rad). */
 export const LIFT_TRAVEL = 0.26;
+/** 레버 꼬리의 반폭과, 핀과 꼬리 사이에 두는 틈(mm). */
+const LIFT_TAIL_HALF = 0.2;
+const LIFT_CLEARANCE = 0.02;
+export const DRUM_LIFT = liftContact(LIFT_PIVOT_DISTANCE, LIFT_ARM, PIN_DRUM.pinRadius, PIN_DRUM.pinThickness);
+/** 리프팅 레버가 핀에 들려 올라가기 시작해 놓일 때까지의 시간(초). */
+export const LIFT_SECONDS = (() => {
+  let u = 0;
+  while (liftByPin(DRUM_LIFT, u) > 0) u -= 1e-4;
+  return -u / (DRUM_OMEGA * 1000);
+})();
 
 /**
- * 멜로디 공 4개의 핀 트랙 z와 담당 레버 평면(mm).
- * 리피터 슬라이스가 아니라 드럼 본체 안에서 균등하게 나눈다 —
- * 가장 아래 트랙이 s2의 타격 트레인 중간 피니언(윗면 10.28) 위로 올라와야 하기 때문이다.
+ * 멜로디 공 4개의 핀 트랙 z와 담당 레버 평면(mm). 드럼 본체 안에서 0.5 간격으로 나눈다. 가장 아래 레버의 피벗 나사
+ * 끝(레버 윗면에서 1.0 아래)이 중간 휠(윗면 5.59) 위에서 끝난다.
  */
 export const LIFT_TRACK_Z: Readonly<Record<1 | 2 | 3 | 4, number>> = {
-  1: 10.50, 2: 10.69, 3: 10.88, 4: 11.07,
+  1: 6.7, 2: 7.2, 3: 7.7, 4: 8.2,
 };
 
 /** 시 타격 핀 원 반지름(mm). 공유 개더링 팔레트 아버에 얹힌다. */
@@ -717,13 +797,18 @@ export const HOUR_PIN_RADIUS = 2.6;
 const P_HOUR_PIN = REP_POS.hourPallet;
 /** 시 리프팅 레버 꼬리 길이(mm)와 피벗. 핀 원 + 꼬리 길이만큼 떨어져 꼬리 끝이 핀에 닿는다. */
 export const HOUR_LIFT_ARM = 3.5;
-const P_HOUR_LIFT = polar(P_HOUR_PIN, HOUR_PIN_RADIUS + 3.0, 30);
+/** 시 타격 핀 끝의 반폭(mm). */
+const HOUR_PIN_HALF = 0.2;
+const HOUR_LIFT_DEG = 37;
+const HOUR_LIFT_DISTANCE = HOUR_PIN_RADIUS + 3.0;
+const P_HOUR_LIFT = polar(P_HOUR_PIN, HOUR_LIFT_DISTANCE, HOUR_LIFT_DEG);
+export const HOUR_LIFT = liftContact(HOUR_LIFT_DISTANCE, HOUR_LIFT_ARM, HOUR_PIN_RADIUS, HOUR_PIN_HALF);
 
 /** 쿼터 트립 레버 피벗과 팔 길이. 서프라이즈 피스 스윕(6.9) 바로 밖에서 쿼터 아버를 짚는다. */
-const P_QUARTER_TRIP = polar(REP_POS.quarterArbor, 9.9, 110);
+const P_QUARTER_TRIP = polar(REP_POS.quarterArbor, 9.95, -14);
 export const QUARTER_TRIP_ARM = 3.0;
 /** 소네리 랙 훅 피벗과 팔 길이. 공유 시 랙 부채꼴 바깥에 서서 톱니를 문다. */
-const P_RACK_HOOK = polar(REP_POS.hourRack, RACK_SECTOR_RADIUS.hour + 1.2, 20);
+const P_RACK_HOOK = polar(REP_POS.hourRack, RACK_SECTOR_RADIUS.hour + 1.2, 50);
 export const RACK_HOOK_ARM = 2.0;
 
 /** 모드 셀렉터 레버 피벗과 표시 캠. */
@@ -733,7 +818,7 @@ export const MODE_LEVER_ARM = 2.6;
 const P_MODE_CAM = polar(P_MODE_LEVER, MODE_CAM_RADIUS + MODE_LEVER_ARM - 0.1, 30);
 
 /** 야간 침묵 24시간 휠·캠 아버와 감지 레버 피벗. */
-const P_NIGHT = new THREE.Vector2(-20, 6);
+const P_NIGHT = new THREE.Vector2(-13, -20.5);
 const P_NIGHT_LEVER = polar(P_NIGHT, NIGHT_CAM_RADIUS.silent + NIGHT_LEVER_ARM, -90);
 
 export const SON_POS = {
@@ -752,12 +837,12 @@ export const SON_POS = {
   nightLever: P_NIGHT_LEVER,
 } as const;
 
-/** 리프팅 레버 피벗 좌표(공 번호별). */
+/** 리프팅 레버 피벗 좌표(공 번호별). 핀이 접촉 방향에 오는 순간 꼬리를 놓도록, 놓는 각만큼 드럼 회전 방향의 반대쪽에 선다. */
 export const LIFT_PIVOT: Readonly<Record<1 | 2 | 3 | 4, THREE.Vector2>> = {
-  1: polar(P_DRUM, LIFT_PIVOT_DISTANCE, LIFT_CONTACT_DEG[1]),
-  2: polar(P_DRUM, LIFT_PIVOT_DISTANCE, LIFT_CONTACT_DEG[2]),
-  3: polar(P_DRUM, LIFT_PIVOT_DISTANCE, LIFT_CONTACT_DEG[3]),
-  4: polar(P_DRUM, LIFT_PIVOT_DISTANCE, LIFT_CONTACT_DEG[4]),
+  1: polar(P_DRUM, LIFT_PIVOT_DISTANCE, LIFT_CONTACT_DEG[1] - DRUM_LIFT.releaseAngle / DEG),
+  2: polar(P_DRUM, LIFT_PIVOT_DISTANCE, LIFT_CONTACT_DEG[2] - DRUM_LIFT.releaseAngle / DEG),
+  3: polar(P_DRUM, LIFT_PIVOT_DISTANCE, LIFT_CONTACT_DEG[3] - DRUM_LIFT.releaseAngle / DEG),
+  4: polar(P_DRUM, LIFT_PIVOT_DISTANCE, LIFT_CONTACT_DEG[4] - DRUM_LIFT.releaseAngle / DEG),
 };
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -784,7 +869,7 @@ function pinDrumGeometry(): THREE.BufferGeometry {
   body.translate(0, 0, centerZ);
   parts.push(body);
 
-  // 플랜지는 본체 z 범위 안쪽에 둔다 — 아래로 삐져나오면 s2의 트레인 중간 피니언과 만난다.
+  // 플랜지는 본체 z 범위 안쪽에 둔다 — 아래로 삐져나오면 중간 휠과 만난다.
   for (const flange of [PIN_DRUM.bottomZ + 0.08, PIN_DRUM.topZ - 0.08]) {
     const disc = new THREE.CylinderGeometry(PIN_DRUM.bodyRadius, PIN_DRUM.bodyRadius, 0.16, 40);
     disc.rotateX(Math.PI / 2);
@@ -792,7 +877,8 @@ function pinDrumGeometry(): THREE.BufferGeometry {
     parts.push(disc);
   }
 
-  const pinLength = PIN_DRUM.pinRadius - PIN_DRUM.bodyRadius + 0.3;
+  // 핀은 본체에 0.15 박혀 핀 끝 원까지 나온다.
+  const pinLength = PIN_DRUM.pinRadius - PIN_DRUM.bodyRadius + 0.15;
   for (const pin of WESTMINSTER_PINS) {
     const g = new THREE.CylinderGeometry(PIN_DRUM.pinThickness, PIN_DRUM.pinThickness, pinLength, 6);
     // 실린더 기본 축 +Y를 XY 평면의 반지름 방향으로 눕힌다.
@@ -810,13 +896,11 @@ function liftLeverGeometry(arm: number, thickness: number): THREE.BufferGeometry
   const s = new THREE.Shape();
   s.moveTo(-2.6, -0.24);
   s.lineTo(-eye * Math.cos(Math.asin(0.5 / eye)), -0.5);
-  arcLineTo(s, 0, 0, eye, Math.PI + Math.asin(0.5 / eye), TWO_PI - Math.asin(0.3 / eye));
-  s.lineTo(arm - 0.4, -0.3);
-  s.lineTo(arm, -0.12);
-  s.lineTo(arm, 0.2);
-  s.lineTo(arm - 0.4, 0.34);
-  s.lineTo(eye * Math.cos(Math.asin(0.34 / eye)), 0.34);
-  arcLineTo(s, 0, 0, eye, Math.asin(0.34 / eye), Math.PI - Math.asin(0.5 / eye));
+  arcLineTo(s, 0, 0, eye, Math.PI + Math.asin(0.5 / eye), TWO_PI - Math.asin(LIFT_TAIL_HALF / eye));
+  s.lineTo(arm, -LIFT_TAIL_HALF);
+  s.lineTo(arm, LIFT_TAIL_HALF);
+  s.lineTo(eye * Math.cos(Math.asin(LIFT_TAIL_HALF / eye)), LIFT_TAIL_HALF);
+  arcLineTo(s, 0, 0, eye, Math.asin(LIFT_TAIL_HALF / eye), Math.PI - Math.asin(0.5 / eye));
   s.lineTo(-2.6, 0.24);
   s.closePath();
   return createFlatPartGeometry(s, thickness, { bore: PIVOT_HOLE_RADIUS });
@@ -827,13 +911,13 @@ function nightCamGeometry(thickness: number): THREE.BufferGeometry {
   // 캠 로컬 각도 a에 오는 시각. 캠은 -2π·h/24로 도므로 h = -a·24/2π다.
   return camGeometry(
     (a) => (nightSilenceAt(modHours((-a * 24) / TWO_PI)) ? NIGHT_CAM_RADIUS.silent : NIGHT_CAM_RADIUS.active),
-    thickness, SON_ARBOR_BORE, 240,
+    thickness, sonArborBore('night'), 240,
   );
 }
 
 /** 3위치 표시 캠. 120°마다 노치가 하나씩 있다. */
 function modeCamGeometry(radius: number, thickness: number): THREE.BufferGeometry {
-  return camGeometry((a) => radius - (Math.cos(3 * a) > 0.86 ? 0.8 : 0), thickness, SON_ARBOR_BORE, 120);
+  return camGeometry((a) => radius - (Math.cos(3 * a) > 0.86 ? 0.8 : 0), thickness, sonArborBore('mode'), 120);
 }
 
 /** 피벗 눈(원점, 반지름 0.95) + 로컬 +X 방향 팔. bore는 눈 가운데 구멍(기본은 피벗 나사 구멍). */
@@ -927,19 +1011,19 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
   };
 
   // ── 타격 트레인: 배럴 아버 → 중간 휠 → 드럼 ──────────────────────────────
-  const barrelWheel = makeGear(SON_TEETH.barrelWheel, SON_MODULE, th, mats.wheel, SON_ARBOR_BORE, 4);
-  barrelWheel.position.set(P_BARREL.x, P_BARREL.y, S.s2);
+  const barrelWheel = makeGear(SON_TEETH.barrelWheel, SON_MODULE, th, mats.wheel, sonArborBore('barrel'), 4);
+  barrelWheel.position.set(P_BARREL.x, P_BARREL.y, SON_Z.barrel);
   group.add(barrelWheel);
   add('sonnerieBarrelWheel', barrelWheel, '타격 배럴 대기어',
-    '타격 배럴 아버가 앞쪽 타격 층까지 올라와 물고 있는 28날 대기어다. 소네리·리피터가 공유하는 타격 동력의 출발점이다.',
+    '타격 배럴 아버가 타격 브릿지 위로 올라와 물고 있는 28날 대기어다. 소네리·리피터가 공유하는 타격 동력의 출발점이다.',
     [-16, -8, 22]);
 
   const intermediate = new THREE.Group();
-  const interWheel = makeGear(SON_TEETH.intermediateWheel, SON_MODULE, th, mats.wheel, SON_ARBOR_BORE);
-  interWheel.position.z = S.s1 - S.s2;
-  const interPinion = makeGear(SON_TEETH.intermediatePinion, SON_MODULE, th, mats.pinion, SON_ARBOR_BORE);
+  const interWheel = makeGear(SON_TEETH.intermediateWheel, SON_MODULE, th, mats.wheel, sonArborBore('intermediate'));
+  interWheel.position.z = SON_Z.intermediate - SON_Z.barrel;
+  const interPinion = makeGear(SON_TEETH.intermediatePinion, SON_MODULE, th, mats.pinion, sonArborBore('intermediate'));
   intermediate.add(interWheel, interPinion);
-  intermediate.position.set(P_INTERMEDIATE.x, P_INTERMEDIATE.y, S.s2);
+  intermediate.position.set(P_INTERMEDIATE.x, P_INTERMEDIATE.y, SON_Z.barrel);
   group.add(intermediate);
   add('sonnerieIntermediateWheel', intermediate, '타격 트레인 중간 휠',
     '대기어에 물리는 8날 피니언과 드럼으로 넘기는 24날 휠이 한 아버에 실린 중간 마디다. 배럴에서 핀 드럼까지 10.5배로 증속한다.',
@@ -947,8 +1031,8 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
 
   const pinDrum = new THREE.Group();
   const drumBody = new THREE.Mesh(pinDrumGeometry(), mats.wheel);
-  const drumPinion = makeGear(SON_TEETH.drumPinion, SON_MODULE, th, mats.pinion, SON_ARBOR_BORE);
-  drumPinion.position.z = S.s1;
+  const drumPinion = makeGear(SON_TEETH.drumPinion, SON_MODULE, th, mats.pinion, sonArborBore('drum'));
+  drumPinion.position.z = SON_Z.intermediate;
   pinDrum.add(drumBody, drumPinion);
   pinDrum.position.set(P_DRUM.x, P_DRUM.y, 0);
   group.add(pinDrum);
@@ -956,8 +1040,8 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     '4쿼터 멜로디 40음이 그대로 핀으로 박힌 원통이다. 한 시간분 차임이 정확히 한 바퀴이고, 핀이 지나가며 해머 리프팅 레버 꼬리를 들었다 놓는다.',
     [-14, -20, 24]);
 
-  const drumFlyWheel = makeGear(SON_TEETH.drumFlyWheel, FLY_MODULE, th, mats.wheel, SON_ARBOR_BORE, 4);
-  drumFlyWheel.position.set(P_DRUM.x, P_DRUM.y, S.s7);
+  const drumFlyWheel = makeGear(SON_TEETH.drumFlyWheel, FLY_MODULE, th, mats.wheel, sonArborBore('drum'), 4);
+  drumFlyWheel.position.set(P_DRUM.x, P_DRUM.y, SON_Z.drumFly);
   group.add(drumFlyWheel);
   add('sonnerieDrumFlyWheel', drumFlyWheel, '드럼 플라이 구동 휠',
     '핀 드럼 아버 위쪽의 60날 휠이다. 여기서부터 거버너까지 80배로 증속해 타격 속도를 잡는다.',
@@ -966,10 +1050,10 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
   const flyIntermediate = new THREE.Group();
   // 플라이·거버너 피니언은 이뿌리가 아버 몸통보다 가늘어 구멍을 낼 수 없다 — 아버에서 깎아 낸 일체형 잎으로 둔다.
   const flyPinion = makeGear(SON_TEETH.flyPinion, FLY_MODULE, th, mats.pinion);
-  const flyWheel = makeGear(SON_TEETH.flyWheel, FLY_MODULE, th, mats.wheel, SON_ARBOR_BORE, 4);
-  flyWheel.position.z = S.s8 - S.s7;
+  const flyWheel = makeGear(SON_TEETH.flyWheel, FLY_MODULE, th, mats.wheel, sonArborBore('fly'), 4);
+  flyWheel.position.z = SON_Z.fly - SON_Z.drumFly;
   flyIntermediate.add(flyPinion, flyWheel);
-  flyIntermediate.position.set(P_FLY.x, P_FLY.y, S.s7);
+  flyIntermediate.position.set(P_FLY.x, P_FLY.y, SON_Z.drumFly);
   group.add(flyIntermediate);
   add('sonnerieFlyIntermediate', flyIntermediate, '플라이 증속 휠',
     '드럼 플라이 구동 휠에 물리는 6날 피니언과 거버너로 넘기는 48날 휠이 한 아버에 실린 증속 마디다.',
@@ -978,12 +1062,12 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
   // ── 원심 거버너 ──────────────────────────────────────────────────────────
   const governor = new THREE.Group();
   const governorPinion = makeGear(SON_TEETH.governorPinion, FLY_MODULE, th, mats.pinion);
-  governorPinion.position.z = S.s8 - SON_SLICE_TOP;
-  const governorHub = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.9, 0.9, SON_SLICE_TOP - S.s8, 12), mats.pinion,
-  );
+  governorPinion.position.z = SON_Z.fly - SON_Z.governor;
+  // 허브는 플라이 휠 이끝이 지나는 피니언 층 바로 위에서 시작한다.
+  const governorHubHeight = SON_Z.governor - SON_Z.fly - th / 2 - 0.04;
+  const governorHub = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, governorHubHeight, 12), mats.pinion);
   governorHub.rotation.x = Math.PI / 2;
-  governorHub.position.z = (S.s8 - SON_SLICE_TOP) / 2;
+  governorHub.position.z = -governorHubHeight / 2;
   governor.add(governorPinion, governorHub);
   const governorWeights: [THREE.Group, THREE.Group] = [new THREE.Group(), new THREE.Group()];
   governorWeights.forEach((pivot, i) => {
@@ -996,7 +1080,7 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     pivot.add(holder);
     governor.add(pivot);
   });
-  governor.position.set(P_GOVERNOR.x, P_GOVERNOR.y, SON_SLICE_TOP);
+  governor.position.set(P_GOVERNOR.x, P_GOVERNOR.y, SON_Z.governor);
   group.add(governor);
   add('sonnerieGovernor', governor, '원심 거버너',
     '타격 속도를 일정하게 붙잡는 원심 조속기다. 타격이 시작되면 회전이 붙으면서 웨이트 2개가 원심력으로 벌어져 공기 저항으로 속도를 잡는다.',
@@ -1006,8 +1090,8 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
   const liftLevers: THREE.Group[] = [];
   for (const gong of MELODY_GONGS) {
     const pivot = LIFT_PIVOT[gong];
-    // 꼬리가 드럼 중심을 향하는 자세가 쉬는 자세다.
-    const p = makePivot(pivot, LIFT_TRACK_Z[gong], angleBetween(pivot, P_DRUM));
+    // 쉬는 꼬리는 드럼 중심에서 드럼 회전 방향으로 조금 기울어 있고, 핀에 밀리면 그쪽으로 더 돈다.
+    const p = makePivot(pivot, LIFT_TRACK_Z[gong], angleBetween(pivot, P_DRUM) - DRUM_LIFT.restTilt);
     const lever = new THREE.Mesh(liftLeverGeometry(LIFT_ARM, th), mats.leverSteel);
     p.driven.add(lever);
     group.add(p.mount);
@@ -1018,15 +1102,17 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
   }
 
   const hourStrikePin = new THREE.Mesh(
-    leverArmGeometry(HOUR_PIN_RADIUS, 0.7, th, REP_ARBOR_BORE), mats.leverSteel,
+    leverArmGeometry(HOUR_PIN_RADIUS, HOUR_PIN_HALF * 2, th, REP_ARBOR_BORE), mats.leverSteel,
   );
+  // 쉬는 자세에서 핀은 레버를 놓기 직전 자리에 서 있다(그래프는 rotation.z를 덮어쓰므로 형상을 돌려 둔다).
+  hourStrikePin.geometry.rotateZ(HOUR_LIFT_DEG * DEG - HOUR_LIFT.releaseAngle);
   hourStrikePin.position.set(P_HOUR_PIN.x, P_HOUR_PIN.y, S.s5);
   group.add(hourStrikePin);
   add('sonnerieHourStrikePin', hourStrikePin, '시 타격 핀',
     '시 랙을 회수하는 개더링 팔레트 아버에 함께 실린 핀이다. 팔레트가 한 바퀴 돌 때마다(= 톱니 하나 회수) 최저음 해머를 한 번 들었다 놓는다.',
     [26, -18, 22]);
 
-  const hourLift = makePivot(P_HOUR_LIFT, S.s5, angleBetween(P_HOUR_LIFT, P_HOUR_PIN));
+  const hourLift = makePivot(P_HOUR_LIFT, S.s5, angleBetween(P_HOUR_LIFT, P_HOUR_PIN) + HOUR_LIFT.restTilt);
   const hourLever = new THREE.Mesh(liftLeverGeometry(HOUR_LIFT_ARM, th), mats.leverSteel);
   hourLift.driven.add(hourLever);
   group.add(hourLift.mount);
@@ -1052,7 +1138,7 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     [30, -2, 26]);
 
   // ── 모드 셀렉터 ──────────────────────────────────────────────────────────
-  const modeLever = makePivot(P_MODE_LEVER, S.s8, angleBetween(P_MODE_LEVER, P_MODE_CAM));
+  const modeLever = makePivot(P_MODE_LEVER, SON_Z.mode, angleBetween(P_MODE_LEVER, P_MODE_CAM));
   const modeLeverArm = new THREE.Mesh(leverArmGeometry(MODE_LEVER_ARM, 0.9, th), mats.leverSteel);
   modeLever.driven.add(modeLeverArm);
   group.add(modeLever.mount);
@@ -1061,28 +1147,28 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     [-30, -12, 28]);
 
   const modeCam = new THREE.Mesh(modeCamGeometry(3.0, th), mats.polishedSteel);
-  modeCam.position.set(P_MODE_CAM.x, P_MODE_CAM.y, S.s8);
+  modeCam.position.set(P_MODE_CAM.x, P_MODE_CAM.y, SON_Z.mode);
   group.add(modeCam);
   add('sonnerieModeCam', modeCam, '소네리 모드 표시 캠',
     '셀렉터가 돌리는 3노치 캠이다. 노치 위치가 앞면 다이얼의 GS·PS·침묵 표시를 결정한다.',
     [-26, -6, 28]);
 
   // ── 야간 침묵 캠 ─────────────────────────────────────────────────────────
-  const nightWheel = makeGear(SON_TEETH.nightWheel, SON_MODULE, th, mats.wheel, SON_ARBOR_BORE, 4);
-  nightWheel.position.set(P_NIGHT.x, P_NIGHT.y, S.s2);
+  const nightWheel = makeGear(SON_TEETH.nightWheel, SON_MODULE, th, mats.wheel, sonArborBore('night'), 4);
+  nightWheel.position.set(P_NIGHT.x, P_NIGHT.y, SON_Z.nightWheel);
   group.add(nightWheel);
   add('sonnerieNightWheel', nightWheel, '야간 침묵 24시간 휠',
     '모션 웍스 아워 휠에서 2:1로 내려받아 하루에 한 바퀴 도는 24날 휠이다. 오전/오후 위상은 조립할 때 손으로 맞춘다.',
     [-24, 10, 22]);
 
   const nightCam = new THREE.Mesh(nightCamGeometry(th), mats.polishedSteel);
-  nightCam.position.set(P_NIGHT.x, P_NIGHT.y, S.s1);
+  nightCam.position.set(P_NIGHT.x, P_NIGHT.y, SON_Z.nightCam);
   group.add(nightCam);
   add('sonnerieNightCam', nightCam, '야간 침묵 캠',
     '22시부터 8시까지 10시간 구간만 반지름이 큰 24시간 캠이다. 이 구간에서 감지 레버가 밀려 올라가 자동 타격을 막는다.',
     [-24, 12, 20]);
 
-  const nightLever = makePivot(P_NIGHT_LEVER, S.s1, angleBetween(P_NIGHT_LEVER, P_NIGHT));
+  const nightLever = makePivot(P_NIGHT_LEVER, SON_Z.nightCam, angleBetween(P_NIGHT_LEVER, P_NIGHT));
   const nightLeverArm = new THREE.Mesh(leverArmGeometry(NIGHT_LEVER_ARM, 0.8, th), mats.leverSteel);
   nightLever.driven.add(nightLeverArm);
   group.add(nightLever.mount);
@@ -1091,15 +1177,17 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     [-26, -6, 20]);
 
   const hardware: HardwareSpec[] = [
-    // 회전 아버 7개(타격 트레인 3 + 플라이·거버너 + 야간 캠 계열 2)와 상하 보석.
-    ...arborJewels(
-      {
-        sonnerieBarrelWheel: P_BARREL, sonnerieIntermediateWheel: P_INTERMEDIATE, sonneriePinDrum: P_DRUM,
-        sonnerieFlyIntermediate: P_FLY, sonnerieGovernor: P_GOVERNOR,
-        sonnerieModeCam: P_MODE_CAM, sonnerieNightWheel: P_NIGHT,
-      },
-      SON_ARBOR_Z.bottom, SON_ARBOR_Z.top,
-    ),
+    // 회전 아버 7개(타격 트레인 3 + 플라이·거버너 + 야간 캠·모드 캠)와 상하 보석.
+    ...([
+      ['sonnerieBarrelWheel', P_BARREL, 'barrel'], ['sonnerieIntermediateWheel', P_INTERMEDIATE, 'intermediate'],
+      ['sonneriePinDrum', P_DRUM, 'drum'], ['sonnerieFlyIntermediate', P_FLY, 'fly'],
+      ['sonnerieGovernor', P_GOVERNOR, 'governor'], ['sonnerieModeCam', P_MODE_CAM, 'mode'],
+      ['sonnerieNightWheel', P_NIGHT, 'night'],
+    ] as const).map(([owner, p, axis]): HardwareSpec => ({
+      kind: 'arbor', owner, x: p.x, y: p.y, zBottom: SON_ARBOR_Z[axis][0], zTop: SON_ARBOR_Z[axis][1], r: SON_JEWEL_RADIUS,
+      // 대기어 아버는 배럴 아버의 연장이라 아래 끝에 보석이 없다.
+      bottom: axis === 'barrel' ? false : undefined,
+    })),
     // 리프팅 레버 4개·시 리프팅 레버·쿼터 트립·랙 훅·모드/야간 레버 피벗 고정 나사.
     ...pivotScrews(
       parts,
@@ -1180,20 +1268,23 @@ export function registerSonnerie(
     object: handle.flyIntermediate,
   }));
 
-  // 거버너는 트레인 끝이지만 회전을 눈에 보이게 하려고 구동 상태에서 직접 낸다.
-  graph.add(new GovernorSpinNode({ id: ids.governor, object: handle.governor }));
+  graph.add(new GearNode({
+    id: ids.governor,
+    driverId: ids.flyIntermediate,
+    driverTeeth: t.flyWheel,
+    teeth: t.governorPinion,
+    theta: angleBetween(P_FLY, P_GOVERNOR),
+    object: handle.governor,
+  }));
   graph.add(new GovernorWeightNode({ id: ids.governorWeightA, sign: 1, object: handle.governorWeights[0] }));
   graph.add(new GovernorWeightNode({ id: ids.governorWeightB, sign: -1, object: handle.governorWeights[1] }));
 
   const liftIds = [ids.lift1, ids.lift2, ids.lift3, ids.lift4] as const;
   MELODY_GONGS.forEach((gong, i) => {
     graph.add(new LiftingLeverNode({
-      id: liftIds[i], gong, travel: LIFT_TRAVEL, object: handle.liftLevers[i],
+      id: liftIds[i], gong, travel: -LIFT_TRAVEL, object: handle.liftLevers[i],
     }));
   });
-  graph.add(new LiftingLeverNode({
-    id: ids.hourLift, gong: 0, travel: LIFT_TRAVEL, object: handle.hourLiftLever,
-  }));
   // 시 타격 핀은 공유 개더링 팔레트와 동축이라 팔레트 회전을 그대로 받는다.
   graph.add(new GearNode({
     id: ids.hourStrikePin,
@@ -1203,6 +1294,7 @@ export function registerSonnerie(
     coaxial: true,
     object: handle.hourStrikePin,
   }));
+  graph.add(new HourLiftNode({ id: ids.hourLift, pinId: ids.hourStrikePin, object: handle.hourLiftLever }));
 
   graph.add(new SonnerieLeverNode({
     id: ids.quarterTrip, travel: 0.22, holdSeconds: 0.25, object: handle.quarterTrip,

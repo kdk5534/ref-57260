@@ -85,7 +85,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   centerBridge: {
     name: 'Center wheel bridge',
-    description: 'A bridge that holds the front pivots of the center wheel and the third wheel. It sits between the two barrel drums, just above the great wheels.',
+    description: 'A bridge that holds the front pivot of the third wheel in a jewel and lets the center arbor pass through a hole on its way up to the front striking layer. It sits between the two barrel drums, just above the great wheels.',
   },
   strikingBridge: {
     name: 'Striking bridge',
@@ -101,7 +101,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   alarmBridge: {
     name: 'Alarm bridge',
-    description: 'A bridge whose jewel carries the upper end of the alarm barrel arbor and from which the alarm barrel click hangs. Its two feet, outside the drum, are screwed down.',
+    description: 'A bridge whose jewel carries the upper end of the alarm barrel arbor and from which the alarm barrel click hangs. Three arbors of the alarm hammer train stand on its upper face. Its two feet, outside the drum, are screwed down.',
   },
   dateWheel: {
     name: 'Date wheel',
@@ -863,7 +863,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   // ── src/movement/modules/sonnerie.ts ──────────────────────────────────
   sonnerieBarrelWheel: {
     name: 'Striking barrel great wheel',
-    description: "A 28-tooth great wheel where the striking barrel's arbor rises up into the front striking layer and meshes. It is the starting point of the striking power shared by the sonnerie and repeater.",
+    description: "A 28-tooth great wheel that the striking barrel's arbor carries above the striking bridge. It is the starting point of the striking power shared by the sonnerie and repeater.",
   },
   sonnerieIntermediateWheel: {
     name: 'Striking train intermediate wheel',
@@ -953,7 +953,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   alarmBarrelWheel: {
     name: 'Alarm barrel great wheel',
-    description: "A great wheel where the alarm barrel's arbor rises up into this layer and meshes. It turns only while the alarm is sounding.",
+    description: "A great wheel that the alarm barrel's arbor carries above the alarm bridge. It turns only while the alarm is sounding.",
   },
   alarmReduction1: {
     name: 'Alarm reduction gear 1',

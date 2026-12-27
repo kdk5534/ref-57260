@@ -9,7 +9,10 @@ import {
 } from '../graph';
 import type { PartEntry } from '../assembly';
 import type { StrikeEvent } from '../../core/striking';
-import { arborJewels, arborBore, pivotScrews, type HardwareSpec } from './hardware';
+import {
+  arborJewels, arborBore, pivotScrews, ALARM_BRIDGE_FACE_Z, BARREL_BRIDGE_FACE_Z, type HardwareSpec,
+} from './hardware';
+import { jewelSeatZ } from '../hardware';
 
 const TWO_PI = Math.PI * 2;
 
@@ -276,31 +279,45 @@ function snailCamGeometry(baseR: number, deepR: number, thickness: number, bore:
 }
 
 // ────────────────────────────────────────────────────────────────────────────
-// 5. 배치 — s1/s2 층(z≤10.40) 중 P9에서 새로 쓰는 좌상단(캠·레버 클러스터)과
-//    알람 배럴 실제 위치(25,−8) 인근(해머 트레인·거버너). 둘 다 허브(원점 r8.75)·
-//    투르비용(0,−19, 여유 5) 밖이고, 캘린더 디스크는 이 z에 닿지 않는다(P8a 노트 참고).
+// 5. 배치 — 세팅 디스크·레버는 배럴 브릿지 윗면(12시 쪽), 해머 트레인·거버너는 알람 브릿지 윗면.
+//    트레인은 맞물리는 휠·피니언끼리 한 층을 쓰는 3층 + 거버너 웨이트 층이다(Q8f).
 // ────────────────────────────────────────────────────────────────────────────
 
-export const ALARM_Z = { cam: 10.02, lever: 10.16, train: 10.02, governor: 10.30 } as const;
+export const ALARM_Z = {
+  cam: 9.84, lever: 10.04,
+  /** 대기어 + 1번 피니언, 1번 휠 + 2번 피니언, 2번 휠 + 거버너 피니언, 거버너 웨이트. */
+  train1: -2.6, train2: -2.36, train3: -2.12, governor: -1.88,
+} as const;
 const TH = 0.16;
 
 const P_CAM = new THREE.Vector2(2, 20);
-/** 세팅 디스크 아버의 두 보석 중심 사이 거리(mm). */
+/** 세팅 디스크 아버의 보석 반지름과 두 보석 중심 사이 거리(mm). 아래 보석은 배럴 브릿지 윗면에 박힌다. */
+const SETTING_DISC_JEWEL_RADIUS = 0.54;
 const SETTING_DISC_SPAN = 0.6;
+const SETTING_DISC_JEWEL_Z = jewelSeatZ(BARREL_BRIDGE_FACE_Z, 1, SETTING_DISC_JEWEL_RADIUS);
 export const ALARM_CAM_RADIUS = 3.4;
-const P_RELEASE = polar(P_CAM.x, P_CAM.y, ALARM_CAM_RADIUS + 3.4, -60);
+const P_RELEASE = polar(P_CAM.x, P_CAM.y, ALARM_CAM_RADIUS + 3.4, 0);
 const RELEASE_ARM = 2.6;
 const P_ONOFF = polar(P_CAM.x, P_CAM.y, ALARM_CAM_RADIUS + 3.0, 200);
 const ONOFF_ARM = 2.2;
 
-/** 알람 배럴의 실제 XY(assembly.ts와 같은 값). 아버가 이 층까지 올라온다(P8a/b와 같은 수법). */
+/** 트레인 아버의 보석 반지름(mm). */
+const ALARM_JEWEL_RADIUS = 0.6;
+/** 트레인 아버의 양 끝 z(두 보석 중심). 아래 보석은 알람 브릿지 윗면에 박히고, 배럴 축은 알람 배럴 보석의 샤통(윗면 −2.96) 바로 위에서 시작하는 배럴 아버의 연장이다. */
+const ALARM_ARBOR_Z = {
+  barrel: [-2.92, -2.08], bridge: jewelSeatZ(ALARM_BRIDGE_FACE_Z, 1, ALARM_JEWEL_RADIUS), reduction: -1.85, governor: -1.62,
+} as const;
+
+/** 알람 배럴의 실제 XY(assembly.ts와 같은 값). */
 export const ALARM_BARREL_XY = new THREE.Vector2(25, -8);
+/** 6잎 피니언의 잎 밑동이 상대 이끝에 닿지 않도록 축간거리를 벌리는 여유(mm). */
+const LEAF_PLAY = 0.02;
 const P_INT1 = polar(ALARM_BARREL_XY.x, ALARM_BARREL_XY.y,
-  ((ALARM_TEETH.barrelWheel + ALARM_TEETH.int1Pinion) * ALARM_MODULE) / 2, -150);
+  ((ALARM_TEETH.barrelWheel + ALARM_TEETH.int1Pinion) * ALARM_MODULE) / 2 + LEAF_PLAY, -150);
 const P_INT2 = polar(P_INT1.x, P_INT1.y,
-  ((ALARM_TEETH.int1Wheel + ALARM_TEETH.int2Pinion) * ALARM_MODULE) / 2, -150);
+  ((ALARM_TEETH.int1Wheel + ALARM_TEETH.int2Pinion) * ALARM_MODULE) / 2 + LEAF_PLAY, -150);
 const P_GOV = polar(P_INT2.x, P_INT2.y,
-  ((ALARM_TEETH.int2Wheel + ALARM_TEETH.governorPinion) * ALARM_MODULE) / 2, -150);
+  ((ALARM_TEETH.int2Wheel + ALARM_TEETH.governorPinion) * ALARM_MODULE) / 2 + LEAF_PLAY, -150);
 const GOV_PIVOT_R = 0.9;
 const GOV_ARM = 1.3;
 
@@ -345,13 +362,13 @@ export function buildAlarm(mats: WatchMaterials): AlarmHandle {
     parts.push({ id, object, nameKo, description, explodeOffset: new THREE.Vector3(...ex), groupId: 'H' });
   };
 
-  // 알람 층 아버에 끼우는 휠·피니언의 보어(아래 arborJewels와 같은 축 길이).
-  const bore = arborBore({ span: ALARM_Z.lever - ALARM_Z.cam + 2 * TH });
+  // 트레인 아버에 끼우는 휠·피니언의 보어.
+  const bore = arborBore({ r: ALARM_JEWEL_RADIUS });
 
   // ── 세팅 디스크(12h 스네일) ────────────────────────────────────────────
-  // 이 축은 같은 자리의 크라운 위치 캠 아버(powerReserve.ts, z 9.86~10.46)와 하나로 합쳐져 조금 더 굵다.
   const settingDisc = new THREE.Mesh(
-    snailCamGeometry(ALARM_CAM_RADIUS, ALARM_CAM_RADIUS * 0.55, TH, arborBore({ span: SETTING_DISC_SPAN })), mats.polishedSteel,
+    snailCamGeometry(ALARM_CAM_RADIUS, ALARM_CAM_RADIUS * 0.55, TH, arborBore({ r: SETTING_DISC_JEWEL_RADIUS })),
+    mats.polishedSteel,
   );
   settingDisc.position.set(P_CAM.x, P_CAM.y, ALARM_Z.cam);
   group.add(settingDisc);
@@ -379,17 +396,17 @@ export function buildAlarm(mats: WatchMaterials): AlarmHandle {
 
   // ── 해머 트레인(대기어→감속 기어 2개→거버너) ────────────────────────────
   const barrelWheel = makeGear(ALARM_TEETH.barrelWheel, TH, mats.wheel, bore);
-  barrelWheel.position.set(ALARM_BARREL_XY.x, ALARM_BARREL_XY.y, ALARM_Z.train);
+  barrelWheel.position.set(ALARM_BARREL_XY.x, ALARM_BARREL_XY.y, ALARM_Z.train1);
   group.add(barrelWheel);
   add('alarmBarrelWheel', barrelWheel, '알람 배럴 대기어',
-    '알람 배럴 아버가 이 층까지 올라와 물고 있는 대기어다. 알람이 울리는 동안에만 돈다.', [18, -4, 10]);
+    '알람 배럴 아버가 알람 브릿지 위로 올라와 물고 있는 대기어다. 알람이 울리는 동안에만 돈다.', [18, -4, 10]);
 
   const int1 = new THREE.Group();
   const int1Pinion = makeGear(ALARM_TEETH.int1Pinion, TH, mats.pinion, bore);
   const int1Wheel = makeGear(ALARM_TEETH.int1Wheel, TH, mats.wheel, bore);
-  int1Wheel.position.z = TH;
+  int1Wheel.position.z = ALARM_Z.train2 - ALARM_Z.train1;
   int1.add(int1Pinion, int1Wheel);
-  int1.position.set(P_INT1.x, P_INT1.y, ALARM_Z.train);
+  int1.position.set(P_INT1.x, P_INT1.y, ALARM_Z.train1);
   group.add(int1);
   add('alarmReduction1', int1, '알람 감속 기어 1',
     '대기어에 물리는 피니언과 다음 단으로 넘기는 휠이 한 아버에 실린 첫 번째 감속 마디다.', [16, -2, 10]);
@@ -397,9 +414,9 @@ export function buildAlarm(mats: WatchMaterials): AlarmHandle {
   const int2 = new THREE.Group();
   const int2Pinion = makeGear(ALARM_TEETH.int2Pinion, TH, mats.pinion, bore);
   const int2Wheel = makeGear(ALARM_TEETH.int2Wheel, TH, mats.wheel, bore);
-  int2Wheel.position.z = TH;
+  int2Wheel.position.z = ALARM_Z.train3 - ALARM_Z.train2;
   int2.add(int2Pinion, int2Wheel);
-  int2.position.set(P_INT2.x, P_INT2.y, ALARM_Z.train);
+  int2.position.set(P_INT2.x, P_INT2.y, ALARM_Z.train2);
   group.add(int2);
   add('alarmReduction2', int2, '알람 감속 기어 2',
     '거버너 직전 두 번째 감속 마디다. 두 감속 기어를 합쳐 거버너를 소네리보다 훨씬 작은 트레인으로 증속한다.',
@@ -408,6 +425,7 @@ export function buildAlarm(mats: WatchMaterials): AlarmHandle {
   // ── 소형 원심 거버너 ────────────────────────────────────────────────────
   const governor = new THREE.Group();
   const governorPinion = makeGear(ALARM_TEETH.governorPinion, TH, mats.pinion, bore);
+  governorPinion.position.z = ALARM_Z.train3 - ALARM_Z.governor;
   governor.add(governorPinion);
   const governorWeights: [THREE.Group, THREE.Group] = [new THREE.Group(), new THREE.Group()];
   governorWeights.forEach((pivot, i) => {
@@ -429,13 +447,15 @@ export function buildAlarm(mats: WatchMaterials): AlarmHandle {
   const hardware: HardwareSpec[] = [
     // 회전 아버 5개(세팅 디스크·배럴 휠·중간 기어 2·거버너)와 상하 보석.
     ...arborJewels(
-      { alarmReduction1: P_INT1, alarmReduction2: P_INT2, alarmGovernor: P_GOV },
-      ALARM_Z.lever + TH, ALARM_Z.cam - TH,
-    ),
-    // 세팅 디스크 아버는 디스크 보어(축 길이 0.6 기준)에 맞춘 길이다.
-    ...arborJewels({ alarmSettingDisc: P_CAM }, ALARM_Z.cam - TH + SETTING_DISC_SPAN, ALARM_Z.cam - TH),
-    // 배럴 휠 축은 밑 보석을 0.04 더 내려, 보석 윗면의 돔이 휠 밑면(z 9.94)에 닿지 않게 한다.
-    ...arborJewels({ alarmBarrelWheel: ALARM_BARREL_XY }, ALARM_Z.lever + TH, ALARM_Z.cam - TH - 0.04),
+      { alarmReduction1: P_INT1, alarmReduction2: P_INT2 }, ALARM_ARBOR_Z.bridge, ALARM_ARBOR_Z.reduction, { r: ALARM_JEWEL_RADIUS },
+    ).concat(arborJewels(
+      { alarmGovernor: P_GOV }, ALARM_ARBOR_Z.bridge, ALARM_ARBOR_Z.governor, { r: ALARM_JEWEL_RADIUS },
+    )).map((s) => ({ ...s, bottom: { mount: 'alarmBridge' } })),
+    ...arborJewels({ alarmBarrelWheel: ALARM_BARREL_XY }, ...ALARM_ARBOR_Z.barrel, { r: ALARM_JEWEL_RADIUS })
+      .map((s) => ({ ...s, bottom: false as const })),
+    ...arborJewels(
+      { alarmSettingDisc: P_CAM }, SETTING_DISC_JEWEL_Z, SETTING_DISC_JEWEL_Z + SETTING_DISC_SPAN, { r: SETTING_DISC_JEWEL_RADIUS },
+    ).map((s) => ({ ...s, bottom: { mount: 'barrelBridge' } })),
     // 릴리즈·온오프 레버 피벗 고정 나사.
     ...pivotScrews(parts, ['alarmReleaseLever', 'alarmOnOffLever'], TH / 2),
   ];

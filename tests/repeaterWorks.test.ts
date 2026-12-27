@@ -10,10 +10,12 @@ import {
   initialRepeaterDrive, rackRemainingSteps, gatheredSteps, repeaterArmed,
   RepeaterMechanismDriver, RACK_ARM, RACK_TOOTH, RACK_TEETH, RACK_SECTOR_RADIUS,
   HOUR_SNAIL, QUARTER_SNAIL, MINUTE_SNAIL, REP_POS, REP_SLICE, REP_THICKNESS,
-  REP_TEETH, REP_MODULE, HOUR_INDEX_REACH, HOUR_STAR_TIP,
+  REP_TEETH, REP_MODULE, REP_DRIVE_MODULE, HOUR_INDEX_REACH, HOUR_STAR_TIP, RACK_REST_RADIUS, GATHER_SECONDS, RepeaterRackNode,
   hourSnailRadius, quarterSnailRadius, minuteSnailRadius,
   type RepeaterReading,
 } from '../src/movement/modules/repeater';
+import { BARREL_BRIDGE_FACE_Z } from '../src/movement/modules/hardware';
+import { CASE_DIMENSIONS } from '../src/geometry/caseParts';
 import { StrikingEngine, type StrikeEvent } from '../src/core/striking';
 
 const mats = createMaterials();
@@ -237,9 +239,9 @@ describe('올-오어-나씽 피스', () => {
 describe('배치·조립', () => {
   const Z = Object.values(REP_SLICE);
 
-  it('리피터 층은 배럴 브릿지 윗면 9.8과 날짜 링 아랫면 11.9 사이에 든다', () => {
+  it('리피터 층은 배럴 브릿지 윗면과 날짜 링 아랫면 11.9 사이에 든다', () => {
     for (const z of Z) {
-      expect(z - REP_THICKNESS / 2).toBeGreaterThan(9.8);
+      expect(z - REP_THICKNESS / 2).toBeGreaterThan(BARREL_BRIDGE_FACE_Z);
       expect(z + REP_THICKNESS / 2).toBeLessThan(11.9);
     }
     expect(Z).toHaveLength(8);
@@ -248,17 +250,24 @@ describe('배치·조립', () => {
   it('축간거리가 잇수 합 × 모듈 / 2와 정확히 일치한다', () => {
     const d = (a: THREE.Vector2, b: THREE.Vector2): number => a.distanceTo(b);
     expect(d(REP_POS.drive, REP_POS.quarterArbor)).toBeCloseTo(
-      ((REP_TEETH.drive + REP_TEETH.quarterArbor) * REP_MODULE) / 2, 12,
+      ((REP_TEETH.drive + REP_TEETH.quarterArbor) * REP_DRIVE_MODULE) / 2, 12,
     );
     expect(d(REP_POS.quarterArbor, REP_POS.hourIndex)).toBeCloseTo(
       ((REP_TEETH.hourIndexPinion + REP_TEETH.hourIndexWheel) * REP_MODULE) / 2, 12,
     );
     // 이송 핑거 도달 + 스타 이끝 = 축간거리.
     expect(d(REP_POS.hourIndex, REP_POS.hourSnail)).toBeCloseTo(HOUR_INDEX_REACH + HOUR_STAR_TIP, 12);
-    // 랙 피벗은 스네일 기준 반지름 + 팔 길이만큼 떨어진다.
-    expect(d(REP_POS.hourSnail, REP_POS.hourRack)).toBeCloseTo(HOUR_SNAIL.baseRadius + RACK_ARM, 12);
-    expect(d(REP_POS.quarterArbor, REP_POS.quarterRack)).toBeCloseTo(QUARTER_SNAIL.baseRadius + RACK_ARM, 12);
-    expect(d(REP_POS.quarterArbor, REP_POS.minuteRack)).toBeCloseTo(MINUTE_SNAIL.baseRadius + RACK_ARM, 12);
+    // 쉬는 랙의 부리 끝은 짚는 방향에서 기준 계단 바로 바깥(RACK_REST_RADIUS)에 선다.
+    for (const [rack, snail, rest] of [
+      [repeater.hourRack, REP_POS.hourSnail, RACK_REST_RADIUS.hour],
+      [repeater.quarterRack, REP_POS.quarterArbor, RACK_REST_RADIUS.quarter],
+      [repeater.minuteRack, REP_POS.quarterArbor, RACK_REST_RADIUS.minute],
+    ] as const) {
+      rack.rotation.z = 0;
+      rack.updateWorldMatrix(true, false);
+      const beak = rack.localToWorld(new THREE.Vector3(RACK_ARM, 0, 0));
+      expect(Math.hypot(beak.x - snail.x, beak.y - snail.y)).toBeCloseTo(rest, 9);
+    }
     // 팔레트는 랙 부채꼴 바깥 1.6mm에 선다.
     expect(d(REP_POS.hourRack, REP_POS.hourPallet)).toBeCloseTo(RACK_SECTOR_RADIUS.hour + 1.6, 12);
     expect(d(REP_POS.quarterRack, REP_POS.quarterPallet)).toBeCloseTo(RACK_SECTOR_RADIUS.quarter + 1.6, 12);
@@ -284,64 +293,64 @@ describe('배치·조립', () => {
     return out;
   }
 
-  /**
-   * 랙이 낙하 범위 전체를 쓸고 지나가는 자취 샘플.
-   * 랙은 원판이 아니라 "허브 + 스네일을 짚는 팔 + 톱니 부채꼴"이라 원판으로 재면 지나치게 보수적이다.
-   */
-  function rackPoints(
-    pivot: THREE.Vector2, snail: THREE.Vector2, pallet: THREE.Vector2,
-    sectorRadius: number, teeth: number, tooth: number,
-  ): THREE.Vector2[] {
-    const out = discPoints(pivot, 1.4);
-    const armDir = Math.atan2(snail.y - pivot.y, snail.x - pivot.x);
-    const sectorDir = Math.atan2(pallet.y - pivot.y, pallet.x - pivot.x);
-    const travel = teeth * tooth;
-    const half = (teeth * tooth) / 2;
-    for (let i = 0; i <= 24; i += 1) {
-      const sweep = -travel + (2 * travel * i) / 24;
-      // 스네일을 짚는 팔.
-      for (let k = 0; k <= 8; k += 1) {
-        const len = ((RACK_ARM + 1.6) * k) / 8;
-        const a = armDir + sweep;
-        out.push(new THREE.Vector2(pivot.x + len * Math.cos(a), pivot.y + len * Math.sin(a)));
-      }
-      // 톱니 부채꼴 안팎 테두리.
-      for (let k = 0; k <= 12; k += 1) {
-        const a = sectorDir + sweep - half + (2 * half * k) / 12;
-        for (const r of [sectorRadius - 1.5, sectorRadius + 0.4]) {
-          out.push(new THREE.Vector2(pivot.x + r * Math.cos(a), pivot.y + r * Math.sin(a)));
-        }
+  /** 랙 지오메트리가 쉬는 자세에서 끝까지 떨어질 때까지 쓸고 지나가는 점. */
+  function rackPoints(rack: THREE.Group, travel: number): THREE.Vector2[] {
+    const out: THREE.Vector2[] = [];
+    const pos = (rack.children[0] as THREE.Mesh).geometry.getAttribute('position');
+    for (let i = 0; i <= 8; i += 1) {
+      rack.rotation.z = (travel * i) / 8;
+      rack.updateWorldMatrix(true, false);
+      for (let k = 0; k < pos.count; k += 1) {
+        const p = rack.localToWorld(new THREE.Vector3().fromBufferAttribute(pos, k));
+        out.push(new THREE.Vector2(p.x, p.y));
       }
     }
+    rack.rotation.z = 0;
     return out;
   }
 
-  it('회전 부품이 무브먼트 반지름 안, 투르비용·캘린더 디스크 밖에 있다', () => {
+  it('회전 부품이 케이스 안쪽 벽 안, 캘린더 표시 디스크 밖에 있다', () => {
+    // 투르비용 위도 지나지만 투르비용 브릿지 나사 머리(9.06)보다 위 층이라 평면에서 피할 필요가 없다.
+    expect(REP_SLICE.s1 - REP_THICKNESS / 2).toBeGreaterThan(9.06);
+    // 캘린더 디스크 밑면(10.30)보다 낮은 s1~s3는 디스크 검사에서 뺀다.
     const parts: Array<[string, THREE.Vector2[], boolean]> = [
-      // 구동 휠만 캘린더 디스크 아랫면(10.4)보다 낮은 슬라이스 s1이라 디스크 검사에서 뺀다.
-      ['driveWheel', discPoints(REP_POS.drive, (REP_TEETH.drive * REP_MODULE) / 2 + 0.3), false],
+      ['driveWheel', discPoints(REP_POS.drive, (REP_TEETH.drive * REP_DRIVE_MODULE) / 2 + 0.35), false],
       ['quarterArbor', discPoints(REP_POS.quarterArbor, MINUTE_SNAIL.baseRadius), true],
-      ['hourIndex', discPoints(REP_POS.hourIndex, (REP_TEETH.hourIndexWheel * REP_MODULE) / 2 + 0.3), true],
+      ['hourIndex', discPoints(REP_POS.hourIndex, HOUR_INDEX_REACH), false],
       ['hourSnail', discPoints(REP_POS.hourSnail, HOUR_SNAIL.baseRadius), true],
-      ['hourPallet', discPoints(REP_POS.hourPallet, 2.0), true],
-      ['quarterPallet', discPoints(REP_POS.quarterPallet, 2.0), true],
-      ['minutePallet', discPoints(REP_POS.minutePallet, 2.0), true],
-      ['hourRack', rackPoints(REP_POS.hourRack, REP_POS.hourSnail, REP_POS.hourPallet,
-        RACK_SECTOR_RADIUS.hour, RACK_TEETH.hour, RACK_TOOTH.hour), true],
-      ['quarterRack', rackPoints(REP_POS.quarterRack, REP_POS.quarterArbor, REP_POS.quarterPallet,
-        RACK_SECTOR_RADIUS.quarter, RACK_TEETH.quarter, RACK_TOOTH.quarter), true],
-      ['minuteRack', rackPoints(REP_POS.minuteRack, REP_POS.quarterArbor, REP_POS.minutePallet,
-        RACK_SECTOR_RADIUS.minute, RACK_TEETH.minute, RACK_TOOTH.minute), true],
+      ['hourPallet', discPoints(REP_POS.hourPallet, 1.4), true],
+      ['quarterPallet', discPoints(REP_POS.quarterPallet, 1.4), true],
+      ['minutePallet', discPoints(REP_POS.minutePallet, 1.4), true],
+      ['hourRack', rackPoints(repeater.hourRack, RACK_TEETH.hour * RACK_TOOTH.hour), true],
+      ['quarterRack', rackPoints(repeater.quarterRack, RACK_TEETH.quarter * RACK_TOOTH.quarter), true],
+      ['minuteRack', rackPoints(repeater.minuteRack, RACK_TEETH.minute * RACK_TOOTH.minute), true],
     ];
     for (const [name, points, checkDiscs] of parts) {
       for (const p of points) {
-        expect(p.length(), `${name} 무브먼트 반지름`).toBeLessThan(34);
-        expect(p.distanceTo(tourbillon), `${name} 투르비용`).toBeGreaterThan(5);
+        expect(p.length(), `${name} 케이스 안쪽 벽`).toBeLessThan(CASE_DIMENSIONS.boreRadius - 1);
         if (!checkDiscs) continue;
         for (const [cc, rr] of calendarDiscs) {
           expect(p.distanceTo(cc), `${name} 캘린더 디스크`).toBeGreaterThan(rr);
         }
       }
+    }
+  });
+
+  it('팔레트가 한 바퀴 도는 동안 랙은 핑거가 톱니에 닿은 구간에서만 한 톱니를 되돌아간다', () => {
+    const reading = repeaterReadingAt(5, 44);
+    const s = repeaterSchedule(reading);
+    const at = s.minuteGathers[3];
+    const rackAt = (t: number): number => new RepeaterRackNode({ id: 'r', section: 'minute' }).evaluate({
+      epochMs: 0, out: new Map(), state: { repeater: { active: true, elapsed: t, schedule: s, slide: 1, armed: true } },
+    }) / RACK_TOOTH.minute;
+    expect(rackAt(at)).toBeCloseTo(reading.minute - 3, 9);
+    expect(rackAt(at + GATHER_SECONDS * 0.4)).toBeCloseTo(reading.minute - 3, 9);
+    expect(rackAt(at + GATHER_SECONDS * 0.6)).toBeCloseTo(reading.minute - 4, 9);
+    let prev = rackAt(at);
+    for (let i = 1; i <= 40; i += 1) {
+      const v = rackAt(at + (GATHER_SECONDS * i) / 40);
+      expect(v).toBeLessThanOrEqual(prev + 1e-9);
+      prev = v;
     }
   });
 

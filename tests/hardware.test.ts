@@ -638,7 +638,9 @@ describe('무브먼트의 하드웨어 배치', () => {
     // Q8c·Q8d: 천문 축 11개를 뒤 플레이트(위 끝 10)·천문 브릿지(아래 끝 11)·앞 플레이트(문 전달 아버 위 끝 1)에 걸고,
     // 크로노 축 8개(센터·클러치·구동·시 스타·분 스타·주 랙·스플릿 랙·전달 휠 D)의 아래 끝을 뒤 플레이트 자리에 앉혀 24 → 54다.
     // Q8e: 세팅 휠 2의 아래 끝을 앞 플레이트 자리에 앉혀 55다.
-    expect(seated.length).toBe(55);
+    // Q8f: 센터 아버가 센터 휠 브릿지를 지나 올라가며 그 자리 보석이 빠지고(−1), 알람 트레인 3축의 아래 끝을 알람 브릿지에(+3),
+    // 파워리저브 차동 3축과 알람 세팅 디스크의 아래 끝을 배럴 브릿지에(+4) 앉혀 61이다.
+    expect(seated.length).toBe(61);
     for (const item of seated) {
       const c = instancePosition(item);
       const r = item.diameter / 2;
@@ -818,10 +820,8 @@ describe('무브먼트의 하드웨어 배치', () => {
     expect(mountOf('moonDisc', (z) => z < 10.5)).toEqual(['jewel:barrelBridge']);
     // 컬럼 휠: 브릿지 쪽 보석 1 + 밑에서 받치는 숄더 나사 1(owner·mount 모두 컬럼 휠).
     expect(mountOf('columnWheel0', () => true)).toEqual(['jewel:chronoBridge', 'screw:columnWheel0']);
-    // Q8b: 센터 휠 위 끝은 센터 휠 브릿지가 받친다(전에는 받쳐 줄 면이 없어 owner를 따랐다).
-    expect(mountOf('centerWheel', (z) => z > 0)).toEqual([
-      'chaton:centerBridge', 'jewel:centerBridge', 'screw:centerBridge', 'screw:centerBridge', 'screw:centerBridge',
-    ]);
+    // Q8f: 센터 아버는 센터 휠 브릿지와 배럴 브릿지의 구멍을 지나 리피터 구동 휠까지 올라간다. 위 끝을 받칠 브릿지는 Q8h에서 더한다.
+    expect(mountOf('centerWheel', (z) => z > 0)).toEqual(['chaton:centerWheel', 'jewel:centerWheel']);
   });
 
   it('분해 뷰에서 인스턴스가 박힌 부품을 따라 움직이고 0으로 돌아오면 제자리로 온다', () => {
