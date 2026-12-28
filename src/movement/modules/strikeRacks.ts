@@ -1,4 +1,4 @@
-// 타격 수를 스네일에서 읽는 랙 셋과 그것을 거두는 팔레트·막음 별의 자리, 윤곽, 맞닿는 각(순수 함수)
+// 타격 수를 스네일에서 읽는 랙 셋과 그 래칫, 그것을 거두는 팔레트·막음 별의 자리, 윤곽, 맞닿는 각(순수 함수)
 import * as THREE from 'three';
 import { capsuleLoop, discLoop, pathLoops, unionShape } from '../../geometry/outlineUnion';
 import { detailSteps } from '../../geometry/flatPart';
@@ -312,6 +312,60 @@ export function rackOutline(rack: RackLayout, fallen: number): Loop[] {
 /** 랙 판의 Shape. 원점이 피벗, +X가 쉬는 팔이고, 스네일이 놓인 쪽은 랙마다 다르다(side). */
 export function rackShape(rack: RackLayout): THREE.Shape {
   return unionShape(rackLoops(rack).map((loop) => (rack.side > 0 ? loop : loop.map(([x, y]): Pt => [x, -y]).reverse())));
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// 6. 래칫 — 랙의 허브에서 슬리브로 올라간 톱니 부채꼴. 훅이 걸려, 거둔 만큼 올라온 랙을 붙잡는다
+// ────────────────────────────────────────────────────────────────────────────
+
+/**
+ * 래칫마다의 이끝 반지름, 쉬는 랙에서 훅이 걸리는 톱니의 방위(rad), 이의 깊이, 이를 훅 쪽으로 기울인 깊이(mm), 살이 붙는 자리(0~1).
+ * 훅 셋이 한 축에 겹쳐 서면서 다른 부품을 모두 비켜 가는 배치를 탐색해 얻은 값이다(context-notes Q9f).
+ */
+export const RATCHETS: Readonly<Record<StrikeSection, { radius: number; azimuth: number; depth: number; undercut: number; web: number }>> = {
+  hour: { radius: 7.25, azimuth: 0.0578, depth: 0.17, undercut: 0, web: 0.5 },
+  quarter: { radius: 6.0, azimuth: -1.9265, depth: 0.15, undercut: 0, web: 0.5 },
+  minute: { radius: 6.0, azimuth: -1.1266, depth: 0.1, undercut: 0.04, web: 0.5 },
+};
+/** 래칫 테의 폭과, 첫 톱니 너머로 훅의 코가 앉는 바닥의 길이(mm). */
+const RATCHET_RIM = 0.6;
+const RATCHET_LAND = 0.7;
+
+/** 톱니 면은 떨어지는 쪽을 본다. 랙이 톱니 하나만큼 떨어질 때마다 다음 면이 훅 앞에 온다. */
+function ratchetSector(rack: RackLayout): Pt[] {
+  const { radius: r, azimuth, depth, undercut } = RATCHETS[rack.section];
+  const { tooth, side } = rack;
+  const root = r - depth;
+  const last = RACK_TEETH[rack.section] + 1;
+  /** 떨어지는 쪽으로 a만큼 간 방위. */
+  const at = (radius: number, a: number): Pt => polar(radius, azimuth - side * a);
+  const land = RATCHET_LAND / root;
+  const out: Pt[] = [at(root, land), at(root, land / 2)];
+  for (let j = 0; j < last; j += 1) out.push(at(root, -j * tooth - undercut / root), at(r, -j * tooth));
+  out.push(at(root, -last * tooth));
+  const arc = Math.max(2, Math.ceil((last * tooth + land) / 0.06));
+  for (let i = 0; i <= arc; i += 1) out.push(at(root - RATCHET_RIM, -last * tooth + ((last * tooth + land) * i) / arc));
+  return side < 0 ? out.reverse() : out;
+}
+
+/** 래칫을 이루는 조각들(쉬는 자세의 월드 방향, 피벗이 원점). rim은 톱니 테만이다. */
+export function ratchetLoops(rack: RackLayout): { rim: Loop; all: Loop[] } {
+  const { radius, azimuth, depth, web } = RATCHETS[rack.section];
+  const rim = ratchetSector(rack);
+  const at = azimuth + rack.side * RACK_TEETH[rack.section] * rack.tooth * web;
+  return { rim, all: [discLoop([0, 0], RACK_HUB), capsuleLoop([0, 0], polar(radius - depth - RATCHET_RIM / 2, at), RACK_WEB), rim] };
+}
+
+/** 랙이 fallen톱니만큼 떨어졌을 때 점 p(월드)가 래칫의 살 밖에 있는지. */
+export function clearsRatchet(rack: RackLayout, fallen: number, p: Pt): boolean {
+  const { radius, azimuth, depth, undercut } = RATCHETS[rack.section];
+  const r = distance(rack.pivot, p);
+  if (r >= radius) return true;
+  const a = direction(rack.pivot, p) - azimuth;
+  // 이는 이뿌리로 갈수록 훅의 반대쪽으로 비스듬하다.
+  const lean = (undercut * (radius - r)) / (depth * radius);
+  const u = (lean - rack.side * Math.atan2(Math.sin(a), Math.cos(a))) / rack.tooth - fallen;
+  return r >= radius - depth + (u > 0 ? 0 : depth * (1 + u - Math.ceil(u)));
 }
 
 /** 팔레트의 윤곽(반시계, 원점이 축). 쉬는 자세에서 갈래 하나가 랙의 턱에 얹혀 있다. */

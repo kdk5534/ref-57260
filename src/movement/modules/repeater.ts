@@ -3,8 +3,11 @@ import * as THREE from 'three';
 import { WatchMaterials } from '../../scene/materials';
 import { createGearGeometry } from '../../geometry/involuteGear';
 import {
-  createFlatPartGeometry, starWheelGeometry, fingerGeometry, jumperGeometry, bladeGeometry, BLADE_WIDTH, PIVOT_HOLE_RADIUS,
+  createFlatPartGeometry, slabGeometry, starWheelGeometry, fingerGeometry, jumperGeometry, bladeGeometry, BLADE_WIDTH,
 } from '../../geometry/flatPart';
+import { mergeSolids } from '../../geometry/cageParts';
+import { tube } from '../../geometry/handWheel';
+import { loopShape, unionShape } from '../../geometry/outlineUnion';
 import {
   MechanismGraph, GearNode, JumperNode, LeverSpringNode, SnailRackNode, meshedAngle, smoothStep,
   requireInput, type EvalContext, type MechanismNode,
@@ -14,12 +17,12 @@ import {
   MOTION_WORKS_IDS, MOTION_WORKS_TEETH, HOUR_WHEEL_PHASE,
 } from './motionWorks';
 import {
-  arborBore, overhungArbors, springPins, studScrews, BRIDGE_FACES, CENTER_ARBOR_RADIUS, type HardwareSpec,
+  arborBore, overhungArbors, springPins, studAxles, studScrews, BRIDGE_FACES, CENTER_ARBOR_RADIUS, SLEEVE_GAP, type HardwareSpec,
 } from './hardware';
 import type { Loop, Pt } from './planarContact';
-import { STRIKE_IDS, type StrikeCounts, type StrikeDrive, type StrikeSection } from './strikePlan';
+import { HOOK_OPEN, SECTIONS, STRIKE_IDS, type StrikeCounts, type StrikeDrive, type StrikeSection } from './strikePlan';
 import {
-  guardStarOutline, palletContact, palletOutline, rackContact, rackLayout, rackShape, rackSpring, snailEdgeShift,
+  guardStarOutline, palletContact, palletOutline, rackContact, rackLayout, rackShape, rackSpring, ratchetLoops, snailEdgeShift,
   HOUR_SNAIL, MINUTE_SNAIL, QUARTER_SNAIL, RACK_BEAK_TIP, type RackLayout,
 } from './strikeRacks';
 
@@ -49,8 +52,8 @@ export function repeaterReadingAt(hour24: number, minute: number): RepeaterReadi
 /** 세 랙이 떨어진 톱니 수만큼 시 → 쿼터 → 분 축이 도는 운행. 드럼은 잠긴 채다. */
 export const repeaterRun = (r: RepeaterReading): StrikeCounts => ({ drum: 0, hour: r.hour, quarter: r.quarter, minute: r.minute });
 
-/** 랙이 스네일로 낙하하는 시간(초). */
-export const FALL_SECONDS = 0.2;
+/** 훅이 열린 랙이 스네일로 낙하하는 시간(초). */
+export const FALL_SECONDS = 0.08;
 
 /** 올-오어-나씽 피스가 통과시키는 최소 슬라이드 조작량. */
 export const ALL_OR_NOTHING_MIN = 0.9;
@@ -60,14 +63,17 @@ export function repeaterArmed(slidePush: number): boolean {
   return slidePush >= ALL_OR_NOTHING_MIN;
 }
 
-/** 슬라이드 조작량 곡선. 눌렀다가 타격이 진행되는 동안 서서히 돌아온다. */
-export function slideAt(t: number, durationSeconds: number): number {
-  if (t < 0) return 0;
-  const push = 0.15;
-  if (t < push) return t / push;
-  const back = Math.max(durationSeconds - push, 0.001);
-  return clamp01(1 - (t - push) / back);
+/** 손가락이 슬라이드를 끝까지 미는 시간, 누르고 있는 시간, 스프링에 밀려 돌아오는 시간(초). */
+const SLIDE_SECONDS = { push: 0.15, hold: 0.1, back: 0.3 } as const;
+/** 슬라이드 조작량(0~1)의 시간 곡선. */
+export function slideAt(t: number): number {
+  const { push, hold, back } = SLIDE_SECONDS;
+  return clamp01(Math.min(t / push, 1 - (t - push - hold) / back));
 }
+/** 갈고리가 놓은 트리거가 튀어 훅을 다 들 때까지(초). */
+export const TRIGGER_SNAP = 0.02;
+/** 슬라이드를 누르기 시작한 때부터 훅 셋이 모두 열릴 때까지(초). */
+export const REPEATER_DROP = SLIDE_SECONDS.push * ALL_OR_NOTHING_MIN + TRIGGER_SNAP;
 
 const driveOf = (ctx: EvalContext): StrikeDrive => ctx.state.strike as StrikeDrive;
 
@@ -140,6 +146,11 @@ export class LobedSnailRackNode implements MechanismNode {
   }
 }
 
+/** 훅이 열린 뒤 흐른 시간(초). 소네리는 드럼이 서기 직전에 드럼의 캠이, 리피터는 트리거가 연다. */
+const sinceDrop = ({ quarter, sinceTrigger, struck, fallen }: StrikeDrive): number => (
+  quarter === null ? sinceTrigger - REPEATER_DROP : struck - fallen.drum + HOOK_OPEN.from
+);
+
 /**
  * 랙 레버 각도(떨어진 쪽 +).
  * 떨어진 톱니 수는 트리거 순간 스네일에서 읽어 굳힌 값(실물에서 랙이 스네일에 떨어져 값을 "기억"하는 것)이고,
@@ -158,35 +169,12 @@ export class RackNode implements MechanismNode {
   }
 
   evaluate(ctx: EvalContext): number {
-    const { fallen, gathered, sinceTrigger } = driveOf(ctx);
+    const drive = driveOf(ctx);
+    const { fallen, gathered } = drive;
     const steps = gathered[this.section];
     const whole = Math.floor(steps);
     const left = fallen[this.section] - whole - this.gathered(steps - whole);
-    return this.tooth * Math.max(0, left) * smoothStep(clamp01(sinceTrigger / FALL_SECONDS));
-  }
-}
-
-/** 슬라이드/트리거 레버/올-오어-나씽 피스처럼 슬라이드 조작량만 따르는 레버. */
-export class RepeaterSlideLeverNode implements MechanismNode {
-  readonly id: string;
-  readonly inputs: readonly string[] = [];
-  readonly object?: THREE.Object3D;
-  private readonly travel: number;
-  private readonly allOrNothing: boolean;
-
-  constructor(o: { id: string; travel: number; allOrNothing?: boolean; object?: THREE.Object3D }) {
-    this.id = o.id;
-    this.travel = o.travel;
-    this.allOrNothing = o.allOrNothing ?? false;
-    this.object = o.object;
-  }
-
-  evaluate(ctx: EvalContext): number {
-    const { quarter, sinceTrigger, duration } = driveOf(ctx);
-    const slide = quarter === null ? slideAt(sinceTrigger, duration) : 0;
-    // 올-오어-나씽 피스는 슬라이드가 임계에 닿아야 완전히 물러난다(그 전에는 트레인을 막는다).
-    const u = this.allOrNothing ? clamp01(slide / ALL_OR_NOTHING_MIN) : slide;
-    return this.travel * smoothStep(u);
+    return this.tooth * Math.max(0, left) * smoothStep(clamp01(sinceDrop(drive) / FALL_SECONDS));
   }
 }
 
@@ -203,6 +191,8 @@ export const REP_SLICE = {
   s5: 10.61, s6: 10.83, s7: 11.05, s8: 11.27,
 } as const;
 export const REP_THICKNESS = 0.18;
+/** 랙 훅과 래칫의 층. 쿼터·분 훅은 한 몸이고, 시 랙은 소네리 훅과 쁘띠 훅이 함께 붙잡는다. */
+export const HOOK_Z = { quarter: REP_SLICE.s7, minute: REP_SLICE.s8, hour: 11.49, petite: 11.71 } as const;
 /** 리피터 층 회전 아버의 보석 반지름(mm). */
 export const REP_JEWEL_RADIUS = 0.8;
 /** 쿼터 아버의 위 끝 z. 쿼터 릴리즈 캠(strikeLocks.ts, 두께 중심 12.72)의 윗면 바로 위다. 아래 끝은 리피터 플레이트 안에서 두 군데로 잡힌다. */
@@ -265,9 +255,6 @@ export const REP_POS = {
   hourPallet: vec(RACKS.hour.pallet),
   quarterPallet: vec(RACKS.quarter.pallet),
   minutePallet: vec(RACKS.minute.pallet),
-  slide: new THREE.Vector2(28.5, -13.5),
-  allOrNothing: new THREE.Vector2(19.6, -17.7),
-  trigger: new THREE.Vector2(22.0, -21.5),
 } as const;
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -417,9 +404,6 @@ export const REP_IDS = {
   quarterPallet: 'repQuarterPallet',
   minutePallet: 'repMinutePallet',
   surprise: 'repSurprisePiece',
-  slide: 'repSlide',
-  trigger: 'repTriggerLever',
-  allOrNothing: 'repAllOrNothing',
 } as const;
 
 export interface RepeaterHandle {
@@ -444,10 +428,7 @@ export interface RepeaterHandle {
   hourPallet: THREE.Group;
   quarterPallet: THREE.Group;
   minutePallet: THREE.Group;
-  slide: THREE.Group;
-  triggerLever: THREE.Group;
-  allOrNothing: THREE.Group;
-  /** 쿼터·시 이송·시 스네일의 아버와 보석, 랙 3개·슬라이드·트리거·올오어나씽 피벗 고정 나사. */
+  /** 쿼터·시 이송·시 스네일의 아버와 보석, 랙 3개의 스터드, 점퍼 피벗 나사. */
   hardware: HardwareSpec[];
 }
 
@@ -462,15 +443,67 @@ export function minuteSnailRadius(division: number): number {
   return MINUTE_SNAIL.baseRadius - (division % MINUTE_SNAIL.stepsPerLobe) * MINUTE_SNAIL.dropPerStep;
 }
 
-function makeRack(rack: RackLayout, z: number, mats: WatchMaterials): PivotedPart {
+/**
+ * 랙이 서는 층과, 허브에서 슬리브로 올라간 래칫이 차지하는 z(아래 면, 윗면)다. 시 래칫은 훅 두 층(소네리·쁘띠)에 걸치는데 살은 아래
+ * 층에만 있어, 그 위에 캡 나사가 앉는다.
+ */
+const RACK_LAYERS: Readonly<Record<StrikeSection, { id: string; z: number; ratchet: readonly [number, number]; hub: number }>> = (() => {
+  const S = REP_SLICE;
+  const half = REP_THICKNESS / 2;
+  return {
+    hour: { id: 'repeaterHourRack', z: S.s4, ratchet: [HOOK_Z.hour - half, HOOK_Z.petite + half], hub: HOOK_Z.hour + half },
+    quarter: { id: 'repeaterQuarterRack', z: S.s5, ratchet: [HOOK_Z.quarter - half, HOOK_Z.quarter + half], hub: HOOK_Z.quarter + half },
+    minute: { id: 'repeaterMinuteRack', z: S.s6, ratchet: [HOOK_Z.minute - half, HOOK_Z.minute + half], hub: HOOK_Z.minute + half },
+  };
+})();
+const RACK_POST_RADIUS = 0.4;
+const RACK_BORE = RACK_POST_RADIUS + SLEEVE_GAP;
+const RACK_SLEEVE = 0.7;
+
+/** 랙의 스터드와 밑의 칼라, 캡 나사. */
+function rackPost(section: StrikeSection): HardwareSpec[] {
+  const { id, z, hub } = RACK_LAYERS[section];
+  const [x, y] = RACKS[section].pivot;
+  const face = BRIDGE_FACES.repeaterPlate[1];
+  // 떨어진 시 랙이 분 랙의 스터드 바로 옆을 지나므로 그 칼라는 시 랙보다 위에서 시작한다.
+  const collar = section === 'minute' ? REP_SLICE.s5 - REP_THICKNESS / 2 : face + 0.005;
+  return [
+    ...studAxles({ [id]: { x, y } }, face, hub + 0.02, RACK_POST_RADIUS),
+    {
+      kind: 'washer', owner: id, x, y, z: collar, rInner: RACK_POST_RADIUS, rOuter: RACK_SLEEVE,
+      thickness: z - REP_THICKNESS / 2 - 0.02 - collar,
+    },
+  ];
+}
+
+/** 랙 판에 슬리브와 래칫을 이어 붙인 한 덩어리. 원점은 판의 가운데 높이다. */
+function rackGeometry(section: StrikeSection): THREE.BufferGeometry {
+  const rack = RACKS[section];
+  const { z, ratchet: [bottom, top], hub } = RACK_LAYERS[section];
+  const half = REP_THICKNESS / 2;
+  const { rim, all } = ratchetLoops(rack);
+  const cut = { bore: RACK_BORE, chamfer: RACK_BEAK_TIP / 4 };
+  const pieces = [
+    createFlatPartGeometry(rackShape(rack), REP_THICKNESS, cut),
+    tube(RACK_BORE + 0.01, RACK_SLEEVE, half - 0.04, bottom - z + 0.04),
+    slabGeometry(unionShape(all), bottom - z, hub - z, cut).rotateZ(-rack.rest),
+  ];
+  if (top > hub) pieces.push(slabGeometry(loopShape(rim), hub - z - 0.04, top - z, { chamfer: cut.chamfer }).rotateZ(-rack.rest));
+  const geometry = mergeSolids(pieces);
+  geometry.userData.boreRadius = RACK_BORE;
+  return geometry;
+}
+
+function makeRack(section: StrikeSection, mats: WatchMaterials): PivotedPart {
+  const rack = RACKS[section];
   const mount = new THREE.Group();
-  mount.position.set(rack.pivot[0], rack.pivot[1], z);
+  mount.position.set(rack.pivot[0], rack.pivot[1], RACK_LAYERS[section].z);
   mount.rotation.z = rack.rest;
   // 그래프 값은 "떨어진 각"(양수)이다. 시계 방향으로 떨어지는 랙은 팔 축(X) 둘레로 뒤집어 달아 부호를 맞춘다.
   const flip = new THREE.Group();
   const driven = new THREE.Group();
   mount.add(flip.add(driven));
-  const plate = createFlatPartGeometry(rackShape(rack), REP_THICKNESS, { bore: PIVOT_HOLE_RADIUS, chamfer: RACK_BEAK_TIP / 4 });
+  const plate = rackGeometry(section);
   if (rack.side > 0) {
     flip.rotation.x = Math.PI;
     plate.rotateX(Math.PI);
@@ -478,8 +511,6 @@ function makeRack(rack: RackLayout, z: number, mats: WatchMaterials): PivotedPar
   driven.add(new THREE.Mesh(plate, mats.leverSteel));
   return { mount, driven };
 }
-
-const outlineShape = (loop: Loop): THREE.Shape => new THREE.Shape(loop.map(([x, y]) => new THREE.Vector2(x, y)));
 
 /** 미닛 리피터 기구 부품을 만들어 배치한다. 그래프 배선은 registerRepeater가 맡는다. */
 export function buildRepeater(mats: WatchMaterials): RepeaterHandle {
@@ -613,18 +644,18 @@ export function buildRepeater(mats: WatchMaterials): RepeaterHandle {
     [8, -20, 26]);
 
   // ── 랙 3개 + 스프링 ──────────────────────────────────────────────────────
-  const hourRack = makeRack(RACKS.hour, S.s4, mats);
+  const hourRack = makeRack('hour', mats);
   group.add(hourRack.mount);
   add('repeaterHourRack', hourRack.mount, '시 랙',
     '작동 시 시각 스네일에 떨어져 타종 수를 기억하는 랙이다. 톱니 12개가 개더링 팔레트에 한 타격당 하나씩 회수된다.',
     [18, -6, 20]);
 
-  const quarterRack = makeRack(RACKS.quarter, S.s5, mats);
+  const quarterRack = makeRack('quarter', mats);
   group.add(quarterRack.mount);
   add('repeaterQuarterRack', quarterRack.mount, '쿼터 랙',
     '쿼터 스네일에 떨어져 딩동 2음을 몇 번 낼지 기억하는 랙이다. 톱니는 최대 3개다.', [4, -4, 22]);
 
-  const minuteRack = makeRack(RACKS.minute, S.s6, mats);
+  const minuteRack = makeRack('minute', mats);
   group.add(minuteRack.mount);
   add('repeaterMinuteRack', minuteRack.mount, '분 랙',
     '미닛 스네일에 떨어져 마지막 쿼터 이후의 분(0~14)을 기억하는 랙이다. 톱니 14개로 리피터에서 가장 촘촘하다.',
@@ -658,7 +689,7 @@ export function buildRepeater(mats: WatchMaterials): RepeaterHandle {
     g.position.set(rack.pallet[0], rack.pallet[1], z);
     for (const [outline, at] of [[palletOutline(rack), z] as const, ...stars]) {
       const plate = new THREE.Mesh(
-        createFlatPartGeometry(outlineShape(outline), th, { bore: REP_ARBOR_BORE, chamfer: RACK_BEAK_TIP / 4 }), mats.leverSteel,
+        createFlatPartGeometry(loopShape(outline), th, { bore: REP_ARBOR_BORE, chamfer: RACK_BEAK_TIP / 4 }), mats.leverSteel,
       );
       plate.position.z = at - z;
       g.add(plate);
@@ -681,24 +712,6 @@ export function buildRepeater(mats: WatchMaterials): RepeaterHandle {
     '분 랙의 톱니를 한 타에 하나씩 거두는 여섯 갈래 팔레트다. 밑에 붙은 별 둘은 시 랙과 쿼터 랙이 모두 올라와야 풀린다.',
     [32, -12, 24]);
 
-  // ── 슬라이드·트리거 레버·올-오어-나씽 피스 ───────────────────────────────
-  const slide = makeLever(REP_POS.slide, S.s8, 9.0, mats.leverSteel, 175 * DEG);
-  group.add(slide.mount);
-  add('repeaterSlide', slide.mount, '리피터 슬라이드',
-    '패널의 미닛 리피터 버튼이 미는 작동 슬라이드다. 끝까지 밀어야 타격 트레인이 풀리고, 타격이 진행되는 동안 서서히 제자리로 돌아온다.',
-    [34, -14, 26]);
-
-  const triggerLever = makeLever(REP_POS.trigger, S.s8, 7.0, mats.leverSteel, 92 * DEG);
-  group.add(triggerLever.mount);
-  add('repeaterTriggerLever', triggerLever.mount, '리피터 트리거 레버',
-    '슬라이드의 움직임을 랙 3개와 개더링 트레인으로 분배하는 레버다.', [26, -28, 26]);
-
-  const allOrNothing = makeLever(REP_POS.allOrNothing, S.s8, 5.0, mats.leverSteel, 222 * DEG);
-  group.add(allOrNothing.mount);
-  add('repeaterAllOrNothing', allOrNothing.mount, '올-오어-나씽 피스',
-    '슬라이드를 끝까지 밀지 않으면 타격 트레인을 붙잡아 아예 울리지 않게 하는 안전 장치다. 절반만 밀어 시각을 잘못 알리는 일을 원천적으로 막는다.',
-    [18, -24, 26]);
-
   const hardware: HardwareSpec[] = [
     // 쿼터·시 이송·시 스네일의 축은 리피터 플레이트에 선다. 구동 휠은 센터 아버(assembly.ts)에, 팔레트는 타격 트레인의 축에 끼운다.
     ...overhungArbors(
@@ -716,13 +729,9 @@ export function buildRepeater(mats: WatchMaterials): RepeaterHandle {
     ...overhungArbors(
       { repeaterHourSnail: REP_POS.hourSnail }, 'repeaterPlate', BRIDGE_FACES.repeaterPlate[0], HOUR_SNAIL_ARBOR_TOP_Z, REP_JEWEL_RADIUS,
     ),
-    // 랙 3개·슬라이드·트리거 레버·올오어나씽·스타 점퍼: 리피터 플레이트에 선 스터드에 나사로 건다.
-    ...studScrews(
-      parts,
-      ['repeaterHourRack', 'repeaterQuarterRack', 'repeaterMinuteRack',
-        'repeaterSlide', 'repeaterTriggerLever', 'repeaterAllOrNothing', 'repeaterHourStarJumper'],
-      REP_THICKNESS / 2, BRIDGE_FACES.repeaterPlate[1],
-    ),
+    // 랙은 래칫까지 꿰는 스터드를 돌고, 밑의 칼라와 위의 캡 나사가 높이를 잡는다.
+    ...SECTIONS.flatMap((section) => rackPost(section)),
+    ...studScrews(parts, ['repeaterHourStarJumper'], REP_THICKNESS / 2, BRIDGE_FACES.repeaterPlate[1]),
     ...springPins(
       parts, ['repeaterHourRackSpring', 'repeaterQuarterRackSpring', 'repeaterMinuteRackSpring'],
       REP_THICKNESS / 2, BRIDGE_FACES.repeaterPlate[1],
@@ -739,9 +748,6 @@ export function buildRepeater(mats: WatchMaterials): RepeaterHandle {
     minuteRack: minuteRack.driven,
     rackSprings,
     hourPallet, quarterPallet, minutePallet,
-    slide: slide.driven,
-    triggerLever: triggerLever.driven,
-    allOrNothing: allOrNothing.driven,
     hardware,
   };
 }
@@ -891,11 +897,6 @@ export function registerRepeater(graph: MechanismGraph, handle: RepeaterHandle):
     graph.add(new LeverSpringNode({ id: `${rackId}Spring`, leverId: rackId, leverRest: rest, object: handle.rackSprings[section], gain }));
   }
 
-  graph.add(new RepeaterSlideLeverNode({ id: ids.slide, travel: -0.3, object: handle.slide }));
-  graph.add(new RepeaterSlideLeverNode({ id: ids.trigger, travel: 0.26, object: handle.triggerLever }));
-  graph.add(new RepeaterSlideLeverNode({
-    id: ids.allOrNothing, travel: -0.24, allOrNothing: true, object: handle.allOrNothing,
-  }));
 }
 
 // ────────────────────────────────────────────────────────────────────────────

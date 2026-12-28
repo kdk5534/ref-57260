@@ -10,7 +10,7 @@ import {
   steppedCamProfile, smoothStep, type CamProfile, type EvalContext, type FollowerGeometry, type MechanismNode,
 } from '../graph';
 import type { PartEntry } from '../assembly';
-import { RACKS, REP_IDS, REP_POS, REP_SLICE, REP_THICKNESS, REP_ARBOR_BORE } from './repeater';
+import { RACKS, REP_IDS, REP_POS, REP_THICKNESS, REP_ARBOR_BORE } from './repeater';
 import { CROSSING, drumSecondsFor, type QuarterIndex, type StrikeCounts, type StrikeDrive } from './strikePlan';
 import type { SonnerieMode, StrikeSequence } from '../../core/striking';
 import { ARBOR_BODY_RATIO } from '../../geometry/hardware';
@@ -159,37 +159,10 @@ export class GovernorWeightNode implements MechanismNode {
   }
 }
 
-/** 소네리 구동 상태만 따르는 레버(쿼터 트립 레버·랙 훅). */
-export class SonnerieLeverNode implements MechanismNode {
-  readonly id: string;
-  readonly inputs: readonly string[] = [];
-  readonly object?: THREE.Object3D;
-  private readonly travel: number;
-  /** 레버가 젖혀져 있는 구간(초, 트리거 기준). 지나면 서서히 돌아온다. */
-  private readonly holdSeconds: number;
-
-  constructor(o: { id: string; travel: number; holdSeconds: number; object?: THREE.Object3D }) {
-    this.id = o.id;
-    this.travel = o.travel;
-    this.holdSeconds = o.holdSeconds;
-    this.object = o.object;
-  }
-
-  evaluate(ctx: EvalContext): number {
-    const { quarter, sinceTrigger: t, duration } = driveOf(ctx);
-    if (quarter === null) return 0;
-    if (t < this.holdSeconds) return this.travel * smoothStep(clamp01(t / this.holdSeconds));
-    const back = Math.max(duration - this.holdSeconds, 0.001);
-    return this.travel * smoothStep(clamp01(1 - (t - this.holdSeconds) / back));
-  }
-}
-
 // ────────────────────────────────────────────────────────────────────────────
 // 6. 배치 — 왼쪽 아래 빈 자리(타격 배럴 위, z 4.3 ~ 10.7) + 리피터 층의 릴리즈 레버
 // ────────────────────────────────────────────────────────────────────────────
 
-/** 리피터 층에 놓이는 레버(쿼터 트립·랙 훅)는 그 층의 슬라이스를 쓴다. */
-export const SON_SLICE = REP_SLICE;
 export const SON_THICKNESS = REP_THICKNESS;
 /**
  * 왼쪽 묶음의 z(mm, 부품 두께 중심). 타격 브릿지 윗면(−1.7) 위가 다이얼 밑까지 통째로 비어 있어, 배럴 쪽에서 다이얼 쪽으로
@@ -259,11 +232,6 @@ const P_FLY = polar(P_FLY_DRIVE, ((SON_TEETH.flyDriveWheel + SON_TEETH.flyPinion
 /** 축간거리 6.51 = (48 + 6) × 0.24 / 2 + 여유. */
 const P_GOVERNOR = polar(P_FLY, ((SON_TEETH.flyWheel + SON_TEETH.governorPinion) * FLY_MODULE) / 2 + LEAF_PLAY, -20);
 
-/** 쿼터 트립 레버 피벗과 팔 길이. 서프라이즈 피스 스윕(6.9)과 쿼터 랙이 쓸고 가는 자리 밖에서 쿼터 아버를 짚는다. */
-/** 소네리 랙 훅 피벗과 팔 길이. 랙 셋이 쓸고 가는 자리 사이에 선다. */
-const P_RACK_HOOK = new THREE.Vector2(12.9, -19.9);
-export const RACK_HOOK_ARM = 2.0;
-
 /** 모드 셀렉터 레버 피벗과 모드 캠. */
 const P_MODE_LEVER = new THREE.Vector2(-28, -8);
 export const MODE_CAM_RADIUS = 3.0;
@@ -314,7 +282,6 @@ export const SON_POS = {
   flyDrive: P_FLY_DRIVE,
   fly: P_FLY,
   governor: P_GOVERNOR,
-  rackHook: P_RACK_HOOK,
   modeLever: P_MODE_LEVER,
   modeCam: P_MODE_CAM,
   night: P_NIGHT,
@@ -369,7 +336,6 @@ export const SON_IDS = {
   governor: 'sonGovernor',
   governorWeightA: 'sonGovernorWeightA',
   governorWeightB: 'sonGovernorWeightB',
-  rackHook: 'sonRackHook',
   modeLever: 'sonModeLever',
   modeCam: 'sonModeCam',
   nightPinion: 'sonNightPinion',
@@ -388,7 +354,6 @@ export interface SonnerieHandle {
   /** 거버너 전체(스핀 그룹). 자식으로 웨이트 팔 2개를 품는다. */
   governor: THREE.Group;
   governorWeights: [THREE.Group, THREE.Group];
-  rackHook: THREE.Group;
   modeLever: THREE.Group;
   modeCam: THREE.Mesh;
   nightPinion: THREE.Mesh;
@@ -396,7 +361,7 @@ export interface SonnerieHandle {
   nightCam: THREE.Mesh;
   nightLever: THREE.Group;
   nightLeverSpring: THREE.Mesh;
-  /** 회전 아버(대기어·중간 휠·플라이·거버너·야간 캠)와 상하 보석, 쿼터 트립·랙 훅·모드/야간 레버 피벗 고정 나사. */
+  /** 회전 아버(대기어·중간 휠·플라이·거버너·야간 캠)와 상하 보석, 모드/야간 레버 피벗 고정 나사. */
   hardware: HardwareSpec[];
 }
 
@@ -404,7 +369,6 @@ export interface SonnerieHandle {
 export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
   const group = new THREE.Group();
   const parts: PartEntry[] = [];
-  const S = SON_SLICE;
   const th = SON_THICKNESS;
 
   const add = (
@@ -484,15 +448,6 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
   add('sonnerieGovernor', governor, '원심 거버너',
     '타격 속도를 일정하게 붙잡는 원심 조속기다. 타격이 시작되면 회전이 붙으면서 웨이트 2개가 원심력으로 벌어져 공기 저항으로 속도를 잡는다.',
     [-4, -20, 28]);
-
-  // ── 소네리 랙 트립 계열 ──────────────────────────────────────────────────
-  const rackHook = makePivot(P_RACK_HOOK, S.s7, angleBetween(P_RACK_HOOK, REP_POS.hourRack));
-  const rackHookArm = new THREE.Mesh(leverArmGeometry(RACK_HOOK_ARM, 0.7, th), mats.leverSteel);
-  rackHook.driven.add(rackHookArm);
-  group.add(rackHook.mount);
-  add('sonnerieRackHook', rackHook.mount, '소네리 랙 훅',
-    '멜로디가 끝나면 시 랙을 놓아 시각 타종을 시작시키는 훅이다. 시 랙 자체는 미닛 리피터와 공유한다.',
-    [30, -2, 26]);
 
   // ── 모드 셀렉터 ──────────────────────────────────────────────────────────
   const modeLever = makePivot(P_MODE_LEVER, SON_Z.mode, angleBetween(P_MODE_LEVER, P_MODE_CAM));
@@ -592,8 +547,7 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
       zBottom: jewelSeatZ(BRIDGE_FACES.sonnerieLeverBridge[1], 1, SON_JEWEL_RADIUS), bottom: { mount: 'sonnerieLeverBridge' },
       zTop: jewelSeatZ(BRIDGE_FACES.sonnerieTopBridge[0], -1, SON_JEWEL_RADIUS), top: { mount: 'sonnerieTopBridge' },
     },
-    // 랙 훅은 리피터 플레이트 위에, 모드 레버는 소네리 앞 브릿지 밑에, 야간 레버와 그 스프링은 앞 플레이트 밑에 스터드로 건다.
-    ...studScrews(parts, ['sonnerieRackHook'], th / 2, BRIDGE_FACES.repeaterPlate[1]),
+    // 모드 레버는 소네리 앞 브릿지 밑에, 야간 레버와 그 스프링은 앞 플레이트 밑에 스터드로 건다.
     ...studScrews(parts, ['sonnerieModeLever'], th / 2, BRIDGE_FACES.sonnerieTopBridge[0]),
     ...studScrews(parts, ['sonnerieNightLever'], th / 2, FRONT_PLATE_INNER_Z),
     ...springPins(parts, ['sonnerieNightLeverSpring'], th / 2, FRONT_PLATE_INNER_Z),
@@ -603,7 +557,6 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     group, parts,
     barrelWheel, intermediate, flyDrive, flyIntermediate,
     governor, governorWeights,
-    rackHook: rackHook.driven,
     modeLever: modeLever.driven,
     modeCam,
     nightPinion, nightWheel, nightCam, nightLever, nightLeverSpring,
@@ -656,10 +609,6 @@ export function registerSonnerie(graph: MechanismGraph, handle: SonnerieHandle):
   }));
   graph.add(new GovernorWeightNode({ id: ids.governorWeightA, sign: 1, object: handle.governorWeights[0] }));
   graph.add(new GovernorWeightNode({ id: ids.governorWeightB, sign: -1, object: handle.governorWeights[1] }));
-
-  graph.add(new SonnerieLeverNode({
-    id: ids.rackHook, travel: -0.18, holdSeconds: 0.25, object: handle.rackHook,
-  }));
 
   graph.add(new StateLeverNode({
     id: ids.modeLever,

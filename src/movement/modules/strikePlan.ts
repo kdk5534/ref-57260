@@ -78,6 +78,11 @@ export const DRUM_WARNING = (DRUM_STOP.warning / (TWO_PI * DRUM_STOP.radius)) * 
  * 같은 해머를 쓸 수 있다. 마지막 음 뒤로는 0.235초를 더 돌고 잠긴다.
  */
 export const DRUM_LEAD = 2;
+/**
+ * 드럼이 서기 전에 드럼의 캠이 시 랙의 훅을 여는 때와 닫는 때(초). 마지막 음이 울린 뒤에 랙이 떨어지고, 드럼이 서기 전에 훅이 다시
+ * 내려와 있어야 시 축이 거두는 톱니를 잡는다.
+ */
+export const HOOK_OPEN = { from: 0.205, to: 0.035 } as const;
 /** 멜로디 네 음 한 벌에 드럼이 도는 시간과, 쿼터마다 앞뒤로 더 도는 시간(ms). 열 벌과 네 쉼이 한 바퀴다. */
 const SET_MS = 3200;
 const QUARTER_REST_MS = 1000;
@@ -116,8 +121,8 @@ export const STEP_GATHER: Readonly<Record<StrikeSection, number>> = {
   hour: (0.25 * PALLET_ARMS.hour) % 1, quarter: (0.25 * PALLET_ARMS.quarter) % 1, minute: (0.25 * PALLET_ARMS.minute) % 1,
 };
 
-/** 발동하고 트레인이 돌기까지(초). 리피터는 랙이 스네일에 다 떨어진 뒤에 푼다. */
-export const REPEATER_LEAD = 0.2;
+/** 발동하고 트레인이 돌기까지(초). 리피터는 슬라이드가 훅을 열어 랙이 스네일에 다 떨어진 뒤에 푼다. */
+export const REPEATER_LEAD = 0.25;
 /** 쿼터가 되고 드럼이 풀리기까지(초). 캠은 탈진기의 한 박자(0.2초)씩 걸어 오므로 앵커가 그만큼까지 늦게 떨어진다. */
 export const SONNERIE_LEAD = 0.2;
 

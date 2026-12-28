@@ -27,6 +27,8 @@ import {
 import { buildSonnerie, SonnerieHandle, SON_JEWEL_RADIUS, SON_POS } from './modules/sonnerie';
 import { buildStrikeWorks, StrikeWorksHandle, STRIKE_SHAFT_BORE } from './modules/strikeWorks';
 import { buildStrikeLocks, StrikeLocksHandle } from './modules/strikeLocks';
+import { buildStrikeHooks, StrikeHooksHandle } from './modules/strikeHooks';
+import { buildRepeaterTrigger, RepeaterTriggerHandle } from './modules/repeaterTrigger';
 import { buildHammers, HammersHandle } from './modules/hammers';
 import { HAMMER_POS, STRIKE_POS } from './modules/strikePlan';
 import { buildAlarm, AlarmHandle, ALARM_JEWEL_RADIUS as ALARM_TRAIN_JEWEL_RADIUS, ALARM_POS, SETTING_DISC_ARBOR_RADIUS } from './modules/alarm';
@@ -132,6 +134,9 @@ export interface MovementHandle {
   /** 타격 트레인(핀 드럼, 차동 셋, 시·쿼터·분 축의 해머 캠). */
   strikeWorks: StrikeWorksHandle;
   strikeLocks: StrikeLocksHandle;
+  /** 랙 훅 셋과 드럼 캠, 리피터 슬라이드·올오어나씽·트리거. */
+  strikeHooks: StrikeHooksHandle;
+  repeaterTrigger: RepeaterTriggerHandle;
   /** 알람 기구(세팅 디스크·릴리즈 레버·소형 해머 트레인·거버너·온오프 레버). */
   alarm: AlarmHandle;
   /** 파워리저브 유성 차동 3세트 + 크라운 위치 캠 + 인카블록 2개. */
@@ -1161,6 +1166,13 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   group.add(strikeLocks.group);
   parts.push(...strikeLocks.parts);
   hardware.add(...strikeLocks.hardware);
+  const strikeHooks = buildStrikeHooks(mats);
+  const repeaterTrigger = buildRepeaterTrigger(mats);
+  for (const m of [strikeHooks, repeaterTrigger]) {
+    group.add(m.group);
+    parts.push(...m.parts);
+    hardware.add(...m.hardware);
+  }
 
   // ── 8-k. 알람 기구 (같은 타격 층, 알람 배럴(25,-8) 인근 + 우상단 세팅/릴리즈 클러스터) ──
   const alarm = buildAlarm(mats);
@@ -1244,7 +1256,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     repeater,
     sonnerie,
     strikeWorks,
-    strikeLocks,
+    strikeLocks, strikeHooks, repeaterTrigger,
     alarm,
     powerReserve,
     handWorks,

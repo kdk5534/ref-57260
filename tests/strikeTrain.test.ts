@@ -149,7 +149,7 @@ describe('차동 셋을 지나는 회전', () => {
     const times = plain.takeStrikes(Infinity, Infinity).map((s) => s.seconds);
     const driver = newDriver();
     driver.trigger(run, null, 0);
-    play(driver, REPEATER_LEAD + 1, 0.1, () => undefined);
+    play(driver, REPEATER_LEAD + 1, 0.05, () => undefined);
     expect(driver.takeStrikes(0, Infinity)).toHaveLength(1);
     driver.anchor(true);
     driver.takeStrikes(Infinity, Infinity).forEach((s, i) => {

@@ -37,8 +37,10 @@ import {
   buildHebrewCalendar, buildHebrewCalendarGraph, HEBREW_WINDOW_START_DAY,
 } from '../movement/modules/hebrewCalendar';
 import { buildRepeater, registerRepeater, readRepeaterSnails, repeaterRun } from '../movement/modules/repeater';
+import { buildRepeaterTrigger, registerRepeaterTrigger } from '../movement/modules/repeaterTrigger';
 import { buildSonnerie, registerSonnerie, sonnerieRun, strikeGraphState } from '../movement/modules/sonnerie';
 import { buildStrikeWorks, registerStrikeWorks } from '../movement/modules/strikeWorks';
+import { buildStrikeHooks, registerStrikeHooks } from '../movement/modules/strikeHooks';
 import { anchorReleases, buildStrikeLocks, readAnchor, registerStrikeLocks } from '../movement/modules/strikeLocks';
 import { BARREL_RATE, StrikeTrainDriver } from '../movement/modules/strikePlan';
 import {
@@ -423,12 +425,16 @@ function strikingBench(scene: THREE.Scene): {
   const repeater = buildRepeater(mats);
   const sonnerie = buildSonnerie(mats);
   const strikeWorks = buildStrikeWorks(mats);
-  scene.add(motion.group, repeater.group, sonnerie.group, strikeWorks.group);
+  const trigger = buildRepeaterTrigger(mats);
+  const hooks = buildStrikeHooks(mats);
+  scene.add(motion.group, repeater.group, sonnerie.group, strikeWorks.group, trigger.group, hooks.group);
 
   const graph = buildMotionWorksGraph(motion);
   registerRepeater(graph, repeater);
   registerSonnerie(graph, sonnerie);
   registerStrikeWorks(graph, strikeWorks);
+  registerRepeaterTrigger(graph, trigger);
+  registerStrikeHooks(graph, hooks);
   const driver = new StrikeTrainDriver();
   let released = 0;
   return {

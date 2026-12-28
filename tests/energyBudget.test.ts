@@ -9,9 +9,12 @@ import {
 import { HAMMER_SPRING } from '../src/movement/modules/hammers';
 import { HAMMER_FALL, HAMMER_LIFT } from '../src/movement/modules/strikeContacts';
 import { anchorAngle, LOCK_IDS, LOCK_POST } from '../src/movement/modules/strikeLocks';
-import { distance } from '../src/movement/modules/planarContact';
-import { QUARTER_ARBOR_PHASE } from '../src/movement/modules/repeater';
+import { distance, polar } from '../src/movement/modules/planarContact';
+import { QUARTER_ARBOR_PHASE, RACKS, REP_IDS } from '../src/movement/modules/repeater';
+import { SLIDE_TRAVEL, triggerAngle, TRIGGER_IDS, TRIGGER_TRAVEL } from '../src/movement/modules/repeaterTrigger';
+import { HOOK_FREE, HOOK_IDS, triggerLift } from '../src/movement/modules/strikeHooks';
 import { BARREL_RATE, DRUM_SECONDS, DRUM_STOP, HAMMER_POS, STRIKE_POS, STEP_SECONDS, STEP_STRIKES } from '../src/movement/modules/strikePlan';
+import { RACK_TEETH, RATCHETS } from '../src/movement/modules/strikeRacks';
 import { KEYLESS_TEETH as T } from '../src/movement/modules/keyless';
 import { BEAT_HZ } from '../src/geometry/escapement';
 import { BASE, PoseRig, REFERENCE_TIME } from './interference/poses';
@@ -137,6 +140,53 @@ describe('밸런스', () => {
     const load = (anchor.peak * HOURS_PER_BARREL) / A.mesh ** 2;
     expect(amplitude(0, { ...timing, friction: timing.friction + load }, A.qLow)).toBeGreaterThan(180);
     expect(anchor.work / A.mesh ** 2).toBeLessThan(((barrelTorque(0) * TWO_PI) / HOURS_PER_BARREL) * 0.05);
+  });
+});
+
+describe('랙 훅과 리피터 트리거', () => {
+  /** 레버가 스프링이 풀리는 자리에서 travel만큼 가 있을 때 스프링이 그 레버에 주는 토크(N·mm). */
+  const pushOf = (id: string, mesh: THREE.Mesh): ((travel: number) => number) => {
+    const blade = mesh.geometry.userData.blade as Blade;
+    const gain = Math.abs((rig.kinematics.graph.node(id) as unknown as { gain: number }).gain);
+    return (travel) => bladeTorque(blade, A.preload + gain * travel) * gain;
+  };
+  const { springs: hookSprings } = movement.strikeHooks;
+  const { springs } = movement.repeaterTrigger;
+  const racks = { hour: REP_IDS.hourRack, quarter: REP_IDS.quarterRack, minute: REP_IDS.minuteRack } as const;
+  /** 가장 멀리 떨어질 랙이 훅의 코를 누르는 마찰 토크(N·mm). 미는 힘 자체는 기둥을 지난다. */
+  const drag = (section: keyof typeof racks): number => {
+    const { pivot, tooth } = RACKS[section];
+    const { radius, azimuth } = RATCHETS[section];
+    const push = pushOf(`${racks[section]}Spring`, movement.repeater.rackSprings[section])(RACK_TEETH[section] * tooth) / radius;
+    return push * (A.polished * distance(LOCK_POST, polar(radius, azimuth, pivot)) + A.friction * A.pivotRadius);
+  };
+  const hour = pushOf(`${HOOK_IDS.hour}Spring`, hookSprings.hour);
+  const petite = pushOf(`${HOOK_IDS.petite}Spring`, hookSprings.petite);
+  const both = pushOf(`${HOOK_IDS.repeater}Spring`, hookSprings.repeater);
+  const trigger = pushOf(`${TRIGGER_IDS.trigger}Spring`, springs.trigger);
+  const slide = pushOf(`${TRIGGER_IDS.slide}Spring`, springs.slide);
+  /** 트리거가 끝까지 풀렸을 때 쿼터·분 훅이 들린 각. 시 랙의 두 훅은 헛도는 몫을 뺀 만큼(HOOK_FREE의 1.5배 안) 들린다. */
+  const top = triggerLift(TRIGGER_TRAVEL);
+
+  it('풀린 트리거는 훅 셋의 스프링과 랙이 코를 누르는 마찰을 끝까지 이기고 모두 연다', () => {
+    const load = both(top) + hour(HOOK_FREE.hour * 1.5) + petite(HOOK_FREE.hour * 1.5) + drag('quarter') + drag('minute') + drag('hour');
+    const ratio = (top - triggerLift(TRIGGER_TRAVEL * 0.9)) / (TRIGGER_TRAVEL * 0.1);
+    expect(trigger(0) * A.sliding).toBeGreaterThan(load * ratio * 1.1);
+  });
+
+  it('손을 뗀 슬라이드는 트리거를 도로 장전할 때까지 밀고 돌아온다', () => {
+    for (let i = 1; i <= 10; i += 1) {
+      const at = (SLIDE_TRAVEL * i) / 10;
+      const [now, next] = [triggerAngle(at, 1), triggerAngle(at - SLIDE_TRAVEL / 10, 1)];
+      const ratio = (now - next) / (SLIDE_TRAVEL / 10);
+      expect(slide(at - SLIDE_TRAVEL / 10) * A.sliding, `${i}`).toBeGreaterThan(trigger(TRIGGER_TRAVEL - next) * ratio * 1.1);
+    }
+  });
+
+  it('훅의 스프링은 랙이 누르는 마찰을 이기고 코를 골에 앉힌다', () => {
+    expect(hour(0)).toBeGreaterThan(drag('hour') * 1.3);
+    expect(petite(0)).toBeGreaterThan(drag('hour') * 1.3);
+    expect(both(0)).toBeGreaterThan((drag('quarter') + drag('minute')) * 1.3);
   });
 });
 

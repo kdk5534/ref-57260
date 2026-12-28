@@ -1,15 +1,16 @@
 // 핀 드럼을 쿼터마다 붙잡았다 놓는 잠금(릴리즈 캠·앵커·멈춤 원판)의 자리와 윤곽, 맞닿는 각을 풀고 조립하는 모듈(그룹 G)
 import * as THREE from 'three';
 import { WatchMaterials } from '../../scene/materials';
-import { bladeGeometry, createFlatPartGeometry } from '../../geometry/flatPart';
+import { bladeGeometry, createFlatPartGeometry, slabGeometry } from '../../geometry/flatPart';
 import { mergeSolids } from '../../geometry/cageParts';
 import { tube } from '../../geometry/handWheel';
-import { discLoop, pathLoops, unionShape } from '../../geometry/outlineUnion';
+import { discLoop, loopShape, pathLoops, unionShape } from '../../geometry/outlineUnion';
 import { GearNode, LeverSpringNode, requireInput, type EvalContext, type MechanismGraph, type MechanismNode } from '../graph';
 import type { PartEntry } from '../assembly';
-import { springPins, studAxles, arborBore, FRONT_PLATE_INNER_Z, SLEEVE_GAP, type HardwareSpec } from './hardware';
-import { circleMeet, direction, distance, polar, settle, turn, turnLoop, type Loop, type Pt } from './planarContact';
-import { QUARTER_ARBOR_PHASE, REP_ARBOR_BORE, REP_IDS, REP_POS, REP_THICKNESS } from './repeater';
+import { springPins, stopWashers, studAxles, arborBore, FRONT_PLATE_INNER_Z, SLEEVE_GAP, type HardwareSpec } from './hardware';
+import { cliffCam } from './cliffCam';
+import { circleMeet, direction, distance, polar, turnLoop, type Loop, type Pt } from './planarContact';
+import { HOOK_Z, QUARTER_ARBOR_PHASE, REP_ARBOR_BORE, REP_IDS, REP_POS, REP_THICKNESS } from './repeater';
 import { DRUM_SECONDS, DRUM_STOP, DRUM_WARNING, drumSecondsBefore, QUARTERS, STRIKE_IDS, STRIKE_POS, type QuarterIndex } from './strikePlan';
 import { SON_JEWEL_RADIUS } from './sonnerie';
 
@@ -114,90 +115,21 @@ export function anchorReleases(lever: number, quarter: QuarterIndex): boolean {
  * 정시의 단만 높다.
  */
 const RELEASE = { base: 1.4, quarter: 2.25, hour: 3.0, rise: [0.1, 0.95] } as const;
-const topOf = (step: number): number => (step === 3 ? RELEASE.hour : RELEASE.quarter);
 
 /** 부리 끝의 반폭과, 부리가 매달린 팔이 캠 중심에서 떨어진 거리(mm). 팔은 가장 높은 단이 지나가도 닿지 않는다. */
 const BEAK = { half: 0.03, arm: 4.35, width: 0.7 } as const;
-/** 부리가 캠의 가운데 높이에 있을 때의 접점 반지름과 방위. 이때 부리는 캠의 반지름 방향으로 움직인다. */
-const BEAK_MID = (RELEASE.base + RELEASE.hour) / 2;
-const BEAK_AZIMUTH = direction(CAM, LOCK_POST) + Math.acos(BEAK_MID / distance(CAM, LOCK_POST));
-const camPoint = (r: number, t: number): Pt => {
-  const [cs, sn] = [Math.cos(BEAK_AZIMUTH), Math.sin(BEAK_AZIMUTH)];
-  return [CAM[0] + r * cs - t * sn, CAM[1] + r * sn + t * cs];
-};
-/** 부리 끝의 두 모서리: 캠이 다가오는 쪽과 떠나는 쪽. 가운데 높이의 자세다. */
-const MID_CORNERS: readonly [Pt, Pt] = [camPoint(BEAK_MID, -BEAK.half), camPoint(BEAK_MID, BEAK.half)];
-
-/** 모서리 p가 캠 중심에서 r에 올 때까지 앵커를 돌리는 각(rad, p가 있는 자세에서). 바깥으로 갈수록 음수다. */
-function leverTo(p: Pt, r: number): number {
-  let [lo, hi] = [-0.2, 0.2];
-  for (let i = 0; i < 50; i += 1) {
-    const mid = (lo + hi) / 2;
-    if (distance(CAM, turn(p, mid, LOCK_POST)) > r) lo = mid; else hi = mid;
-  }
-  return (lo + hi) / 2;
-}
-/** 가운데 높이의 자세에서 내려온 자세까지. 이 아래의 각은 모두 내려온 자세에서 잰다. */
-const LOW = leverTo(MID_CORNERS[1], RELEASE.base);
-const CORNERS = MID_CORNERS.map((p) => turn(p, LOW, LOCK_POST));
-
-/** 캠이 방위 a에 내미는 자리(바퀴). 시각이 정시에서 h시간 지났을 때 부리의 방위에 h가 온다. */
-const camTurn = (azimuth: number): number => (BEAK_AZIMUTH - azimuth) / TWO_PI;
-/**
- * 단마다의 벼랑: 위 끝과 아래 끝이 놓이는 자리(바퀴). 떠나는 쪽 모서리가 쿼터에 꼭 맞춰 벼랑을 넘고, 벼랑은 부리가 떨어지며 그리는
- * 호를 비켜 조금 물러나 있다.
- */
-const CLIFFS = [0, 1, 2, 3].map((step) => {
-  const at = (r: number): number => camTurn(direction(CAM, turn(CORNERS[1], leverTo(CORNERS[1], r), LOCK_POST)));
-  const nominal = (step + 1) / 4;
-  return { top: nominal + at(topOf(step)) - 1e-7, foot: nominal + at(RELEASE.base) - 0.07 / (TWO_PI * RELEASE.base) };
+const RELEASE_CAM = cliffCam({
+  center: CAM, post: LOCK_POST, side: 1, spin: 1, phase: QUARTER_ARBOR_PHASE, base: RELEASE.base, half: BEAK.half,
+  lobes: QUARTERS.map((q) => ({
+    at: q / 4, top: q === 4 ? RELEASE.hour : RELEASE.quarter, rise: [(q - 1 + RELEASE.rise[0]) / 4, (q - 1 + RELEASE.rise[1]) / 4],
+  })),
 });
-
-/** 캠의 자리 u(바퀴)에서, 중심에서 r만큼 떨어진 점이 보는 윤곽의 반지름(mm). 벼랑이 비스듬해 r에 따라 앞뒤 단이 갈린다. */
-function releaseRadius(u: number, r: number): number {
-  const wrapped = u - Math.floor(u);
-  let step = 0;
-  for (const { top, foot } of CLIFFS) {
-    const s = Math.min(1, Math.max(0, (r - RELEASE.base) / (topOf(step) - RELEASE.base)));
-    if (wrapped < foot + (top - foot) * s) break;
-    step += 1;
-  }
-  const v = wrapped * 4 - (step % 4) - (step === 4 ? 4 : 0);
-  const [from, to] = RELEASE.rise;
-  const k = Math.min(1, Math.max(0, (v - from) / (to - from)));
-  return RELEASE.base + (topOf(step % 4) - RELEASE.base) * k;
-}
-
 /** 캠의 각 0에서 본 윤곽(반시계). */
-export function releaseCamOutline(): Pt[] {
-  const at = (u: number, r: number): Pt => polar(r, BEAK_AZIMUTH - QUARTER_ARBOR_PHASE - TWO_PI * u);
-  const out: Pt[] = [];
-  const [from, to] = RELEASE.rise;
-  CLIFFS.forEach(({ top }, step) => {
-    const start = step === 0 ? CLIFFS[3].foot - 1 : CLIFFS[step - 1].foot;
-    const height = topOf(step);
-    const [riseFrom, riseTo] = [(step + from) / 4, (step + to) / 4];
-    for (let i = 0; i < 4; i += 1) out.push(at(start + ((riseFrom - start) * i) / 4, RELEASE.base));
-    for (let i = 0; i < 24; i += 1) out.push(at(riseFrom + ((riseTo - riseFrom) * i) / 24, RELEASE.base + ((height - RELEASE.base) * i) / 24));
-    out.push(at(riseTo, height), at(top, height));
-  });
-  return out.reverse();
-}
-
-/** 앵커를 가장 높은 단보다 더 든 각(rad). 접촉을 푸는 출발점이다. */
-const LIFTED = leverTo(CORNERS[0], RELEASE.hour) - 0.01;
+export const releaseCamOutline = RELEASE_CAM.outline;
 /** 앵커가 가장 높이 들렸을 때의 각(rad). */
-export const ANCHOR_TRAVEL = leverTo(CORNERS[0], RELEASE.hour);
-
+export const ANCHOR_TRAVEL = RELEASE_CAM.travel;
 /** 릴리즈 캠의 각에서, 스프링에 밀린 부리가 캠에 얹혀 선 앵커의 각(rad). 0이 내려온 자세이고 들리면 음수다. */
-export function anchorAngle(camAngle: number): number {
-  const turned = (camAngle - QUARTER_ARBOR_PHASE) / TWO_PI;
-  return settle(LIFTED, 0.002, (lever) => CORNERS.every((c) => {
-    const p = turn(c, lever, LOCK_POST);
-    const r = distance(CAM, p);
-    return r >= releaseRadius(camTurn(direction(CAM, p)) + turned, r);
-  }), 240);
-}
+export const anchorAngle = RELEASE_CAM.leverAngle;
 
 /** 앵커의 각을 릴리즈 캠의 접촉에서 푸는 노드. */
 class AnchorNode implements MechanismNode {
@@ -226,13 +158,13 @@ const fromPost = (loop: Loop): Pt[] => loop.map(([x, y]) => [x - LOCK_POST[0], y
 
 /** 앵커 판을 이루는 조각들(기둥이 원점, 내려온 자세). 위 팔의 부리가 캠을 읽고 아래 팔 끝에 두 턱이 달린다. */
 export function anchorLoops(): Loop[] {
-  const low = (p: Pt): Pt => turn(p, LOW, LOCK_POST);
+  const beakPoint = RELEASE_CAM.beakPoint;
   // 뒷면은 비스듬히 물려, 부리가 떨어진 뒤 벼랑의 위 모서리가 스치지 않는다.
   const beak: Loop = [
-    camPoint(BEAK_MID, -BEAK.half), camPoint(BEAK.arm, -0.65), camPoint(BEAK.arm, -0.25), camPoint(BEAK_MID, BEAK.half),
+    beakPoint(RELEASE_CAM.mid, BEAK.half), beakPoint(BEAK.arm, 0.65), beakPoint(BEAK.arm, 0.25), beakPoint(RELEASE_CAM.mid, -BEAK.half),
   ];
   return [
-    discLoop(LOCK_POST, EYE_RADIUS), ...pathLoops([LOCK_POST, low(camPoint(BEAK.arm, -0.2))], BEAK.width), beak.map(low),
+    discLoop(LOCK_POST, EYE_RADIUS), ...pathLoops([LOCK_POST, beakPoint(BEAK.arm, 0.2)], BEAK.width), beak,
     ...pathLoops([LOCK_POST, LOWER_KNEE, stopPoint(DRUM_STOP.radius + 0.15, -0.8)], 0.8),
     stopBox(PALLETS.inner.inner - 0.05, PALLETS.outer.reach + 0.05, -DRUM_STOP.warning - PALLETS.inner.width - 0.1, 0.05),
   ].map(fromPost);
@@ -245,7 +177,7 @@ export function anchorLoops(): Loop[] {
 const ANCHOR_SPRING = (() => {
   const width = 0.19;
   const [root, contact] = [4.6, 12.6];
-  const along = direction(LOCK_POST, turn(camPoint(BEAK.arm, -0.2), LOW + ANCHOR_TRAVEL / 2, LOCK_POST));
+  const along = direction(LOCK_POST, RELEASE_CAM.beakPoint(BEAK.arm, 0.2)) + ANCHOR_TRAVEL / 2;
   const foot = polar(1.1, along - Math.PI / 2, polar(root, along, LOCK_POST));
   const tip = polar(BEAK.width / 2 + width * 0.3 + 0.03, along - Math.PI / 2, polar(contact, along, LOCK_POST));
   const length = distance(foot, tip);
@@ -269,12 +201,6 @@ export interface StrikeLocksHandle {
   hardware: HardwareSpec[];
 }
 
-const shapeOf = (loop: Loop): THREE.Shape => new THREE.Shape(loop.map(([x, y]) => new THREE.Vector2(x, y)));
-/** z0~z1을 채우는 납작한 판(원점 높이 기준). */
-const slab = (shape: THREE.Shape, z0: number, z1: number, chamfer: number, bore = 0): THREE.BufferGeometry => (
-  createFlatPartGeometry(shape, z1 - z0, { chamfer, bore }).translate(0, 0, (z0 + z1) / 2)
-);
-
 /** 멈춤 원판: 드럼 아버에 끼우는 판과, 그 위에 선 멈춤 핀 넷. 원점은 판의 가운데 높이다. */
 function discGeometry(): THREE.BufferGeometry {
   const top = LOCK_Z.pins - LOCK_Z.disc + TH / 2;
@@ -289,9 +215,9 @@ function discGeometry(): THREE.BufferGeometry {
 /** 앵커: 판 한 장과, 판 밑에서 핀의 층으로 내려온 두 턱. 원점은 기둥, 판의 가운데 높이다. */
 function anchorGeometry(): THREE.BufferGeometry {
   const floor = LOCK_Z.pins - LOCK_Z.anchor - TH / 2;
-  const pallet = (loop: Loop): THREE.BufferGeometry => slab(shapeOf(fromPost(loop)), floor, -TH / 2 + 0.05, 0.01);
+  const pallet = (loop: Loop): THREE.BufferGeometry => slabGeometry(loopShape(fromPost(loop)), floor, -TH / 2 + 0.05, { chamfer: 0.01 });
   const geometry = mergeSolids([
-    slab(unionShape(anchorLoops()), -TH / 2, TH / 2, 0.012, POST_BORE), pallet(PALLET_LOOPS.outer), pallet(PALLET_LOOPS.inner),
+    createFlatPartGeometry(unionShape(anchorLoops()), TH, { chamfer: 0.012, bore: POST_BORE }), pallet(PALLET_LOOPS.outer), pallet(PALLET_LOOPS.inner),
   ]);
   geometry.userData.boreRadius = POST_BORE;
   return geometry;
@@ -313,7 +239,7 @@ export function buildStrikeLocks(mats: WatchMaterials): StrikeLocksHandle {
     '핀 드럼의 축 위 끝에 끼운 원판이다. 멜로디가 끝날 때마다 네 핀 가운데 하나가 앵커의 턱에 걸려 드럼을 세운다. 4쿼터 앞의 핀만 길어, 드럼이 어긋나 있어도 정시에 저절로 맞는다.',
     [10, -26, 30]);
   const releaseCam = add('strikeReleaseCam', new THREE.Mesh(
-    createFlatPartGeometry(shapeOf(releaseCamOutline()), TH, { bore: REP_ARBOR_BORE, chamfer: 0.015 }), mats.polishedSteel,
+    createFlatPartGeometry(loopShape(releaseCamOutline()), TH, { bore: REP_ARBOR_BORE, chamfer: 0.015 }), mats.polishedSteel,
   ), CAM, LOCK_Z.anchor, '쿼터 릴리즈 캠',
     '한 시간에 한 바퀴 도는 쿼터 아버에 실린 네 단짜리 캠이다. 15분에 걸쳐 앵커를 들어 올렸다가 쿼터 순간 벼랑에서 떨어뜨린다. 정시의 단만 높다.',
     [12, -18, 32]);
@@ -327,14 +253,18 @@ export function buildStrikeLocks(mats: WatchMaterials): StrikeLocksHandle {
     '앵커의 부리를 릴리즈 캠에 붙여 두고, 벼랑에서 턱을 재빨리 끌어내리는 판스프링이다.', [20, -14, 32]);
 
   const vec = ([x, y]: Pt): { x: number; y: number } => ({ x, y });
-  const ceiling = LOCK_Z.anchor + TH / 2 + 0.02;
+  /** 기둥 둘레의 칼라. z0~z1을 채운다. */
+  const collar = (z0: number, z1: number): HardwareSpec => (
+    { kind: 'washer', owner: 'sonnerieQuarterTrip', ...vec(LOCK_POST), z: z0, rInner: POST_RADIUS, rOuter: 0.7, thickness: z1 - z0 }
+  );
+  const foot = HOOK_Z.minute - TH / 2 - 0.02;
   const hardware: HardwareSpec[] = [
-    // 앵커는 앞 플레이트에 매달린 기둥을 돈다. 둘레의 칼라와 끝의 캡 나사가 높이를 잡는다.
-    ...studAxles({ sonnerieQuarterTrip: vec(LOCK_POST) }, FRONT_PLATE_INNER_Z, LOCK_Z.anchor - TH / 2 - 0.02, POST_RADIUS),
-    {
-      kind: 'washer', owner: 'sonnerieQuarterTrip', ...vec(LOCK_POST), z: ceiling, rInner: POST_RADIUS, rOuter: 0.7,
-      thickness: FRONT_PLATE_INNER_Z - ceiling - 0.005,
-    },
+    // 앞 플레이트에 매달린 기둥 하나에 위에서부터 앵커와 랙 훅 셋(strikeHooks.ts)이 겹쳐 돈다. 칼라 둘이 높이를 잡고, 끝의 와셔가
+    // 받친다. 바로 밑을 분 랙이 지나 나사 머리를 둘 자리가 없다.
+    ...studAxles({ sonnerieQuarterTrip: vec(LOCK_POST) }, FRONT_PLATE_INNER_Z, foot - 0.1, POST_RADIUS, false),
+    collar(LOCK_Z.anchor + TH / 2 + 0.02, FRONT_PLATE_INNER_Z - 0.005),
+    collar(HOOK_Z.petite + TH / 2 + 0.02, LOCK_Z.anchor - TH / 2 - 0.02),
+    ...stopWashers({ sonnerieQuarterTrip: vec(LOCK_POST) }, foot, POST_RADIUS, true),
     ...springPins(parts, ['strikeAnchorSpring'], TH / 2, FRONT_PLATE_INNER_Z),
   ];
   return { group, parts, disc, releaseCam, anchor, anchorSpring, hardware };

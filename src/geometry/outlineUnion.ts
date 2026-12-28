@@ -21,6 +21,9 @@ export function discLoop(center: Pt, radius: number): Pt[] {
   return Array.from({ length: n }, (_, i) => polar(radius, ((i + 0.37) / n) * Math.PI * 2, center));
 }
 
+/** 다각형 하나를 판의 Shape로 바꾼다. */
+export const loopShape = (loop: Loop): THREE.Shape => new THREE.Shape(loop.map(([x, y]) => new THREE.Vector2(x, y)));
+
 /** 두 선분이 만나는 자리의 매개변수(각 0~1). 만나지 않으면 null. */
 function crossing(a: Pt, b: Pt, c: Pt, d: Pt): [number, number] | null {
   const rx = b[0] - a[0];

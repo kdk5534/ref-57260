@@ -408,8 +408,8 @@ describe('배치와 조립', () => {
     // 이어서 파워리저브 셋·소네리 모드·알람 S/R·12/13개월 바늘의 기어 열 6개, 차동의 피니언과 이륜 7개, 윤년 캠·레버·스프링이 더해져 353이다.
     // 야간 캠을 시 스네일 축에서 모는 피니언과 레버 스프링이 더해져 355다.
     // Q9e에서 크로노그래프를 28개에서 실제로 맞닿아 움직이는 42개로 다시 짜 369, Q9f에서 타격 트레인과
-    // 해머·해머 스프링을 저마다 한 부품으로 더하고, 드럼 잠금을 더해 394이다.
-    expect(movement.parts).toHaveLength(394);
+    // 해머·해머 스프링을 저마다 한 부품으로 더하고, 드럼 잠금을 더해 394, 랙 훅과 드럼 캠·트리거의 스프링 9개를 더해 403이다.
+    expect(movement.parts).toHaveLength(403);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
     expect(ids.has('hebProgramWheel')).toBe(true);

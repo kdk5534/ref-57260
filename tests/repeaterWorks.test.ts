@@ -6,7 +6,7 @@ import { createMovement } from '../src/movement/assembly';
 import { buildMotionWorks, buildMotionWorksGraph, wallClockDriveMs } from '../src/movement/modules/motionWorks';
 import {
   buildRepeater, registerRepeater, readRepeaterSnails, readSurpriseStep,
-  repeaterReadingAt, repeaterRun, repeaterArmed, RackNode, FALL_SECONDS, RACKS,
+  repeaterReadingAt, repeaterRun, repeaterArmed, RackNode, FALL_SECONDS, REPEATER_DROP, RACKS,
   REP_POS, REP_SLICE, REP_THICKNESS, REP_TEETH, REP_MODULE, REP_DRIVE_MODULE, HOUR_INDEX_REACH, HOUR_STAR_TIP,
   hourSnailRadius, quarterSnailRadius, minuteSnailRadius,
   type RepeaterReading,
@@ -108,13 +108,13 @@ describe('랙 스텝 수 == 타격 수', () => {
 });
 
 describe('랙의 낙하와 회수', () => {
-  it('발동하면 세 랙이 스네일까지 떨어지고, 트레인은 다 떨어진 뒤에 풀린다', () => {
+  it('트리거가 훅을 열면 세 랙이 스네일까지 떨어지고, 트레인은 다 떨어진 뒤에 풀린다', () => {
     const read = repeaterReadingAt(10, 38); // 시 10 · 쿼터 2 · 분 8
     for (const section of SECTIONS) {
-      expect(rackSteps(section, driveAt(read, 0)), section).toBe(0);
-      expect(rackSteps(section, driveAt(read, FALL_SECONDS)), section).toBeCloseTo(read[section], 9);
+      for (const t of [0, REPEATER_DROP]) expect(rackSteps(section, driveAt(read, t)), section).toBeCloseTo(0, 9);
+      expect(rackSteps(section, driveAt(read, REPEATER_DROP + FALL_SECONDS)), section).toBeCloseTo(read[section], 9);
     }
-    expect(REPEATER_LEAD).toBeGreaterThanOrEqual(FALL_SECONDS);
+    expect(REPEATER_LEAD).toBeGreaterThanOrEqual(REPEATER_DROP + FALL_SECONDS);
   });
 
   it('섹션마다 k걸음 뒤에 남은 톱니가 총수 − k이고, 끝나면 모두 완전히 돌아온다', () => {
@@ -163,7 +163,7 @@ describe('랙의 낙하와 회수', () => {
       const heel = rack.localToWorld(new THREE.Vector3()).add(new THREE.Vector3(-Math.cos(angle), -Math.sin(angle), 0));
       rack.worldToLocal(heel);
       const offs = Array.from({ length: 21 }, (_, i) => {
-        graph.evaluate(wallClockDriveMs(12, 59, 0), strikeGraphState(driveAt(read, (FALL_SECONDS * i) / 20), 'grande'));
+        graph.evaluate(wallClockDriveMs(12, 59, 0), strikeGraphState(driveAt(read, REPEATER_DROP + (FALL_SECONDS * i) / 20), 'grande'));
         for (const o of [spring, rack]) o.updateWorldMatrix(true, false);
         const tip = rack.worldToLocal(spring.localToWorld(new THREE.Vector3(length, 0, 0)));
         return heel.x * tip.y - heel.y * tip.x;
@@ -243,8 +243,6 @@ describe('배치·조립', () => {
     expect(d(REP_POS.minuteRack, REP_POS.minutePallet)).toBeCloseTo(RACKS.minute.sectorRadius + 1.6, 12);
   });
 
-  // Q8b: 투르비용 축이 (0,-19)에서 (0,-20)으로 옮겨졌다.
-  const tourbillon = new THREE.Vector2(0, -20);
   const calendarDiscs: Array<[THREE.Vector2, number]> = [
     [new THREE.Vector2(0, 10), 8.5],
     [new THREE.Vector2(-15, 6), 8.2],
@@ -305,13 +303,6 @@ describe('배치·조립', () => {
     }
   });
 
-  it('슬라이드·트리거·올-오어-나씽 피벗도 무브먼트 안에 있다', () => {
-    for (const p of [REP_POS.slide, REP_POS.allOrNothing, REP_POS.trigger]) {
-      expect(p.length()).toBeLessThan(34);
-      expect(p.distanceTo(tourbillon)).toBeGreaterThan(5);
-    }
-  });
-
   it('랙 톱니 수가 각 섹션 최대 타격 수와 같다', () => {
     expect(RACK_TEETH.hour).toBe(12);
     expect(RACK_TEETH.quarter).toBe(3);
@@ -320,8 +311,8 @@ describe('배치·조립', () => {
     for (const section of SECTIONS) expect(Math.max(...reads.map((r) => r[section]))).toBe(RACK_TEETH[section]);
   });
 
-  it('신규 부품 23개가 그룹 G로 등록되고 조립에 합류한다', () => {
-    expect(repeater.parts).toHaveLength(23);
+  it('신규 부품 20개가 그룹 G로 등록되고 조립에 합류한다', () => {
+    expect(repeater.parts).toHaveLength(20);
     for (const p of repeater.parts) expect(p.groupId).toBe('G');
     const movement = createMovement(mats);
     const ids = new Set(movement.parts.map((p) => p.id));

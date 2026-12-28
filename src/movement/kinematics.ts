@@ -25,6 +25,8 @@ import {
 import { registerSonnerie, readNightSilence, sonnerieRun, strikeGraphState } from './modules/sonnerie';
 import { registerStrikeWorks } from './modules/strikeWorks';
 import { anchorReleases, readAnchor, registerStrikeLocks } from './modules/strikeLocks';
+import { registerStrikeHooks } from './modules/strikeHooks';
+import { registerRepeaterTrigger } from './modules/repeaterTrigger';
 import { drumSecondsFor, restingStrikeDrive, StrikeTrainDriver, type QuarterIndex, type TimedStrike } from './modules/strikePlan';
 import { HAMMER_LIFT } from './modules/strikeContacts';
 import { ALARM_SWING_KEY, registerHammers } from './modules/hammers';
@@ -159,6 +161,8 @@ export class MovementKinematics {
     registerSonnerie(this.graph, movement.sonnerie);
     registerStrikeWorks(this.graph, movement.strikeWorks);
     registerStrikeLocks(this.graph, movement.strikeLocks);
+    registerRepeaterTrigger(this.graph, movement.repeaterTrigger);
+    registerStrikeHooks(this.graph, movement.strikeHooks);
     registerHammers(this.graph, movement.hammerWorks);
     registerPerpetualCalendar(this.graph, movement.perpetualCalendar, {
       dayWheel: movement.calendarWheels.dayWheel,

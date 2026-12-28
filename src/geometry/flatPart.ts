@@ -418,6 +418,11 @@ export function createFlatPartGeometry(
   return geo;
 }
 
+/** z0~z1을 채우는 판. 층이 다른 조각을 한 레버로 이어 붙일 때 쓴다. */
+export const slabGeometry = (shape: THREE.Shape, z0: number, z1: number, options: FlatPartOptions = {}): THREE.BufferGeometry => (
+  createFlatPartGeometry(shape, z1 - z0, options).translate(0, 0, (z0 + z1) / 2)
+);
+
 /**
  * 호를 lineTo 연쇄로 근사해 path에 잇는다. 현재 점이 호의 시작점이어야 한다(시작점은 다시 찍지 않는다).
  * 분할 수는 12°마다 1칸(품질 배율 적용)이다.

@@ -1215,15 +1215,27 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   repeaterSlide: {
     name: 'Repeater slide',
-    description: "The actuating slide pushed by the panel's minute repeater button. It must be pushed all the way to release the striking train, and it eases back to its resting position as the striking proceeds.",
+    description: "The actuating slide pushed by the panel's minute repeater button. It carries the all-or-nothing hook round with it, and as its spring returns it, it cocks the trigger again.",
   },
   repeaterTriggerLever: {
     name: 'Repeater trigger lever',
-    description: "A lever that distributes the slide's motion to the three racks and the gathering train.",
+    description: 'A lever held back by the all-or-nothing hook against its spring. The moment it is let go it snaps over and lifts all the rack hooks at once, so the three racks drop together onto their snails.',
   },
   repeaterAllOrNothing: {
     name: 'All-or-nothing piece',
-    description: 'A safety device that holds the striking train back entirely unless the slide is pushed all the way. It rules out any chance of a half-hearted push striking the wrong time.',
+    description: 'A hook that lets the trigger go only once the slide has been pushed past 90% of its travel. Anything less leaves the trigger caught and the repeater silent, so a half-hearted push can never strike the wrong time.',
+  },
+  repeaterSlideSpring: {
+    name: 'Slide spring',
+    description: 'A flat spring that brings the slide back when the finger lets go. Its return stroke also cocks the trigger again.',
+  },
+  repeaterTriggerSpring: {
+    name: 'Trigger spring',
+    description: 'A flat spring that leans on the caught trigger and, once it is released, throws all the rack hooks open in one stroke.',
+  },
+  repeaterAllOrNothingSpring: {
+    name: 'All-or-nothing spring',
+    description: 'A flat spring that keeps the hook pressed toward the catch of the trigger.',
   },
 
   // ── src/movement/modules/sonnerie.ts ──────────────────────────────────
@@ -1321,7 +1333,31 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   sonnerieRackHook: {
     name: 'Sonnerie rack hook',
-    description: 'A hook that releases the hour rack once the melody ends, starting the hour strike. The hour rack itself is shared with the minute repeater.',
+    description: 'A hook that holds the hour rack. At the end of every melody the cam on the drum lifts its long tail and the rack drops onto the snail; while the rack is gathered the hook catches it again tooth by tooth.',
+  },
+  sonnerieRackHookSpring: {
+    name: 'Sonnerie rack hook spring',
+    description: 'A flat spring that presses the nose of the hook into the hour ratchet and snaps it back at the cliff of the cam.',
+  },
+  sonneriePetiteHook: {
+    name: 'Petite sonnerie hook',
+    description: 'A second hook on the hour rack. It opens only on the hour, so petite sonnerie strikes no hours at the quarters; in grande sonnerie it is held up out of the way.',
+  },
+  sonneriePetiteHookSpring: {
+    name: 'Petite sonnerie hook spring',
+    description: 'A flat spring that presses the petite hook into the hour ratchet. It shares one pin with the sonnerie rack hook spring.',
+  },
+  strikeHookCam: {
+    name: 'Hour rack release cam',
+    description: 'A two-layer cam on the pin drum arbor. Just after the last note of the melody, before the drum stops, it lifts the tails of the hooks and drops the hour rack. The lower layer has a step for every quarter, the upper one only for the hour.',
+  },
+  repeaterRackHook: {
+    name: 'Quarter and minute rack hook',
+    description: 'A hook that holds the quarter and minute racks tooth by tooth as they are gathered. When the repeater trigger pushes its tail it lets both racks go, and a pin on the tail lifts the two hour rack hooks with it.',
+  },
+  repeaterRackHookSpring: {
+    name: 'Quarter and minute rack hook spring',
+    description: 'A flat spring that presses the noses of the hook into the quarter and minute ratchets.',
   },
   sonnerieModeLever: {
     name: 'Sonnerie mode selector lever',

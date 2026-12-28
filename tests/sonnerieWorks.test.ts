@@ -13,12 +13,12 @@ import {
   buildSonnerie, registerSonnerie, sonnerieRun, strikeGraphState,
   governorLevel, FLY_RATIO, GOVERNOR_FOLD, GOVERNOR_SWEEP_RADIUS,
   nightSilenceAt, readNightSilence, readSonnerieMode, readSharedHourRackSteps,
-  SON_IDS, SON_POS, SON_SLICE, SON_Z, SON_THICKNESS, SON_TEETH, SON_MODULE, FLY_MODULE,
-  SONNERIE_MODE_ANGLES, SONNERIE_MODE_CAM_ANGLES, RACK_HOOK_ARM, MODE_CAM_RADIUS, MODE_LEVER_ARM,
+  SON_IDS, SON_POS, SON_Z, SON_THICKNESS, SON_TEETH, SON_MODULE, FLY_MODULE,
+  SONNERIE_MODE_ANGLES, SONNERIE_MODE_CAM_ANGLES, MODE_CAM_RADIUS, MODE_LEVER_ARM,
   NIGHT_FOLLOWER, NIGHT_LEVER_WIDTH, NIGHT_MODULE,
 } from '../src/movement/modules/sonnerie';
 import {
-  BARREL_RATE, DRUM_PINS, DRUM_SECONDS, drumSecondsFor, PALLET_ARMS, QUARTERS, restingStrikeDrive, runSeconds, STEP_SECONDS,
+  BARREL_RATE, DRUM_PINS, DRUM_SECONDS, drumSecondsFor, HOOK_OPEN, PALLET_ARMS, QUARTERS, restingStrikeDrive, runSeconds, STEP_SECONDS,
   STRIKE_IDS, StrikeTrainDriver, type StrikeDrive,
 } from '../src/movement/modules/strikePlan';
 import { DRUM_TRACK_Z, PIN_DRUM } from '../src/movement/modules/strikeContacts';
@@ -111,11 +111,11 @@ describe('소네리 랙과 시각 타종', () => {
     expect(sonnerieRun([])).toBeNull();
   });
 
-  it('공유 시 랙이 낙하 → 타격마다 한 톱니 회수 → 완전 복귀한다', () => {
+  it('공유 시 랙이 멜로디 끝에 낙하 → 타격마다 한 톱니 회수 → 완전 복귀한다', () => {
     const stepsAt = (t: number): number => readSharedHourRackSteps(evalAt(5, 0, strikeGraphState(driveAt(5, 0, t), 'grande')));
     const melody = drumSecondsFor(4);
-    // 멜로디가 도는 동안 랙은 5톱니를 그대로 물고 있다.
-    expect(stepsAt(0.25)).toBe(5);
+    // 드럼이 서기 직전에 드럼의 캠이 훅을 열 때까지 랙은 제자리에 있어 시 축을 잠근다.
+    for (const t of [0.25, melody / 2, melody - HOOK_OPEN.from]) expect(stepsAt(t)).toBe(0);
     expect(stepsAt(melody)).toBe(5);
     for (let k = 1; k <= 5; k += 1) expect(stepsAt(melody + k * STEP_SECONDS.hour), `k=${k}`).toBe(5 - k);
   });
@@ -284,7 +284,6 @@ describe('배치·조립', () => {
     ['flyWheel', discPoints(SON_POS.fly, (SON_TEETH.flyWheel * FLY_MODULE) / 2 + 0.2), SON_Z.fly],
     ['governor', discPoints(SON_POS.governor, GOVERNOR_SWEEP_RADIUS), SON_Z.governor],
     ['modeCam', discPoints(SON_POS.modeCam, MODE_CAM_RADIUS), SON_Z.mode],
-    ['rackHook', leverPoints(SON_POS.rackHook, REP_POS.hourRack, RACK_HOOK_ARM), SON_SLICE.s7],
     ['modeLever', leverPoints(SON_POS.modeLever, SON_POS.modeCam, MODE_LEVER_ARM), SON_Z.mode],
   ];
 
@@ -297,7 +296,6 @@ describe('배치·조립', () => {
       expect(z - SON_THICKNESS / 2).toBeGreaterThan(-1.7);
       expect(z + SON_THICKNESS / 2).toBeLessThan(DISC_BOTTOM);
     }
-    for (const z of Object.values(SON_SLICE)) expect(z + SON_THICKNESS / 2).toBeLessThan(11.9);
   });
 
   it('회전·요동 부품이 케이스 안쪽 벽 안, 투르비용·캘린더 디스크 밖에 있다', () => {
@@ -351,8 +349,8 @@ describe('배치·조립', () => {
     );
   });
 
-  it('부품 13개가 그룹 G로 등록되고 조립에 합류한다', () => {
-    expect(sonnerie.parts).toHaveLength(13);
+  it('부품 12개가 그룹 G로 등록되고 조립에 합류한다', () => {
+    expect(sonnerie.parts).toHaveLength(12);
     for (const p of sonnerie.parts) expect(p.groupId).toBe('G');
     const movement = createMovement(mats);
     const ids = new Set(movement.parts.map((p) => p.id));
@@ -365,7 +363,7 @@ describe('배치·조립', () => {
 
   it('발동 전에는 기구 전체가 쉰다', () => {
     const out = evalAt(9, 0);
-    for (const id of [SON_IDS.barrelWheel, SON_IDS.rackHook, STRIKE_IDS.drum, STRIKE_IDS.hour]) {
+    for (const id of [SON_IDS.barrelWheel, STRIKE_IDS.drum, STRIKE_IDS.hour]) {
       expect(Math.abs(out.get(id)!), id).toBe(0);
     }
     expect(readSharedHourRackSteps(out)).toBe(0);

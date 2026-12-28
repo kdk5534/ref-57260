@@ -264,7 +264,7 @@
 - [ ] Q9f: 타격·알람 트레인을 배럴이 구동하게 뒤집고, 점퍼·핑거·레버 접촉을 고친다
   - [x] ① 배럴 → 이륜 → 차동 셋 → 드럼·시·쿼터·분 축 → 캠·핀 → 해머. 힘은 `tests/energyBudget.test.ts`, 순서와 박자는 `tests/strikeTrain.test.ts`, 작동 훑기는 `tests/motionSweepStriking.test.ts`
   - [x] ②a 드럼의 쿼터 잠금: 릴리즈 캠·앵커·멈춤 원판(`strikeLocks.ts`, `tests/strikeLocks.test.ts`)
-  - [ ] ②b 랙마다의 훅과 래칫, 드럼이 도는 동안 시 축 막기, 리피터 트리거와 올오어나씽
+  - [x] ②b 랙마다의 훅과 래칫, 드럼이 도는 동안 시 축 막기, 리피터 트리거와 올오어나씽(`strikeHooks.ts`·`repeaterTrigger.ts`, `tests/strikeHooks.test.ts`)
   - [ ] ②c 침묵·야간·그랑/쁘띠 셀렉터가 잠금에 닿는 길, 운행 중 재발동 막기
   - [ ] ③ 알람 트레인을 알람 배럴이 구동
   - [ ] ④ 핑거·점퍼·레버의 실제 접촉과 남은 받침

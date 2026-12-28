@@ -110,7 +110,7 @@ describe('기어 열의 물림', () => {
 
 describe('도는 부품이 쓸고 지나는 자리', () => {
   /** 한 바퀴를 다 돌지 않는 부품(레버·랙·점퍼·해머)의 노드. 이들의 자리는 자세별 간섭 감사가 본다. */
-  const SWINGS = /HebrewIndex|Lever|Follower|Jumper|Rack|Hammer|Pallet|Spring|Slide|Value|Weight|Anchor/;
+  const SWINGS = /HebrewIndex|Lever|Follower|Jumper|Rack|Hammer|Pallet|Spring|Slide|Value|Weight|Anchor|Hook|Trigger|AllOrNothing/;
   /** 크로노그래프의 레버·스프링. 이들이 오가는 자리는 motionSweepChrono가 훑는다. */
   const CHRONO_SWINGS = /^chrono(ClutchCarrier|Brake|Clamp\w+|Isolator|ResetHammer|MainRack|SplitRack|SplitRoller|\w+Jumper|\w+Spring)$/;
 
