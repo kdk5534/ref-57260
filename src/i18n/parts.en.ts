@@ -129,7 +129,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   sonnerieTopBridge: {
     name: 'Sonnerie front bridge',
-    description: 'A bridge from which the fixed studs of the pin drum, the fly, the night wheel and the mode cam hang. The pivots of the mode lever, the night lever and the month jumper are fixed to it as well.',
+    description: 'A bridge from which the fixed studs of the pin drum, the fly and the mode cam hang. The pivots of the mode lever and the month jumper are fixed to it as well.',
   },
   alarmBridge: {
     name: 'Alarm bridge',
@@ -855,7 +855,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   handSecondsTrain: {
     name: 'Seconds hand train',
-    description: "The fourth wheel drives an 8-tooth pinion alongside the tourbillon pinion. Its arbor rises to the front plate, and this train passes the one turn per minute on to the pipe of the small seconds at 6 o'clock.",
+    description: "The fourth wheel drives a 6-tooth pinion alongside the tourbillon pinion. Its arbor rises to the front plate, and this train passes the one turn per minute on to the pipe of the small seconds at 6 o'clock.",
   },
   handAlarmTrain: {
     name: 'Alarm setting hands train',
@@ -1175,9 +1175,13 @@ export const PARTS_EN: Record<string, PartTranslation> = {
     name: 'Sonnerie mode cam',
     description: "A 6-notch cam the selector turns in 60-degree steps. Its arbor rises above the front plate and, through a gear train, sets the 8 o'clock mode hand to GS, PS or silent.",
   },
+  sonnerieNightPinion: {
+    name: 'Night silence pinion',
+    description: 'A 12-tooth pinion on the upward extension of the hour snail arbor. On every hour it steps together with the hour star and pushes the 24-hour wheel.',
+  },
   sonnerieNightWheel: {
     name: 'Night silence 24-hour wheel',
-    description: 'A 24-tooth wheel reduced 2:1 from the motion works hour wheel, turning once a day. The AM/PM phase is set by hand at assembly.',
+    description: 'A 24-tooth wheel driven 2:1 by the pinion on the hour snail arbor, stepping 15 degrees an hour and turning once a day. AM and PM are told apart by the tooth at which it was first meshed.',
   },
   sonnerieNightCam: {
     name: 'Night silence cam',
@@ -1185,7 +1189,11 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   sonnerieNightLever: {
     name: 'Night silence sensing lever',
-    description: "A lever that rides the night silence cam's step. When the cam presents its raised side, the lever is tipped and holds back the sonnerie release.",
+    description: 'A lever whose ruby roller reads the height of the night silence cam. When the cam presents its raised side, the lever is tipped and holds back the sonnerie release.',
+  },
+  sonnerieNightLeverSpring: {
+    name: 'Night silence lever return spring',
+    description: 'A thin blade spring that keeps the roller of the sensing lever on the cam. When the cam drops at 8 in the morning, it sends the lever back to the position that allows striking.',
   },
 
   // ── src/movement/modules/alarm.ts ─────────────────────────────────────

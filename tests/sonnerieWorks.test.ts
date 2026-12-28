@@ -3,11 +3,13 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { createMaterials } from '../src/scene/materials';
 import { createMovement } from '../src/movement/assembly';
+import { BLADE_WIDTH } from '../src/geometry/flatPart';
+import { FRONT_PLATE_INNER_Z } from '../src/movement/modules/hardware';
 import { buildMotionWorks, buildMotionWorksGraph, wallClockDriveMs } from '../src/movement/modules/motionWorks';
 import {
   buildRepeater, registerRepeater, readRepeaterSnails, repeaterGraphState,
   initialRepeaterDrive, RepeaterMechanismDriver, repeaterReadingAt,
-  REP_IDS, REP_POS, RACK_TOOTH, RACK_SECTOR_RADIUS,
+  REP_IDS, REP_POS, RACK_TOOTH, RACK_SECTOR_RADIUS, REP_SLICE,
 } from '../src/movement/modules/repeater';
 import {
   buildSonnerie, registerSonnerie, sonnerieGraphState, sonnerieScheduleFrom,
@@ -16,14 +18,14 @@ import {
   liftLeverPhase, liftLeverLift, strikeTimes,
   governorLevel, FLY_RATIO, GOVERNOR_FOLD, LIFT_TRAVEL,
   GOVERNOR_SWEEP_RADIUS,
-  nightSilenceAt, nightSilenceLevel, readNightSilence, readSonnerieMode,
+  nightSilenceAt, readNightSilence, readSonnerieMode,
   readSharedHourRackSteps,
   SON_IDS, SON_POS, SON_SLICE, SON_Z, SON_THICKNESS, SON_TEETH, SON_MODULE, FLY_MODULE,
   SONNERIE_MODE_ANGLES, SONNERIE_MODE_CAM_ANGLES,
   DRUM_TOTAL_MS, DRUM_QUARTER_START, DRUM_GAP_MS, LIFT_CONTACT_DEG, LIFT_PIVOT, LIFT_TRACK_Z,
   LIFT_PIVOT_DISTANCE, LIFT_ARM, LIFT_SECONDS, PIN_DRUM, HOUR_PIN_RADIUS, HOUR_LIFT_ARM,
   QUARTER_TRIP_ARM, RACK_HOOK_ARM, MODE_CAM_RADIUS, MODE_LEVER_ARM,
-  NIGHT_CAM_RADIUS, NIGHT_LEVER_ARM, MELODY_GONGS, QUARTERS,
+  NIGHT_FOLLOWER, NIGHT_LEVER_WIDTH, NIGHT_MODULE, MELODY_GONGS, QUARTERS,
   type QuarterIndex, type SonnerieSchedule,
 } from '../src/movement/modules/sonnerie';
 import { CASE_DIMENSIONS } from '../src/geometry/caseParts';
@@ -354,12 +356,42 @@ describe('야간 침묵 캠', () => {
     }
   });
 
-  it('계단 전환이 경계 직전 1분 안에서 끝난다', () => {
-    expect(nightSilenceLevel(21 + 59 / 60)).toBeCloseTo(0, 12);
-    expect(nightSilenceLevel(22)).toBeCloseTo(1, 12);
-    expect(nightSilenceLevel(7 + 59 / 60)).toBeCloseTo(1, 12);
-    expect(nightSilenceLevel(8)).toBeCloseTo(0, 12);
-    expect(nightSilenceLevel(21 + 59.5 / 60)).toBeGreaterThan(0);
+  it('24시간 휠은 매시 정각에 시 스타와 함께 15°씩 넘어가고, 그 사이에는 선다', () => {
+    const wheel = (minutes: number): number => evalAt(0, minutes).get(SON_IDS.nightWheel)!;
+    for (let h = 0; h < 48; h += 1) {
+      expect(wheel(h * 60 + 1) - wheel(h * 60 + 58), `${h}시`).toBeCloseTo(0, 12);
+      expect(wheel(h * 60) - wheel((h + 1) * 60), `${h}시 → ${h + 1}시`).toBeCloseTo(Math.PI / 12, 9);
+    }
+  });
+
+  it('롤러는 어느 시각에도 캠에 붙어 있고 캠을 파고들지 않는다', () => {
+    const cam = sonnerie.nightCam;
+    const pos = cam.geometry.getAttribute('position');
+    const pivot = new THREE.Vector2(sonnerie.nightLever.position.x, sonnerie.nightLever.position.y);
+    for (let i = 0; i <= 24 * 60; i += 1) {
+      // 정각 직전 6초의 넘어가는 동안은 0.1초마다 본다.
+      const seconds = i % 60 === 0 ? [...Array(61).keys()].map((k) => i * 60 - k * 0.1) : i % 20 === 0 ? [i * 60] : [];
+      for (const s of seconds) {
+        graph.evaluate(s * 1000, IDLE);
+        cam.updateMatrixWorld(true);
+        const a = sonnerie.nightLever.rotation.z;
+        const roller = new THREE.Vector2(pivot.x + NIGHT_FOLLOWER.armLength * Math.cos(a), pivot.y + NIGHT_FOLLOWER.armLength * Math.sin(a));
+        let gap = Infinity;
+        const v = new THREE.Vector3();
+        for (let k = 0; k < pos.count; k += 1) {
+          v.fromBufferAttribute(pos, k).applyMatrix4(cam.matrixWorld);
+          gap = Math.min(gap, Math.hypot(v.x - roller.x, v.y - roller.y));
+        }
+        expect(gap - NIGHT_FOLLOWER.rollerRadius, `${(s / 3600).toFixed(3)}시`).toBeGreaterThan(-0.01);
+        expect(gap - NIGHT_FOLLOWER.rollerRadius, `${(s / 3600).toFixed(3)}시`).toBeLessThan(0.03);
+        // 스프링 끝은 팔의 바깥 옆에 붙어 레버를 따라간다.
+        sonnerie.nightLeverSpring.updateMatrixWorld(true);
+        const tip = sonnerie.nightLeverSpring.localToWorld(new THREE.Vector3(5, 0, 0));
+        const off = (tip.y - pivot.y) * Math.cos(a) - (tip.x - pivot.x) * Math.sin(a);
+        expect(off - NIGHT_LEVER_WIDTH / 2 - BLADE_WIDTH * 0.3).toBeGreaterThan(0.005);
+        expect(off - NIGHT_LEVER_WIDTH / 2 - BLADE_WIDTH * 0.3).toBeLessThan(0.1);
+      }
+    }
   });
 
   it('24시간 휠은 하루에 정확히 한 바퀴 돈다', () => {
@@ -430,8 +462,6 @@ describe('배치·조립', () => {
     ['flyWheel', discPoints(SON_POS.fly, (SON_TEETH.flyWheel * FLY_MODULE) / 2 + 0.2), SON_Z.fly],
     ['governor', discPoints(SON_POS.governor, GOVERNOR_SWEEP_RADIUS), SON_Z.governor],
     ['hourStrikePin', discPoints(SON_POS.hourPin, HOUR_PIN_RADIUS), SON_SLICE.s5],
-    ['nightWheel', discPoints(SON_POS.night, (SON_TEETH.nightWheel * SON_MODULE) / 2 + 0.25), SON_Z.nightWheel],
-    ['nightCam', discPoints(SON_POS.night, NIGHT_CAM_RADIUS.silent), SON_Z.nightCam],
     ['modeCam', discPoints(SON_POS.modeCam, MODE_CAM_RADIUS), SON_Z.mode],
     ['liftLever1', leverPoints(LIFT_PIVOT[1], SON_POS.drum, LIFT_ARM), LIFT_TRACK_Z[1]],
     ['liftLever2', leverPoints(LIFT_PIVOT[2], SON_POS.drum, LIFT_ARM), LIFT_TRACK_Z[2]],
@@ -441,11 +471,14 @@ describe('배치·조립', () => {
     ['quarterTrip', leverPoints(SON_POS.quarterTrip, REP_POS.quarterArbor, QUARTER_TRIP_ARM), SON_SLICE.s7],
     ['rackHook', leverPoints(SON_POS.rackHook, REP_POS.hourRack, RACK_HOOK_ARM), SON_SLICE.s7],
     ['modeLever', leverPoints(SON_POS.modeLever, SON_POS.modeCam, MODE_LEVER_ARM), SON_Z.mode],
-    ['nightLever', leverPoints(SON_POS.nightLever, SON_POS.night, NIGHT_LEVER_ARM), SON_Z.nightCam],
   ];
 
-  it('왼쪽 묶음은 타격 브릿지 윗면 -1.7과 다이얼 밑 사이, 시 타격 계열은 리피터 층에 든다', () => {
-    for (const z of Object.values(SON_Z)) {
+  it('왼쪽 묶음은 타격 브릿지 윗면 -1.7과 다이얼 밑 사이, 시 타격 계열은 리피터 층에, 야간 캠은 그 위에 든다', () => {
+    const { nightLever, nightCam, nightWheel, ...left } = SON_Z;
+    expect(nightCam - nightLever).toBeGreaterThan(SON_THICKNESS);
+    expect(nightLever - SON_THICKNESS / 2).toBeGreaterThan(REP_SLICE.s8 + SON_THICKNESS / 2);
+    expect(nightWheel + SON_THICKNESS / 2).toBeLessThan(FRONT_PLATE_INNER_Z);
+    for (const z of Object.values(left)) {
       expect(z - SON_THICKNESS / 2).toBeGreaterThan(-1.7);
       expect(z + SON_THICKNESS / 2).toBeLessThan(DISC_BOTTOM);
     }
@@ -471,11 +504,9 @@ describe('배치·조립', () => {
     const discs: Array<[string, THREE.Vector2, number, number]> = [
       ['barrelWheel', SON_POS.barrelWheel, (SON_TEETH.barrelWheel * SON_MODULE) / 2 + 0.25, SON_Z.barrel],
       ['intermediatePinion', SON_POS.intermediate, (SON_TEETH.intermediatePinion * SON_MODULE) / 2 + 0.25, SON_Z.barrel],
-      ['nightWheel', SON_POS.night, (SON_TEETH.nightWheel * SON_MODULE) / 2 + 0.25, SON_Z.nightWheel],
       ['modeCam', SON_POS.modeCam, MODE_CAM_RADIUS, SON_Z.mode],
       ['intermediateWheel', SON_POS.intermediate, (SON_TEETH.intermediateWheel * SON_MODULE) / 2 + 0.25, SON_Z.intermediate],
       ['drumPinion', SON_POS.drum, (SON_TEETH.drumPinion * SON_MODULE) / 2 + 0.25, SON_Z.intermediate],
-      ['nightCam', SON_POS.night, NIGHT_CAM_RADIUS.silent, SON_Z.nightCam],
     ];
     const meshed = new Set(['barrelWheel|intermediatePinion', 'intermediateWheel|drumPinion']);
     for (let i = 0; i < discs.length; i += 1) {
@@ -497,6 +528,7 @@ describe('배치·조립', () => {
     expect(d(SON_POS.intermediate, SON_POS.drum)).toBeCloseTo(
       ((SON_TEETH.intermediateWheel + SON_TEETH.drumPinion) * SON_MODULE) / 2, 12,
     );
+    expect(d(REP_POS.hourSnail, SON_POS.night)).toBeCloseTo(((SON_TEETH.nightPinion + SON_TEETH.nightWheel) * NIGHT_MODULE) / 2, 12);
     // 6잎 피니언 두 짝은 잎 밑동이 닿지 않게 0.03 벌려 물린다.
     expect(d(SON_POS.drum, SON_POS.fly)).toBeCloseTo(
       ((SON_TEETH.drumFlyWheel + SON_TEETH.flyPinion) * FLY_MODULE) / 2 + 0.03, 12,
@@ -515,8 +547,8 @@ describe('배치·조립', () => {
     expect(SON_POS.hourPin).toBe(REP_POS.hourPallet);
   });
 
-  it('신규 부품 19개가 그룹 G로 등록되고 조립에 합류한다', () => {
-    expect(sonnerie.parts).toHaveLength(19);
+  it('신규 부품 21개가 그룹 G로 등록되고 조립에 합류한다', () => {
+    expect(sonnerie.parts).toHaveLength(21);
     for (const p of sonnerie.parts) expect(p.groupId).toBe('G');
     const movement = createMovement(mats);
     const ids = new Set(movement.parts.map((p) => p.id));

@@ -86,6 +86,8 @@ export class JumperNode implements MechanismNode {
     if (this.jumpWindow > 0 && frac > start) {
       progress = idx + this.easing((frac - start) / this.jumpWindow);
     }
-    return this.direction * progress * this.stepAngle;
+    // 입력이 한 바퀴를 넘어도 출력은 이어서 돈다. 스타에 물린 기어가 바퀴 수를 이어받는다.
+    const turns = Math.floor((requireInput(ctx, this.driverId, this.id) - this.offset) / TWO_PI);
+    return this.direction * (progress + turns * this.steps) * this.stepAngle;
   }
 }

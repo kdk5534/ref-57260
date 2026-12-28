@@ -114,8 +114,11 @@ export const HAND_SHAFTS = {
   movementReserve: { x: 20.9819, y: 24.2009, foot: 'chronoBridge' }, strikingReserve: { x: -20.6523, y: -21.569, foot: 'strikingBridge' },
   alarmReserve: { x: 19.7413, y: -19.4016, foot: 'alarmTrainBridge' }, alarmOn: { x: 20.9868, y: -23.6831, foot: 'alarmTrainBridge' },
 } as const satisfies Record<string, HandShaft>;
-/** 4번 휠에서 초침을 끌어내는 피니언(투르비용 피니언과 같은 8날)의 축. */
-export const SECONDS_ARBOR = { x: -2.3387, y: -8.6421, teeth: 8, module: 0.85, z: 4.45 } as const;
+/**
+ * 4번 휠에서 초침을 끌어내는 6날 피니언의 축. 축이 한 달에 한 번 도는 월 이송 핑거(가운데에서 9.35)의 밖에 서야 하고, 피니언은
+ * 투르비용 고정 휠의 비스듬한 이를 비켜 4번 휠 두께의 앞쪽 절반만 문다.
+ */
+export const SECONDS_ARBOR = { x: -1.7723, y: -9.8361, teeth: 6, module: 0.85, z: 4.73, thickness: 0.44 } as const;
 
 const SECONDS_PINION_NODE = 'handSecondsPinion';
 
@@ -154,14 +157,14 @@ export const TRAINS: readonly Train[] = [
   },
   {
     id: 'handSecondsTrain', nameKo: '초침 전달 열', groupId: 'A', explode: [-2, -12, 24],
-    description: '4번 휠이 투르비용 피니언과 나란히 돌리는 8날 피니언의 축이 앞 플레이트까지 올라와, 1분 한 바퀴를 6시 스몰 세컨드의 관으로 넘기는 기어 열이다.',
+    description: '4번 휠이 투르비용 피니언과 나란히 돌리는 6날 피니언의 축이 앞 플레이트까지 올라와, 1분 한 바퀴를 6시 스몰 세컨드의 관으로 넘기는 기어 열이다.',
     runs: [{
-      key: 'seconds', driver: SECONDS_PINION_NODE, from: { x: SECONDS_ARBOR.x, y: SECONDS_ARBOR.y, wheel: [14, 16.6], bore: PLATE_ARBOR_BORE },
+      key: 'seconds', driver: SECONDS_PINION_NODE, from: { x: SECONDS_ARBOR.x, y: SECONDS_ARBOR.y, wheel: [15, 16.6], bore: PLATE_ARBOR_BORE },
       idlers: [
-        axle(-1.428, -11.9594, 'front', [29, 16.6]),
-        axle(-0.0733, -16.4808, 'front', [30, 16.6]),
+        axle(-1.3207, -14.1324, 'front', [39, 16.6]),
+        axle(-5.0199, -19.55, 'front', [43, 16.6]),
       ],
-      to: { x: 0, y: -20, wheel: [14, 16.6] }, pipe: 'seconds',
+      to: { x: 0, y: -20, wheel: [20, 16.6] }, pipe: 'seconds',
     }],
   },
   {
@@ -849,7 +852,7 @@ export function buildHandWorks(mats: WatchMaterials): HandWorksHandle {
   // 초침 피니언과 그 축: 리피터 플레이트와 앞 플레이트의 구멍이 잡는다.
   const S = SECONDS_ARBOR;
   const pinion = new THREE.Mesh(createGearGeometry({
-    module: S.module, teeth: S.teeth, thickness: 1, boreRadius: PLATE_ARBOR_BORE,
+    module: S.module, teeth: S.teeth, thickness: S.thickness, boreRadius: PLATE_ARBOR_BORE,
   }), mats.pinion);
   pinion.position.set(S.x, S.y, S.z);
   parts.find((p) => p.id === 'handSecondsTrain')!.object.add(pinion);
@@ -862,7 +865,7 @@ export function buildHandWorks(mats: WatchMaterials): HandWorksHandle {
       )),
     );
   };
-  shaft('handSecondsTrain', S, 16.76, S.z - 0.52, [BRIDGE_FACES.repeaterPlate[0] - 0.12, FRONT_PLATE_INNER_Z - 0.12]);
+  shaft('handSecondsTrain', S, 16.76, S.z - S.thickness / 2 - 0.02, [BRIDGE_FACES.repeaterPlate[0] - 0.12, FRONT_PLATE_INNER_Z - 0.12]);
 
   // 관통축 열둘: 앞 플레이트와 뒤 플레이트(또는 발 브릿지)의 구멍에서 돌고, 두 판이 마주 보는 면의 칼라 둘이 앞뒤로 밀리지 않게 잡는다.
   for (const train of TRAINS) {

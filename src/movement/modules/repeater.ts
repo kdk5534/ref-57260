@@ -483,6 +483,8 @@ export const REP_THICKNESS = 0.18;
 export const REP_JEWEL_RADIUS = 0.8;
 /** 회전 아버의 위 끝 z. 맨 위 슬라이스 바로 위다. 아래 끝은 리피터 플레이트 안에서 두 군데로 잡힌다. */
 const REP_ARBOR_TOP_Z = REP_SLICE.s8 + REP_THICKNESS / 2 + 0.2;
+/** 시 스네일 축의 위 끝 z. 야간 침묵 피니언(두께 중심 12.3)의 윗면 바로 위다. */
+const HOUR_SNAIL_ARBOR_TOP_Z = 12.43;
 export const REP_ARBOR_BORE = arborBore({ r: REP_JEWEL_RADIUS });
 
 /** 시 이송 피니언·휠의 모듈(mm). */
@@ -1079,11 +1081,15 @@ export function buildRepeater(mats: WatchMaterials): RepeaterHandle {
     ...overhungArbors(
       {
         repeaterQuarterArborWheel: REP_POS.quarterArbor,
-        repeaterHourIndexWheel: REP_POS.hourIndex, repeaterHourSnail: REP_POS.hourSnail,
+        repeaterHourIndexWheel: REP_POS.hourIndex,
         repeaterHourPallet: REP_POS.hourPallet, repeaterQuarterPallet: REP_POS.quarterPallet,
         repeaterMinutePallet: REP_POS.minutePallet,
       },
       'repeaterPlate', BRIDGE_FACES.repeaterPlate[0], REP_ARBOR_TOP_Z, REP_JEWEL_RADIUS,
+    ),
+    // 시 스네일의 축은 더 올라가 야간 침묵 피니언(소네리)을 싣는다.
+    ...overhungArbors(
+      { repeaterHourSnail: REP_POS.hourSnail }, 'repeaterPlate', BRIDGE_FACES.repeaterPlate[0], HOUR_SNAIL_ARBOR_TOP_Z, REP_JEWEL_RADIUS,
     ),
     // 랙 3개·슬라이드·트리거 레버·올오어나씽·스타 점퍼: 리피터 플레이트에 선 스터드에 나사로 건다.
     ...studScrews(
@@ -1285,6 +1291,7 @@ export function readRepeaterSnails(out: ReadonlyMap<string, number>): RepeaterRe
 export function readSurpriseStep(out: ReadonlyMap<string, number>): number {
   const a = out.get(REP_IDS.surprise);
   if (a === undefined) throw new Error('repeater: 그래프 출력에 서프라이즈 피스 값이 없다');
-  const step = TWO_PI / QUARTER_SNAIL.steps;
-  return Math.min(Math.floor((((a % TWO_PI) + TWO_PI) % TWO_PI) / step), QUARTER_SNAIL.steps - 1);
+  // 누적각이라 칸 경계에 앉은 값이 반올림으로 살짝 모자랄 수 있다.
+  const step = Math.floor((a / TWO_PI) * QUARTER_SNAIL.steps + 1e-6);
+  return ((step % QUARTER_SNAIL.steps) + QUARTER_SNAIL.steps) % QUARTER_SNAIL.steps;
 }

@@ -1,0 +1,51 @@
+// 작동 도중의 간섭 감사: 자세를 잘게 옮겨 가며 그 사이 움직인 부품이 다른 부품을 파고드는지 본다(테스트 전용)
+import { createMaterials } from '../../src/scene/materials';
+import { createMovement } from '../../src/movement/assembly';
+import { auditSolids, collectSolids, updateSolids, type GroupId, type Penetration, type Solid } from './audit';
+import { MotionLog, classify } from './rules';
+import { PoseRig } from './poses';
+
+/** 8자세 감사가 따로 보는, 걸음마다 형상이 바뀌거나 늘 같은 자리에서 도는 무거운 부품. */
+const COVERED_BY_POSES = /ainspring|^barrel[AB]\b|^(striking|alarm)Barrel\b/;
+
+/** 자세를 옮기는 장치. look을 부를 때마다 앞선 look 뒤로 움직인 부품만 감사한다. */
+export class Sweep {
+  readonly rig: PoseRig;
+  private readonly movement = createMovement(createMaterials());
+  private readonly solids: Solid[];
+  private readonly keys = new Map<Solid, string>();
+  private readonly motion = new MotionLog();
+  private readonly found = new Map<string, { p: Penetration; label: string; geometric: boolean }>();
+
+  /** groups에 든 기능 그룹의 부품이 움직인 쌍만 본다. */
+  constructor(private readonly groups: readonly GroupId[]) {
+    this.rig = new PoseRig(this.movement);
+    const cage = new Set<unknown>();
+    this.movement.tourbillon.group.traverse((o) => { cage.add(o); });
+    this.solids = collectSolids(this.movement)
+      .filter((s) => !cage.has(s.meta.mesh) && !COVERED_BY_POSES.test(s.id) && s.meta.group !== 'case');
+  }
+
+  /** 지금 자세를 감사한다. record면 함께 도는 부품을 가려낼 기록에도 남긴다. */
+  look(label: string, record = false): void {
+    updateSolids([this.movement.group, this.movement.caseGroup], this.solids);
+    if (record) this.motion.record(this.solids);
+    const moved = new Set<Solid>();
+    for (const s of this.solids) {
+      if (this.keys.has(s) && s.stateKey !== this.keys.get(s) && this.groups.includes(s.meta.group)) moved.add(s);
+      this.keys.set(s, s.stateKey);
+    }
+    if (moved.size === 0) return;
+    for (const p of auditSolids(this.solids, { only: moved })) {
+      const key = `${p.a.id} | ${p.b.id}`;
+      const known = this.found.get(key);
+      if (!known || known.p.depth < p.depth) this.found.set(key, { p, label, geometric: classify(p, { motion: null }) !== null });
+    }
+  }
+
+  /** 의도된 물림(압입·체결, 내내 한 몸으로 돈 쌍)을 뺀 충돌. */
+  collisions(): string[] {
+    return [...this.found].filter(([, f]) => !f.geometric && classify(f.p, { motion: this.motion, skipGeometric: true }) === null)
+      .map(([key, f]) => `${key} 깊이 ${f.p.depth.toFixed(3)} (${f.label})`);
+  }
+}

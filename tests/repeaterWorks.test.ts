@@ -206,11 +206,11 @@ describe('서프라이즈 피스', () => {
 
   it('59분에는 이미 다음 칸으로 튀는 중이고 정각에 새 자리에 안착한다', () => {
     const step = Math.PI / 2;
-    const at59 = evalAt(9, 59).get('repSurprisePiece')!;
-    expect(at59).toBeGreaterThan(3 * step);
-    expect(at59).toBeLessThan(4 * step);
     const at00 = evalAt(10, 0).get('repSurprisePiece')!;
-    expect(at00).toBeCloseTo(0, 6);
+    expect(Math.cos(at00)).toBeCloseTo(1, 9);
+    const at59 = evalAt(9, 59).get('repSurprisePiece')!;
+    expect(at59).toBeGreaterThan(at00 - step);
+    expect(at59).toBeLessThan(at00);
     // 같은 순간 분 스네일도 14 → 0으로 넘어가므로 랙이 옛 값을 읽지 않는다.
     expect(readRepeaterSnails(evalAt(9, 59)).minute).toBe(14);
     expect(readRepeaterSnails(evalAt(10, 0)).minute).toBe(0);

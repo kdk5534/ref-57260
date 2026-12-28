@@ -650,7 +650,8 @@ describe('무브먼트의 하드웨어 배치', () => {
     // Q9d②: 뒤 플레이트에서 천문 브릿지를 지나 나가는 시간방정식 팔로워 아버의 보석이 더해져 83이다.
     // Q9d②: 파워리저브 차동 셋이 배럴 브릿지를 떠나 고정 스터드에서 돌고(−3), 소네리 모드 캠·알람 거버너·알람 배럴 휠의 아버가
     // 브릿지의 구멍을 지나 올라가 77이다.
-    expect(seated.length).toBe(77);
+    // Q9d③: 야간 캠이 소네리 앞 브릿지를 떠나 앞 플레이트의 스터드에서 돌아 76이다.
+    expect(seated.length).toBe(76);
     for (const item of seated) {
       const c = instancePosition(item);
       const r = item.diameter / 2;
@@ -698,7 +699,7 @@ describe('무브먼트의 하드웨어 배치', () => {
     const screws = hardware.items.filter((i) => i.screwSize === 'pivot');
     expect(screws.length).toBeGreaterThan(30);
     const dims = SCREW_SIZES.pivot;
-    const capBores = new Map<string, number>(['chronoDrivingWheel', 'crownWheel', 'intermediateWindingWheel', 'strikingWindingWheel2', 'settingIdler', 'crownPositionCam']
+    const capBores = new Map<string, number>(['chronoDrivingWheel', 'crownWheel', 'intermediateWindingWheel', 'strikingWindingWheel2', 'settingIdler', 'crownPositionCam', 'sonnerieNightCam']
       .map((id) => [id, (movement.parts.find((p) => p.id === id)!.object as THREE.Mesh).geometry.userData.boreRadius as number]));
     // Q9d②: 날짜 레버는 여러 메시를 묶은 부품이라 몸통에서 보어를 읽는다.
     capBores.set('dateLever', (movement.perpetualCalendar.dateLever.children[0] as THREE.Mesh).geometry.userData.boreRadius as number);

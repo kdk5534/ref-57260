@@ -245,8 +245,19 @@ describe('JumperNode', () => {
       .add(new JumperNode({
         id: 'j', driverId: 'drv', steps: STEPS, jumpWindow: 0, offset: at(0.2), direction: -1,
       }));
-    // offset 뒤로 밀리면 위상이 음수 → 마지막 스텝으로 감긴다.
-    expect(g.evaluate(0).get('j')).toBeCloseTo(-3 * step, 9);
+    // offset 뒤로 밀리면 위상이 음수 → 앞 바퀴의 마지막 스텝(−1)이다.
+    expect(g.evaluate(0).get('j')).toBeCloseTo(step, 9);
+  });
+
+  it('입력이 한 바퀴를 넘으면 출력도 이어서 돈다', () => {
+    const drv = new ConstNode('drv', at(3));
+    const g = new MechanismGraph()
+      .add(drv)
+      .add(new JumperNode({ id: 'j', driverId: 'drv', steps: STEPS, jumpWindow: 0.2 }));
+    for (const [input, output] of [[3.5, 3], [4.1, 4], [9.1, 9], [-0.5, -1]]) {
+      drv.value = at(input);
+      expect(g.evaluate(0).get('j')).toBeCloseTo(output * step, 9);
+    }
   });
 
   it('stepAngle을 지정하면 입력 1회전당 1스텝(제네바)도 표현된다', () => {
