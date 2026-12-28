@@ -395,6 +395,7 @@ describe('배치·조립', () => {
       movementWind: 0.8,
       strikingWind: 0.6,
       alarmWind: 0.5,
+      wound: { movement: 0, striking: 0, alarm: 0 },
       chronograph: new Chronograph(),
       elapsedSeconds: 1,
       dtSeconds: 0.016,

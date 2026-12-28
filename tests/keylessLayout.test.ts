@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { createMaterials } from '../src/scene/materials';
 import { createMovement } from '../src/movement/assembly';
-import { CLUTCH_SLIDE_SECONDS, KEYLESS_TEETH } from '../src/movement/modules/keyless';
+import { CLUTCH_SLIDE_SECONDS, KEYLESS_TEETH, ROCKER_SWING_SECONDS } from '../src/movement/modules/keyless';
 import { collectSolids, updateSolids, auditSolids, measure, PENETRATION_TOLERANCE, type Solid } from './interference/audit';
 import { MotionLog, classify } from './interference/rules';
 import { PoseRig, POSES } from './interference/poses';
@@ -19,9 +19,12 @@ const partIdOf = (id: string): string => /^hw:[^@]+@([^#]+)#/.exec(id)?.[1] ?? i
 /** Q8e 묶음: 쌍의 어느 한쪽이 이 부품이면 이 게이트가 본다. */
 const KEYLESS_IDS = [
   'windingStem', 'windingPinion', 'slidingClutch', 'yoke', 'yokeSpring', 'settingLever', 'crownWheel',
-  'intermediateWindingWheel', 'ratchetWheel', 'settingIdler', 'settingWheel1', 'settingWheel2',
+  'intermediateWindingWheel', 'ratchetWheelA', 'ratchetWheel', 'windingRocker', 'goingWindingPinion',
+  'strikingWindingPinion', 'strikingWindingWheel1', 'strikingWindingWheel2', 'strikingRatchetWheel',
+  'alarmWindingPinion', 'alarmWindingWheel', 'alarmRatchetWheel',
+  'settingIdler', 'settingWheel1', 'settingWheel2',
 ];
-const CASE_IDS = ['caseBand', 'pendant', 'bow', 'crown', 'crownTube', 'monopusher', 'crownPositionIndicator'];
+const CASE_IDS = ['caseBand', 'pendant', 'bow', 'crown', 'crownTube', 'alarmCrown', 'monopusher', 'crownPositionIndicator'];
 const BUNDLE = new Set([...KEYLESS_IDS, ...CASE_IDS, 'crownPositionCam']);
 const inBundle = (id: string): boolean => BUNDLE.has(partIdOf(id));
 
@@ -50,14 +53,25 @@ describe('크라운을 돌리고 당기는 동안', () => {
   };
   const object = (id: string): THREE.Object3D => movement.parts.find((p) => p.id === id)!.object;
   const minute0 = movement.motionWorks.minuteWheel.rotation.z;
-  /** 스템 각·슬라이드 시간·미닛 휠 각을 주고 키리스를 한 번 갱신한다. */
-  const pose = (stemAngle: number, mode: 'winding' | 'setting', dtSeconds: number, minuteTurn = 0): void => {
+  const wound = { movement: 0, striking: 0, alarm: 0 };
+  /** 배럴을 더 감은 각·슬라이드 시간·미닛 휠 각을 주고 키리스를 한 번 갱신한다. */
+  const pose = (
+    wind: { movement?: number; striking?: number; alarm?: number }, mode: 'winding' | 'setting', dtSeconds: number, minuteTurn = 0,
+  ): void => {
+    wound.movement += wind.movement ?? 0;
+    wound.striking += wind.striking ?? 0;
+    wound.alarm += wind.alarm ?? 0;
+    const [a, b, striking, alarm] = movement.clickBarrels;
+    for (const barrel of [a, b]) barrel.wound.rotation.z += wind.movement ?? 0;
+    striking.wound.rotation.z += wind.striking ?? 0;
+    alarm.wound.rotation.z += wind.alarm ?? 0;
     movement.motionWorks.minuteWheel.rotation.z = minute0 + minuteTurn;
     movement.keyless.update({
-      stemAngle, mode, minuteWheelAngle: minute0 + minuteTurn,
-      ratchetAngles: movement.clickBarrels.map((b) => b.ratchet.rotation.z), dtSeconds,
+      movementWound: wound.movement, strikingWound: wound.striking, alarmWound: wound.alarm, mode, minuteWheelAngle: minute0 + minuteTurn,
+      ratchetAngles: movement.clickBarrels.map((c) => c.wound.rotation.z), dtSeconds,
     });
-    movement.crown.rotation.y = stemAngle;
+    movement.crown.rotation.y = movement.keyless.stemAngle;
+    movement.alarmCrown.rotation.x = movement.keyless.alarmStemAngle;
     movement.crown.position.y = object('windingStem').children[0].position.y;
     updateSolids(roots, solids);
   };
@@ -73,15 +87,18 @@ describe('크라운을 돌리고 당기는 동안', () => {
         raw.push({ label, p, depth: p.depth });
       }
     };
-    const pinionPitch = (Math.PI * 2) / KEYLESS_TEETH.windingPinion;
-    let stem = 0;
-    // 감기: 피니언 한 피치를 7칸으로 나눠 본다.
-    for (let i = 0; i < 7; i++) look(`감기 위상 ${i}`), pose((stem += pinionPitch / 7), 'winding', 0);
+    // 감기: 라체 휠 한 피치를 7칸으로 나눠 본다. 무브먼트 쪽 다음에 전환 요크가 건너가는 도중과 타격 쪽을 본다.
+    const goingStep = (Math.PI * 2) / KEYLESS_TEETH.ratchetWheel / 7;
+    const strikingStep = (Math.PI * 2) / KEYLESS_TEETH.strikingRatchetWheel / 7;
+    const alarmStep = (Math.PI * 2) / KEYLESS_TEETH.alarmRatchetWheel / 7;
+    for (let i = 0; i < 7; i++) look(`감기 위상 ${i}`), pose({ movement: goingStep, alarm: alarmStep }, 'winding', 0);
+    for (let i = 1; i <= 8; i++) pose({ striking: 1e-6 }, 'winding', ROCKER_SWING_SECONDS / 8), look(`전환 ${i}/8`);
+    for (let i = 0; i < 7; i++) pose({ striking: strikingStep }, 'winding', 0), look(`타격 감기 위상 ${i}`);
     // 당김: 여러 슬라이드 지점에서 멈춰 본다.
-    for (let i = 1; i <= 8; i++) pose(stem, 'setting', CLUTCH_SLIDE_SECONDS / 8), look(`당김 ${i}/8`);
+    for (let i = 1; i <= 8; i++) pose({}, 'setting', CLUTCH_SLIDE_SECONDS / 8), look(`당김 ${i}/8`);
     // 세팅: 미닛 휠이 돌며 세팅 트레인 위상이 바뀐다.
-    for (let i = 1; i <= 7; i++) pose(stem, 'setting', 0, i * 0.041), look(`세팅 위상 ${i}`);
-    pose(stem, 'winding', CLUTCH_SLIDE_SECONDS);
+    for (let i = 1; i <= 7; i++) pose({}, 'setting', 0, i * 0.041), look(`세팅 위상 ${i}`);
+    pose({}, 'winding', CLUTCH_SLIDE_SECONDS);
     look('되밀음');
     for (const { label, p, depth } of raw) {
       if (classify(p, { motion, skipGeometric: false }) !== null) continue;
@@ -92,12 +109,47 @@ describe('크라운을 돌리고 당기는 동안', () => {
   }, 300_000);
 
   it('감기 위치에서 와인딩 피니언과 크라운 휠이 직각으로 물린다 — 휠을 반 피치 돌리면 이끼리 파고든다', () => {
-    pose(0.3, 'winding', CLUTCH_SLIDE_SECONDS);
+    pose({ movement: 0.1 }, 'winding', CLUTCH_SLIDE_SECONDS);
     const [pinion, wheel] = [mesh('windingPinion'), mesh('crownWheel')];
     expect(measure(pinion, wheel)?.depth ?? 0).toBeLessThanOrEqual(PENETRATION_TOLERANCE);
     wheel.meta.mesh.rotation.z += Math.PI / KEYLESS_TEETH.crownWheel;
     updateSolids(roots, solids);
     expect(measure(pinion, wheel)?.depth ?? 0).toBeGreaterThan(0.15);
+  });
+
+  it('알람 크라운의 피니언은 감기 휠과, 감기 휠의 피니언은 배럴 래칫 위의 휠과 물린다', () => {
+    pose({ alarm: 0.1 }, 'winding', 0);
+    const [pinion, ratchet] = [mesh('alarmWindingPinion'), mesh('alarmRatchetWheel')];
+    const wheels = solids.filter((s) => s.meta.kind === 'mesh' && partIdOf(s.id) === 'alarmWindingWheel');
+    const deepest = (other: Solid): number => Math.max(...wheels.map((w) => measure(w, other)?.depth ?? 0));
+    expect(deepest(pinion)).toBeLessThanOrEqual(PENETRATION_TOLERANCE);
+    expect(deepest(ratchet)).toBeLessThanOrEqual(PENETRATION_TOLERANCE);
+    pinion.meta.mesh.rotation.z += Math.PI / KEYLESS_TEETH.alarmWindingPinion;
+    ratchet.meta.mesh.rotation.z += Math.PI / KEYLESS_TEETH.alarmRatchetWheel;
+    updateSolids(roots, solids);
+    expect(deepest(pinion)).toBeGreaterThan(0.15);
+    expect(deepest(ratchet)).toBeGreaterThan(0.15);
+  });
+
+  it('크라운을 도는 방향에 따라 한쪽 감기 피니언만 물린다', () => {
+    const bite = (pinionId: string, wheelId: string, teeth: number): number => {
+      const [pinion, wheel] = [mesh(pinionId), mesh(wheelId)];
+      expect(measure(pinion, wheel)?.depth ?? 0).toBeLessThanOrEqual(PENETRATION_TOLERANCE);
+      wheel.meta.mesh.rotation.z += Math.PI / teeth;
+      updateSolids(roots, solids);
+      const depth = measure(pinion, wheel)?.depth ?? 0;
+      wheel.meta.mesh.rotation.z -= Math.PI / teeth;
+      updateSolids(roots, solids);
+      return depth;
+    };
+    const going = (): number => bite('goingWindingPinion', 'intermediateWindingWheel', KEYLESS_TEETH.intermediateWheel);
+    const striking = (): number => bite('strikingWindingPinion', 'strikingWindingWheel1', KEYLESS_TEETH.strikingWindingWheel1);
+    pose({ movement: 0.1 }, 'winding', 1);
+    expect(going()).toBeGreaterThan(0.15);
+    expect(striking()).toBe(0);
+    pose({ striking: 0.1 }, 'winding', 1);
+    expect(going()).toBe(0);
+    expect(striking()).toBeGreaterThan(0.15);
   });
 
   it('클러치 이는 세팅 위치에서만 세팅 중간 휠과 물리고, 캐슬 이빨은 감기 위치에서만 피니언과 물린다', () => {
@@ -116,10 +168,10 @@ describe('크라운을 돌리고 당기는 동안', () => {
       updateSolids(roots, solids);
       return depth;
     };
-    pose(0.3, 'winding', CLUTCH_SLIDE_SECONDS);
+    pose({ movement: 0.1 }, 'winding', CLUTCH_SLIDE_SECONDS);
     expect(bite(idler)).toBe(0);
     expect(bite(pinion)).toBeGreaterThan(0.1);
-    pose(0.3, 'setting', CLUTCH_SLIDE_SECONDS);
+    pose({}, 'setting', CLUTCH_SLIDE_SECONDS);
     expect(measure(clutch, idler)?.depth ?? 0).toBeLessThanOrEqual(PENETRATION_TOLERANCE);
     expect(bite(idler)).toBeGreaterThan(0.1);
     expect(bite(pinion)).toBe(0);

@@ -4,7 +4,7 @@ import { WatchMaterials } from '../scene/materials';
 import { createGearGeometry, WHEEL_TIP_ROUND } from '../geometry/involuteGear';
 import { setPartDetail, type PlateSeat } from '../geometry/flatPart';
 import { ARBOR_BODY_RATIO, ARBOR_FIT_CLEARANCE, CHATON_PROPORTIONS, createCenterTubeGeometry, type ScrewSize } from '../geometry/hardware';
-import { createBarrel, BarrelAssembly } from '../geometry/mainspring';
+import { createBarrel, BarrelAssembly, BarrelParams } from '../geometry/mainspring';
 import {
   createTourbillon, TourbillonHandle, TOURBILLON_DIMENSIONS, TOURBILLON_SCALE, FIXED_WHEEL_SCREWS, type CageSites,
 } from '../geometry/tourbillon';
@@ -14,7 +14,7 @@ import {
 } from '../geometry/parts';
 import { CONTACT as HAMMER_CONTACT } from './kinematics';
 import { buildMotionWorks, MotionWorksHandle, MOTION_WORKS_Z_BAND } from './modules/motionWorks';
-import { buildKeylessWorks, KEYLESS_POS, KeylessHandle, ClickSpec } from './modules/keyless';
+import { ALARM_WINDING_ARBOR, buildKeylessWorks, KEYLESS_POS, KeylessHandle, ClickSpec } from './modules/keyless';
 import { buildPerpetualCalendar, PerpetualCalendarHandle, CAL_POS } from './modules/perpetualCalendar';
 import { buildChronographWorks, ChronographHandle } from './modules/chronograph';
 import {
@@ -33,6 +33,7 @@ import { buildDialStructures, type DialStructures } from '../dials/dialStructure
 import { DIAL_Z, MOON_DISC } from '../dials/dialLayout';
 import { createMoonDisc } from '../geometry/dialParts';
 import { DEFAULT_OWNER_CITY } from '../core/cities';
+import { ALARM_BARREL_TURNS, MOVEMENT_BARREL_TURNS, RATCHET_TEETH, STRIKING_BARREL_TURNS } from '../core/timeEngine';
 import { HardwareRegistry, jewelSeatZ } from './hardware';
 import {
   arborBore, studAxles, ALARM_BRIDGE_FACE_Z, BACK_PLATE_INNER_Z, BARREL_BRIDGE_FACE_Z, BRIDGE_FACES, CENTER_ARBOR_RADIUS,
@@ -90,6 +91,8 @@ export interface MovementHandle {
   columnWheels: THREE.Group[];
   /** 크라운 스핀·당김 그룹. 로컬 Y 회전이 스템 각이다(CrownController·키네마틱스). */
   crown: THREE.Group;
+  /** 알람 크라운. 로컬 X 회전 = 스템 각. */
+  alarmCrown: THREE.Object3D;
   /** 케이스 외장(조작부 자세·각인 재질). */
   caseExterior: CaseExteriorHandle;
   /** 앞·뒤 다이얼 구조(판·바늘 등). frontDial/backDial이 인쇄를 얹고 바늘을 돌린다. */
@@ -211,6 +214,17 @@ const P_BARREL_A = new THREE.Vector2(-14.28, 10.958);
 const P_BARREL_B = new THREE.Vector2(14.28, 10.958);
 const P_STRIKING_BARREL = new THREE.Vector2(-24, -10);
 const P_ALARM_BARREL = new THREE.Vector2(25, -8);
+/** 타격·알람 배럴의 z(mm). 래칫 위 감기 휠이 배럴 브릿지 밑에 들 만큼 낮고, 타격 배럴 바닥(−9.88)은 공 위에 있다. */
+const STRIKING_BARREL_Z = -7.15;
+const ALARM_BARREL_Z = -7.15;
+
+/**
+ * 배럴마다의 태엽. turns는 만충에서 소진까지 도는 바퀴 수로, 지속 시간과 기어비가 정한다(core/timeEngine.ts).
+ * 판 두께는 그만큼 돌고도 바퀴가 남는 가장 두꺼운 값이다.
+ */
+const MOVEMENT_SPRING = { stripThickness: 0.1, turns: MOVEMENT_BARREL_TURNS, output: 'drum' } as const;
+const STRIKING_SPRING = { stripThickness: 0.18, turns: STRIKING_BARREL_TURNS, output: 'arbor' } as const;
+const ALARM_SPRING = { stripThickness: 0.15, turns: ALARM_BARREL_TURNS, output: 'arbor' } as const;
 
 /**
  * 투르비용 뒤 코크의 외곽(시계 방향): 가운데 보석 보스와 양 끝 나사 발을 가는 막대로 이은 꼴. 뒤 개구부를
@@ -367,6 +381,9 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   // 배럴 아버가 브릿지 보석 높이까지 올라가므로 브릿지 치수를 배럴보다 먼저 정한다(메시는 4절에서 만든다).
   /** 센터 아버가 센터 휠 브릿지와 배럴 브릿지를 지나는 구멍. 틈 0.03이라 긴 아버를 가운데에서 잡는 베어링이 된다(Q8h). */
   const CENTER_ARBOR_BORE: [number, number, number] = [P_CENTER.x, P_CENTER.y, CENTER_ARBOR_RADIUS + 0.03];
+  const ALARM_WINDING_BORE: [number, number, number] = [
+    KEYLESS_POS.alarmWindingWheel.x, KEYLESS_POS.alarmWindingWheel.y, ALARM_WINDING_ARBOR * ARBOR_BODY_RATIO + 0.03,
+  ];
   interface BridgeDef {
     id: string; nameKo: string; description: string; z: number; thickness: number;
     outline: Array<[number, number]>;
@@ -462,13 +479,13 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     {
       id: 'strikingBridge', nameKo: '타격 브릿지',
       description: '타격 배럴과 소네리 랙 레버를 덮는 브릿지다. 공으로 이어지는 타격 트레인의 기점이다.',
-      // 밑면(−3.6)이 래칫 나사 머리(−3.83) 위에 온다 — 래칫과 클릭이 브릿지 밑에서 돈다.
+      // 밑면(−3.6) 밑으로 래칫·클릭과 타격 배럴 감기 휠(윗면 −3.8)이 돈다.
       z: -2.65, thickness: 1.4, explode: [-14, -6, -14], side: 1,
       // 드럼(반지름 9) 밖 네 귀를 뒤 플레이트에 선 필러에 조인다(Q8h).
       screws: [[-22.7, 2.2], [-14.2, -2.9], [-14.4, -20.6], [-25.2, -23.2]],
       standoff: BACK_PLATE_INNER_Z,
       outline: [
-        [-33, -3], [-26, -1], [-24.4, 3.6], [-21, 3.6], [-18.6, -3], [-15.2, -1], [-12.7, -1.6], [-12.8, -4.4], [-15.6, -7],
+        [-33, -3], [-26, -1], [-24.4, 3.6], [-21, 3.6], [-19.6, 0.4], [-17.4, 0.2], [-15.2, -1], [-12.7, -1.6], [-12.8, -4.4], [-15.6, -7],
         [-14, -13], [-15.6, -17.6], [-12.8, -19.4], [-13.2, -22], [-16.2, -22], [-21, -21.6], [-23.6, -24.4], [-25.9, -24.6],
         [-27, -22], [-33, -13],
       ],
@@ -481,24 +498,25 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
       screws: [[-14.5, 31.6], [14.5, 31.6], [15.1, 8.8], [-17.4, 8.8]],
       standoff: BACK_PLATE_INNER_Z,
       outline: [
-        [-20, 20], [-16.2, 27.4], [-15.9, 31.8], [-13.2, 33], [-9.4, 29.4], [0, 32], [7, 30.6], [7.6, 33], [10, 33.4],
+        [-20, 20], [-16.2, 27.4], [-15.9, 31.8], [-13.2, 33], [-9.4, 29.4], [0, 32], [5.4, 31.4], [7.6, 33], [10, 33.4],
         [13.2, 33], [15.9, 31.8], [16.2, 27.4], [20, 20], [18.2, 13], [16.6, 7.2], [13.6, 7], [12.4, 9.4], [12.4, 12.6],
-        [12.4, 18.4], [7.2, 22.6], [5, 20], [4.8, 15.6], [3.1, 14.7], [1.4, 15.6], [1.2, 20], [0, 25.4], [-6, 24],
+        [12.4, 18.4], [7.2, 22.6], [5, 20], [3.4, 16.4], [1.8, 13.2], [0, 11.8], [-1.8, 13.2], [-0.6, 20], [-0.6, 25.4], [-6, 24],
         [-12.4, 18.4], [-12.4, 12.6], [-12.8, 9], [-16, 7.4], [-19, 7.2], [-19.6, 13],
       ],
     },
     {
       id: 'alarmBridge', nameKo: '알람 브릿지',
       description: '알람 배럴의 아버 위 끝을 보석으로 받치고 알람 배럴 클릭을 매다는 브릿지다. 윗면에는 알람 해머 트레인의 아버 셋이 선다. 드럼 밖 양 끝 발을 나사로 조인다.',
-      // 밑면(−4.24)이 래칫 나사 머리(−4.45) 위다. 3번 휠(이끝이 배럴 축에서 8.85)과 4번 피니언을 피해 그린다.
+      // 밑면(−4.24) 밑으로 래칫 위 감기 휠(윗면 −4.32)이 돈다. 3번 휠(이끝이 배럴 축에서 8.85)과 4번 피니언을 피해 그린다.
       // 왼쪽 아래 끝은 알람 거버너 축(14.09, −14.3)의 보석 자리다. 드럼 밖 네 귀를 뒤 플레이트에 선 필러에 조인다(Q8h).
       z: ALARM_BRIDGE_FACE_Z - bridgeFaceOffset(0.8), thickness: 0.8, explode: [16, -6, -12], side: 1,
-      screws: [[33.7, -3.1], [26.5, -17.9], [15, -19.3], [20.5, -0.6]],
+      screws: [[33.7, -3.1], [25.8, -20], [15, -19.3], [20.5, -0.6]],
       standoff: BACK_PLATE_INNER_Z,
+      bores: [ALARM_WINDING_BORE],
       outline: [
         [14.4, -10.4], [19, -8.4], [20.6, -5], [18.4, -1.4], [20, 0.9], [22.6, 0.4], [24.4, -1.6], [26.5, 0.6], [32, -0.6],
-        [35, -1.8], [35, -4.4], [31.3, -4.6], [28.4, -5.8], [27.9, -10.2], [28.2, -17], [26.6, -19.3], [24.8, -17.4],
-        [24.2, -11.8], [19.5, -13.6], [17, -15.6], [16.6, -20.4], [14.4, -20.8], [13.4, -18.6], [13.4, -15.7], [12.6, -14.4],
+        [35, -1.8], [35, -4.4], [31.3, -4.6], [28.4, -5.8], [27.9, -10.2], [28.4, -17], [27.2, -20.8], [25.6, -21.4],
+        [24.3, -20.2], [24.2, -11.8], [19.5, -13.6], [17, -15.6], [16.6, -20.4], [14.4, -20.8], [13.4, -18.6], [13.4, -15.7], [12.6, -14.4],
         [13.6, -12.7],
       ],
     },
@@ -521,12 +539,13 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
       description: '알람 해머 트레인 네 축의 앞쪽 피벗을 보석으로 받치는 가는 브릿지다. 알람 브릿지 위에 필러 셋을 세워 얹었다.',
       // 배럴 2 대기어(이끝이 배럴 축에서 14)와 케이지 사이를 지나 알람 브릿지 위에 선다(Q8h).
       ...slab('alarmTrainBridge'), explode: [18, -8, -4], side: 1,
-      screws: [[21.6, -4], [15.2, -17.4], [25.8, -15]],
+      screws: [[21.6, -4], [15.2, -17.4], [26.1, -12.3]],
       standoff: ALARM_BRIDGE_FACE_Z,
+      bores: [ALARM_WINDING_BORE],
       outline: [
         [26.4, -7.2], [24.8, -5.6], [23.3, -4.4], [22.8, -2.7], [20.6, -2.6], [20.2, -4.6], [20.4, -7], [18.6, -9.6],
         [13.6, -12.4], [12.4, -14.6], [13.8, -16], [14, -18.4], [15.6, -19], [16.6, -17.4], [17.2, -14.2], [21.6, -11.9],
-        [24.2, -13.4], [24.6, -16.2], [26.2, -16.6], [27.2, -14.8], [26.8, -10],
+        [24.4, -13.4], [24.9, -15.8], [26.2, -16.5], [27.5, -15.8], [27.6, -12.2], [26.9, -10],
       ],
     },
     {
@@ -628,10 +647,11 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   // ── 2. 트윈 무브먼트 배럴 + 타격/알람 배럴 ────────────────────────────
   // jewelZ는 아버 위 끝 피벗이 꽂히는 보석의 중심 z(무브먼트 좌표)다 — 보석 스펙(4-b)과 같은 값을 준다.
   const makeBarrel = (
-    id: string, outerRadius: number, height: number, pos: THREE.Vector2, z: number, coils: number, jewelZ: number,
+    id: string, outerRadius: number, height: number, pos: THREE.Vector2, z: number, jewelZ: number,
+    spring: Pick<BarrelParams, 'stripThickness' | 'turns' | 'output'>,
   ): BarrelAssembly => {
     const b = createBarrel({
-      outerRadius, height, coils, arborTop: jewelZ - z,
+      outerRadius, height, ...spring, arborTop: jewelZ - z,
       material: mats.wheel, springMaterial: mats.mainspring,
       arborMaterial: mats.pinion, ratchetMaterial: mats.ratchet,
     });
@@ -648,12 +668,12 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   // PR 차동(밑면 z 9.64)이 지나가 솟을 자리가 없다(샤통 나사도 달지 않는다).
   const barrelJewelZ = bridgeFace(bridgeDefs.find((d) => d.id === 'barrelBridge')!)
     - (CHATON_PROPORTIONS.top * BARREL_JEWEL_RADIUS + 0.2);
-  const barrelA = makeBarrel('barrelA', 11, 6, P_BARREL_A, 4, 11, barrelJewelZ);
-  const barrelB = makeBarrel('barrelB', 11, 6, P_BARREL_B, 4, 11, barrelJewelZ);
+  const barrelA = makeBarrel('barrelA', 11, 6, P_BARREL_A, 4, barrelJewelZ, MOVEMENT_SPRING);
+  const barrelB = makeBarrel('barrelB', 11, 6, P_BARREL_B, 4, barrelJewelZ, MOVEMENT_SPRING);
   const strikingBarrel = makeBarrel(
-    'strikingBarrel', 9, 5, P_STRIKING_BARREL, -7, 10, seat('strikingBridge', STRIKING_JEWEL_RADIUS),
+    'strikingBarrel', 9, 4.7, P_STRIKING_BARREL, STRIKING_BARREL_Z, seat('strikingBridge', STRIKING_JEWEL_RADIUS), STRIKING_SPRING,
   );
-  const alarmBarrel = makeBarrel('alarmBarrel', 7, 4, P_ALARM_BARREL, -7, 9, seat('alarmBridge', ALARM_JEWEL_RADIUS));
+  const alarmBarrel = makeBarrel('alarmBarrel', 7, 3.7, P_ALARM_BARREL, ALARM_BARREL_Z, seat('alarmBridge', ALARM_JEWEL_RADIUS), ALARM_SPRING);
 
   add('barrelA', barrelA.group, '무브먼트 배럴 1',
     '트윈 배럴 중 왼쪽. 오픈워크 덮개의 창으로 태엽이 감기고 풀리는 모습이 보인다. 만충 60시간이다.', [-12, 10, 16], 'A');
@@ -786,7 +806,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
       r: TRAIN_JEWEL_RADIUS, top: { mount: 'tourbillonCock' }, bottom: { mount: 'trainBridge' },
     },
     // 배럴 아버의 아래쪽 연장: 드럼 밑으로 내려가 크로노그래프 브릿지 윗면의 보석에 선다(Q8h). 위 끝은 배럴 아버에 물려 보석이 없다.
-    // 배럴 2의 연장에는 라체 휠(keyless)이 끼워져 와인딩이 그대로 배럴 아버로 간다.
+    // 연장에는 라체 휠(keyless)이 끼워져 와인딩이 그대로 배럴 아버로 간다.
     ...([['barrelA', P_BARREL_A], ['barrelB', P_BARREL_B]] as const).map(([owner, p]): HardwareSpec => ({
       kind: 'arbor', owner, x: p.x, y: p.y,
       zTop: BARREL_ARBOR_FOOT_Z, zBottom: seat('chronoBridge', 1.0), r: 1.0, top: false, bottom: { mount: 'chronoBridge' },
@@ -1039,32 +1059,37 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     {
       id: 'clickBarrelA', nameKo: '배럴 1 클릭',
       description: '무브먼트 배럴 1의 래칫 톱니를 무는 클릭(폴)이다. 감을 때만 톱니를 타 넘고 반대로는 걸려 태엽이 풀리지 않는다.',
-      center: P_BARREL_A, radius: 6.05, z: barrelA.ratchet.position.z + 4, teeth: 24,
+      center: P_BARREL_A, radius: 6.05, z: barrelA.ratchet.position.z + 4, teeth: RATCHET_TEETH,
       bearing: 1.31, face: BRIDGE_FACES.barrelBridge[0], groupId: 'I',
     },
     {
       id: 'clickBarrelB', nameKo: '배럴 2 클릭',
       description: '무브먼트 배럴 2의 래칫을 무는 클릭이다. 라체 휠과 같은 아버 위에서 역회전을 막는다.',
-      center: P_BARREL_B, radius: 6.05, z: barrelB.ratchet.position.z + 4, teeth: 24,
+      center: P_BARREL_B, radius: 6.05, z: barrelB.ratchet.position.z + 4, teeth: RATCHET_TEETH,
       bearing: 1.75, face: BRIDGE_FACES.barrelBridge[0], groupId: 'I',
     },
     {
       id: 'clickStriking', nameKo: '타격 배럴 클릭',
       description: '타격 배럴의 래칫을 무는 클릭이다. 차임 동력이 역류하지 않게 잡는다.',
-      center: P_STRIKING_BARREL, radius: 4.95, z: strikingBarrel.ratchet.position.z - 7, teeth: 24,
+      center: P_STRIKING_BARREL, radius: 4.95, z: strikingBarrel.ratchet.position.z + STRIKING_BARREL_Z, teeth: RATCHET_TEETH,
       bearing: 4.36, face: BRIDGE_FACES.strikingBridge[0], groupId: 'G',
     },
     {
       id: 'clickAlarm', nameKo: '알람 배럴 클릭',
       description: '알람 배럴의 래칫을 무는 클릭이다. 알람 배럴은 크라운이 아닌 별도 감기지만 클릭 기구는 같다.',
-      center: P_ALARM_BARREL, radius: 3.85, z: alarmBarrel.ratchet.position.z - 7, teeth: 24,
+      center: P_ALARM_BARREL, radius: 3.85, z: alarmBarrel.ratchet.position.z + ALARM_BARREL_Z, teeth: RATCHET_TEETH,
       bearing: 3.49, face: BRIDGE_FACES.alarmBridge[0], groupId: 'H',
     },
   ];
-  const keyless = buildKeylessWorks(mats, clickSpecs);
+  const ratchetTop = (b: BarrelAssembly): number => {
+    b.ratchet.updateWorldMatrix(true, false);
+    return new THREE.Box3().setFromObject(b.ratchet, true).max.z;
+  };
+  const keyless = buildKeylessWorks(mats, clickSpecs, { striking: ratchetTop(strikingBarrel), alarm: ratchetTop(alarmBarrel) });
   group.add(keyless.group);
   parts.push(...keyless.parts);
   hardware.add(...keyless.hardware);
+  for (const { parent, specs } of keyless.ratchetScrews) hardware.localSet(parent).add(...specs);
 
   // ── 8-d. 퍼페추얼 캘린더 기구 (앞 플레이트와 캘린더 디스크 사이 z 11.7~13.2 층) ──
   const perpetualCalendar = buildPerpetualCalendar(mats);
@@ -1169,6 +1194,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     alarmBarrel,
     columnWheels,
     crown: caseExterior.crown,
+    alarmCrown: caseExterior.alarmCrown,
     caseExterior,
     dials,
     moonDisc,

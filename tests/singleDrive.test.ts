@@ -33,7 +33,7 @@ function makeRig(start = START) {
     kinematics.update({
       trainMs: app.engine.trainMs, setMs: app.engine.setMs, running: app.engine.isRunning,
       movementWind: app.engine.movementReserve, strikingWind: app.engine.strikingReserve,
-      alarmWind: app.engine.alarmReserve, chronograph: app.chrono, elapsedSeconds: elapsed, dtSeconds: 0.05,
+      alarmWind: app.engine.alarmReserve, wound: app.engine.wound, chronograph: app.chrono, elapsedSeconds: elapsed, dtSeconds: 0.05,
       displayTimeZone: app.ownerCity.timeZone, crownPosition: app.engine.crownPosition,
       sonnerieMode: app.striking.config.mode, alarmHour: app.alarm.hour, alarmMinute: app.alarm.minute,
       alarmEnabled: app.alarm.enabled,

@@ -154,6 +154,7 @@ if (location.search.includes('showcase')) {
       movementWind: engine.movementReserve,
       strikingWind: engine.strikingReserve,
       alarmWind: engine.alarmReserve,
+      wound: engine.wound,
       chronograph,
       elapsedSeconds: elapsed,
       dtSeconds: dt,

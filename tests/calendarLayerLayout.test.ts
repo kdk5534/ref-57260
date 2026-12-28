@@ -40,7 +40,7 @@ describe('캘린더 층 묶음', () => {
 });
 
 const rigPose = {
-  now: new Date(0), running: true, movementWind: 0.8, strikingWind: 0.6, alarmWind: 0.5,
+  now: new Date(0), running: true, movementWind: 0.8, strikingWind: 0.6, alarmWind: 0.5, wound: { movement: 0, striking: 0, alarm: 0 },
   crownPosition: 'winding', sonnerieMode: 'grande', alarmHour: 7, alarmMinute: 0, alarmEnabled: false,
 } as const;
 

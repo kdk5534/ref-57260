@@ -220,7 +220,7 @@ describe('케이스 외장 — 간섭', () => {
     });
   };
 
-  it('무브먼트(공 반지름 33 포함, 인스턴스 하드웨어 포함)는 밴드 안쪽 윤곽 안에 있다 — 스템만 12시 구멍으로 나간다', () => {
+  it('무브먼트(공 반지름 33 포함, 인스턴스 하드웨어 포함)는 밴드 안쪽 윤곽 안에 있다 — 두 크라운의 스템 구멍으로만 나간다', () => {
     const offenders = new Map<string, number>();
     forEachWorldVertex(high.group, (p, mesh) => {
       if (Math.abs(p.z) > CASE_DIMENSIONS.jointZ) return;
@@ -228,6 +228,10 @@ describe('케이스 외장 — 간섭', () => {
       if (r <= bandInnerRadius(p.z) + 1e-4) return;
       // 와인딩 스템은 크라운 튜브(밴드 12시 관통 구멍 r 1.55) 속으로 나간다.
       if (p.y > 0 && Math.hypot(p.x, p.z - KEYLESS_Z) <= CASE_CONTROLS.stemHole.radius) return;
+      // 알람 감기 피니언의 관은 알람 크라운 구멍(r 1.0) 속에서 돈다.
+      const { theta, z, hole } = CASE_CONTROLS.alarmCrown;
+      const across = p.y * Math.cos(theta) - p.x * Math.sin(theta);
+      if (p.x > 0 && p.y < 0 && Math.hypot(across, p.z - z) <= hole) return;
       const id = ownerOf(high, mesh);
       offenders.set(id, Math.max(offenders.get(id) ?? 0, r - bandInnerRadius(p.z)));
     });

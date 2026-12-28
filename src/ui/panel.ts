@@ -526,9 +526,13 @@ export class Panel {
     // ── 3. 태엽(파워리저브) ────────────────────────────────────────────
     const springSection = h('div', 'rc-section');
     springSection.appendChild(h('div', 'rc-section-title', t('sectionMainsprings')));
-    this.movementGauge = this.makeGaugeRow(springSection, t('movement'), () => deps.app.engine.windMovement(5));
-    this.strikingGauge = this.makeGaugeRow(springSection, t('striking'), () => deps.app.engine.windStriking(5));
-    this.alarmGauge = this.makeGaugeRow(springSection, t('alarm'), () => deps.app.engine.windAlarm(5));
+    const wind = (barrel: 'windMovement' | 'windStriking' | 'windAlarm'): void => {
+      deps.app.engine[barrel](5);
+      deps.app.engine.releaseCrown();
+    };
+    this.movementGauge = this.makeGaugeRow(springSection, t('movement'), () => wind('windMovement'));
+    this.strikingGauge = this.makeGaugeRow(springSection, t('striking'), () => wind('windStriking'));
+    this.alarmGauge = this.makeGaugeRow(springSection, t('alarm'), () => wind('windAlarm'));
     body.appendChild(springSection);
 
     // ── 4. 크로노그래프 ────────────────────────────────────────────────

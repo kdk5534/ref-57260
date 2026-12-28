@@ -63,7 +63,7 @@ export class PoseRig {
 /** 기준 입력: 2026-12-14 12:17:42.25 KST, 태엽 0.8·0.6·0.5, 크라운 감기 위치, 그랑 소네리, 알람 꺼짐. */
 export const REFERENCE_TIME = new Date('2026-12-14T03:17:42.250Z');
 const BASE: PoseInput = {
-  now: REFERENCE_TIME, running: true, movementWind: 0.8, strikingWind: 0.6, alarmWind: 0.5,
+  now: REFERENCE_TIME, running: true, movementWind: 0.8, strikingWind: 0.6, alarmWind: 0.5, wound: { movement: 0, striking: 0, alarm: 0 },
   crownPosition: 'winding', sonnerieMode: 'grande', alarmHour: 7, alarmMinute: 0, alarmEnabled: false,
 };
 const at = (base: Date, seconds: number): Date => new Date(base.getTime() + seconds * 1000);
@@ -102,22 +102,23 @@ export const POSES: readonly PoseDef[] = [
   {
     id: 'P1',
     nameKo: '다른 날짜·시각·태엽',
-    reason: '2027-03-30 22:48:13.4 KST(31일 달 말, 야간 침묵 구간, 느린 휠 위상이 모두 다른 자리), 태엽 0.3·0.2·0.1로 메인스프링 형상과 래칫 각이 바뀐다.',
+    reason: '2027-03-30 22:48:13.4 KST(31일 달 말, 야간 침묵 구간, 느린 휠 위상이 모두 다른 자리), 태엽 0.3·0.2·0.1로 메인스프링 형상이, 세 배럴을 감은 만큼 래칫과 감기 트레인 위상이 바뀐다.',
     apply: (rig) => rig.settle({
       ...BASE, now: new Date('2027-03-30T13:48:13.400Z'), movementWind: 0.3, strikingWind: 0.2, alarmWind: 0.1,
+      wound: { movement: 1.27, striking: 0.61, alarm: 0.83 },
     }),
   },
   {
     id: 'P2',
     nameKo: '크로노 작동 + 스플릿',
-    reason: '클러치가 물리고 브레이크가 풀리며 라트라팡트 집게가 닫히고 컬럼 휠 3개가 돈다. 크로노 바늘 4개도 0에서 벗어난다.',
+    reason: '클러치가 물리고 브레이크가 풀리며 라트라팡트 집게가 닫히고 컬럼 휠 3개가 돈다. 크로노 바늘 4개도 0에서 벗어난다. 크라운을 거꾸로 돌려 전환 요크가 타격 쪽에 서 있다.',
     apply: (rig) => {
       const c = rig.app.chrono;
       c.start();
       c.tick(1897.3);
       c.split();
       c.tick(4.6);
-      rig.settle(BASE);
+      rig.settle({ ...BASE, wound: { movement: 1.27, striking: 1.14, alarm: 0.83 } });
     },
   },
   {

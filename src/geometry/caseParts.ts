@@ -898,11 +898,11 @@ export function createPusherGeometry(segments: number): THREE.BufferGeometry {
 export function createAlarmCrownGeometry(): THREE.BufferGeometry {
   const flutes = 20;
   const profile: ProfilePoint[] = [
-    [0, 40.5], [0.9, 40.5], [0.9, 46.15], [2.9, 46.15], [3.1, 46.4], [3.1, 47.35], [3.1, 48.3], [2.95, 48.65], [2.4, 48.8], [0, 48.85],
+    [0, 32.8], [0.8, 32.8], [0.8, 40.5], [0.9, 40.5], [0.9, 46.15], [2.9, 46.15], [3.1, 46.4], [3.1, 47.35], [3.1, 48.3], [2.95, 48.65], [2.4, 48.8], [0, 48.85],
   ];
   return zToX(revolveSolid(profile, {
     segments: flutes * detailSteps(5, 3),
-    modulate: (i, a) => (i >= 4 && i <= 6 ? -0.2 * 0.5 * (1 - Math.cos(flutes * a)) : 0),
+    modulate: (i, a) => (i >= 6 && i <= 8 ? -0.2 * 0.5 * (1 - Math.cos(flutes * a)) : 0),
   }));
 }
 

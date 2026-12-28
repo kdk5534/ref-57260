@@ -99,14 +99,15 @@ describe('배럴 — 드럼·덮개·아버·래칫', () => {
   const H = 6;
   const wall = R * 0.07;
   const make = (): ReturnType<typeof createBarrel> => createBarrel({
-    outerRadius: R, height: H, coils: 11, material, springMaterial: material, arborTop: 5.9,
+    outerRadius: R, height: H, stripThickness: 0.2, turns: 10, output: 'drum', material, springMaterial: material, arborTop: 5.9,
   });
 
   for (const detail of [1, 0.5]) {
     it(`드럼·덮개·아버·래칫·태엽이 모두 닫힌 솔리드이고 면이 바깥을 향한다 (품질 배율 ${detail})`, () => {
       setPartDetail(detail);
       const barrel = make();
-      const meshes = barrel.group.children as THREE.Mesh[];
+      const meshes: THREE.Mesh[] = [];
+      barrel.group.traverse((o) => { if (o instanceof THREE.Mesh) meshes.push(o); });
       expect(meshes).toHaveLength(5);
       for (const mesh of meshes) {
         expect(solidDefects(mesh.geometry)).toBe('');
@@ -131,8 +132,7 @@ describe('배럴 — 드럼·덮개·아버·래칫', () => {
   });
 
   it('덮개는 드럼 윗면과 한 평면에 앉고, 스포크 사이 창 5개로 안(태엽)이 들여다보인다', () => {
-    const { cover, drum, group } = make();
-    const spring = group.children[2] as THREE.Mesh;
+    const { cover, drum, mainspring } = make();
     let open = 0;
     let wasOpen = hitZ(cover, R * 0.55 * Math.cos(-0.01), R * 0.55 * Math.sin(-0.01)) === null;
     for (let k = 0; k < 360; k++) {
@@ -153,9 +153,9 @@ describe('배럴 — 드럼·덮개·아버·래칫', () => {
     expect(coverR).toBeLessThan(R);
     expect(hitZ(drum, coverR - 0.05, 0)).toBeCloseTo(H / 2 - wall * 0.5, 5);
     // 창 아래에 태엽이 있다.
-    spring.geometry.computeBoundingBox();
-    expect(spring.geometry.boundingBox!.max.z).toBeLessThan(H / 2 - wall * 0.5);
-    expect(spring.geometry.boundingBox!.max.z).toBeGreaterThan(H * 0.3);
+    mainspring.geometry.computeBoundingBox();
+    expect(mainspring.geometry.boundingBox!.max.z).toBeLessThan(H / 2 - wall * 0.5);
+    expect(mainspring.geometry.boundingBox!.max.z).toBeGreaterThan(H * 0.3);
   });
 
   it('래칫 휠: 톱니 24날, 이끝 반지름 0.55R, 두께 중심이 드럼 윗면 + 벽 × 0.4에 놓인다(클릭 계약)', () => {
@@ -213,7 +213,7 @@ describe('배럴 — 드럼·덮개·아버·래칫', () => {
       if (Math.abs(pos.getZ(i)) < H * 0.2) hook = Math.max(hook, r);
     }
     expect(atJewel).toBeCloseTo(pivotR, 4);
-    expect(hook).toBeGreaterThan(arborRadius + 0.2);
+    expect(hook).toBeCloseTo(arborRadius + 0.2 * 0.95, 4);
   });
 });
 
@@ -222,7 +222,7 @@ describe('태엽 — 두께 있는 리본 솔리드', () => {
   const H = 6;
   const innerR = R - R * 0.07;
   const make = (): ReturnType<typeof createBarrel> => createBarrel({
-    outerRadius: R, height: H, coils: 11, material, springMaterial: material,
+    outerRadius: R, height: H, stripThickness: 0.2, turns: 10, output: 'drum', material, springMaterial: material,
   });
 
   it('어느 감김 상태에서도 닫힌 솔리드이고 삼각형 감김 방향이 법선과 같다(양면 재질·법선 보정이 필요 없다)', () => {
@@ -510,10 +510,12 @@ describe('무브먼트에 조립된 배럴·타종부·컬럼 휠', () => {
   it('래칫 나사는 래칫 휠에 붙은 로컬 세트에 들어 있어 래칫과 함께 돈다', () => {
     const movement = createMovement(createMaterials());
     const screws = movement.hardware.items.filter((item) => item.screwSize === 'ratchet');
-    expect(screws).toHaveLength(8);
-    const ratchets = new Set<THREE.Object3D>(
-      [...movement.movementBarrels, movement.strikingBarrel, movement.alarmBarrel].map((b) => b.ratchet),
-    );
+    // 배럴 넷의 래칫에 둘씩, 타격·알람 배럴의 래칫 위 감기 휠에 둘씩.
+    expect(screws).toHaveLength(12);
+    const ratchets = new Set<THREE.Object3D>([
+      ...[...movement.movementBarrels, movement.strikingBarrel, movement.alarmBarrel].map((b) => b.ratchet),
+      ...['strikingRatchetWheel', 'alarmRatchetWheel'].map((id) => movement.parts.find((p) => p.id === id)!.object),
+    ]);
     for (const item of screws) {
       let under = false;
       for (let a: THREE.Object3D | null = item.mesh; a; a = a.parent) if (ratchets.has(a)) under = true;

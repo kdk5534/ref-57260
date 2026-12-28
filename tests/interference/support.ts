@@ -31,8 +31,8 @@ const SCREW_BITE = 0.3;
 /** 판에 나사로 매단 고정 부품. 나사가 이 살을 물어도 된다. */
 const FIXED_PARTS = new Set(['tourbillonFixedWheel']);
 
-/** Y축 스템에 끼워지고 케이스의 스템 구멍이 받치는 부품. */
-const STEM_PARTS = ['windingStem', 'windingPinion', 'slidingClutch', 'crown'];
+/** 크라운·알람 크라운의 스템에 끼워지고 케이스의 스템 구멍이 받치는 부품. */
+const STEM_PARTS = ['windingStem', 'windingPinion', 'slidingClutch', 'crown', 'alarmWindingPinion'];
 
 /** 센터 아버의 뒤쪽 피벗을 늘린 축(메시 부품). 위는 센터 아버에 이어지고 아래는 뒤 플레이트 구멍이 잡아 천문 구동 피니언을 싣는다. */
 const CENTER_EXTENSION = 'astroCenterArbor';

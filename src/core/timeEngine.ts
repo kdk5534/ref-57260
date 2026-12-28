@@ -12,8 +12,24 @@ export const ALARM_MAX_HOURS = 24;
 export const STRIKING_STRIKES_PER_HOUR = 66;
 /** 알람 1시간 분량에 해당하는 타격 수. */
 export const ALARM_STRIKES_PER_HOUR = 40;
-/** 크라운 1턴이 채우는 파워리저브(시간). 세 배럴 모두 동일하게 취급한다. */
+/** 크라운 1턴이 채우는 파워리저브(시간). 세 배럴 모두 감기 잇수비와 아래 배럴 바퀴 수에서 같은 값이 나온다. */
 export const HOURS_PER_TURN = 1;
+/**
+ * 만충에서 소진까지 배럴이 도는 바퀴 수. 무브먼트 배럴은 대기어 26날이 센터 피니언 10날을 물어 2.6시간에 한 바퀴 돈다.
+ * 타격·알람 배럴은 크라운 한 바퀴(감기 비 10 : 32, 10 : 22 × 13 : 16)가 한 시간치가 되는 값이다.
+ */
+export const MOVEMENT_BARREL_TURNS = MOVEMENT_MAX_HOURS * (10 / 26);
+export const STRIKING_BARREL_TURNS = STRIKING_MAX_HOURS * (10 / 32);
+export const ALARM_BARREL_TURNS = ALARM_MAX_HOURS * (10 / 22) * (13 / 16);
+/** 배럴 래칫의 톱니 수. 감기를 멈추면 클릭이 걸리는 톱니까지 되돌아온다. */
+export const RATCHET_TEETH = 24;
+
+/** 배럴 셋이 시작부터 감긴 바퀴 수. */
+export interface BarrelTurns {
+  movement: number;
+  striking: number;
+  alarm: number;
+}
 
 /** 직렬화 가능한 엔진 내부 상태. */
 export interface TimeEngineState {
@@ -28,6 +44,8 @@ export interface TimeEngineState {
   strikingHours: number;
   /** 남은 알람 파워리저브(시간). */
   alarmHours: number;
+  /** 시작부터 감긴 배럴 바퀴 수. 래칫이 이만큼 돌아 있다. */
+  wound: BarrelTurns;
   crownPosition: CrownPosition;
   alarmHatchOpen: boolean;
 }
@@ -40,8 +58,10 @@ function mod(value: number, m: number): number {
   return ((value % m) + m) % m;
 }
 
-function clamp(value: number, min: number, max: number): number {
-  return value < min ? min : value > max ? max : value;
+/** 크라운을 turns바퀴 감을 때 실제로 채워지는 시간. 다 감기면 크라운이 더 돌지 않는다. */
+function windable(turns: number, hours: number, max: number): number {
+  if (!Number.isFinite(turns) || turns <= 0) return 0;
+  return Math.min(turns * HOURS_PER_TURN, max - hours);
 }
 
 /**
@@ -63,6 +83,7 @@ export class TimeEngine {
       movementHours: MOVEMENT_MAX_HOURS,
       strikingHours: STRIKING_MAX_HOURS,
       alarmHours: ALARM_MAX_HOURS,
+      wound: { movement: 0, striking: 0, alarm: 0 },
       crownPosition: 'winding',
       alarmHatchOpen: false,
     };
@@ -104,6 +125,10 @@ export class TimeEngine {
     return this.state.alarmHours / ALARM_MAX_HOURS;
   }
 
+  get wound(): Readonly<BarrelTurns> {
+    return this.state.wound;
+  }
+
   get crownPosition(): CrownPosition {
     return this.state.crownPosition;
   }
@@ -142,30 +167,39 @@ export class TimeEngine {
 
   /** 크라운을 감아 무브먼트 배럴을 채운다. 1턴당 1시간. */
   windMovement(turns: number): void {
-    if (!Number.isFinite(turns) || turns <= 0) return;
-    this.state.movementHours = clamp(
-      this.state.movementHours + turns * HOURS_PER_TURN,
-      0,
-      MOVEMENT_MAX_HOURS,
-    );
+    const hours = windable(turns, this.state.movementHours, MOVEMENT_MAX_HOURS);
+    this.state.movementHours += hours;
+    this.state.wound.movement += hours * (MOVEMENT_BARREL_TURNS / MOVEMENT_MAX_HOURS);
   }
 
+  /** 크라운을 거꾸로 돌려 타격 배럴을 채운다. */
   windStriking(turns: number): void {
-    if (!Number.isFinite(turns) || turns <= 0) return;
-    this.state.strikingHours = clamp(
-      this.state.strikingHours + turns * HOURS_PER_TURN,
-      0,
-      STRIKING_MAX_HOURS,
-    );
+    const hours = windable(turns, this.state.strikingHours, STRIKING_MAX_HOURS);
+    this.state.strikingHours += hours;
+    this.state.wound.striking += hours * (STRIKING_BARREL_TURNS / STRIKING_MAX_HOURS);
   }
 
+  /** 알람 크라운을 감는다. */
   windAlarm(turns: number): void {
-    if (!Number.isFinite(turns) || turns <= 0) return;
-    this.state.alarmHours = clamp(
-      this.state.alarmHours + turns * HOURS_PER_TURN,
-      0,
-      ALARM_MAX_HOURS,
-    );
+    const hours = windable(turns, this.state.alarmHours, ALARM_MAX_HOURS);
+    this.state.alarmHours += hours;
+    this.state.wound.alarm += hours * (ALARM_BARREL_TURNS / ALARM_MAX_HOURS);
+  }
+
+  /** 감던 손을 놓는다. 래칫이 클릭에 걸린 톱니까지 되돌아오므로 마지막 톱니에 못 미친 만큼은 풀린다. */
+  releaseCrown(): void {
+    const { state } = this;
+    const recoil = (key: keyof BarrelTurns, hoursPerTurn: number): number => {
+      const teeth = state.wound[key] * RATCHET_TEETH;
+      const seated = Math.floor(teeth + 1e-6);
+      state.wound[key] = seated / RATCHET_TEETH;
+      return (Math.max(0, teeth - seated) / RATCHET_TEETH) * hoursPerTurn;
+    };
+    state.movementHours = Math.max(0, state.movementHours - recoil('movement', MOVEMENT_MAX_HOURS / MOVEMENT_BARREL_TURNS));
+    state.strikingHours = Math.max(0, state.strikingHours - recoil('striking', STRIKING_MAX_HOURS / STRIKING_BARREL_TURNS));
+    state.alarmHours = Math.max(0, state.alarmHours - recoil('alarm', ALARM_MAX_HOURS / ALARM_BARREL_TURNS));
+    // 바늘을 나눠 돌리는 동안 쌓인 소수점 오차를 턴다.
+    state.setMs = Math.round(state.setMs);
   }
 
   /** 타격 횟수만큼 타격 배럴을 소모한다. 잔량이 0이면 외부에서 타격 불가로 판단한다. */

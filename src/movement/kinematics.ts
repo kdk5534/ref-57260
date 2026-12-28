@@ -34,7 +34,7 @@ import {
 } from './modules/powerReserve';
 import { Chronograph } from '../core/chronograph';
 import type { SonnerieMode, StrikeSequence, StrikeEvent } from '../core/striking';
-import { CrownPosition } from '../core/timeEngine';
+import { type BarrelTurns, CrownPosition } from '../core/timeEngine';
 import { WorldCity, DEFAULT_OWNER_CITY } from '../core/cities';
 import { zonedParts } from '../core/timezone';
 import { BarrelAssembly } from '../geometry/mainspring';
@@ -50,6 +50,8 @@ export interface KinematicsInput {
   movementWind: number;
   strikingWind: number;
   alarmWind: number;
+  /** 시작부터 감긴 배럴 바퀴 수(TimeEngine.wound). 래칫과 감는 쪽 몸체가 이만큼 돈다. */
+  wound: BarrelTurns;
   /** columnWheelAngles를 반영한다. */
   chronograph: Chronograph;
   /** 렌더 경과 시간 (탈진기/투르비용용). */
@@ -79,7 +81,7 @@ const BACKSWING = 0.3;
  */
 export const CONTACT = -0.04;
 /** 태엽 지오메트리를 다시 쓰는 최소 변화량. */
-const WIND_EPSILON = 0.005;
+const WIND_EPSILON = 0.0005;
 
 const DEG2RAD = Math.PI / 180;
 /** 센터 아버(1시간에 시계 방향 한 바퀴)가 1밀리초에 도는 각(rad). */
@@ -123,7 +125,6 @@ export class MovementKinematics {
   private calendarValues: CalendarReadout = initialCalendarReadout();
   private hebrewValues: HebrewReadout = initialHebrewReadout();
   private readonly windLevels = new Map<BarrelAssembly, number>();
-  private readonly ratchetAngles = new Map<BarrelAssembly, number>();
   /** 알람 설정 시:분 → 세팅 디스크 이징 각도. 기본값(7:00)은 core/striking.ts AlarmEngine 초기값과 같다. */
   private readonly alarmSettingDriver = new AlarmSettingDriver(7, 0);
   private readonly alarmMechanismDriver = new AlarmMechanismDriver();
@@ -161,15 +162,6 @@ export class MovementKinematics {
     registerChronograph(this.graph, movement.chronoWorks);
     registerAlarm(this.graph, movement.alarm);
     registerPowerReserve(this.graph, movement.powerReserve);
-    for (const b of this.allBarrels()) {
-      this.windLevels.set(b, Number.NaN);
-      this.ratchetAngles.set(b, 0);
-    }
-  }
-
-  private allBarrels(): BarrelAssembly[] {
-    const m = this.movement;
-    return [...m.movementBarrels, m.strikingBarrel, m.alarmBarrel];
   }
 
   update(input: KinematicsInput): void {
@@ -339,12 +331,16 @@ export class MovementKinematics {
 
   private updateKeyless(input: KinematicsInput): void {
     this.movement.keyless.update({
-      stemAngle: this.movement.crown.rotation.y,
+      movementWound: input.wound.movement * Math.PI * 2,
+      strikingWound: input.wound.striking * Math.PI * 2,
+      alarmWound: input.wound.alarm * Math.PI * 2,
       minuteWheelAngle: this.movement.motionWorks.minuteWheel.rotation.z,
       mode: input.crownPosition,
-      ratchetAngles: this.movement.clickBarrels.map((b) => this.ratchetAngles.get(b) ?? 0),
+      ratchetAngles: this.movement.clickBarrels.map((b) => b.wound.rotation.z),
       dtSeconds: input.dtSeconds,
     });
+    this.movement.crown.rotation.y = this.movement.keyless.stemAngle;
+    this.movement.alarmCrown.rotation.x = this.movement.keyless.alarmStemAngle;
   }
 
   /**
@@ -401,28 +397,27 @@ export class MovementKinematics {
   }
 
   /**
-   * 배럴 태엽 감김도 반영.
-   * setWindLevel은 정점 전체를 다시 쓰므로 0.005 이상 변할 때만 호출한다.
+   * 배럴의 두 몸체와 태엽. 감는 쪽(래칫)은 감긴 바퀴만큼, 내는 쪽은 풀린 바퀴만큼 돌고 그 차이가 태엽의 감김이다.
+   * 무브먼트 배럴의 드럼은 대기어와 한 몸이므로 트레인이 정한 각을 그대로 따른다.
+   * setWindLevel은 정점 전체를 다시 쓰므로 WIND_EPSILON 이상 변할 때만 호출한다.
    */
   private updateBarrels(input: KinematicsInput): void {
-    const targets: Array<[BarrelAssembly, number]> = [
-      [this.movement.movementBarrels[0], input.movementWind],
-      [this.movement.movementBarrels[1], input.movementWind],
-      [this.movement.strikingBarrel, input.strikingWind],
-      [this.movement.alarmBarrel, input.alarmWind],
+    const m = this.movement;
+    const [phaseA, phaseB, phaseStriking, phaseAlarm] = m.keyless.ratchetSeats;
+    const greatWheel = (id: string): number => this.out.get(id) ?? 0;
+    const targets: Array<[BarrelAssembly, number, number, number, number | null]> = [
+      [m.movementBarrels[0], input.movementWind, input.wound.movement, phaseA, greatWheel('barrelWheelA')],
+      [m.movementBarrels[1], input.movementWind, input.wound.movement, phaseB, greatWheel('barrelWheelB')],
+      [m.strikingBarrel, input.strikingWind, input.wound.striking, phaseStriking, null],
+      [m.alarmBarrel, input.alarmWind, input.wound.alarm, phaseAlarm, null],
     ];
-    for (const [barrel, raw] of targets) {
+    for (const [barrel, raw, woundTurns, phase, driven] of targets) {
       const level = THREE.MathUtils.clamp(raw, 0, 1);
-      const prev = this.windLevels.get(barrel);
-      if (prev === undefined || Number.isNaN(prev) || Math.abs(level - prev) >= WIND_EPSILON) {
+      barrel.wound.rotation.z = phase + woundTurns * Math.PI * 2;
+      barrel.output.rotation.z = driven ?? (woundTurns + barrel.turns * (1 - level)) * Math.PI * 2;
+      const prev = this.windLevels.get(barrel) ?? Number.NaN;
+      if (!(Math.abs(level - prev) < WIND_EPSILON)) {
         barrel.mainspring.setWindLevel(level);
-        // 감을 때(레벨 상승)만 래칫이 눈에 띄게 돈다. 한 바퀴당 0.2 수준.
-        if (prev !== undefined && !Number.isNaN(prev)) {
-          const delta = level - prev;
-          const angle = (this.ratchetAngles.get(barrel) ?? 0) + delta * Math.PI * 12;
-          this.ratchetAngles.set(barrel, angle);
-          barrel.ratchet.rotation.z = angle;
-        }
         this.windLevels.set(barrel, level);
       }
     }

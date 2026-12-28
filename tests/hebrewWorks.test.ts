@@ -342,7 +342,8 @@ describe('배치와 조립', () => {
     // Q8c에서 천문 축의 뒤 다이얼 쪽 보석을 받는 천문 브릿지 1개가 더해져 283이다.
     // Q8e에서 클러치와 세팅 휠 1 사이에 세팅 중간 휠 1개가 더해져 284다.
     // Q8h에서 받침이 없던 축을 잡는 브릿지 7개가 더해져 295다.
-    expect(movement.parts).toHaveLength(295);
+    // Q9b에서 세 배럴을 감는 전환 요크·피니언·휠 10개가 더해져 305다.
+    expect(movement.parts).toHaveLength(305);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
     expect(ids.has('hebProgramWheel')).toBe(true);

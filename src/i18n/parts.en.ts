@@ -337,15 +337,55 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   crownWheel: {
     name: 'Crown wheel',
-    description: 'A wheel lying under the stem and meshing at right angles with the winding pinion. Power passes toward the barrels only when the crown is turned in the winding direction.',
+    description: 'A wheel lying under the stem and meshing at right angles with the winding pinion. It has two rows of teeth, so it drives the movement-side and the striking-side pinions together.',
   },
   intermediateWindingWheel: {
     name: 'Winding intermediate wheel',
-    description: "A transfer wheel linking the crown wheel to the ratchet wheel. Since the crown sits at 12 o'clock, far from the barrels, an extra stage was needed.",
+    description: 'A large wheel meshing with the ratchet wheels of both movement barrels. A single crown winds the two barrels by the same amount.',
+  },
+  windingRocker: {
+    name: 'Winding rocker',
+    description: 'A yoke that swings about the crown wheel axis. It is dragged along with the direction the crown is turned, engaging the pinion that winds the movement barrels one way and the striking barrel the other.',
+  },
+  goingWindingPinion: {
+    name: 'Movement winding pinion',
+    description: 'The pinion on the right arm of the winding rocker. It meshes with the intermediate wheel only while the crown is turned to wind the movement barrels.',
+  },
+  strikingWindingPinion: {
+    name: 'Striking winding pinion',
+    description: 'The pinion on the left arm of the winding rocker. It meshes with the striking winding wheel only while the crown is turned backward, passing power toward the striking barrel.',
+  },
+  ratchetWheelA: {
+    name: 'Ratchet wheel 1',
+    description: "A ratchet wheel fixed to movement barrel 1's arbor. The mainspring of barrel 1 tightens as far as the intermediate wheel turns it.",
   },
   ratchetWheel: {
-    name: 'Ratchet wheel',
+    name: 'Ratchet wheel 2',
     description: "A ratchet wheel fixed to movement barrel 2's arbor. Being on the same axis as the barrel's own ratchet and click, the mainspring tightens exactly as much as it is wound.",
+  },
+  strikingWindingWheel1: {
+    name: 'Striking winding wheel 1',
+    description: "A large wheel turning freely on barrel 1's arbor. It spans the long way from the crown at 12 o'clock to the striking barrel at 8 o'clock.",
+  },
+  strikingWindingWheel2: {
+    name: 'Striking winding wheel 2',
+    description: 'A small wheel hanging from the underside of the striking bridge. It is the idler that gives the striking barrel the right winding direction.',
+  },
+  strikingRatchetWheel: {
+    name: 'Striking barrel winding wheel',
+    description: 'A wheel fastened to the ratchet of the striking barrel with two screws. This barrel is wound by its drum while its arbor drives the striking train, so power is not interrupted when it is wound during a chime.',
+  },
+  alarmWindingPinion: {
+    name: 'Alarm winding pinion',
+    description: 'A pinion on the stem of the alarm crown. When the crown pops out the stem only slides inside it, and the mesh stays as it was.',
+  },
+  alarmWindingWheel: {
+    name: 'Alarm winding wheel',
+    description: 'A wheel lying over the stem and meshing at right angles with the pinion. Its long arbor passes through both alarm bridges and turns the pinion on the barrel side.',
+  },
+  alarmRatchetWheel: {
+    name: 'Alarm barrel winding wheel',
+    description: 'A wheel fastened to the ratchet of the alarm barrel with two screws. Turning the crown turns the drum by the same measure and tightens the alarm mainspring.',
   },
   settingIdler: {
     name: 'Setting intermediate wheel',

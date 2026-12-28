@@ -101,7 +101,7 @@ describe('소네리가 울리는 동안', () => {
     let rack = 0;
     for (let i = 0; i < 90; i += 1) {
       rig.settle({
-        now: REFERENCE_TIME, running: true, movementWind: 0.8, strikingWind: 0.6, alarmWind: 0.5,
+        now: REFERENCE_TIME, running: true, movementWind: 0.8, strikingWind: 0.6, alarmWind: 0.5, wound: { movement: 0, striking: 0, alarm: 0 },
         crownPosition: 'winding', sonnerieMode: 'grande', alarmHour: 7, alarmMinute: 0, alarmEnabled: false,
       }, 1, 0.053);
       updateSolids([movement.group], solids);

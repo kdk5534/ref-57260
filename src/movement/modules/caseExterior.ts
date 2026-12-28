@@ -12,7 +12,7 @@ import {
   createPusherGeometry, createAlarmCrownGeometry, createCurvedBlockGeometry, createSlideKnobGeometry,
   createBandEngravingPatch, createBezelHallmarkPatch, ENGRAVING_ATLAS, atlasUV, type BandFeature, type BandSlotFeature,
 } from '../../geometry/caseParts';
-import { KEYLESS_Z, STEM_TRAVEL } from './keyless';
+import { ALARM_STEM_THETA, KEYLESS_Z, STEM_TRAVEL } from './keyless';
 
 const deg = (d: number): number => (d * Math.PI) / 180;
 
@@ -34,7 +34,7 @@ export const CASE_CONTROLS = {
   sonnerie: { theta: deg(240), z: 0, halfLength: 3.2, halfHeight: 0.85, depth: 1.1, positions: [-2, 0, 2] },
   strikeMode: { theta: deg(256), z: 0, halfLength: 2.2, halfHeight: 0.85, depth: 1.1, positions: [-1, 1] },
   alarmSound: { theta: deg(284), z: 0, halfLength: 2.2, halfHeight: 0.85, depth: 1.1, positions: [-1, 1] },
-  alarmCrown: { theta: deg(330), z: 0, seat: 3.4, seatDepth: 3.0, hole: 1.0 },
+  alarmCrown: { theta: ALARM_STEM_THETA, z: KEYLESS_Z, seat: 3.4, seatDepth: 3.0, hole: 1.0 },
 } as const;
 
 /** 세팅 위치에서 크라운이 당겨지는 거리(mm). 스템이 함께 나온다. */
@@ -60,6 +60,8 @@ export interface CaseExteriorHandle {
   parts: PartEntry[];
   /** 크라운 스핀·당김 그룹(movement.crown). 로컬 Y 회전 = 스템 각, 로컬 Y 이동 = 당김. */
   crown: THREE.Group;
+  /** 알람 크라운(movement.alarmCrown). 로컬 X 회전 = 스템 각. */
+  alarmCrown: THREE.Object3D;
   /** 각인 재질(화이트골드 클론). 브라우저에서 캔버스 맵을 얹는다(scene/engravingTexture.ts). */
   engraving: THREE.MeshPhysicalMaterial;
   /** 조작부 자세를 상태에 맞춘다. dt(초)만큼 부드럽게 따라가고, Infinity면 바로 맞춘다. */
@@ -260,5 +262,5 @@ export function buildCaseExterior(mats: WatchMaterials): CaseExteriorHandle {
   };
   setPose({ crownPosition: 'winding', alarmHatchOpen: false, sonnerieMode: 'grande', nightSilence: true, alarmSound: 'plain' }, Infinity);
 
-  return { group, parts, crown, engraving, setPose };
+  return { group, parts, crown, alarmCrown, engraving, setPose };
 }

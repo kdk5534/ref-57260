@@ -693,7 +693,7 @@ describe('무브먼트의 하드웨어 배치', () => {
     const screws = hardware.items.filter((i) => i.screwSize === 'pivot');
     expect(screws.length).toBeGreaterThan(30);
     const dims = SCREW_SIZES.pivot;
-    const capBores = new Map<string, number>(['chronoDrivingWheel', 'crownWheel', 'intermediateWindingWheel', 'settingIdler', 'crownPositionCam']
+    const capBores = new Map<string, number>(['chronoDrivingWheel', 'crownWheel', 'intermediateWindingWheel', 'strikingWindingWheel2', 'settingIdler', 'crownPositionCam']
       .map((id) => [id, (movement.parts.find((p) => p.id === id)!.object as THREE.Mesh).geometry.userData.boreRadius as number]));
     for (const item of screws) {
       const axis = instanceAxis(item);

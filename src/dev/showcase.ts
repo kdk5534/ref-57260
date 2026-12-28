@@ -106,7 +106,7 @@ export function buildShowcase(handle: SceneHandle, variant?: string | null): voi
 
   // 2) 태엽 배럴 (감김 레벨 왕복 애니메이션)
   const barrel = createBarrel({
-    outerRadius: 14, height: 7,
+    outerRadius: 14, height: 7, stripThickness: 0.2, turns: 12, output: 'drum',
     material: mats.wheel, springMaterial: mats.mainspring,
     arborMaterial: mats.pinion, ratchetMaterial: mats.ratchet,
   });
@@ -199,7 +199,6 @@ export function buildShowcase(handle: SceneHandle, variant?: string | null): voi
     gearA.rotation.z = elapsed * 0.5;
     gearB.rotation.z = Math.PI / gB.teeth + Math.PI - (elapsed * 0.5) * (gA.teeth / gB.teeth);
     barrel.mainspring.setWindLevel(0.5 + 0.5 * Math.sin(elapsed * 0.6));
-    barrel.ratchet.rotation.z = elapsed * 0.3;
     tourbillon.update((elapsed / 60) * Math.PI * 2);
     esc.update(elapsed * 2 * BEAT_HZ);
     colWheel.rotation.z = Math.floor(elapsed) * (Math.PI / 8);
@@ -247,7 +246,9 @@ function buildKeylessShowcase(handle: SceneHandle): void {
     // 6초 주기로 감기 ↔ 세팅을 오가며 클러치 슬라이드를 보여준다.
     const mode = Math.floor(elapsed / 3) % 2 === 0 ? 'winding' : 'setting';
     keyless.update({
-      stemAngle: elapsed * 2.5,
+      movementWound: elapsed * 1.2,
+      strikingWound: 0,
+      alarmWound: 0,
       minuteWheelAngle: motion.minuteWheel.rotation.z,
       mode,
       ratchetAngles: [elapsed * 1.2, elapsed * 1.2],

@@ -111,6 +111,7 @@ describe('실제 조립 — PR 표시가 timeEngine 리저브 비율과 정확�
       movementWind: engine.movementReserve,
       strikingWind: engine.strikingReserve,
       alarmWind: engine.alarmReserve,
+      wound: engine.wound,
       chronograph: chrono,
       elapsedSeconds: 0,
       dtSeconds: dt,
