@@ -29,7 +29,7 @@ import { DEFAULT_OWNER_CITY } from '../src/core/cities';
 import { SYNODIC_MONTH } from '../src/core/astronomy';
 import {
   applyFrontHands, applyBackHands, frontLiveContent, backLiveContent, alarmHours12, handTargets, solarRaDec, starProject,
-  type DrivenHands,
+  SONNERIE_MODE_DEG, type DrivenHands,
 } from '../src/dials/dialBindings';
 
 const D2R = Math.PI / 180;
@@ -133,7 +133,8 @@ function driven(inp: Inputs): Inputs & { driven: DrivenHands } {
   const sec = cityTime(inp.app.secondCity, now);
   return {
     ...inp, driven: handTargets({
-      ...inp, utcHours: now.getUTCHours() + now.getUTCMinutes() / 60 + now.getUTCSeconds() / 3600, secondZoneHours: sec.hour + sec.minute / 60,
+      ...inp, sonnerieMode: inp.app.striking.config.mode, alarmEnabled: inp.app.alarm.enabled,
+      utcHours: now.getUTCHours() + now.getUTCMinutes() / 60 + now.getUTCSeconds() / 3600, secondZoneHours: sec.hour + sec.minute / 60,
     }),
   };
 }
@@ -293,7 +294,7 @@ describe('바인딩 — 기존 각도식 불변', () => {
     expect(alarmHours12(i.alarmSettingRad)).toBeCloseTo(h12, 12);
     expect(f.alarmHour.mesh.rotation.z).toBeCloseTo(rz(valueToAngleDeg(h12, 0, 12, 0, 360)), 9);
     expect(f.alarmMinute.mesh.rotation.z).toBeCloseTo(rz(valueToAngleDeg((h12 * 60) % 60, 0, 60, 0, 360)), 9);
-    expect(f.sonnerieMode.mesh.rotation.z).toBeCloseTo(rz(-55), 9);
+    expect(f.sonnerieMode.mesh.rotation.z).toBeCloseTo(rz(SONNERIE_MODE_DEG.grande), 9);
     const utc = now.getUTCHours() + now.getUTCMinutes() / 60 + now.getUTCSeconds() / 3600;
     expect(d.front.worldDisc!.rotation.z).toBeCloseTo(rz((11 - utc) * 15), 9);
   });

@@ -215,12 +215,12 @@ describe('무브먼트 물리 부품', () => {
   // Q8b: 브릿지 3개와 그 나사 6개가 더해지고 샤통 나사 3개·보석 1개가 빠져 831 → 836이다(내역은 partCount.test).
   // Q8c·Q8d: 천문 브릿지·나사·기둥 11개와 스터드 7개가 더해지고 천문 슬라이스 메시 7개·보석 11개·아버 1개·피벗 나사 2개가
   // 빠져 836 → 834다. Q8f: 타격 층을 다시 짜 834 → 821, Q8g: 캘린더 층을 다시 짜 821 → 822, Q8h: 받침을 더해 949, Q9b: 감는 길을 더해 969,
-  // Q9d: 바늘을 돌리는 기어 열을 더해 1308다(내역은 partCount.test).
-  it('감사 단위가 partCount.test와 같은 1437개이고 id가 모두 다르다', () => {
+  // Q9d: 바늘을 돌리는 기어 열을 더해 1513이다(내역은 partCount.test).
+  it('감사 단위가 partCount.test와 같은 1513개이고 id가 모두 다르다', () => {
     const movement = createMovement(createMaterials());
     const solids = collectSolids(movement);
-    expect(solids).toHaveLength(1437);
-    expect(new Set(solids.map((s) => s.id)).size).toBe(1437);
+    expect(solids).toHaveLength(1513);
+    expect(new Set(solids.map((s) => s.id)).size).toBe(1513);
     expect(PENETRATION_TOLERANCE).toBe(0.01);
   });
 });

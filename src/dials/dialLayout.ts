@@ -157,11 +157,14 @@ export const FRONT_POCKETS = {
   worldRose: { key: 'worldRose', x: 0, y: 0, r: WORLD_ROSE.pocketRadius, depth: WORLD_ROSE.pocketDepth },
 } as const satisfies Record<string, RoundPocket>;
 
-/** 12시 쌍부채꼴(위 = 모드, 아래 = 파워리저브)과 7시 반 무브먼트 리저브 부채꼴의 피벗. */
+/**
+ * 쌍부채꼴 셋의 피벗. 12시 오른쪽은 무브먼트 리저브와 히브리 12/13개월, 왼쪽 아래는 타종 리저브와 소네리 모드, 오른쪽 아래는
+ * 알람 리저브와 S/R이다. 자리는 태엽·캠·레버에서 오는 기어 열이 닿는 곳이고, 아래 둘은 역행 크로노 눈금을 피해 안쪽만 쓴다.
+ */
 export const FRONT_SECTORS = {
-  flankL: { x: -16.5, y: 23 },
   flankR: { x: 16.5, y: 23 },
-  movementReserve: { x: -23.5, y: -19.5 },
+  lowerL: { x: -23.5, y: -19.5 },
+  lowerR: { x: 23.5, y: -19.5 },
 } as const;
 /** 역행 크로노 스케일(중앙 피벗). 왼쪽 = 크로노 초(시계각 225~315°), 오른쪽 = 스플릿(45~135°). */
 export const RETRO_SCALE = { inner: 32.0, outer: 35.6, frameDeg: 90 } as const;
@@ -182,9 +185,9 @@ export const FRONT_LAYOUT: DialLayout = {
     { key: 'chronoHour', x: 20, y: 0, base: FLOOR, bladeThickness: 0.08 },
     { key: 'chronoMinute', x: -20, y: 0, base: FLOOR, bladeThickness: 0.08 },
     { key: 'seconds', x: 0, y: -20, base: FLOOR, bladeThickness: 0.08 },
-    { key: 'flankL', ...FRONT_SECTORS.flankL, base: DIAL_TOP, bladeThickness: 0.08 },
     { key: 'flankR', ...FRONT_SECTORS.flankR, base: DIAL_TOP, bladeThickness: 0.08 },
-    { key: 'movementReserve', ...FRONT_SECTORS.movementReserve, base: DIAL_TOP, bladeThickness: 0.08 },
+    { key: 'lowerL', ...FRONT_SECTORS.lowerL, base: DIAL_TOP, bladeThickness: 0.08 },
+    { key: 'lowerR', ...FRONT_SECTORS.lowerR, base: DIAL_TOP, bladeThickness: 0.08 },
   ],
   // 피벗마다 아래 → 위 순서. 마지막 바늘이 캡을 쓴다.
   hands: [
@@ -199,25 +202,25 @@ export const FRONT_LAYOUT: DialLayout = {
 
     { key: 'goldenNumber', display: 14, side: 'front', pivot: 'chronoHour', style: 'needle', length: 5.0, width: 0.45, tail: 1.2, material: 'polishedGold', group: 'C', nameKo: '골든 넘버 바늘', description: '3시 서브다이얼 안쪽 동심 눈금(메톤 주기 1~19)을 가리킨다. 히브리력 골든 스타 출력(hebrew.goldenNumber)을 읽는다.' },
     { key: 'chronoHour', display: 17, side: 'front', pivot: 'chronoHour', style: 'needle', length: 8.2, width: 0.6, tail: 1.6, material: 'polishedSteel', group: 'F', nameKo: '크로노 12시간 바늘', description: '3시 크로노 12시간 레지스터의 폴리시드 스틸 바늘. 시 카운터 스타 각도(chrono.hourRad)를 그대로 받는다.' },
-    { key: 'monthsInYear', display: 12, side: 'front', pivot: 'chronoMinute', style: 'needle', length: 5.0, width: 0.45, tail: 1.2, material: 'polishedGold', group: 'C', nameKo: '히브리 12/13개월 바늘', description: '9시 서브다이얼 안쪽 12/13 눈금을 가리킨다. 13칸은 윤년이다. 히브리력 기구의 monthsInYear·isLeapYear를 읽는다.' },
     { key: 'chronoMinute', display: 16, side: 'front', pivot: 'chronoMinute', style: 'needle', length: 8.2, width: 0.6, tail: 1.6, material: 'polishedSteel', group: 'F', nameKo: '크로노 60분 바늘', description: '9시 크로노 60분 레지스터 바늘. 분 카운터 스타 각도(chrono.minuteRad)를 그대로 받는다.' },
     { key: 'yomKippur', display: 15, side: 'front', pivot: 'seconds', style: 'retrograde', length: 4.3, width: 0.4, tail: 1.6, material: 'polishedGold', group: 'C', nameKo: '욤 키푸르 역행 바늘', description: '6시 서브다이얼 아래 부채꼴(0~390일)을 달리는 역행 바늘. 욤 키푸르까지 남은 날(hebrew.daysToYomKippur)을 읽는다.' },
     { key: 'hebrewDate', display: 8, side: 'front', pivot: 'seconds', style: 'needle', length: 6.2, width: 0.45, tail: 1.3, material: 'polishedGold', group: 'C', nameKo: '히브리 날짜 바늘', description: '6시 서브다이얼 가운데 고리의 1~30 눈금을 가리킨다. 히브리력 날짜 스타 출력(hebrew.day)을 읽는다.' },
     { key: 'seconds', display: 3, side: 'front', pivot: 'seconds', style: 'needle', length: 8.4, width: 0.5, tail: 1.8, material: 'bluedSteel', group: 'A', nameKo: '스몰 세컨드 바늘', description: '6시 스몰 세컨드 바늘. 오너 도시 시각의 초를 읽는다.' },
-    { key: 'sonnerieMode', display: 31, side: 'front', pivot: 'flankL', style: 'sector', length: 3.6, width: 0.5, tail: 0.9, material: 'bluedSteel', group: 'G', nameKo: '소네리 모드 바늘', description: '12시 왼쪽 위 부채꼴(GS·PS·침묵)을 가리킨다. 소네리 셀렉터 상태를 읽는다.' },
-    { key: 'strikingReserve', display: 32, side: 'front', pivot: 'flankL', style: 'sector', length: 3.6, width: 0.5, tail: 0.9, material: 'bluedSteel', group: 'I', nameKo: '타종 파워리저브 바늘', description: '12시 왼쪽 아래 부채꼴을 가리킨다. 타종 배럴 리저브 차동 출력(powerReserve.striking)을 읽는다.' },
-    { key: 'alarmOn', display: 27, side: 'front', pivot: 'flankR', style: 'sector', length: 3.6, width: 0.5, tail: 0.9, material: 'polishedGold', group: 'H', nameKo: '알람 S/R 바늘', description: '12시 오른쪽 위 부채꼴(S = 꺼짐, R = 울림)을 가리킨다. 알람 켬/끔 상태를 읽는다(S/R 뜻은 가정).' },
-    { key: 'alarmReserve', display: 26, side: 'front', pivot: 'flankR', style: 'sector', length: 3.6, width: 0.5, tail: 0.9, material: 'polishedGold', group: 'I', nameKo: '알람 파워리저브 바늘', description: '12시 오른쪽 아래 부채꼴을 가리킨다. 알람 배럴 리저브 차동 출력(powerReserve.alarm)을 읽는다.' },
-    { key: 'movementReserve', display: 35, side: 'front', pivot: 'movementReserve', style: 'sector', length: 3.8, width: 0.5, tail: 0.9, material: 'bluedSteel', group: 'I', nameKo: '무브먼트 파워리저브 바늘', description: '7시 반 부채꼴을 가리킨다. 주행 배럴 리저브 차동 출력(powerReserve.movement)을 읽는다(자리는 가정).' },
+    { key: 'monthsInYear', display: 12, side: 'front', pivot: 'flankR', style: 'sector', length: 3.6, width: 0.5, tail: 0.9, material: 'polishedGold', group: 'C', nameKo: '히브리 12/13개월 바늘', description: '12시 오른쪽 위 부채꼴에서 올해가 12달인지 13달(윤년)인지 가리킨다. 골든 넘버 축의 캠을 읽는 레버가 이 바늘을 돌린다.' },
+    { key: 'movementReserve', display: 35, side: 'front', pivot: 'flankR', style: 'sector', length: 3.6, width: 0.5, tail: 0.9, material: 'bluedSteel', group: 'I', nameKo: '무브먼트 파워리저브 바늘', description: '12시 오른쪽 아래 부채꼴에서 남은 주행 태엽을 가리킨다. 감은 각에서 풀린 각을 뺀 유성 차동의 캐리어가 기어 열로 이 바늘을 돌린다(자리는 가정).' },
+    { key: 'sonnerieMode', display: 31, side: 'front', pivot: 'lowerL', style: 'sector', length: 3.2, width: 0.45, tail: 0.9, material: 'bluedSteel', group: 'G', nameKo: '소네리 모드 바늘', description: '8시 부채꼴(침묵·PS·GS)을 가리킨다. 소네리 모드 캠의 축에서 이어진 기어 열이 이 바늘을 돌린다.' },
+    { key: 'strikingReserve', display: 32, side: 'front', pivot: 'lowerL', style: 'sector', length: 3.2, width: 0.45, tail: 0.9, material: 'bluedSteel', group: 'I', nameKo: '타종 파워리저브 바늘', description: '8시 부채꼴에서 남은 타종 태엽을 가리킨다. 타격 배럴의 유성 차동이 기어 열로 이 바늘을 돌린다.' },
+    { key: 'alarmOn', display: 27, side: 'front', pivot: 'lowerR', style: 'sector', length: 3.2, width: 0.45, tail: 0.9, material: 'polishedGold', group: 'H', nameKo: '알람 S/R 바늘', description: '4시 부채꼴(S = 꺼짐, R = 울림)을 가리킨다. 알람 조속기를 붙드는 온/오프 레버가 기어 열로 이 바늘을 돌린다(S/R 뜻은 가정).' },
+    { key: 'alarmReserve', display: 26, side: 'front', pivot: 'lowerR', style: 'sector', length: 3.2, width: 0.45, tail: 0.9, material: 'polishedGold', group: 'I', nameKo: '알람 파워리저브 바늘', description: '4시 부채꼴에서 남은 알람 태엽을 가리킨다. 알람 배럴의 유성 차동이 기어 열로 이 바늘을 돌린다.' },
   ],
   live: [
     { key: 'hebrewMonth', x: 14.6, y: -20, w: 7.2, h: 2.6, z: WIN_FLOOR, window: 'hebrewMonth' },
     { key: 'hebrewMonthLength', x: -14.6, y: -20, w: 5.0, h: 2.6, z: WIN_FLOOR, window: 'hebrewMonthLength' },
     { key: 'hebrewYear', x: 0, y: -31.6, w: 7.6, h: 2.6, z: WIN_FLOOR, window: 'hebrewYear' },
-    { key: 'chronoState', x: 22.6, y: -16.2, w: 6.6, h: 2.4, z: DIAL_TOP },
-    { key: 'crownPosition', x: 21.0, y: -19.8, w: 3.0, h: 2.2, z: DIAL_TOP },
-    { key: 'alarmText', x: 16.5, y: 16.9, w: 7.6, h: 3.4, z: DIAL_TOP },
-    { key: 'sonnerieText', x: -16.5, y: 16.9, w: 7.6, h: 3.4, z: DIAL_TOP },
+    { key: 'chronoState', x: -16.4, y: 23.8, w: 6.2, h: 2.4, z: DIAL_TOP },
+    { key: 'crownPosition', x: -16.4, y: 20.6, w: 3.0, h: 2.2, z: DIAL_TOP },
+    { key: 'alarmText', x: 23.3, y: -13.0, w: 7.2, h: 3.4, z: DIAL_TOP },
+    { key: 'sonnerieText', x: -23.3, y: -13.0, w: 7.2, h: 3.4, z: DIAL_TOP },
   ],
 };
 

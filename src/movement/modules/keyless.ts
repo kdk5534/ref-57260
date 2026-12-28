@@ -413,8 +413,10 @@ function makeGear(
   }), mat);
 }
 
+/** 타격 감기 휠 2의 아버 위 끝 z. 파워리저브의 타격 감기 피니언(윗면 −1.26) 바로 위다. */
+const STRIKING_WINDING_ARBOR_TOP_Z = -1.24;
 /** 크라운 휠·전달 휠·세팅 중간 휠이 도는 스터드의 반지름과 휠 두께(mm). */
-const WINDING_STUD_RADIUS = 0.8 * ARBOR_BODY_RATIO;
+export const WINDING_STUD_RADIUS = 0.8 * ARBOR_BODY_RATIO;
 const WINDING_WHEEL_THICKNESS = 0.7;
 const SETTING_WHEEL_THICKNESS = 0.5;
 const STRIKING_WINDING_THICKNESS = 0.4;
@@ -848,7 +850,7 @@ export function buildKeylessWorks(
   strikingWheel2.position.set(P.strikingWindingWheel2.x, P.strikingWindingWheel2.y, STRIKING_WINDING_Z);
   group.add(strikingWheel2);
   add('strikingWindingWheel2', strikingWheel2, '타격 감기 휠 2',
-    '타격 브릿지 밑면에 매달려 도는 작은 휠이다. 타격 배럴이 감기는 방향을 맞추는 중간 휠이다.', [-14, -2, -12]);
+    '타격 브릿지의 구멍에서 도는 아버에 박힌 작은 휠이다. 타격 배럴이 감기는 방향을 맞추고, 아버 위 끝의 피니언으로 감긴 만큼을 파워리저브 차동에 알린다.', [-14, -2, -12]);
   const strikingTop = ratchetTopWheel(t.strikingRatchetWheel, STRIKING_FLANGE, ratchetTops.striking - STRIKING_RATCHET_Z);
   const strikingRatchet = new THREE.Mesh(strikingTop.geometry, mats.ratchet);
   strikingRatchet.position.set(P.strikingRatchetWheel.x, P.strikingRatchetWheel.y, STRIKING_RATCHET_Z);
@@ -1085,11 +1087,13 @@ export function buildKeylessWorks(
         z: root, r: pin.radius, length: ROCKER_Z + ROCKER.thickness / 2 + 0.1 - root,
       };
     }),
-    // 타격 감기 휠 2는 타격 브릿지 밑면에 매달린 스터드에서 돈다.
-    ...studAxles(
-      { strikingWindingWheel2: P.strikingWindingWheel2 }, BRIDGE_FACES.strikingBridge[0],
-      STRIKING_WINDING_Z - STRIKING_WINDING_THICKNESS / 2 - 0.05, WINDING_STUD_RADIUS,
-    ),
+    // 타격 감기 휠 2의 아버는 타격 브릿지의 구멍에서 돈다. 위 끝에 박힌 파워리저브 피니언(슬리브가 브릿지에 얹힌다)과 밑의 휠이
+    // 브릿지를 사이에 두어 위아래로 밀리지 않는다.
+    {
+      kind: 'arbor', owner: 'strikingWindingWheel2', x: P.strikingWindingWheel2.x, y: P.strikingWindingWheel2.y,
+      zTop: STRIKING_WINDING_ARBOR_TOP_Z, zBottom: STRIKING_WINDING_Z - STRIKING_WINDING_THICKNESS / 2 - 0.05,
+      r: 0.8, top: 'plain', bottom: 'plain',
+    },
     // 알람 감기 휠의 긴 아버는 알람 브릿지와 알람 트레인 브릿지의 구멍 둘이 잡는다.
     {
       kind: 'arbor', owner: 'alarmWindingWheel', x: P.alarmWindingWheel.x, y: P.alarmWindingWheel.y,

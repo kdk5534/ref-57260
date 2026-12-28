@@ -12,9 +12,8 @@ import {
   ALARM_RELEASE_WINDOW_HOURS,
   AlarmMechanismDriver, alarmGovernorLevel, ALARM_GOV_SPINUP,
   ALARM_GOV_RATIO, ALARM_GOV_TURNS_PER_SEC, ALARM_SHAFT_TURNS_PER_SEC, ALARM_TEETH, ALARM_MODULE,
-  ALARM_IDS, ALARM_POS, ALARM_CAM_RADIUS,
+  ALARM_IDS, ALARM_POS, ALARM_CAM_RADIUS, ALARM_ONOFF_ANGLES,
 } from '../src/movement/modules/alarm';
-import { PR_CENTERS, PR_OUTER_RADIUS } from '../src/movement/modules/powerReserve';
 
 const mats = createMaterials();
 const TWO_PI = Math.PI * 2;
@@ -110,8 +109,34 @@ describe('온/오프 레버 2위상 + 릴리즈 노드 배선', () => {
     const outOff = new Map(graph.evaluate(wallClockDriveMs(12, 0, 0), {
       alarmSet: { hour: 7, minute: 0 }, alarmEnabled: false, alarmSettingAngle: 0,
     }));
-    expect(outOn.get(ALARM_IDS.onOff)).toBeCloseTo(0.3, 12);
-    expect(outOff.get(ALARM_IDS.onOff)).toBeCloseTo(-0.3, 12);
+    expect(outOn.get(ALARM_IDS.onOff)).toBeCloseTo(ALARM_ONOFF_ANGLES.true, 12);
+    expect(outOff.get(ALARM_IDS.onOff)).toBeCloseTo(ALARM_ONOFF_ANGLES.false, 12);
+  });
+
+  it('꺼짐 자세에서는 레버 옆면이 제동 드럼에 닿고, 켜면 떨어진다', () => {
+    const handle = buildAlarm(mats);
+    const graph = new MechanismGraph().add(benchHourWheel());
+    registerAlarm(graph, handle);
+    const lever = handle.onOffLever.children[0] as THREE.Mesh;
+    /** 드럼 표면(거버너 축에서 1.1)과 레버 사이의 틈. */
+    const gap = (alarmEnabled: boolean): number => {
+      graph.evaluate(wallClockDriveMs(12, 0, 0), { alarmSet: { hour: 7, minute: 0 }, alarmEnabled, alarmSettingAngle: 0 });
+      handle.group.updateMatrixWorld(true);
+      const pos = lever.geometry.getAttribute('position');
+      const index = lever.geometry.index!;
+      const drum = new THREE.Vector3(ALARM_POS.governor.x, ALARM_POS.governor.y, 0);
+      let min = Infinity;
+      for (let k = 0; k < index.count; k += 3) {
+        const tri = [0, 1, 2].map((i) => new THREE.Vector3().fromBufferAttribute(pos, index.getX(k + i)).applyMatrix4(lever.matrixWorld).setZ(0));
+        tri.forEach((a, i) => {
+          min = Math.min(min, new THREE.Line3(a, tri[(i + 1) % 3]).closestPointToPoint(drum, true, new THREE.Vector3()).distanceTo(drum) - 1.1);
+        });
+      }
+      return min;
+    };
+    expect(gap(false)).toBeGreaterThan(0);
+    expect(gap(false)).toBeLessThan(0.02);
+    expect(gap(true)).toBeGreaterThan(0.5);
   });
 
   it('readAlarmReleased/readAlarmSettingAngle이 그래프 출력을 그대로 되읽는다', () => {
@@ -221,7 +246,7 @@ describe('배치·조립', () => {
     }
   });
 
-  it('알람 기구 원판끼리, 그리고 파워리저브 차동 3세트와 서로 겹치지 않는다(맞물림 쌍 제외)', () => {
+  it('알람 기구 원판끼리 서로 겹치지 않는다(맞물림 쌍 제외)', () => {
     const meshed = new Set(['barrelWheel|int1', 'int1|int2', 'int2|governor']);
     for (let i = 0; i < discs.length; i += 1) {
       for (let j = i + 1; j < discs.length; j += 1) {
@@ -229,14 +254,6 @@ describe('배치·조립', () => {
         const [nb, cb, rb] = discs[j];
         if (meshed.has(`${na}|${nb}`) || meshed.has(`${nb}|${na}`)) continue;
         expect(ca.distanceTo(cb), `${na} ↔ ${nb}`).toBeGreaterThan(ra + rb);
-      }
-    }
-    const prCenters: Array<[string, THREE.Vector2]> = [
-      ['prMovement', PR_CENTERS.movement], ['prStriking', PR_CENTERS.striking], ['prAlarm', PR_CENTERS.alarm],
-    ];
-    for (const [na, ca, ra] of discs) {
-      for (const [nb, cb] of prCenters) {
-        expect(ca.distanceTo(cb), `${na} ↔ ${nb}`).toBeGreaterThan(ra + PR_OUTER_RADIUS);
       }
     }
   });

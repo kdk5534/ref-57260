@@ -6,25 +6,30 @@ import { createMovement } from '../src/movement/assembly';
 import { MovementKinematics } from '../src/movement/kinematics';
 import { createAppState } from '../src/appState';
 import { WORLD_CITIES } from '../src/core/cities';
+import type { SonnerieMode } from '../src/core/striking';
 import { zonedParts } from '../src/core/timezone';
 import { handTargets } from '../src/dials/dialBindings';
-import { HAND_MODULE, HAND_SHAFTS, HAND_WHEEL_THICKNESS, SEATS, TRAINS, type PipeKey } from '../src/movement/modules/handWorks';
+import { HAND_MODULE, HAND_WHEEL_THICKNESS } from '../src/geometry/handWheel';
+import { BRIDGE_FACES } from '../src/movement/modules/hardware';
+import { HAND_SHAFTS, SEATS, TRAINS, type PipeKey } from '../src/movement/modules/handWorks';
 
 const TWO_PI = Math.PI * 2;
 const movement = createMovement(createMaterials());
 const kinematics = new MovementKinematics(movement);
 const app = createAppState();
 let elapsed = 0;
+/** 소네리 모드·알람 스위치·태엽 비율. 태엽 비율은 배럴이 돈 각이 되어 차동으로 들어간다. */
+const lever = { mode: 'grande' as SonnerieMode, alarm: false, striking: 0.6, alarmWind: 0.5 };
 
 /** 지금 앱 상태로 기구를 몇 번 갱신해 레버와 클러치까지 자리를 잡힌다. */
 function settle(steps = 12): void {
   for (let i = 0; i < steps; i++) {
     elapsed += 0.05;
     kinematics.update({
-      trainMs: app.engine.trainMs, setMs: app.engine.setMs, running: true, movementWind: 0.8, strikingWind: 0.6, alarmWind: 0.5,
+      trainMs: app.engine.trainMs, setMs: app.engine.setMs, running: true, movementWind: app.engine.movementReserve, strikingWind: lever.striking, alarmWind: lever.alarmWind,
       wound: app.engine.wound, chronograph: app.chrono, elapsedSeconds: elapsed, dtSeconds: 0.05,
-      displayTimeZone: app.ownerCity.timeZone, secondTimeZone: app.secondCity.timeZone, crownPosition: 'winding', sonnerieMode: 'grande',
-      alarmHour: app.alarm.hour, alarmMinute: app.alarm.minute, alarmEnabled: false,
+      displayTimeZone: app.ownerCity.timeZone, secondTimeZone: app.secondCity.timeZone, crownPosition: 'winding', sonnerieMode: lever.mode,
+      alarmHour: app.alarm.hour, alarmMinute: app.alarm.minute, alarmEnabled: lever.alarm,
     });
   }
 }
@@ -42,6 +47,7 @@ function mismatches(label: string): string[] {
     calendar: kinematics.calendarReadout, alarmSettingRad: kinematics.alarmSettingRad,
     utcHours: (now.getTime() % 86400000) / 3600000, equationMinutes: kinematics.equationMinutes,
     secondZoneHours: second.hour + second.minute / 60 + (second.second + ms - late) / 3600,
+    powerReserve: kinematics.powerReserveReadout, sonnerieMode: lever.mode, alarmEnabled: lever.alarm,
   });
   const driven = kinematics.drivenHands;
   return (Object.keys(target) as PipeKey[]).flatMap((key) => {
@@ -89,10 +95,10 @@ describe('기어 열의 물림', () => {
     expect(seen).toBeGreaterThan(20);
   });
 
-  it('바늘·디스크 28개의 관이 모두 무브먼트 배럴이나 사람이 맞춘 부품(알람 세팅·크로노 랙)까지 거슬러 올라간다', () => {
+  it('바늘·디스크 34개의 관이 모두 배럴이나 사람이 맞춘 부품(알람 세팅·온오프 레버·소네리 셀렉터·크로노 랙)까지 거슬러 올라간다', () => {
     const nodes = new Map(kinematics.graph.sorted().map((n) => [n.id, n]));
     const pipes = [...nodes.keys()].filter((id) => id.startsWith('handPipe:'));
-    expect(pipes).toHaveLength(28);
+    expect(pipes).toHaveLength(34);
     for (const id of pipes) {
       const chain: string[] = [];
       for (let at: string | undefined = id; at !== undefined; at = nodes.get(at)?.inputs[0]) chain.push(at);
@@ -155,9 +161,9 @@ describe('도는 부품이 쓸고 지나는 자리', () => {
       });
       disc(`${run.key}/끝`, run.to.x, run.to.y, run.to.wheel);
     }
-    for (const [key, { x, y }] of Object.entries(HAND_SHAFTS)) {
+    for (const [key, { x, y, foot }] of Object.entries(HAND_SHAFTS as Record<string, { x: number; y: number; foot?: keyof typeof BRIDGE_FACES }>)) {
       const rear = ['weekday', 'date', 'month', 'week'].includes(key);
-      bodies.push({ label: `관통축 ${key}`, x, y, r: 0.35, z0: rear ? -16 : -14, z1: rear ? 14 : 16 });
+      bodies.push({ label: `관통축 ${key}`, x, y, r: 0.35, z0: foot ? BRIDGE_FACES[foot][0] : rear ? -16 : -14, z1: rear ? 14 : 16 });
     }
 
     movement.group.updateMatrixWorld(true);
@@ -200,7 +206,7 @@ describe('바늘의 각은 눈금식과 같다', () => {
     '2020-02-29T23:59:30.000Z', '2026-12-14T03:17:42.250Z', '2027-03-30T13:48:13.400Z', '2028-10-01T05:00:00.000Z', '2031-07-09T18:33:07.700Z',
   ];
 
-  it('시각과 오너 도시를 어떻게 바꿔도 28개 모두 0.01° 안에서 맞는다', () => {
+  it('시각과 오너 도시를 어떻게 바꿔도 34개 모두 0.01° 안에서 맞는다', () => {
     const bad: string[] = [];
     app.alarm.hour = 5;
     app.alarm.minute = 37;
@@ -214,6 +220,20 @@ describe('바늘의 각은 눈금식과 같다', () => {
         settle();
         bad.push(...mismatches(`${city.name} ${t}`));
       }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('태엽이 얼마나 남았든, 소네리 모드와 알람 스위치를 어디에 두든 맞는다', () => {
+    const bad: string[] = [];
+    for (const [mode, alarm, striking, alarmWind] of [
+      ['silence', true, 1, 0], ['petite', false, 0, 1], ['grande', true, 0.33, 0.71],
+    ] as const) {
+      Object.assign(lever, { mode, alarm, striking, alarmWind });
+      settle();
+      expect(kinematics.powerReserveReadout.striking).toBeCloseTo(striking, 9);
+      expect(kinematics.powerReserveReadout.alarm).toBeCloseTo(alarmWind, 9);
+      bad.push(...mismatches(`${mode} ${striking}·${alarmWind}`));
     }
     expect(bad).toEqual([]);
   });

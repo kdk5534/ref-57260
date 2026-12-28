@@ -6,31 +6,38 @@ import type { RegulatorAngles } from '../movement/modules/motionWorks';
 import type { CalendarReadout } from '../movement/modules/perpetualCalendar';
 import type { ChronoReadout } from '../movement/modules/chronograph';
 import type { AstroReadout } from '../movement/modules/astro';
-import type { HebrewReadout } from '../movement/modules/hebrewCalendar';
+import { LEAP_LEVER_SWING_DEG, type HebrewReadout } from '../movement/modules/hebrewCalendar';
 import type { PowerReserveReadout } from '../movement/modules/powerReserve';
 import type { PipeKey } from '../movement/modules/handWorks';
 import { EQUATION_RANGE_DEG, EQUATION_RANGE_MIN } from '../movement/modules/equation';
 import { SYNODIC_MONTH } from '../core/astronomy';
 import { cityTime } from '../core/cities';
+import type { SonnerieMode } from '../core/striking';
+import { ALARM_BARREL_TURNS, MOVEMENT_BARREL_TURNS, STRIKING_BARREL_TURNS } from '../core/timeEngine';
 import type { Lang } from '../core/i18n';
 import { BACK_DATE_ARC, STAR_CHART } from './dialLayout';
 import type { DialStructure } from './dialStructure';
 
-/** 시계 각도(12시 = 0, 시계 방향 도)를 바늘 rotation.z로. */
-function setAngle(mesh: THREE.Object3D, deg: number): void {
-  mesh.rotation.z = -THREE.MathUtils.degToRad(deg);
-}
-
 // ── 바늘 각도식 ─────────────────────────────────────────────────────────
-// 기어 열이 관째로 돌리는 바늘(handTargets의 key)은 관이 정한 각을 그대로 받는다. 나머지 바늘은 기구 readout을 아래 눈금 각도로 읽는다.
+// 바늘은 모두 기어 열이 관째로 돌린다. 아래 눈금 각도는 다이얼 인쇄와, 바늘을 관에 끼우는 조립 각이 함께 쓴다.
 
-/** 12시 쌍부채꼴·7시 반 부채꼴의 파워리저브 눈금(0 → 1). 아래 부채꼴은 6시 쪽을 향한다. */
-export const LOWER_SECTOR_DEG = { empty: 235, full: 125 } as const;
-export const MOVEMENT_RESERVE_DEG = { empty: -15, full: 75 } as const;
+/**
+ * 파워리저브 부채꼴의 비움·가득(시계각, 도). 바늘이 도는 폭은 배럴 바퀴 수 × 차동 캐리어의 비 × 캐리어에서 바늘까지의 기어비다.
+ * 무브먼트·타종은 감을수록 반시계로, 알람은 시계 방향으로 돈다.
+ */
+const reserveSpan = (barrelTurns: number, carrierRatio: number, trainRatio: number): number => 360 * barrelTurns * carrierRatio * trainRatio;
+const MOVEMENT_SPAN = reserveSpan(MOVEMENT_BARREL_TURNS, 27 / 72 / 4, (28 / 21) * (13 / 35) * (14 / 44));
+const STRIKING_SPAN = reserveSpan(STRIKING_BARREL_TURNS, ((32 / 10) * (23 / 48)) / 4, (36 / 39) * (27 / 39) * (15 / 37) * (12 / 32));
+const ALARM_SPAN = reserveSpan(ALARM_BARREL_TURNS, ((16 / 13) * (26 / 28)) / 4, (28 / 25) * (14 / 38) * (12 / 35));
+export const MOVEMENT_RESERVE_DEG = { empty: 180 + MOVEMENT_SPAN / 2, full: 180 - MOVEMENT_SPAN / 2 } as const;
+export const STRIKING_RESERVE_DEG = { empty: 155, full: 155 - STRIKING_SPAN } as const;
+export const ALARM_RESERVE_DEG = { empty: 205, full: 205 + ALARM_SPAN } as const;
 /** 알람 S/R 부채꼴(S = 꺼짐, R = 울림 — 가정). */
-export const ALARM_MODE_DEG = { off: -30, on: 30 } as const;
-/** 9시 안쪽 12/13개월 눈금. */
-export const MONTHS_IN_YEAR_DEG = { twelve: -40, thirteen: 40 } as const;
+export const ALARM_MODE_DEG = { off: 55, on: -5 } as const;
+/** 소네리 모드 부채꼴. 모드 캠의 60°가 바늘에서 28.8°가 된다. */
+export const SONNERIE_MODE_DEG: Readonly<Record<SonnerieMode, number>> = { silence: 305, petite: 305 + 28.8, grande: 305 + 57.6 };
+/** 12/13개월 부채꼴. 윤년 레버의 각을 6배로 키운 값이다. */
+export const MONTHS_IN_YEAR_DEG = { twelve: -6 * LEAP_LEVER_SWING_DEG, thirteen: 6 * LEAP_LEVER_SWING_DEG } as const;
 /**
  * 6시 욤 키푸르 역행 부채꼴(390일 → 0일). 바늘이 포인터 랙과 1:1로 물려, 하루에 랙의 한 걸음(120° / 385)씩 움직이는 눈금이다.
  */
@@ -51,6 +58,9 @@ export interface DrivenReadouts {
   equationMinutes: number;
   /** 제2시간대 도시의 시각(시, 소수). */
   secondZoneHours: number;
+  powerReserve: PowerReserveReadout;
+  sonnerieMode: SonnerieMode;
+  alarmEnabled: boolean;
 }
 
 export interface FrontInputs {
@@ -72,10 +82,6 @@ export function alarmHours12(alarmSettingRad: number): number {
   return (((-alarmSettingRad / (2 * Math.PI)) * 12) % 12 + 12) % 12;
 }
 
-export function sonnerieModeIndex(mode: string): number {
-  return mode === 'grande' ? 0 : mode === 'petite' ? 1 : 2;
-}
-
 /**
  * 관이 돌리는 바늘·디스크가 눈금 위에서 서야 할 각. 바늘을 관에 끼우는 조립 각을 정하고(MovementKinematics) 기어 열을 검산하는
  * 기준이며, 달리는 동안 바늘은 이 식이 아니라 기어 열이 정한 각(DrivenHands)으로 돈다.
@@ -84,6 +90,7 @@ export function handTargets(r: DrivenReadouts): Record<PipeKey, number> {
   const { hands, chrono, astro, hebrew, calendar } = r;
   const deg = (d: number): number => -THREE.MathUtils.degToRad(d);
   const alarmH12 = alarmHours12(r.alarmSettingRad);
+  const reserve = (level: number, scale: { empty: number; full: number }): number => deg(valueToAngleDeg(level, 0, 1, scale.empty, scale.full));
   return {
     hour: hands.hourRad,
     minute: hands.minuteRad,
@@ -120,6 +127,13 @@ export function handTargets(r: DrivenReadouts): Record<PipeKey, number> {
     // [4][5] 제2시간대.
     secondZoneHour: deg(r.secondZoneHours * 30),
     secondZoneMinute: deg(r.secondZoneHours * 360),
+    // [26][32][35] 파워리저브, [27][31] 알람 S/R·소네리 모드, [12][13] 히브리 12/13개월.
+    movementReserve: reserve(r.powerReserve.movement, MOVEMENT_RESERVE_DEG),
+    strikingReserve: reserve(r.powerReserve.striking, STRIKING_RESERVE_DEG),
+    alarmReserve: reserve(r.powerReserve.alarm, ALARM_RESERVE_DEG),
+    alarmOn: deg(r.alarmEnabled ? ALARM_MODE_DEG.on : ALARM_MODE_DEG.off),
+    sonnerieMode: deg(SONNERIE_MODE_DEG[r.sonnerieMode]),
+    monthsInYear: deg(valueToAngleDeg(hebrew.monthsInYear, 12, 13, MONTHS_IN_YEAR_DEG.twelve, MONTHS_IN_YEAR_DEG.thirteen)),
   };
 }
 
@@ -131,21 +145,9 @@ function applyDriven(d: DialStructure, driven: DrivenHands): void {
   }
 }
 
-export function applyFrontHands(d: DialStructure, input: FrontInputs): void {
-  const h = d.hands;
-  const { app, driven, hebrew, powerReserve } = input;
+export function applyFrontHands(d: DialStructure, { driven }: Pick<FrontInputs, 'driven'>): void {
   applyDriven(d, driven);
   if (d.worldDisc) d.worldDisc.rotation.z = driven.worldDisc;
-
-  setAngle(h.alarmOn.mesh, app.alarm.enabled ? ALARM_MODE_DEG.on : ALARM_MODE_DEG.off);
-
-  setAngle(h.sonnerieMode.mesh, -55 + sonnerieModeIndex(app.striking.config.mode) * 55);
-
-  setAngle(h.strikingReserve.mesh, valueToAngleDeg(powerReserve.striking, 0, 1, LOWER_SECTOR_DEG.empty, LOWER_SECTOR_DEG.full));
-  setAngle(h.alarmReserve.mesh, valueToAngleDeg(powerReserve.alarm, 0, 1, LOWER_SECTOR_DEG.empty, LOWER_SECTOR_DEG.full));
-  setAngle(h.movementReserve.mesh, valueToAngleDeg(powerReserve.movement, 0, 1, MOVEMENT_RESERVE_DEG.empty, MOVEMENT_RESERVE_DEG.full));
-
-  setAngle(h.monthsInYear.mesh, valueToAngleDeg(hebrew.monthsInYear, 12, 13, MONTHS_IN_YEAR_DEG.twelve, MONTHS_IN_YEAR_DEG.thirteen));
 }
 
 /** J2000 평균 황도경사각(deg). 태양 적경/적위를 근사하는 용도로만 쓴다. */

@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { WatchMaterials } from '../../scene/materials';
 import { createGearGeometry } from '../../geometry/involuteGear';
 import { armGeometry, camGeometry, weightArmGeometry } from '../../geometry/flatPart';
+import { mergeSolids } from '../../geometry/cageParts';
+import { tube, SLEEVE_RADIUS, STUD_BORE } from '../../geometry/handWheel';
 import { ARBOR_BODY_RATIO } from '../../geometry/hardware';
 import {
   MechanismGraph, GearNode, StateLeverNode, requireInput, smoothStep,
@@ -11,7 +13,7 @@ import {
 import type { PartEntry } from '../assembly';
 import type { StrikeEvent } from '../../core/striking';
 import {
-  arborJewels, arborBore, overhungArbors, studScrews, ALARM_BRIDGE_FACE_Z, BARREL_BRIDGE_FACE_Z, BRIDGE_FACES, type HardwareSpec,
+  arborJewels, arborBore, overhungArbors, studAxles, studScrews, ALARM_BRIDGE_FACE_Z, BARREL_BRIDGE_FACE_Z, BRIDGE_FACES, DIAL_STUD_RADIUS, type HardwareSpec,
 } from './hardware';
 import { jewelSeatZ } from '../hardware';
 import { MOTION_WORKS_IDS, hourOfDayFrom } from './motionWorks';
@@ -293,18 +295,16 @@ const SETTING_DISC_ARBOR_TOP_Z = 15.26;
 export const ALARM_CAM_RADIUS = 3.4;
 const P_RELEASE = polar(P_CAM.x, P_CAM.y, ALARM_CAM_RADIUS + 3.4, 0);
 const RELEASE_ARM = 2.6;
-const P_ONOFF = polar(P_CAM.x, P_CAM.y, ALARM_CAM_RADIUS + 3.0, 200);
-const ONOFF_ARM = 2.2;
 
 /** 트레인 아버의 보석 반지름(mm). */
-const ALARM_JEWEL_RADIUS = 0.6;
+export const ALARM_JEWEL_RADIUS = 0.6;
 /**
  * 트레인 아버의 양 끝 z(두 보석 중심). 아래 보석은 알람 브릿지 윗면에, 위 보석은 알람 트레인 브릿지 앞면에 박힌다. 배럴 축은 알람 배럴
  * 보석의 샤통(윗면 −2.96) 바로 위에서 시작하는 배럴 아버의 연장이라 위 보석만 둔다.
  */
 const ALARM_ARBOR_Z = {
   barrel: -2.92, bridge: jewelSeatZ(ALARM_BRIDGE_FACE_Z, 1, ALARM_JEWEL_RADIUS),
-  top: jewelSeatZ(BRIDGE_FACES.alarmTrainBridge[1], 1, ALARM_JEWEL_RADIUS),
+  top: jewelSeatZ(BRIDGE_FACES.alarmTrainBridge[1], 1, ALARM_JEWEL_RADIUS), barrelTop: -0.04,
 } as const;
 
 /** 알람 배럴의 실제 XY(assembly.ts와 같은 값). */
@@ -319,6 +319,21 @@ const P_GOV = polar(P_INT2.x, P_INT2.y,
   ((ALARM_TEETH.int2Wheel + ALARM_TEETH.governorPinion) * ALARM_MODULE) / 2 + LEAF_PLAY, -150);
 const GOV_PIVOT_R = 0.9;
 const GOV_ARM = 1.3;
+
+/**
+ * 온/오프 레버: 알람 트레인 브릿지 위의 스터드에서 돌며, 꺼짐 자세에서 팔의 옆면이 거버너 아버의 제동 드럼에 닿아 해머 트레인을 세운다.
+ * 레버 층은 브릿지 나사 머리 위다. 바늘까지 가는 기어 열(핸드 웍스)이 레버의 각을 37/12배로 키워 S와 R 사이 60°를 만든다.
+ */
+const P_ONOFF = new THREE.Vector2(16.6, -18);
+const ONOFF = { arm: 4.6, width: 0.6, z: -0.54, studTop: 0.65 } as const;
+/** 거버너 아버의 위 끝에 박힌 제동 드럼(반지름, 아래·위 z)과, 그 드럼에 레버가 닿을 때 남기는 틈(mm). */
+const BRAKE_DRUM = { r: 1.1, bottom: -0.78, top: -0.44, gap: 0.005 } as const;
+/** 레버 윗면 z. 바늘로 가는 첫 휠의 슬리브가 여기에 선다. */
+export const ONOFF_TOP_Z = ONOFF.z + TH / 2;
+const ONOFF_OFF_ANGLE = angleBetween(P_ONOFF, P_GOV)
+  - Math.asin((BRAKE_DRUM.r + ONOFF.width / 2 + BRAKE_DRUM.gap) / P_ONOFF.distanceTo(P_GOV));
+/** 켜짐·꺼짐 자세의 레버 각(rad). */
+export const ALARM_ONOFF_ANGLES = { true: ONOFF_OFF_ANGLE - (Math.PI / 3) * (12 / 37), false: ONOFF_OFF_ANGLE } as const;
 
 export const ALARM_POS = {
   cam: P_CAM, release: P_RELEASE, onOff: P_ONOFF,
@@ -336,7 +351,7 @@ export interface AlarmHandle {
   int2: THREE.Group;
   governor: THREE.Group;
   governorWeights: [THREE.Group, THREE.Group];
-  /** 회전 아버 5개(세팅 디스크·배럴 휠·중간 기어 2·거버너)와 상하 보석, 릴리즈·온오프 레버 피벗 고정 나사. */
+  /** 회전 아버 5개(세팅 디스크·배럴 휠·중간 기어 2·거버너)와 보석, 릴리즈 레버의 피벗 나사, 온/오프 레버의 스터드. */
   hardware: HardwareSpec[];
 }
 
@@ -385,13 +400,16 @@ export function buildAlarm(mats: WatchMaterials): AlarmHandle {
     [-8, 4, 10]);
 
   // ── 온/오프 레버 ─────────────────────────────────────────────────────────
-  const onOff = makePivot(P_ONOFF, ALARM_Z.lever, angleBetween(P_ONOFF, P_CAM));
-  const onOffArm = new THREE.Mesh(armGeometry(ONOFF_ARM, 0.8, TH), mats.leverSteel);
-  onOff.driven.add(onOffArm);
-  group.add(onOff.mount);
-  add('alarmOnOffLever', onOff.mount, '알람 온/오프 레버',
-    '패널의 알람 켜짐/꺼짐 상태를 그대로 가리키는 레버다. 꺼짐 위치에서는 릴리즈 트레인이 걸리지 않는다.',
-    [-4, 8, 10]);
+  const onOffLever = new THREE.Group();
+  onOffLever.position.set(P_ONOFF.x, P_ONOFF.y, ONOFF.z);
+  onOffLever.add(new THREE.Mesh(mergeSolids([
+    armGeometry(ONOFF.arm, ONOFF.width, TH, undefined, STUD_BORE),
+    tube(STUD_BORE, SLEEVE_RADIUS, BRIDGE_FACES.alarmTrainBridge[1] + 0.02 - ONOFF.z, 0),
+  ]), mats.leverSteel));
+  group.add(onOffLever);
+  add('alarmOnOffLever', onOffLever, '알람 온/오프 레버',
+    '알람을 끄면 옆면으로 거버너의 제동 드럼을 눌러 해머 트레인을 붙잡고, 켜면 놓아주는 레버다. 같은 축의 휠이 4시 S/R 바늘을 돌린다.',
+    [8, -14, 4]);
 
   // ── 해머 트레인(대기어→감속 기어 2개→거버너) ────────────────────────────
   const barrelWheel = makeGear(ALARM_TEETH.barrelWheel, TH, mats.wheel, bore);
@@ -437,30 +455,37 @@ export function buildAlarm(mats: WatchMaterials): AlarmHandle {
     pivot.add(holder);
     governor.add(pivot);
   });
+  governor.add(new THREE.Mesh(
+    tube(bore, BRAKE_DRUM.r, BRAKE_DRUM.bottom - ALARM_Z.governor, BRAKE_DRUM.top - ALARM_Z.governor), mats.polishedSteel,
+  ));
   governor.position.set(P_GOV.x, P_GOV.y, ALARM_Z.governor);
   group.add(governor);
   add('alarmGovernor', governor, '알람 소형 원심 거버너',
-    '알람 해머 트레인 끝의 소형 조속기다. 소네리 거버너와 같은 원리를 축소해 알람 타격 속도를 일정하게 잡는다.',
+    '알람 해머 트레인 끝의 소형 조속기다. 소네리 거버너와 같은 원리를 축소해 알람 타격 속도를 일정하게 잡는다. 아버 위 끝의 드럼을 온/오프 레버가 누르면 멈춘다.',
     [10, 2, 10]);
 
   const hardware: HardwareSpec[] = [
     // 해머 트레인 아버 4개(배럴 휠·중간 기어 2·거버너)와 상하 보석.
     ...arborJewels(
-      { alarmReduction1: P_INT1, alarmReduction2: P_INT2, alarmGovernor: P_GOV },
-      ALARM_ARBOR_Z.top, ALARM_ARBOR_Z.bridge, { r: ALARM_JEWEL_RADIUS },
+      { alarmReduction1: P_INT1, alarmReduction2: P_INT2 }, ALARM_ARBOR_Z.top, ALARM_ARBOR_Z.bridge, { r: ALARM_JEWEL_RADIUS },
     ).map((s) => ({ ...s, top: { mount: 'alarmTrainBridge' }, bottom: { mount: 'alarmBridge' } })),
-    ...arborJewels({ alarmBarrelWheel: ALARM_BARREL_XY }, ALARM_ARBOR_Z.top, ALARM_ARBOR_Z.barrel, { r: ALARM_JEWEL_RADIUS })
-      .map((s) => ({ ...s, top: { mount: 'alarmTrainBridge' }, bottom: false as const })),
+    // 거버너와 배럴 휠의 아버는 알람 트레인 브릿지의 구멍을 지나 올라가 제동 드럼과 파워리저브의 풀림 피니언을 싣는다.
+    ...arborJewels({ alarmGovernor: P_GOV }, BRAKE_DRUM.top + 0.02, ALARM_ARBOR_Z.bridge, { r: ALARM_JEWEL_RADIUS })
+      .map((s): HardwareSpec => ({ ...s, top: 'plain', bottom: { mount: 'alarmBridge' } })),
+    ...arborJewels({ alarmBarrelWheel: ALARM_BARREL_XY }, ALARM_ARBOR_Z.barrelTop, ALARM_ARBOR_Z.barrel, { r: ALARM_JEWEL_RADIUS })
+      .map((s): HardwareSpec => ({ ...s, top: 'plain', bottom: false })),
     ...overhungArbors(
       { alarmSettingDisc: P_CAM }, 'barrelBridge', BRIDGE_FACES.barrelBridge[0], SETTING_DISC_ARBOR_TOP_Z, SETTING_DISC_JEWEL_RADIUS,
     ).map((s): HardwareSpec => ({ ...s, top: 'plain' })),
-    // 릴리즈·온오프 레버: 배럴 브릿지 윗면에 선 스터드에 나사로 건다.
-    ...studScrews(parts, ['alarmReleaseLever', 'alarmOnOffLever'], TH / 2, BARREL_BRIDGE_FACE_Z),
+    // 릴리즈 레버: 배럴 브릿지 윗면에 선 스터드에 나사로 건다.
+    ...studScrews(parts, ['alarmReleaseLever'], TH / 2, BARREL_BRIDGE_FACE_Z),
+    // 온/오프 레버의 스터드. 위쪽에는 바늘로 가는 첫 휠(핸드 웍스)이 슬리브로 이어져 돌고, 끝의 와셔도 그쪽에서 단다.
+    ...studAxles({ alarmOnOffLever: P_ONOFF }, BRIDGE_FACES.alarmTrainBridge[1], ONOFF.studTop, DIAL_STUD_RADIUS, false),
   ];
 
   return {
     group, parts, settingDisc,
-    releaseLever: release.driven, onOffLever: onOff.driven,
+    releaseLever: release.driven, onOffLever,
     barrelWheel, int1, int2, governor, governorWeights,
     hardware,
   };
@@ -490,7 +515,7 @@ export function registerAlarm(graph: MechanismGraph, handle: AlarmHandle): void 
   graph.add(new AlarmSettingReadNode({ id: ids.settingDisc, object: handle.settingDisc }));
   graph.add(new AlarmReleaseNode({ id: ids.release, object: handle.releaseLever }));
   graph.add(new StateLeverNode({
-    id: ids.onOff, key: 'alarmEnabled', angles: { true: 0.3, false: -0.3 }, object: handle.onOffLever,
+    id: ids.onOff, key: 'alarmEnabled', angles: ALARM_ONOFF_ANGLES, object: handle.onOffLever,
   }));
 
   graph.add(new AlarmShaftNode({ id: ids.shaft, object: handle.barrelWheel }));

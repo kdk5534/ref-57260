@@ -142,6 +142,26 @@ export function toothOutline(params: GearParams): THREE.Vector2[] {
   return pts;
 }
 
+/**
+ * 안쪽 이(내치)를 깎아 낸 구멍의 윤곽(반시계). 이 골 k의 중심선은 k × 2π/z에 놓인다.
+ * addendum은 피치원에서 안으로 솟은 이끝 높이(모듈 배수), play는 골을 양옆으로 넓히는 여유(mm)다.
+ */
+export function internalToothOutline(module: number, teeth: number, addendum: number, play: number): THREE.Vector2[] {
+  const pa = (20 * Math.PI) / 180;
+  const r = (module * teeth) / 2;
+  const rb = r * Math.cos(pa);
+  const [tip, root] = [r - addendum * module, r + 1.25 * module];
+  const steps = detailSteps(4, 2);
+  const flank = Array.from({ length: steps + 1 }, (_, i): [number, number] => {
+    const rr = tip + ((root - tip) * i) / steps;
+    return [rr, Math.PI / (2 * teeth) + involuteFunc(pa) - involuteFunc(Math.acos(rb / rr)) + play / rr];
+  });
+  return Array.from({ length: teeth }, (_, k) => {
+    const mid = (k * 2 * Math.PI) / teeth;
+    return [...flank.map(([rr, a]) => polar(rr, mid - a)), ...[...flank].reverse().map(([rr, a]) => polar(rr, mid + a))];
+  }).flat();
+}
+
 export interface Crossing {
   /** 스포크 사이 창 윤곽들. */
   windows: THREE.Vector2[][];

@@ -47,7 +47,7 @@ import {
   buildAlarm, registerAlarm, AlarmSettingDriver, AlarmMechanismDriver,
 } from '../movement/modules/alarm';
 import {
-  buildPowerReserve, registerPowerReserve, PowerReserveDriver, type PowerReserveState,
+  buildPowerReserve, registerPowerReserve, type BarrelAngles,
 } from '../movement/modules/powerReserve';
 import { MechanismGraph } from '../movement/graph';
 import { HardwareRegistry } from '../movement/hardware';
@@ -56,6 +56,7 @@ import { MOON_DISC_BORE } from '../movement/modules/handWorks';
 import { DEFAULT_OWNER_CITY } from '../core/cities';
 import { Chronograph } from '../core/chronograph';
 import { StrikingEngine, AlarmEngine } from '../core/striking';
+import { ALARM_BARREL_TURNS, MOVEMENT_BARREL_TURNS, STRIKING_BARREL_TURNS } from '../core/timeEngine';
 
 export function buildShowcase(handle: SceneHandle, variant?: string | null): void {
   if (variant === 'keyless') {
@@ -519,6 +520,7 @@ function buildAlarmShowcase(handle: SceneHandle): void {
 
   const graph = new MechanismGraph().add(benchHourWheel());
   registerAlarm(graph, alarm);
+  graph.add({ id: 'barrelWheelB', inputs: [], evaluate: () => movementOut });
   registerPowerReserve(graph, powerReserve);
 
   const alarmEngine = new AlarmEngine();
@@ -528,9 +530,10 @@ function buildAlarmShowcase(handle: SceneHandle): void {
 
   const settingDriver = new AlarmSettingDriver(alarmEngine.hour, alarmEngine.minute);
   const alarmDriver = new AlarmMechanismDriver();
-  const prMovement = new PowerReserveDriver(1);
-  const prStriking = new PowerReserveDriver(1);
-  const prAlarm = new PowerReserveDriver(1);
+  // 배럴마다 감긴 바퀴와 풀린 바퀴를 따로 쌓는다.
+  const barrels: BarrelAngles = { movementWound: 0, strikingWound: 0, strikingOut: 0, alarmWound: 0, alarmOut: 0 };
+  let movementOut = 0;
+  let level = 1;
 
   let simMinutes = 8 * 60 + 58;
   let prevDate = new Date(Date.UTC(2026, 0, 1, 8, 58, 0, 0));
@@ -547,15 +550,16 @@ function buildAlarmShowcase(handle: SceneHandle): void {
     prevDate = curr;
 
     // 리저브를 사인파로 오가게 해 세 차동이 감기↔풀림을 번갈아 보여주게 한다.
-    const level = 0.5 + 0.5 * Math.sin(elapsed * 0.3);
-    const mv = prMovement.sample(level);
-    const st = prStriking.sample(level);
-    const al = prAlarm.sample(level);
-    const powerReserveState: PowerReserveState = {
-      movementWind: mv.wind, movementUnwind: mv.unwind,
-      strikingWind: st.wind, strikingUnwind: st.unwind,
-      alarmWind: al.wind, alarmUnwind: al.unwind,
-    };
+    const next = 0.5 + 0.5 * Math.cos(elapsed * 0.3);
+    const wind = Math.max(next - level, 0) * Math.PI * 2;
+    const release = Math.max(level - next, 0) * Math.PI * 2;
+    level = next;
+    barrels.movementWound += wind * MOVEMENT_BARREL_TURNS;
+    movementOut += release * MOVEMENT_BARREL_TURNS;
+    barrels.strikingWound += wind * STRIKING_BARREL_TURNS;
+    barrels.strikingOut += release * STRIKING_BARREL_TURNS;
+    barrels.alarmWound += wind * ALARM_BARREL_TURNS;
+    barrels.alarmOut += release * ALARM_BARREL_TURNS;
 
     const settingAngle = settingDriver.sample(dt, alarmEngine.hour, alarmEngine.minute);
     graph.evaluate(wallClockDriveMs(h, m, s), {
@@ -564,7 +568,7 @@ function buildAlarmShowcase(handle: SceneHandle): void {
       alarmEnabled: alarmEngine.enabled,
       alarmDrive: alarmDriver.sample(elapsed),
       crownPosition: 'winding',
-      powerReserve: powerReserveState,
+      barrels,
     });
   });
 

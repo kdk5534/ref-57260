@@ -20,7 +20,8 @@ import {
   westminsterQuarter,
   type GongIndex, type SonnerieMode, type StrikeEvent, type StrikeSequence,
 } from '../../core/striking';
-import { arborBore, overhungArbors, studScrews, BRIDGE_FACES, type HardwareSpec } from './hardware';
+import { ARBOR_BODY_RATIO } from '../../geometry/hardware';
+import { arborBore, overhungArbors, studScrews, BRIDGE_FACES, FRONT_PLATE_INNER_Z, type HardwareSpec } from './hardware';
 import { jewelSeatZ } from '../hardware';
 import { MOTION_WORKS_IDS, hourOfDayFrom } from './motionWorks';
 
@@ -484,10 +485,10 @@ export const SONNERIE_MODE_ANGLES: Readonly<Record<SonnerieMode, number>> = {
   petite: 0,
   silence: -0.38,
 };
-/** 표시 캠의 3위치 각도(rad). 레버보다 크게 돌아 다이얼 표시를 밀어낸다. */
+/** 모드 캠의 3위치 각도(rad). 캠의 축에서 이어진 기어 열이 이 각을 반으로 줄여 8시 모드 바늘을 돌린다. */
 export const SONNERIE_MODE_CAM_ANGLES: Readonly<Record<SonnerieMode, number>> = {
-  grande: (2 * TWO_PI) / 3,
-  petite: TWO_PI / 3,
+  grande: TWO_PI / 3,
+  petite: TWO_PI / 6,
   silence: 0,
 };
 
@@ -696,11 +697,11 @@ export const SON_Z = {
   /** 야간 캠·감지 레버와 24시간 휠. */
   nightCam: 9.95,
   nightWheel: 10.2,
-  /** 모드 레버와 표시 캠. */
+  /** 모드 레버와 모드 캠. */
   mode: 10.2,
 } as const;
 /** 왼쪽 묶음 회전 아버의 보석 반지름(mm). */
-const SON_JEWEL_RADIUS = 0.8;
+export const SON_JEWEL_RADIUS = 0.8;
 /**
  * 아버마다 부품을 싣고 뜬 끝의 z(mm). 중간 휠 축은 소네리 브릿지에 서고, 드럼·플라이·야간·모드 축은 소네리 앞 브릿지에 매달린다.
  * 대기어 아버는 타격 배럴 아버의 연장이라 배럴 보석의 샤통(윗면 −1.48) 바로 위에서 시작해 소네리 브릿지의 구멍을 지나온다.
@@ -800,7 +801,7 @@ export const QUARTER_TRIP_ARM = 3.0;
 const P_RACK_HOOK = polar(REP_POS.hourRack, RACK_SECTOR_RADIUS.hour + 1.2, 50);
 export const RACK_HOOK_ARM = 2.0;
 
-/** 모드 셀렉터 레버 피벗과 표시 캠. */
+/** 모드 셀렉터 레버 피벗과 모드 캠. */
 const P_MODE_LEVER = new THREE.Vector2(-28, -8);
 export const MODE_CAM_RADIUS = 3.0;
 export const MODE_LEVER_ARM = 2.6;
@@ -904,9 +905,9 @@ function nightCamGeometry(thickness: number): THREE.BufferGeometry {
   );
 }
 
-/** 3위치 표시 캠. 120°마다 노치가 하나씩 있다. */
+/** 3위치 모드 캠. 60°마다 노치가 있어 어느 자리에서든 하나가 레버(캠에서 본 방위 210°) 앞에 온다. */
 function modeCamGeometry(radius: number, thickness: number): THREE.BufferGeometry {
-  return camGeometry((a) => radius - (Math.cos(3 * a) > 0.86 ? 0.8 : 0), thickness, SON_ARBOR_BORE, 120);
+  return camGeometry((a) => radius - (-Math.cos(6 * a) > 0.48 ? 0.8 : 0), thickness, SON_ARBOR_BORE, 240);
 }
 
 /** 피벗 눈(원점, 반지름 0.95) + 로컬 +X 방향 팔. bore는 눈 가운데 구멍(기본은 피벗 나사 구멍). */
@@ -1138,8 +1139,8 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
   const modeCam = new THREE.Mesh(modeCamGeometry(3.0, th), mats.polishedSteel);
   modeCam.position.set(P_MODE_CAM.x, P_MODE_CAM.y, SON_Z.mode);
   group.add(modeCam);
-  add('sonnerieModeCam', modeCam, '소네리 모드 표시 캠',
-    '셀렉터가 돌리는 3노치 캠이다. 노치 위치가 앞면 다이얼의 GS·PS·침묵 표시를 결정한다.',
+  add('sonnerieModeCam', modeCam, '소네리 모드 캠',
+    '셀렉터가 60°씩 돌리는 6노치 캠이다. 축이 앞 플레이트 위로 올라가 기어 열로 8시 모드 바늘을 GS·PS·침묵 자리에 세운다.',
     [-26, -6, 28]);
 
   // ── 야간 침묵 캠 ─────────────────────────────────────────────────────────
@@ -1177,9 +1178,18 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     ),
     ...([
       ['sonneriePinDrum', P_DRUM, 'drum'], ['sonnerieFlyIntermediate', P_FLY, 'fly'],
-      ['sonnerieModeCam', P_MODE_CAM, 'mode'], ['sonnerieNightWheel', P_NIGHT, 'night'],
+      ['sonnerieNightWheel', P_NIGHT, 'night'],
     ] as const).flatMap(([owner, p, axis]) => overhungArbors(
       { [owner]: p }, 'sonnerieTopBridge', BRIDGE_FACES.sonnerieTopBridge[1], SON_ARBOR_END_Z[axis], SON_JEWEL_RADIUS,
+    )),
+    // 모드 캠의 아버는 소네리 앞 브릿지와 앞 플레이트의 구멍에서 돌며 다이얼 밑까지 올라가 바늘로 가는 첫 휠(핸드 웍스)을 싣는다.
+    // 브릿지 윗면과 플레이트 밑면의 칼라 둘이 위아래로 밀리지 않게 잡는다.
+    {
+      kind: 'arbor', owner: 'sonnerieModeCam', x: P_MODE_CAM.x, y: P_MODE_CAM.y, r: SON_JEWEL_RADIUS,
+      zBottom: SON_ARBOR_END_Z.mode, zTop: 15.66, bottom: 'plain', top: 'plain',
+    },
+    ...[BRIDGE_FACES.sonnerieTopBridge[1] + 0.02, FRONT_PLATE_INNER_Z - 0.12].map((z): HardwareSpec => (
+      { kind: 'washer', owner: 'sonnerieModeCam', x: P_MODE_CAM.x, y: P_MODE_CAM.y, z, rInner: SON_JEWEL_RADIUS * ARBOR_BODY_RATIO, rOuter: 0.56, thickness: 0.1 }
     )),
     // 거버너 아버는 리프팅 레버 브릿지 윗면과 소네리 앞 브릿지 밑면 사이에 걸린다.
     {

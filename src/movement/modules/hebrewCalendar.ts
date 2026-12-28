@@ -1,11 +1,13 @@
 // 19년 메토닉 주기를 235슬롯 프로그램 휠로 구운 히브리력 기구 모듈(그룹 C).
 import * as THREE from 'three';
 import { WatchMaterials } from '../../scene/materials';
-import { createGearGeometry, WHEEL_TIP_ROUND } from '../../geometry/involuteGear';
+import { createGearGeometry, toothOutline, WHEEL_TIP_ROUND } from '../../geometry/involuteGear';
 import {
   createFlatPartGeometry, starWheelGeometry, camGeometry, fingerGeometry, jumperGeometry, arcLineTo,
-  PIVOT_EYE_RADIUS,
+  bladeGeometry, BLADE_WIDTH, PIVOT_EYE_RADIUS,
 } from '../../geometry/flatPart';
+import { mergeSolids } from '../../geometry/cageParts';
+import { midZ, tube, HAND_MODULE, HAND_WHEEL_THICKNESS, SLEEVE_RADIUS, STUD_BORE } from '../../geometry/handWheel';
 import {
   MechanismGraph, SourceNode, GearNode, CamFollowerNode, rational, drivingAngle,
   requireInput, followerAngle, followerEnvelopeProfile, steppedCamProfile, LeverSpringNode,
@@ -406,6 +408,8 @@ export const HEB_POS = {
   lengthLever: step(P_PROGRAM, 229.51, 28.5),
   yomKippurFollower: step(P_GOLDEN, 102.52, 7.0),
   yomKippurRack: v2(17, -12),
+  /** 윤년 레버 피벗. 레버의 72날 부채꼴이 12시 오른쪽 바늘(16.5, 23)의 12날 관에 물린다. */
+  leapLever: v2(16.5 + Math.sqrt(6.72 ** 2 - 1), 22),
 } as const;
 
 /**
@@ -457,6 +461,34 @@ const YOM_KIPPUR_CAM_PHASE = YOM_KIPPUR_FOLLOWER.pivotAngle - Math.PI / HEBREW_C
 export const yomKippurCamProfile: CamProfile = steppedCamProfile(
   yomKippurCamRadiusAt, HEBREW_CYCLE_YEARS, YOM_KIPPUR_CAM_PHASE, 0.8,
 );
+
+/** 윤년 캠(골든 넘버 축의 19칸)과 레버의 층 z(두께 가운데). 레버의 부채꼴은 한 층 위에 있다. */
+const LEAP_CAM_Z = midZ(16.6, 1);
+const LEAP_SECTOR_Z = midZ(16.8, 1);
+/** 윤년 캠 팔로워 기하. */
+export const LEAP_FOLLOWER: FollowerGeometry = {
+  pivotDistance: P_GOLDEN.distanceTo(HEB_POS.leapLever),
+  pivotAngle: Math.atan2(HEB_POS.leapLever.y - P_GOLDEN.y, HEB_POS.leapLever.x - P_GOLDEN.x),
+  armLength: 3.4, rollerRadius: 0.3, orientation: -1,
+};
+/** 윤년 캠의 반지름(mm): 평년 칸은 높고 윤년 칸은 낮다. */
+const LEAP_CAM_RADIUS = { common: 3.95, leap: 3.5 } as const;
+/** 윤년 캠의 운동 법칙. 칸 0이 골든 넘버 1이다. */
+export const leapYearCamProfile: CamProfile = steppedCamProfile(
+  (step) => (LEAP_GOLDEN_NUMBERS.includes(step + 1) ? LEAP_CAM_RADIUS.leap : LEAP_CAM_RADIUS.common),
+  HEBREW_CYCLE_YEARS, LEAP_FOLLOWER.pivotAngle - Math.PI / HEBREW_CYCLE_YEARS, 0.7,
+);
+/** 평년·윤년 자세의 레버 각(rad)과, 그 가운데에서 한쪽으로 도는 각(도). */
+const LEAP_LEVER_ANGLES = {
+  common: followerAngle(() => LEAP_CAM_RADIUS.common, LEAP_FOLLOWER, 0),
+  leap: followerAngle(() => LEAP_CAM_RADIUS.leap, LEAP_FOLLOWER, 0),
+} as const;
+export const LEAP_LEVER_SWING_DEG = ((LEAP_LEVER_ANGLES.leap - LEAP_LEVER_ANGLES.common) * 90) / Math.PI;
+/**
+ * 윤년 레버 리턴 스프링의 고정단 자리·길이·놓는 각(두 자세의 가운데)과, 레버가 1rad 돌 때 고정단에서 도는 각. 팔 밑동을 옆에서 밀어
+ * 롤러를 캠에 붙인다(2D 탐색: 레버가 도는 내내 틈 0.03 안팎).
+ */
+const LEAP_SPRING = { x: 17.4, y: 27.6, length: 6.8, angle: (-47.375 * Math.PI) / 180, gain: -0.2255 } as const;
 
 /** 월 길이 전환 레버의 두 자세(rad). 트랙 반지름을 코사인 법칙으로 그대로 푼다. */
 export function lengthLeverAngleFor(monthLength: number): number {
@@ -761,7 +793,42 @@ export const HEB_IDS = {
   yomKippurCam: 'hebYomKippurCam',
   yomKippurLever: 'hebYomKippurLever',
   yomKippurRack: 'hebYomKippurRack',
+  leapCam: 'hebLeapCam',
+  leapLever: 'hebLeapLever',
 } as const;
+
+/** 윤년 레버의 팔 옆선(팔 축을 따라간 거리 x, 옆으로 떨어진 거리 y). 캠은 +y 쪽이라, 롤러 뒤의 높은 칸을 비켜 −y로 휜다. */
+const LEAP_LEVER_SHAPE = {
+  eye: 0.7,
+  outer: [[0.606, -0.35], [1.7, -0.35], [2.2, -0.5], [2.7, -0.45], [3.1, -0.2], [3.55, -0.15]],
+  inner: [[3.55, 0.12], [2.95, 0.12], [2.6, -0.15], [2, -0.02], [1.3, 0.2], [0.671, 0.2]],
+} as const;
+/** 윤년 레버의 부채꼴 잇수(한 바퀴 기준)와 양옆으로 남긴 각(도). */
+const LEAP_SECTOR = { teeth: 72, halfDeg: 14 } as const;
+
+/** 윤년 레버: 캠을 읽는 팔, 한 층 위에서 바늘 관을 돌리는 부채꼴, 판까지 닿는 슬리브가 한 몸이다. 원점은 팔의 두께 가운데다. */
+function leapLeverGeometry(): THREE.BufferGeometry {
+  const { eye, outer, inner } = LEAP_LEVER_SHAPE;
+  const plate = (points: ReadonlyArray<readonly [number, number]>): THREE.BufferGeometry => {
+    const s = new THREE.Shape();
+    points.forEach(([x, y], i) => (i === 0 ? s.moveTo(x, y) : s.lineTo(x, y)));
+    const [first, last] = [points[0], points[points.length - 1]];
+    arcLineTo(s, 0, 0, eye, Math.atan2(last[1], last[0]), TWO_PI + Math.atan2(first[1], first[0]));
+    s.closePath();
+    return createFlatPartGeometry(s, HAND_WHEEL_THICKNESS, { bore: STUD_BORE });
+  };
+  const teeth = toothOutline({ module: HAND_MODULE, teeth: LEAP_SECTOR.teeth, thickness: 1, flankSamples: 3 });
+  const half = Math.round((teeth.length * LEAP_SECTOR.halfDeg) / 360);
+  const rim = Array.from({ length: 2 * half + 1 }, (_, i): [number, number] => {
+    const p = teeth[(i - half + teeth.length) % teeth.length];
+    return [p.x, p.y];
+  });
+  const side = (sign: 1 | -1): [number, number] => [eye * Math.cos(1.2), sign * eye * Math.sin(1.2)];
+  return mergeSolids([
+    plate([...outer, ...inner]), plate([side(-1), ...rim, side(1)]).translate(0, 0, LEAP_SECTOR_Z - LEAP_CAM_Z),
+    tube(STUD_BORE, SLEEVE_RADIUS, FRONT_PLATE_OUTER_Z + 0.02 - LEAP_CAM_Z, LEAP_SECTOR_Z - LEAP_CAM_Z),
+  ]);
+}
 
 export interface HebrewCalendarHandle {
   group: THREE.Group;
@@ -783,6 +850,9 @@ export interface HebrewCalendarHandle {
   goldenJumper: THREE.Group;
   yearFinger: THREE.Mesh;
   yearCounter: THREE.Mesh;
+  leapCam: THREE.Mesh;
+  leapLever: THREE.Group;
+  leapSpring: THREE.Mesh;
   yomKippurCam: THREE.Mesh;
   yomKippurLever: THREE.Group;
   yomKippurRack: THREE.Group;
@@ -1021,6 +1091,36 @@ export function buildHebrewCalendar(mats: WatchMaterials): HebrewCalendarHandle 
     '연간 캠(그 해의 길이)과 날짜 스타(그 달의 진행)를 합쳐 다음 욤 키푸르(티슈레이 10일)까지 남은 일수를 가리키는 역행 포인터다. 욤 키푸르 다음날 한 해치만큼 되날아간다.',
     [14, -18, 16]);
 
+  // ── 윤년 캠 + 레버: 골든 넘버에서 12달·13달을 읽어 바늘을 돌린다 ─────────
+  const leapCam = new THREE.Mesh(
+    camGeometry(followerEnvelopeProfile(leapYearCamProfile, LEAP_FOLLOWER), HAND_WHEEL_THICKNESS, SLEEVE_RADIUS + 0.005, 570), mats.polishedSteel,
+  );
+  leapCam.position.set(P.goldenStar.x, P.goldenStar.y, LEAP_CAM_Z);
+  group.add(leapCam);
+  add('hebLeapCam', leapCam, '히브리 윤년 캠',
+    '골든 넘버 휠의 축에서 3시 바늘로 올라가는 슬리브에 박힌 19칸 캠이다. 13달짜리 윤년 일곱 칸(3·6·8·11·14·17·19)이 낮게 깎여 있다.',
+    [22, 4, 24]);
+  const leapLever = new THREE.Group();
+  leapLever.position.set(P.leapLever.x, P.leapLever.y, LEAP_CAM_Z);
+  leapLever.rotation.z = LEAP_LEVER_ANGLES.common;
+  const leapRoller = new THREE.Mesh(
+    new THREE.CylinderGeometry(LEAP_FOLLOWER.rollerRadius, LEAP_FOLLOWER.rollerRadius, HAND_WHEEL_THICKNESS, 12), mats.ruby,
+  );
+  leapRoller.rotation.x = Math.PI / 2;
+  leapRoller.position.set(LEAP_FOLLOWER.armLength, 0, 0);
+  leapLever.add(new THREE.Mesh(leapLeverGeometry(), mats.leverSteel), leapRoller);
+  group.add(leapLever);
+  add('hebLeapLever', leapLever, '히브리 윤년 레버',
+    '루비 롤러로 윤년 캠의 높낮이를 읽는 레버다. 한 몸으로 붙은 부채꼴 이가 바늘 관을 6배로 돌려 12와 13을 가리키게 한다.',
+    [24, 10, 26]);
+  const leapSpring = new THREE.Mesh(bladeGeometry(LEAP_SPRING.length, BLADE_WIDTH, HAND_WHEEL_THICKNESS), mats.springSteel);
+  leapSpring.position.set(LEAP_SPRING.x, LEAP_SPRING.y, LEAP_CAM_Z);
+  leapSpring.rotation.z = LEAP_SPRING.angle;
+  group.add(leapSpring);
+  add('hebLeapLeverSpring', leapSpring, '히브리 윤년 레버 리턴 스프링',
+    '윤년 레버의 롤러를 캠에 붙여 두는 가는 판스프링이다. 윤년 칸이 오면 레버를 낮은 자리로 밀어 내린다.',
+    [20, 14, 26]);
+
   const hardware: HardwareSpec[] = [
     // 24시간·월·골든 넘버·연도 축과 욤 키푸르 포인터 축은 앞 플레이트 바깥 면에 박힌 스터드이고, 끝의 와셔가 빠지지 않게 막는다.
     // 골든 넘버·욤 키푸르 스터드는 다이얼 밑까지 뻗어 바늘로 가는 첫 휠(핸드 웍스)도 함께 싣는다.
@@ -1037,6 +1137,10 @@ export function buildHebrewCalendar(mats: WatchMaterials): HebrewCalendarHandle 
       kind: 'washer', owner: 'hebYomKippurRack', x: P.yomKippurRack.x, y: P.yomKippurRack.y, z: FRONT_PLATE_OUTER_Z + 0.005,
       rInner: DIAL_STUD_RADIUS, rOuter: DIAL_STUD_RADIUS + 0.18, thickness: S.s0 - HEB_THICKNESS / 2 - 0.02 - FRONT_PLATE_OUTER_Z,
     },
+    // 윤년 레버의 스터드와, 부채꼴 위를 막는 와셔, 리턴 스프링의 핀.
+    ...studAxles({ hebLeapLever: P.leapLever }, FRONT_PLATE_OUTER_Z, LEAP_SECTOR_Z + HAND_WHEEL_THICKNESS / 2 + 0.11, DIAL_STUD_RADIUS, false),
+    ...stopWashers({ hebLeapLever: P.leapLever }, LEAP_SECTOR_Z + HAND_WHEEL_THICKNESS / 2 + 0.01),
+    ...springPins(parts, ['hebLeapLeverSpring'], HAND_WHEEL_THICKNESS / 2, FRONT_PLATE_OUTER_Z),
     // 전달·날짜 축은 배럴 브릿지에서 플레이트를 지나 올라온 아버(calendarTransferWheel·hebrewWheel)와 하나로 합쳐지고,
     // 다이얼 밑 끝에 바늘로 가는 휠(전달 축은 시침·세계시, 날짜 축은 히브리 캘린더 휠)을 싣는다.
     ...([['hebTransferPinion', P.transferPinion, 17.26], ['hebDateStar', P.dateStar, 17.46]] as const).map(([owner, p, zTop]): HardwareSpec => ({
@@ -1084,6 +1188,7 @@ export function buildHebrewCalendar(mats: WatchMaterials): HebrewCalendarHandle 
     programFinger, programWheel, programJumper, lengthLever,
     goldenFinger, goldenStar, goldenJumper,
     yearFinger, yearCounter,
+    leapCam, leapLever, leapSpring,
     yomKippurCam, yomKippurLever, yomKippurRack,
     jumperSprings: { date: dateSpring, month: monthSpring, golden: goldenSpring, program: programSpring },
     hardware,
@@ -1299,6 +1404,17 @@ export function registerHebrewCalendar(
     value: (s) => s.daysToYomKippur,
     stepAngle: YOM_KIPPUR_STEP_ANGLE,
     object: handle.yomKippurRack,
+  }));
+  // ── 윤년 캠·레버: 바늘은 핸드 웍스가 레버에서 이어 간다 ──────────────────
+  graph.add(new GearNode({
+    id: ids.leapCam, driverId: ids.goldenStar, driverTeeth: HEB_TEETH.goldenStar, teeth: HEB_TEETH.goldenStar, coaxial: true, object: handle.leapCam,
+  }));
+  graph.add(new CamFollowerNode({
+    id: ids.leapLever, driverId: ids.leapCam, profile: leapYearCamProfile, geometry: LEAP_FOLLOWER, object: handle.leapLever,
+  }));
+  graph.add(new LeverSpringNode({
+    id: 'hebLeapLeverSpring', leverId: ids.leapLever, leverRest: (LEAP_LEVER_ANGLES.common + LEAP_LEVER_ANGLES.leap) / 2,
+    object: handle.leapSpring, gain: LEAP_SPRING.gain,
   }));
   registerHebrewSprings(graph, handle);
 }

@@ -17,8 +17,8 @@ import {
 } from './dialLayout';
 import type { DialStructure } from './dialStructure';
 import {
-  applyFrontHands, frontLiveContent, LOWER_SECTOR_DEG, MOVEMENT_RESERVE_DEG, ALARM_MODE_DEG, MONTHS_IN_YEAR_DEG,
-  YOM_KIPPUR_DEG, type DrivenHands,
+  applyFrontHands, frontLiveContent, MOVEMENT_RESERVE_DEG, STRIKING_RESERVE_DEG, ALARM_RESERVE_DEG, ALARM_MODE_DEG, SONNERIE_MODE_DEG,
+  MONTHS_IN_YEAR_DEG, YOM_KIPPUR_DEG, type DrivenHands,
 } from './dialBindings';
 
 export interface DialHandle {
@@ -30,7 +30,7 @@ export interface DialHandle {
    * calendar는 퍼페추얼 캘린더 스타 휠 각도에서 되읽은 표시값이다 — 앞면 다이얼은 쓰지 않는다.
    * astro는 천문 기구 출력이다 — 앞면 다이얼은 쓰지 않는다.
    * hebrew는 235슬롯 메토닉 프로그램 휠이 만든 히브리력 표시값이다 — 뒷면 다이얼은 쓰지 않는다.
-   * powerReserve는 파워리저브 유성 차동 3세트의 링 기어 출력이다(값 자체는 timeEngine.xxxReserve와 같다).
+   * powerReserve는 파워리저브 유성 차동 3세트의 캐리어 출력이다(값 자체는 timeEngine.xxxReserve와 같다).
    */
   update(
     app: AppState, dtSeconds: number, driven: DrivenHands, calendar: CalendarReadout,
@@ -136,17 +136,11 @@ function paintFrontStatic(c: DialCanvas, lang: Lang): void {
   drawText(c, ch.x, ch.y + 5.9, '12 H', { font: fontMM(c, 0.5), color: PRINT.soft });
   drawText(c, ch.x, ch.y - 5.9, lang === 'en' ? 'GOLDEN No.' : "NOMBRE D'OR", { font: fontMM(c, 0.42), color: PRINT.gold });
 
-  // ── 9시: 크로노 60분 + 안쪽 12/13개월 ──
+  // ── 9시: 크로노 60분 ──
   const cm = FRONT_POCKETS.chronoMinute;
   drawCircle(c, cm.x, cm.y, cm.r - 0.15, { color: PRINT.soft, lineWidth: 0.07 });
   drawTicks(c, cm.x, cm.y, 9.0, 8.45, 0, 354, 59, true, { color: PRINT.ink, lineWidth: 0.06, majorEvery: 5, majorLineWidth: 0.15, majorROuter: 9.0 });
   for (let m = 5; m <= 60; m += 5) drawText(c, ...polarMM(cm.x, cm.y, 7.5, m * 6), `${m}`, { font: fontMM(c, 0.75, SERIF), color: PRINT.ink });
-  strokeArc(c, cm.x, cm.y, 4.95, MONTHS_IN_YEAR_DEG.twelve - 12, MONTHS_IN_YEAR_DEG.thirteen + 12, { color: PRINT.gold, lineWidth: 0.05 });
-  for (const [deg, label] of [[MONTHS_IN_YEAR_DEG.twelve, '12'], [MONTHS_IN_YEAR_DEG.thirteen, '13']] as const) {
-    line(c, ...polarMM(cm.x, cm.y, 4.45, deg), ...polarMM(cm.x, cm.y, 4.95, deg), PRINT.gold, 0.1);
-    drawText(c, ...polarMM(cm.x, cm.y, 3.85, deg), label, { font: fontMM(c, 0.5), color: PRINT.gold });
-  }
-  drawText(c, cm.x, cm.y + 2.4, lang === 'en' ? 'MONTHS' : 'MOIS', { font: fontMM(c, 0.38), color: PRINT.gold });
   drawText(c, cm.x, cm.y - 5.9, '60 MIN', { font: fontMM(c, 0.5), color: PRINT.soft });
 
   // ── 6시: 스몰 세컨드 + 히브리 날짜(1~30) + 욤 키푸르 역행 부채꼴 ──
@@ -172,37 +166,37 @@ function paintFrontStatic(c: DialCanvas, lang: Lang): void {
   drawText(c, sp.x, sp.y + 3.4, 'SECONDES', { font: fontMM(c, 0.42), color: PRINT.soft });
   drawText(c, sp.x, sp.y - 1.7, 'KIPPOUR', { font: fontMM(c, 0.3), color: PRINT.gold });
 
-  // ── 12시 양옆 쌍부채꼴: 위 = 소네리 모드 / 알람 S·R, 아래 = 타종·알람 파워리저브 ──
-  const fl = FRONT_SECTORS.flankL;
-  const fr = FRONT_SECTORS.flankR;
-  for (const p of [fl, fr]) {
-    sectorBand(c, p.x, p.y, 3.05, 3.45, LOWER_SECTOR_DEG.full, LOWER_SECTOR_DEG.empty, 'rgba(30,30,34,0.12)');
+  // ── 쌍부채꼴 셋: 파워리저브(비움에 빨간 점) + 두세 칸짜리 상태 눈금 ──
+  /** 부채꼴의 띠·눈금·글자 반지름(mm). 아래 둘은 역행 크로노 눈금 안쪽에 들도록 작다. */
+  interface SectorScale { inner: number; outer: number; tick: number; label: number; font: number }
+  const upper: SectorScale = { inner: 3.05, outer: 3.45, tick: 3.75, label: 4.15, font: 0.55 };
+  const lower: SectorScale = { inner: 2.7, outer: 3.05, tick: 3.3, label: 3.65, font: 0.5 };
+  const reserveSector = (p: { x: number; y: number }, scale: { empty: number; full: number }, s: SectorScale): void => {
+    sectorBand(c, p.x, p.y, s.inner, s.outer, scale.empty, scale.full, 'rgba(30,30,34,0.12)');
     for (let k = 0; k <= 4; k += 1) {
-      const a = LOWER_SECTOR_DEG.empty + (k / 4) * (LOWER_SECTOR_DEG.full - LOWER_SECTOR_DEG.empty);
-      line(c, ...polarMM(p.x, p.y, 3.05, a), ...polarMM(p.x, p.y, k % 2 === 0 ? 3.75 : 3.5, a), PRINT.ink, 0.06);
+      const a = scale.empty + (k / 4) * (scale.full - scale.empty);
+      line(c, ...polarMM(p.x, p.y, s.inner, a), ...polarMM(p.x, p.y, k % 2 === 0 ? s.tick : s.outer + 0.05, a), PRINT.ink, 0.06);
     }
-    fillCircle(c, ...polarMM(p.x, p.y, 4.05, LOWER_SECTOR_DEG.empty), 0.16, PRINT.red);
+    fillCircle(c, ...polarMM(p.x, p.y, s.tick + 0.25, scale.empty), 0.14, PRINT.red);
     fillCircle(c, p.x, p.y, 0.62, 'rgba(30,30,34,0.08)');
-  }
-  const modes: Array<[number, string]> = [[-55, 'GS'], [0, 'PS'], [55, '0']];
-  for (const [deg, label] of modes) {
-    line(c, ...polarMM(fl.x, fl.y, 3.0, deg), ...polarMM(fl.x, fl.y, 3.5, deg), PRINT.blue, 0.08);
-    drawText(c, ...polarMM(fl.x, fl.y, 4.15, deg), label, { font: fontMM(c, 0.55), color: PRINT.blue });
-  }
-  for (const [deg, label] of [[ALARM_MODE_DEG.off, 'S'], [ALARM_MODE_DEG.on, 'R']] as const) {
-    line(c, ...polarMM(fr.x, fr.y, 3.0, deg), ...polarMM(fr.x, fr.y, 3.5, deg), PRINT.gold, 0.08);
-    drawText(c, ...polarMM(fr.x, fr.y, 4.15, deg), label, { font: fontMM(c, 0.6), color: PRINT.gold });
-  }
-
-  // ── 7시 반 무브먼트 파워리저브 부채꼴 ──
-  const mr = FRONT_SECTORS.movementReserve;
-  sectorBand(c, mr.x, mr.y, 3.2, 3.6, MOVEMENT_RESERVE_DEG.empty, MOVEMENT_RESERVE_DEG.full, 'rgba(30,30,34,0.12)');
-  for (let k = 0; k <= 4; k += 1) {
-    const a = MOVEMENT_RESERVE_DEG.empty + (k / 4) * (MOVEMENT_RESERVE_DEG.full - MOVEMENT_RESERVE_DEG.empty);
-    line(c, ...polarMM(mr.x, mr.y, 3.2, a), ...polarMM(mr.x, mr.y, k % 2 === 0 ? 3.95 : 3.7, a), PRINT.ink, 0.06);
-  }
-  fillCircle(c, ...polarMM(mr.x, mr.y, 4.3, MOVEMENT_RESERVE_DEG.empty), 0.16, PRINT.red);
-  drawText(c, mr.x + 3.3, mr.y - 1.3, 'RÉSERVE', { font: fontMM(c, 0.42), color: PRINT.soft });
+  };
+  const stateMarks = (p: { x: number; y: number }, marks: ReadonlyArray<readonly [number, string]>, s: SectorScale, color: string): void => {
+    for (const [deg, label] of marks) {
+      line(c, ...polarMM(p.x, p.y, s.inner, deg), ...polarMM(p.x, p.y, s.tick - 0.1, deg), color, 0.08);
+      drawText(c, ...polarMM(p.x, p.y, s.label, deg), label, { font: fontMM(c, s.font), color });
+    }
+  };
+  const { flankR, lowerL, lowerR } = FRONT_SECTORS;
+  reserveSector(flankR, MOVEMENT_RESERVE_DEG, upper);
+  stateMarks(flankR, [[MONTHS_IN_YEAR_DEG.twelve, '12'], [MONTHS_IN_YEAR_DEG.thirteen, '13']], upper, PRINT.gold);
+  drawText(c, flankR.x, flankR.y + 4.95, lang === 'en' ? 'MONTHS' : 'MOIS', { font: fontMM(c, 0.38), color: PRINT.gold });
+  drawText(c, flankR.x, flankR.y - 4.5, 'RÉSERVE', { font: fontMM(c, 0.42), color: PRINT.soft });
+  reserveSector(lowerL, STRIKING_RESERVE_DEG, lower);
+  stateMarks(lowerL, [
+    [SONNERIE_MODE_DEG.silence, '0'], [SONNERIE_MODE_DEG.petite, 'PS'], [SONNERIE_MODE_DEG.grande, 'GS'],
+  ], lower, PRINT.blue);
+  reserveSector(lowerR, ALARM_RESERVE_DEG, lower);
+  stateMarks(lowerR, [[ALARM_MODE_DEG.off, 'S'], [ALARM_MODE_DEG.on, 'R']], lower, PRINT.gold);
 
   // ── 중앙 세계시 로즈: 고정 도시 약자 24개(회전 24시 디스크는 따로 그린다) ──
   drawCircle(c, 0, 0, WORLD_ROSE.pocketRadius + 0.1, { color: PRINT.gold, lineWidth: 0.07 });
@@ -302,12 +296,12 @@ export function createFrontDial(dial: DialStructure, app: AppState, canvasScale 
   atlas.paint(content(), true);
 
   function update(
-    appState: AppState, _dt: number, driven: DrivenHands, _calendar: CalendarReadout,
+    _app: AppState, _dt: number, driven: DrivenHands, _calendar: CalendarReadout,
     _astro: AstroReadout, hebrewReadout: HebrewReadout, powerReserveReadout: PowerReserveReadout,
   ): void {
     hebrew = hebrewReadout;
     powerReserve = powerReserveReadout;
-    applyFrontHands(dial, { app: appState, driven, hebrew, powerReserve });
+    applyFrontHands(dial, { driven });
     atlas.paint(content());
   }
 

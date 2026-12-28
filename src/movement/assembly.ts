@@ -14,7 +14,7 @@ import {
 } from '../geometry/parts';
 import { CONTACT as HAMMER_CONTACT } from './kinematics';
 import { buildMotionWorks, MotionWorksHandle, MOTION_WORKS_Z_BAND } from './modules/motionWorks';
-import { ALARM_WINDING_ARBOR, buildKeylessWorks, KEYLESS_POS, KeylessHandle, ClickSpec } from './modules/keyless';
+import { ALARM_WINDING_ARBOR, buildKeylessWorks, KEYLESS_POS, KeylessHandle, ClickSpec, WINDING_STUD_RADIUS } from './modules/keyless';
 import { buildPerpetualCalendar, PerpetualCalendarHandle, CAL_POS } from './modules/perpetualCalendar';
 import { buildChronographWorks, ChronographHandle, CHRONO_POS } from './modules/chronograph';
 import {
@@ -25,16 +25,17 @@ import { buildHebrewCalendar, HebrewCalendarHandle, HEB_POS } from './modules/he
 import {
   buildRepeater, RepeaterHandle,
 } from './modules/repeater';
-import { buildSonnerie, SonnerieHandle } from './modules/sonnerie';
-import { buildAlarm, AlarmHandle, ALARM_POS, SETTING_DISC_ARBOR_RADIUS } from './modules/alarm';
+import { buildSonnerie, SonnerieHandle, SON_JEWEL_RADIUS, SON_POS } from './modules/sonnerie';
+import { buildAlarm, AlarmHandle, ALARM_JEWEL_RADIUS as ALARM_TRAIN_JEWEL_RADIUS, ALARM_POS, SETTING_DISC_ARBOR_RADIUS } from './modules/alarm';
 import { buildPowerReserve, PowerReserveHandle } from './modules/powerReserve';
 import {
-  buildHandWorks, handWheelGeometry, HandWorksHandle, HAND_SHAFTS, MOON_DISC_BORE, SECONDS_ARBOR,
+  buildHandWorks, HandWorksHandle, HAND_SHAFTS, MOON_DISC_BORE, SECONDS_ARBOR,
 } from './modules/handWorks';
 import { buildCaseExterior, CaseExteriorHandle } from './modules/caseExterior';
 import { buildDialStructures, type DialStructures } from '../dials/dialStructure';
 import { DIAL_Z, MOON_DISC } from '../dials/dialLayout';
 import { createMoonDisc } from '../geometry/dialParts';
+import { handWheelGeometry } from '../geometry/handWheel';
 import { DEFAULT_OWNER_CITY } from '../core/cities';
 import { ALARM_BARREL_TURNS, MOVEMENT_BARREL_TURNS, RATCHET_TEETH, STRIKING_BARREL_TURNS } from '../core/timeEngine';
 import { HardwareRegistry, jewelSeatZ } from './hardware';
@@ -325,11 +326,13 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   // 컷아웃 원들은 서로 겹치지 않게 잡았다 (캡 삼각분할이 겹침을 허용하지 않는다).
   // 가운데 창(r15)과 오른쪽 위 창은 Q8g에서 막았다: 그 자리 안쪽 면에 캘린더 축 위 보석이, 바깥 면에 모션 웍스·히브리 축
   // 아래 보석이 박힌다. 대신 캘린더 축들 사이에 작은 창 둘을 두고, 센터 튜브·전달 아버·히브리 날짜 아버가 지나는 구멍만 뚫는다.
-  /** 양면을 잇는 관통축 일곱이 도는 구멍. 앞뒤 플레이트에 같은 자리로 뚫는다. */
-  const handShaftHoles = Object.values(HAND_SHAFTS).map(({ x, y }) => ({ x, y, r: ARBOR_BODY_RATIO + 0.03 }));
+  /** 관통축이 도는 구멍. 앞 플레이트에는 모두, 뒤 플레이트에는 브릿지에 발을 딛지 않는 축만 뚫는다. */
+  const shaftHole = ({ x, y }: { x: number; y: number }): { x: number; y: number; r: number } => ({ x, y, r: ARBOR_BODY_RATIO + 0.03 });
+  const handShafts = Object.values(HAND_SHAFTS);
   const frontCutouts = [
     // 12시·왼쪽 위 창은 막고 아래 창 셋은 줄였다(Q9d): 양쪽 면에 바늘로 가는 기어 열(핸드 웍스)의 스터드와 바늘 관의 핀이 선다.
-    { x: -23.4, y: -13.6, r: 7.5 }, { x: 23.8, y: -15.2, r: 6.3 },
+    // 아래 양쪽 창은 8시·4시 쌍부채꼴의 바늘 핀과 관통축이 설 살을 남기려고 바깥으로 옮겨 좁혔다.
+    { x: -27.5, y: -12, r: 3 }, { x: 24.6, y: -13.6, r: 4.6 },
     { x: 0, y: -27, r: 5.8 },
     { x: 6, y: 2.5, r: 4 }, { x: 8.2, y: -8, r: 3.6 },
     { x: 0, y: 0, r: CENTER_TUBE.outer },
@@ -340,7 +343,8 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     { x: ALARM_POS.cam.x, y: ALARM_POS.cam.y, r: SETTING_DISC_ARBOR_RADIUS + 0.03 },
     { x: ASTRO_POS.moonArbor.x, y: ASTRO_POS.moonArbor.y, r: ARBOR_BODY_RATIO + 0.03 },
     { x: SECONDS_ARBOR.x, y: SECONDS_ARBOR.y, r: ARBOR_BODY_RATIO + 0.03 },
-    ...handShaftHoles,
+    ...handShafts.map(shaftHole),
+    { x: SON_POS.modeCam.x, y: SON_POS.modeCam.y, r: SON_JEWEL_RADIUS * ARBOR_BODY_RATIO + 0.03 },
     { x: KEYLESS_POS.settingWheel1.x, y: KEYLESS_POS.settingWheel1.y, r: ARBOR_BODY_RATIO + 0.03 },
   ];
   // 투르비용 창은 케이지 축 둘레로 반지름 10 — 뒤 다이얼 개구부(9.1)보다 조금 크고, 뒤 코크의 발(11.9)이 살 위에 앉는다.
@@ -356,7 +360,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     { x: -25.3, y: -7.7, r: 6.5 }, { x: 25, y: -8, r: 7 },
     { x: 0, y: 28, r: 6.5 },
     { x: 0, y: 0, r: 0.19 }, { x: -27, y: 0, r: 0.6 },
-    ...handShaftHoles,
+    ...handShafts.filter((s) => !('foot' in s)).map(shaftHole),
   ];
   // 플레이트·브릿지 형상은 자기에게 박힌 하드웨어(보석·샤통·묻힌 나사)의 자리를 파야 하므로,
   // 하드웨어가 풀리는 맨 끝(hardware.build 뒤)에서 만들어 넣는다.
@@ -393,6 +397,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   const ALARM_WINDING_BORE: [number, number, number] = [
     KEYLESS_POS.alarmWindingWheel.x, KEYLESS_POS.alarmWindingWheel.y, ALARM_WINDING_ARBOR * ARBOR_BODY_RATIO + 0.03,
   ];
+  const shaftBore = ({ x, y }: { x: number; y: number }): [number, number, number] => [x, y, ARBOR_BODY_RATIO + 0.03];
   interface BridgeDef {
     id: string; nameKo: string; description: string; z: number; thickness: number;
     outline: Array<[number, number]>;
@@ -493,9 +498,13 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
       // 드럼(반지름 9) 밖 네 귀를 뒤 플레이트에 선 필러에 조인다(Q8h).
       screws: [[-22.7, 2.2], [-14.2, -2.9], [-14.4, -20.6], [-25.2, -23.2]],
       standoff: BACK_PLATE_INNER_Z,
+      // 타격 감기 휠 2의 아버와 타종 리저브 관통축의 발이 도는 구멍이다. 관통축 자리만큼 아래 변을 내렸다.
+      bores: [
+        [KEYLESS_POS.strikingWindingWheel2.x, KEYLESS_POS.strikingWindingWheel2.y, WINDING_STUD_RADIUS + 0.03], shaftBore(HAND_SHAFTS.strikingReserve),
+      ],
       outline: [
         [-33, -3], [-26, -1], [-24.4, 3.6], [-21, 3.6], [-19.6, 0.4], [-17.4, 0.2], [-15.2, -1], [-12.7, -1.6], [-12.8, -4.4], [-15.6, -7],
-        [-14, -13], [-15.6, -17.6], [-12.8, -19.4], [-13.2, -22], [-16.2, -22], [-21, -21.6], [-23.6, -24.4], [-25.9, -24.6],
+        [-14, -13], [-15.6, -17.6], [-12.8, -19.4], [-13.2, -22], [-16.2, -22], [-18.6, -22.3], [-20.4, -23.2], [-22, -23.2], [-23.6, -24.4], [-25.9, -24.6],
         [-27, -22], [-33, -13],
       ],
     },
@@ -506,9 +515,11 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
       // 위쪽 귀 둘은 공 밖 둘레에서, 아래로 뻗은 다리 둘은 크로노 랙 바깥에서 뒤 플레이트에 선 필러에 조인다(Q8h).
       screws: [[-14.5, 31.6], [14.5, 31.6], [15.1, 8.8], [-17.4, 8.8]],
       standoff: BACK_PLATE_INNER_Z,
+      // 오른쪽 변은 무브먼트 리저브 차동과 이륜의 스터드, 관통축의 발이 서도록 바깥으로 넓혔다.
+      bores: [shaftBore(HAND_SHAFTS.movementReserve)],
       outline: [
         [-20, 20], [-16.2, 27.4], [-15.9, 31.8], [-13.2, 33], [-9.4, 29.4], [0, 32], [5.4, 31.4], [7.6, 33], [10, 33.4],
-        [13.2, 33], [15.9, 31.8], [16.2, 27.4], [20, 20], [18.2, 13], [16.6, 7.2], [13.6, 7], [12.4, 9.4], [12.4, 12.6],
+        [13.2, 33], [15.9, 31.8], [17.2, 27.8], [20.4, 25.8], [22.4, 24.6], [22.9, 20.8], [22.8, 16.4], [23.6, 12.6], [22.8, 10.4], [20.6, 10], [18.4, 8.4], [16.6, 7.2], [13.6, 7], [12.4, 9.4], [12.4, 12.6],
         [12.4, 18.4], [7.2, 22.6], [5, 20], [3.4, 16.4], [1.8, 13.2], [0, 11.8], [-1.8, 13.2], [-0.6, 20], [-0.6, 25.4], [-6, 24],
         [-12.4, 18.4], [-12.4, 12.6], [-12.8, 9], [-16, 7.4], [-19, 7.2], [-19.6, 13],
       ],
@@ -548,16 +559,20 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     },
     {
       id: 'alarmTrainBridge', nameKo: '알람 트레인 브릿지',
-      description: '알람 해머 트레인 네 축의 앞쪽 피벗을 보석으로 받치는 가는 브릿지다. 알람 브릿지 위에 필러 셋을 세워 얹었다.',
+      description: '알람 해머 트레인 네 축의 앞쪽 끝을 받치는 브릿지다. 알람 브릿지 위에 필러 셋을 세워 얹었고, 윗면에 알람 파워리저브 차동과 온/오프 레버가 선다.',
       // 배럴 2 대기어(이끝이 배럴 축에서 14)와 케이지 사이를 지나 알람 브릿지 위에 선다(Q8h).
       ...slab('alarmTrainBridge'), explode: [18, -8, -4], side: 1,
       screws: [[21.6, -4], [15.2, -17.4], [26.1, -12.3]],
       standoff: ALARM_BRIDGE_FACE_Z,
-      bores: [ALARM_WINDING_BORE],
+      bores: [
+        ALARM_WINDING_BORE, shaftBore(HAND_SHAFTS.alarmReserve), shaftBore(HAND_SHAFTS.alarmOn),
+        ...[ALARM_POS.governor, ALARM_POS.barrel]
+          .map(({ x, y }): [number, number, number] => [x, y, ALARM_TRAIN_JEWEL_RADIUS * ARBOR_BODY_RATIO + 0.03]),
+      ],
       outline: [
         [26.4, -7.2], [24.8, -5.6], [23.3, -4.4], [22.8, -2.7], [20.6, -2.6], [20.2, -4.6], [20.4, -7], [18.6, -9.6],
-        [13.6, -12.4], [12.4, -14.6], [13.8, -16], [14, -18.4], [15.6, -19], [16.6, -17.4], [17.2, -14.2], [21.6, -11.9],
-        [24.4, -13.4], [24.9, -15.8], [26.2, -16.5], [27.5, -15.8], [27.6, -12.2], [26.9, -10],
+        [13.6, -12.4], [12.4, -14.6], [13.8, -16], [14, -18.4], [15.6, -19.4], [17.2, -20.8], [17.6, -22.6], [19.2, -24],
+        [20.8, -25], [22.1, -24.2], [22, -22.2], [21.4, -20.2], [22.4, -18], [24.6, -16.8], [26.2, -16.5], [27.5, -15.8], [27.6, -12.2], [26.9, -10],
       ],
     },
     {
@@ -608,7 +623,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
       // 투르비용 브릿지 바로 위에 놓이므로 그 보석·나사 머리·필러가 솟은 자리를 구멍으로 비운다(Q8h).
       // 왼쪽 위 귀는 초침 피니언 축의 아래 구멍이 설 살이다(Q9d).
       ...slab('repeaterPlate'), explode: [14, -16, 16], side: 1,
-      bores: [[SECONDS_ARBOR.x, SECONDS_ARBOR.y, ARBOR_BODY_RATIO + 0.03]],
+      bores: [shaftBore(SECONDS_ARBOR), shaftBore(HAND_SHAFTS.alarmReserve), shaftBore(HAND_SHAFTS.alarmOn)],
       holes: [
         [P_FOURTH.x, P_FOURTH.y, 1.75], [P_TOURBILLON.x, P_TOURBILLON.y, 1.1], [-2.36, -20, 0.92], [2.36, -20, 0.92], [11.5, -15.8, 0.8],
       ],
@@ -616,7 +631,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
       standoff: FRONT_PLATE_INNER_Z,
       outline: [
         [-3.2, -13.4], [-3.6, -11.8], [-3.6, -9], [-2.9, -7.5], [-1.4, -7.6], [-0.4, -8.8], [4, -6], [9, -5], [14, -5.6], [18.6, -5.4], [24, -4.6], [29.4, -0.6],
-        [32.4, -1.4], [32.6, -5], [31, -13.4], [29, -16.2], [24.4, -19.6], [21.8, -22], [21.4, -25.4], [20.4, -28],
+        [32.4, -1.4], [32.6, -5], [31, -13.4], [29, -16.2], [24.4, -19.6], [22.6, -22.2], [22.3, -25], [20.6, -28],
         [15.8, -31.2], [8, -33.8], [5, -33.7], [1.4, -32.8], [-3.6, -32.8], [-6, -33.5], [-7.6, -32.2], [-6.6, -30],
         [-4.6, -26], [-4, -20],
       ],
@@ -625,13 +640,14 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
       id: 'sonnerieTopBridge', nameKo: '소네리 앞 브릿지',
       description: '핀 드럼·플라이·야간 휠·모드 캠의 고정 축이 매달리는 브릿지다. 모드 레버와 야간 레버, 월 점퍼의 피벗도 여기에 걸린다.',
       ...slab('sonnerieTopBridge'), explode: [-20, -12, 24], side: -1,
+      bores: [[SON_POS.modeCam.x, SON_POS.modeCam.y, SON_JEWEL_RADIUS * ARBOR_BODY_RATIO + 0.03]],
       screws: [[-31.2, -6.2], [-11.3, -28.9], [-19.4, -23.6], [-18, -3.6], [-9.4, -15.6]],
       standoff: FRONT_PLATE_INNER_Z,
       outline: [
         [-32, -10], [-33.6, -8], [-32.6, -5], [-30, -3.4], [-27.4, -4.4], [-24.6, -3.4], [-21.4, -0.2], [-18.8, -0.4],
         [-16, -2], [-13.4, -1.9], [-11.4, -2.2], [-10.9, -4], [-10.4, -6], [-9, -8.4], [-8.6, -11.4], [-7.6, -14.6],
         [-9.2, -17.2], [-11, -19.4], [-11, -24], [-10.4, -27.4], [-9.9, -30], [-13.6, -30.6], [-15.6, -27], [-18.6, -25.4],
-        [-21, -24], [-20.4, -21.8], [-16.4, -20], [-15.2, -16.4], [-17.6, -12], [-21, -14.8], [-24, -15.2], [-25.4, -12.6],
+        [-20.9, -24.2], [-20.2, -22.8], [-18.8, -21.8], [-16.4, -20], [-15.2, -16.4], [-17.6, -12], [-21, -14.8], [-24, -15.2], [-25.4, -12.6],
         [-24.4, -9.4], [-27.6, -9.8],
       ],
     },

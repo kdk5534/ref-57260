@@ -30,7 +30,7 @@ import {
   registerAlarm, AlarmMechanismDriver, AlarmSettingDriver, readAlarmReleased, readAlarmSettingAngle,
 } from './modules/alarm';
 import {
-  registerPowerReserve, readPowerReserve, PowerReserveDriver, type PowerReserveState, type PowerReserveReadout,
+  registerPowerReserve, readCarriers, readPowerReserve, type BarrelAngles, type PowerReserveReadout,
 } from './modules/powerReserve';
 import {
   registerHandWorks, readHandPipes, WORLD_SLIP_KEY, SIDEREAL_SLIP_KEY, SIDEREAL_MINUTE_SLIP_KEY, SECOND_ZONE_SLIP_KEY, type PipeKey,
@@ -38,7 +38,9 @@ import {
 import { handTargets, type DrivenHands } from '../dials/dialBindings';
 import { Chronograph } from '../core/chronograph';
 import type { SonnerieMode, StrikeSequence, StrikeEvent } from '../core/striking';
-import { type BarrelTurns, CrownPosition } from '../core/timeEngine';
+import {
+  ALARM_BARREL_TURNS, MOVEMENT_BARREL_TURNS, MOVEMENT_MAX_HOURS, STRIKING_BARREL_TURNS, type BarrelTurns, CrownPosition,
+} from '../core/timeEngine';
 import { WorldCity, DEFAULT_OWNER_CITY } from '../core/cities';
 import { zonedParts } from '../core/timezone';
 import { BarrelAssembly } from '../geometry/mainspring';
@@ -67,7 +69,7 @@ export interface KinematicsInput {
   secondTimeZone: string;
   /** 크라운 위치. 키리스 웍스 클러치 슬라이드를 결정한다. */
   crownPosition: CrownPosition;
-  /** 소네리 모드. 모드 셀렉터 레버·표시 캠의 3위치를 결정한다. */
+  /** 소네리 모드. 모드 셀렉터 레버·모드 캠의 3위치를 결정한다. */
   sonnerieMode: SonnerieMode;
   /** 알람 설정 시각(24시간제). 세팅 디스크 목표각과 릴리즈 위상 판정에 쓴다. */
   alarmHour: number;
@@ -94,6 +96,11 @@ const DEG2RAD = Math.PI / 180;
 const CENTER_RAD_PER_MS = -(Math.PI * 2) / 3600000;
 /** 바늘과 디스크를 관에 끼우는 시각(UTC, trainMs). 어느 표시도 넘어가는 중이 아닌 한낮이다. */
 const HAND_MOUNT_MS = Date.UTC(2020, 0, 1, 12);
+
+/** 배럴에서 힘을 내는 몸체가 돈 각(rad). 감긴 바퀴에서 아직 남은 바퀴를 뺀 만큼 풀렸다. */
+function releasedAngle(woundTurns: number, turns: number, level: number): number {
+  return (woundTurns + turns * (1 - THREE.MathUtils.clamp(level, 0, 1))) * Math.PI * 2;
+}
 
 interface HammerState {
   /** 남은 애니메이션 시간(초). 0이면 정지. */
@@ -136,10 +143,8 @@ export class MovementKinematics {
   /** 알람 설정 시:분 → 세팅 디스크 이징 각도. 기본값(7:00)은 core/striking.ts AlarmEngine 초기값과 같다. */
   private readonly alarmSettingDriver = new AlarmSettingDriver(7, 0);
   private readonly alarmMechanismDriver = new AlarmMechanismDriver();
-  /** 3배럴 감기/풀림 누적각 드라이버. TimeEngine이 세 배럴 모두 리저브 1.0(만충)으로 시작하는 것과 맞춘 초기값이다. */
-  private readonly prMovementDriver = new PowerReserveDriver(1);
-  private readonly prStrikingDriver = new PowerReserveDriver(1);
-  private readonly prAlarmDriver = new PowerReserveDriver(1);
+  /** 세 배럴이 가득 감겼을 때의 파워리저브 캐리어 각(rad). 조립할 때(생성자) 한 번 정한다. */
+  private readonly carriersAtFull: ReturnType<typeof readCarriers> | null = null;
   private powerReserveValues: PowerReserveReadout = { movement: 1, striking: 1, alarm: 1 };
   private alarmReleasedValue = false;
   private alarmSettingAngleValue = 0;
@@ -174,19 +179,24 @@ export class MovementKinematics {
     registerPowerReserve(this.graph, movement.powerReserve);
     registerHandWorks(this.graph, movement.handWorks);
 
+    // 바늘은 세 배럴을 가득 감아 두고 끼운다. 트레인이 HAND_MOUNT_MS까지 풀어낸 만큼 무브먼트 태엽도 감겨 있는 자세다.
     this.evaluateGraph(HAND_MOUNT_MS, 0, 0, 0, {
       ...repeaterGraphState(new RepeaterMechanismDriver().sample(0)),
       ...sonnerieGraphState(new SonnerieMechanismDriver().sample(0), 'grande'),
       ...chronoGraphState(new ChronoMechanismDriver().sample(new Chronograph(), 0)),
       ...this.auxState({
-        dtSeconds: 0, elapsedSeconds: 0, movementWind: 1, strikingWind: 1, alarmWind: 1,
+        dtSeconds: 0, elapsedSeconds: 0, strikingWind: 1, alarmWind: 1,
+        wound: { movement: (HAND_MOUNT_MS / 3600000) * (MOVEMENT_BARREL_TURNS / MOVEMENT_MAX_HOURS), striking: 0, alarm: 0 },
         alarmHour: 7, alarmMinute: 0, alarmEnabled: false, crownPosition: 'winding',
       }),
     });
+    this.carriersAtFull = readCarriers(this.out);
+    this.powerReserveValues = readPowerReserve(this.out, this.carriersAtFull);
     const targets = handTargets({
       hands: this.handAngles, chrono: this.chronoValues, astro: this.astroValues, hebrew: this.hebrewValues,
       calendar: this.calendarValues, alarmSettingRad: this.alarmSettingAngleValue, utcHours: 12,
       equationMinutes: this.equationValue, secondZoneHours: 12,
+      powerReserve: this.powerReserveValues, sonnerieMode: 'grande', alarmEnabled: false,
     });
     this.handMounts = this.mapPipes((key) => targets[key] - this.pipeAngles[key]);
   }
@@ -372,7 +382,7 @@ export class MovementKinematics {
     this.astroValues = readAstro(out, this.ownerCity);
     this.equationValue = readEquation(out);
     this.chronoValues = readChronograph(out);
-    this.powerReserveValues = readPowerReserve(out);
+    if (this.carriersAtFull) this.powerReserveValues = readPowerReserve(out, this.carriersAtFull);
     this.alarmReleasedValue = readAlarmReleased(out);
     this.alarmSettingAngleValue = readAlarmSettingAngle(out);
     this.pipeAngles = readHandPipes(out);
@@ -401,22 +411,19 @@ export class MovementKinematics {
 
   /**
    * 알람(그룹 H) + 파워리저브 차동/크라운 캠(그룹 I)이 읽는 상태.
-   * 파워리저브 3세트는 timeEngine이 매 프레임 주는 리저브 비율(input.movementWind 등, engine.xxxReserve와 같은 값)의
-   * 변화를 관찰해 감기/풀림 누적각을 쌓고, 링 기어 각도가 그 비율을 정확히 되돌려주는 것이 단일 출처다.
+   * 파워리저브 3세트에는 배럴의 감는 몸체와 내는 몸체가 돈 각을 준다. 무브먼트의 내는 쪽은 그래프의 대기어가 이미 돌고 있다.
    */
   private auxState(input: Pick<
     KinematicsInput,
-    'dtSeconds' | 'elapsedSeconds' | 'movementWind' | 'strikingWind' | 'alarmWind' | 'alarmHour' | 'alarmMinute' | 'alarmEnabled' | 'crownPosition'
+    'dtSeconds' | 'elapsedSeconds' | 'wound' | 'strikingWind' | 'alarmWind' | 'alarmHour' | 'alarmMinute' | 'alarmEnabled' | 'crownPosition'
   >): Record<string, unknown> {
     const settingAngle = this.alarmSettingDriver.sample(input.dtSeconds, input.alarmHour, input.alarmMinute);
     const alarmDrive = this.alarmMechanismDriver.sample(input.elapsedSeconds);
-    const mv = this.prMovementDriver.sample(input.movementWind);
-    const st = this.prStrikingDriver.sample(input.strikingWind);
-    const al = this.prAlarmDriver.sample(input.alarmWind);
-    const powerReserve: PowerReserveState = {
-      movementWind: mv.wind, movementUnwind: mv.unwind,
-      strikingWind: st.wind, strikingUnwind: st.unwind,
-      alarmWind: al.wind, alarmUnwind: al.unwind,
+    const { wound } = input;
+    const barrels: BarrelAngles = {
+      movementWound: wound.movement * Math.PI * 2,
+      strikingWound: wound.striking * Math.PI * 2, strikingOut: releasedAngle(wound.striking, STRIKING_BARREL_TURNS, input.strikingWind),
+      alarmWound: wound.alarm * Math.PI * 2, alarmOut: releasedAngle(wound.alarm, ALARM_BARREL_TURNS, input.alarmWind),
     };
     return {
       alarmSet: { hour: input.alarmHour, minute: input.alarmMinute },
@@ -424,13 +431,12 @@ export class MovementKinematics {
       alarmEnabled: input.alarmEnabled,
       alarmDrive,
       crownPosition: input.crownPosition,
-      powerReserve,
+      barrels,
     };
   }
 
   /**
-   * 파워리저브 차동 링 기어 각도에서 되읽은 무브먼트·타격·알람 리저브 비율(0~1).
-   * timeEngine.xxxReserve와 같은 값이 나오는 것이 단일 출처 불변식이다(P9 검증 대상).
+   * 파워리저브 차동의 캐리어 각에서 되읽은 무브먼트·타격·알람 리저브 비율(0~1). timeEngine.xxxReserve와 같은 값이 나와야 한다.
    */
   get powerReserveReadout(): PowerReserveReadout {
     return this.powerReserveValues;
@@ -473,7 +479,7 @@ export class MovementKinematics {
     for (const [barrel, raw, woundTurns, phase, driven] of targets) {
       const level = THREE.MathUtils.clamp(raw, 0, 1);
       barrel.wound.rotation.z = phase + woundTurns * Math.PI * 2;
-      barrel.output.rotation.z = driven ?? (woundTurns + barrel.turns * (1 - level)) * Math.PI * 2;
+      barrel.output.rotation.z = driven ?? releasedAngle(woundTurns, barrel.turns, level);
       const prev = this.windLevels.get(barrel) ?? Number.NaN;
       if (!(Math.abs(level - prev) < WIND_EPSILON)) {
         barrel.mainspring.setWindLevel(level);

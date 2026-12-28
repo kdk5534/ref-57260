@@ -9,8 +9,9 @@ import {
   PROGRAM_MONTH_LENGTHS, WINDOW_YEAR_MONTHS, WINDOW_YEAR_DAYS, LEAP_GOLDEN_NUMBERS,
   HEBREW_WINDOW_START_YEAR, HEBREW_WINDOW_START_DAY, HEBREW_WINDOW_END_DAY,
   HEBREW_CYCLE_DAYS, HEBREW_CYCLE_MONTHS, HEB_POS, HEB_SLICE, HEB_THICKNESS,
-  HEB_RADIUS, HEB_FINGER, HEB_TEETH, HEB_MODULE, PROGRAM_TRACK_RADIUS,
+  HEB_RADIUS, HEB_FINGER, HEB_TEETH, HEB_MODULE, PROGRAM_TRACK_RADIUS, HEB_IDS, LEAP_LEVER_SWING_DEG,
 } from '../src/movement/modules/hebrewCalendar';
+import { BLADE_WIDTH } from '../src/geometry/flatPart';
 import { hebrewInfo, nextYomKippur } from '../src/core/hebrew';
 
 const MS_PER_DAY = 86400000;
@@ -255,6 +256,65 @@ describe('19년 창 밖 거동', () => {
   });
 });
 
+describe('윤년 캠과 레버', () => {
+  const handle = buildHebrewCalendar(mats);
+  const graph = buildHebrewCalendarGraph(handle, { hebrewWheel: new THREE.Object3D() });
+  const [body] = handle.leapLever.children as THREE.Mesh[];
+  const z = handle.leapLever.position.z;
+  /** 레버 층에 있는 메시 표면의 점(월드 xy): 삼각형 모서리마다 네 점. */
+  const surface = (mesh: THREE.Mesh): THREE.Vector2[] => {
+    const pos = mesh.geometry.getAttribute('position');
+    const index = mesh.geometry.index!;
+    const at = (k: number): THREE.Vector3 => new THREE.Vector3().fromBufferAttribute(pos, index.getX(k)).applyMatrix4(mesh.matrixWorld);
+    const pts: THREE.Vector2[] = [];
+    for (let k = 0; k < index.count; k += 3) {
+      const tri = [at(k), at(k + 1), at(k + 2)];
+      if (tri.some((p) => Math.abs(p.z - z) > 0.08)) continue;
+      tri.forEach((a, i) => {
+        for (const t of [0, 0.25, 0.5, 0.75]) pts.push(new THREE.Vector2().copy(a.clone().lerp(tri[(i + 1) % 3], t)));
+      });
+    }
+    return pts;
+  };
+
+  it('19년 내내 윤년과 평년을 두 각으로 가르고, 팔은 캠에 닿지 않으며 스프링은 팔에 붙어 있다', () => {
+    const spring = handle.leapSpring;
+    spring.geometry.computeBoundingBox();
+    const length = spring.geometry.boundingBox!.max.x;
+    const star = HEB_POS.goldenStar;
+    const bin = (p: THREE.Vector2): number => Math.floor(((Math.atan2(p.y, p.x) / (2 * Math.PI) + 1) % 1) * 360);
+    const angles = new Map<boolean, number[]>([[true, []], [false, []]]);
+    const seen = new Set<number>();
+    let arm = Infinity;
+    const gaps: number[] = [];
+    for (let d = HEBREW_WINDOW_START_DAY + 100; d < HEBREW_WINDOW_END_DAY; d += 365) {
+      const out = graph.evaluate(noonMs(d));
+      const golden = readHebrew(out, d).goldenNumber;
+      if (seen.has(golden)) continue;
+      seen.add(golden);
+      angles.get(LEAP_GOLDEN_NUMBERS.includes(golden))!.push(out.get(HEB_IDS.leapLever)!);
+      handle.group.updateMatrixWorld(true);
+      const lever = surface(body);
+      const rim = new Array<number>(360).fill(0);
+      for (const q of surface(handle.leapCam)) { q.sub(star); rim[bin(q)] = Math.max(rim[bin(q)], q.length()); }
+      for (const p of lever) { const q = p.clone().sub(star); arm = Math.min(arm, q.length() - rim[bin(q)]); }
+      const blade = new THREE.Line3(spring.position.clone().setZ(0), spring.localToWorld(new THREE.Vector3(length, 0, 0)).setZ(0));
+      gaps.push(Math.min(...lever.map((p) => {
+        const v = new THREE.Vector3(p.x, p.y, 0);
+        return blade.closestPointToPoint(v, true, new THREE.Vector3()).distanceTo(v) - BLADE_WIDTH / 2;
+      })));
+    }
+    expect(seen.size).toBe(19);
+    const [leap, common] = [angles.get(true)!, angles.get(false)!];
+    expect([leap.length, common.length]).toEqual([7, 12]);
+    for (const list of [leap, common]) expect(Math.max(...list) - Math.min(...list)).toBeLessThan(1e-6);
+    expect((leap[0] - common[0]) * (180 / Math.PI)).toBeCloseTo(2 * LEAP_LEVER_SWING_DEG, 6);
+    expect(arm).toBeGreaterThan(0.05);
+    expect(Math.min(...gaps)).toBeGreaterThan(0.005);
+    expect(Math.max(...gaps)).toBeLessThan(0.12);
+  });
+});
+
 describe('배치와 조립', () => {
   const handle = buildHebrewCalendar(mats);
 
@@ -323,11 +383,11 @@ describe('배치와 조립', () => {
       .toBeLessThanOrEqual(HEB_RADIUS.programTip);
   });
 
-  it('신규 부품 24개가 PartEntry로 등록되고 전부 그룹 C다', () => {
-    expect(handle.parts).toHaveLength(24);
+  it('신규 부품 27개가 PartEntry로 등록되고 전부 그룹 C다', () => {
+    expect(handle.parts).toHaveLength(27);
     for (const p of handle.parts) expect(p.groupId).toBe('C');
     const ids = new Set(handle.parts.map((p) => p.id));
-    expect(ids.size).toBe(24);
+    expect(ids.size).toBe(27);
     for (const id of ['hebProgramWheel', 'hebMonthLengthLever', 'hebDateStar', 'hebMonthStar',
       'hebGoldenStar', 'hebYearCounter', 'hebYomKippurCam', 'hebYomKippurRack']) {
       expect(ids.has(id)).toBe(true);
@@ -345,7 +405,8 @@ describe('배치와 조립', () => {
     // Q9b에서 세 배럴을 감는 전환 요크·피니언·휠 10개가 더해져 305다.
     // Q9d에서 바늘·디스크를 돌리는 기어 열 26개와 분침 축, 핸드 코크가 더해지고 문 아이들러 3개·문 링이 빠져 329다.
     // Q9d②에서 캠 팔로워 바늘 셋·역행 날짜·제2시간대의 기어 열 6개와 날짜 스네일·레버·스프링이 더해지고 날짜 링이 빠져 337이다.
-    expect(movement.parts).toHaveLength(337);
+    // 이어서 파워리저브 셋·소네리 모드·알람 S/R·12/13개월 바늘의 기어 열 6개, 차동의 피니언과 이륜 7개, 윤년 캠·레버·스프링이 더해져 353이다.
+    expect(movement.parts).toHaveLength(353);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
     expect(ids.has('hebProgramWheel')).toBe(true);

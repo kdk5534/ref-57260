@@ -607,6 +607,18 @@ export const PARTS_EN: Record<string, PartTranslation> = {
     name: 'Hebrew year counter',
     description: "A year counter wheel that steps up once at every Rosh Hashanah. The dial's numeral display, such as year 5786, comes from this counter's accumulated rotation.",
   },
+  hebLeapCam: {
+    name: 'Hebrew leap-year cam',
+    description: "A 19-step cam on the sleeve that rises from the golden number wheel to the 3 o'clock hand. The seven steps of the 13-month leap years (3, 6, 8, 11, 14, 17, 19) are cut low.",
+  },
+  hebLeapLever: {
+    name: 'Hebrew leap-year lever',
+    description: 'A lever that reads the leap-year cam with a ruby roller. The toothed sector in one piece with it turns the hand pipe six times as far, to 12 or 13.',
+  },
+  hebLeapLeverSpring: {
+    name: 'Hebrew leap-year lever return spring',
+    description: "A thin blade spring that keeps the leap-year lever's roller on the cam. When a leap year comes round, it pushes the lever down to the low step.",
+  },
   hebYomKippurCam: {
     name: 'Yom Kippur annual cam',
     description: "A 19-slot cam coaxial with the golden number wheel. It encodes that year's length (353-385 days) in its radius, absorbing the variation from the Hebrew calendar's postponement rules (dechiyot).",
@@ -961,6 +973,30 @@ export const PARTS_EN: Record<string, PartTranslation> = {
     name: 'Sunset train',
     description: "A gear train from the arbor of the sunset follower to the pipe of the sunset hand below. It multiplies the lever's angle by six.",
   },
+  handMovementReserveTrain: {
+    name: 'Movement reserve train',
+    description: "A gear train that takes the angle of the movement differential's carrier up a through shaft to the dial and turns the hand in the sector to the right of 12 o'clock.",
+  },
+  handStrikingReserveTrain: {
+    name: 'Striking reserve train',
+    description: "A gear train that slows the striking differential's carrier through two idlers and a through shaft to turn the hand in the 8 o'clock sector.",
+  },
+  handAlarmReserveTrain: {
+    name: 'Alarm reserve train',
+    description: "A gear train that takes the angle of the alarm differential's carrier up a through shaft to the dial and turns the hand in the 4 o'clock sector.",
+  },
+  handSonnerieModeTrain: {
+    name: 'Sonnerie mode train',
+    description: "A gear train above the front plate that carries the mode cam's position (silent, petite, grande) to the 8 o'clock mode hand.",
+  },
+  handAlarmOnTrain: {
+    name: 'Alarm S/R train',
+    description: "A gear train that triples the angle of the on/off lever holding or freeing the alarm governor, takes it up a through shaft and turns the 4 o'clock S/R hand.",
+  },
+  handMonthsInYearTrain: {
+    name: 'Hebrew 12/13-month train',
+    description: 'A hand pipe meshing with the toothed sector of the lever that reads the leap-year cam, multiplying its angle by six. It points to 12 or 13, the number of months in the current year.',
+  },
   handMinutePost: {
     name: 'Minute hand post',
     description: 'A slender post pressed onto the end of the center arbor. It passes through the middle of the pipes stacked at the center and turns the minute hand on top together with the cannon pinion.',
@@ -1136,8 +1172,8 @@ export const PARTS_EN: Record<string, PartTranslation> = {
     description: "A selector lever moving among three positions: grande sonnerie, petite sonnerie, silent. It always points to the same state as the panel's sonnerie mode.",
   },
   sonnerieModeCam: {
-    name: 'Sonnerie mode display cam',
-    description: "A 3-notch cam turned by the selector. The notch position determines the front dial's GS/PS/silent indication.",
+    name: 'Sonnerie mode cam',
+    description: "A 6-notch cam the selector turns in 60-degree steps. Its arbor rises above the front plate and, through a gear train, sets the 8 o'clock mode hand to GS, PS or silent.",
   },
   sonnerieNightWheel: {
     name: 'Night silence 24-hour wheel',
@@ -1163,7 +1199,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   alarmOnOffLever: {
     name: 'Alarm on/off lever',
-    description: "A lever that directly indicates the panel's alarm on/off state. In the off position, the release train cannot engage.",
+    description: "Switched off, its flank presses the governor's brake drum and holds the hammer train; switched on, it lets go. A wheel on the same axis turns the 4 o'clock S/R hand.",
   },
   alarmBarrelWheel: {
     name: 'Alarm barrel great wheel',
@@ -1179,45 +1215,73 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   alarmGovernor: {
     name: 'Alarm small centrifugal governor',
-    description: "A small governor at the end of the alarm hammer train. It applies the same principle as the sonnerie governor at a smaller scale, keeping the alarm's striking rate steady.",
+    description: "A small governor at the end of the alarm hammer train. It applies the same principle as the sonnerie governor at a smaller scale, keeping the alarm's striking rate steady. The on/off lever stops it by pressing the drum at the top of its arbor.",
   },
 
   // ── src/movement/modules/powerReserve.ts ──────────────────────────────
   prMovementSun: {
-    name: 'Movement PR differential sun gear',
-    description: 'Part of the twin-barrel power reserve planetary differential set. The sun gear that receives the accumulated rotation from the winding (ratchet) side.',
-  },
-  prMovementCarrier: {
-    name: 'Movement PR differential planet carrier',
-    description: 'Part of the twin-barrel power reserve planetary differential set. The planet carrier that receives the accumulated rotation from the unwinding barrel side. It carries three planet gears.',
+    name: 'Movement PR sun wheel',
+    description: 'A large wheel driven by the winding pinion, in one piece with a 10-leaf sun pinion. It turns only by as much as the mainspring is wound.',
   },
   prMovementRing: {
-    name: 'Movement PR differential ring gear',
-    description: 'Part of the twin-barrel power reserve planetary differential set. The output ring gear that directly yields (wind minus unwind)/2. This angle is the single source for the power reserve display.',
+    name: 'Movement PR ring gear',
+    description: "A cup-shaped gear whose 30 inner teeth surround the four planets while its outer teeth take rotation from the barrel's releasing side. It turns only by as much as the mainspring lets down.",
+  },
+  prMovementCarrier: {
+    name: 'Movement PR planet carrier',
+    description: 'A wheel carrying the four planets that roll between sun and ring. It turns by the wound angle minus the released angle and passes the remaining power on to the hand.',
+  },
+  prMovementWindingPinion: {
+    name: 'Movement PR winding pinion',
+    description: "A pinion fixed to the arbor of barrel 2, turning by as much as the crown has wound. It drives the differential's sun wheel.",
+  },
+  prMovementOutputPinion: {
+    name: 'Movement PR release pinion',
+    description: "A pinion on a hub pressed into the bore of barrel 2's great wheel. It sends the turns released by the mainspring through an idler to the ring.",
   },
   prStrikingSun: {
-    name: 'Striking PR differential sun gear',
-    description: 'Part of the striking barrel power reserve planetary differential set. The sun gear that receives the accumulated rotation from the winding (ratchet) side.',
-  },
-  prStrikingCarrier: {
-    name: 'Striking PR differential planet carrier',
-    description: 'Part of the striking barrel power reserve planetary differential set. The planet carrier that receives the accumulated rotation from the unwinding barrel side. It carries three planet gears.',
+    name: 'Striking PR sun wheel',
+    description: 'A large wheel driven by the winding pinion, in one piece with a 10-leaf sun pinion. It turns only by as much as the mainspring is wound.',
   },
   prStrikingRing: {
-    name: 'Striking PR differential ring gear',
-    description: 'Part of the striking barrel power reserve planetary differential set. The output ring gear that directly yields (wind minus unwind)/2. This angle is the single source for the power reserve display.',
+    name: 'Striking PR ring gear',
+    description: "A cup-shaped gear whose 30 inner teeth surround the four planets while its outer teeth take rotation from the barrel's releasing side. It turns only by as much as the mainspring lets down.",
+  },
+  prStrikingCarrier: {
+    name: 'Striking PR planet carrier',
+    description: 'A wheel carrying the four planets that roll between sun and ring. It turns by the wound angle minus the released angle and passes the remaining power on to the hand.',
+  },
+  prStrikingWindingPinion: {
+    name: 'Striking PR winding pinion',
+    description: 'A pinion on the arbor of striking winding wheel 2, where it comes up through the striking bridge. It turns the sun wheel by as much as the striking mainspring is wound.',
+  },
+  prStrikingOutputPinion: {
+    name: 'Striking PR release pinion',
+    description: 'A pinion on the shaft rising from the striking barrel arbor. It turns the ring by as much as the striking mainspring has let down.',
   },
   prAlarmSun: {
-    name: 'Alarm PR differential sun gear',
-    description: 'Part of the alarm barrel power reserve planetary differential set. The sun gear that receives the accumulated rotation from the winding (ratchet) side.',
-  },
-  prAlarmCarrier: {
-    name: 'Alarm PR differential planet carrier',
-    description: 'Part of the alarm barrel power reserve planetary differential set. The planet carrier that receives the accumulated rotation from the unwinding barrel side. It carries three planet gears.',
+    name: 'Alarm PR sun wheel',
+    description: 'A large wheel driven by the winding pinion, in one piece with a 10-leaf sun pinion. It turns only by as much as the mainspring is wound.',
   },
   prAlarmRing: {
-    name: 'Alarm PR differential ring gear',
-    description: 'Part of the alarm barrel power reserve planetary differential set. The output ring gear that directly yields (wind minus unwind)/2. This angle is the single source for the power reserve display.',
+    name: 'Alarm PR ring gear',
+    description: "A cup-shaped gear whose 30 inner teeth surround the four planets while its outer teeth take rotation from the barrel's releasing side. It turns only by as much as the mainspring lets down.",
+  },
+  prAlarmCarrier: {
+    name: 'Alarm PR planet carrier',
+    description: 'A wheel carrying the four planets that roll between sun and ring. It turns by the wound angle minus the released angle and passes the remaining power on to the hand.',
+  },
+  prAlarmWindingPinion: {
+    name: 'Alarm PR winding pinion',
+    description: 'A pinion on the long arbor of the alarm winding wheel. It turns the sun wheel by as much as the alarm mainspring is wound.',
+  },
+  prAlarmOutputPinion: {
+    name: 'Alarm PR release pinion',
+    description: 'A pinion on the alarm barrel arbor, where it comes up through the alarm train bridge. It turns the ring by as much as the alarm mainspring has let down.',
+  },
+  prMovementIdler: {
+    name: 'Movement PR idler',
+    description: "An idler in one piece: an 84-tooth wheel driven by barrel 2's release pinion and a 36-tooth pinion meshing with the ring.",
   },
   crownPositionCam: {
     name: 'Crown position indicator cam',

@@ -7,10 +7,11 @@ import { MovementKinematics } from '../src/movement/kinematics';
 import { Chronograph } from '../src/core/chronograph';
 import { TimeEngine } from '../src/core/timeEngine';
 import { DifferentialNode, MechanismGraph, type EvalContext, type MechanismNode } from '../src/movement/graph';
+import { HAND_MODULE } from '../src/geometry/handWheel';
+import { ALARM_BARREL_TURNS, STRIKING_BARREL_TURNS } from '../src/core/timeEngine';
 import {
-  buildPowerReserve, registerPowerReserve, PowerReserveDriver,
-  PR_ANGLE_PER_LEVEL, PR_IDS, PR_CENTERS, PR_OUTER_RADIUS, PR_TEETH, PR_MODULE,
-  type PowerReserveState,
+  buildPowerReserve, registerPowerReserve, readCarriers, readPowerReserve,
+  MOVEMENT_IDLER, PR_IDS, PR_PLANET_ORBIT, PR_TEETH, RESERVE_SETS, type BarrelAngles,
 } from '../src/movement/modules/powerReserve';
 
 const mats = createMaterials();
@@ -53,47 +54,50 @@ describe('DifferentialNode 배선(순수 함수)', () => {
   });
 });
 
-describe('PowerReserveDriver — 링 출력이 항상 리저브 비율과 같다', () => {
-  it('감기만 반복해도 링 출력 == level', () => {
-    const driver = new PowerReserveDriver(0.3);
-    const graph = new MechanismGraph();
-    graph.add(new FnNode('w', (ctx) => (ctx.state.pr as PowerReserveState).movementWind));
-    graph.add(new FnNode('u', (ctx) => (ctx.state.pr as PowerReserveState).movementUnwind));
-    graph.add(new DifferentialNode({ id: 'ring', inputA: 'w', inputB: 'u' }));
+/** 차동 셋만 얹은 작업대. 배럴 2의 대기어 각은 movementOut으로 준다. */
+function bench(): (barrels: Partial<BarrelAngles> & { movementOut?: number; crownPosition?: string }) => ReadonlyMap<string, number> {
+  const graph = new MechanismGraph();
+  graph.add(new FnNode('barrelWheelB', (ctx) => ctx.state.movementOut as number));
+  registerPowerReserve(graph, buildPowerReserve(mats, new THREE.Group()));
+  return ({ movementOut = 0, crownPosition = 'winding', ...b }) => new Map(graph.evaluate(0, {
+    movementOut, crownPosition, barrels: { movementWound: 0, strikingWound: 0, strikingOut: 0, alarmWound: 0, alarmOut: 0, ...b },
+  }));
+}
 
-    let level = 0.3;
-    for (let i = 0; i < 20; i += 1) {
-      level = Math.min(1, level + 0.05);
-      const { wind, unwind } = driver.sample(level);
-      const pr: PowerReserveState = {
-        movementWind: wind, movementUnwind: unwind,
-        strikingWind: 0, strikingUnwind: 0, alarmWind: 0, alarmUnwind: 0,
-      };
-      const out = graph.evaluate(0, { pr });
-      expect((out.get('ring') ?? 0) / PR_ANGLE_PER_LEVEL).toBeCloseTo(level, 9);
+describe('캐리어 — 감은 각에서 푼 각을 뺀 만큼만 돈다', () => {
+  const at = bench();
+  const full = readCarriers(at({}));
+
+  it('감는 쪽과 푸는 쪽이 같은 각을 돌면 캐리어가 서 있다', () => {
+    for (const turn of [0.3, 7, 41.25]) {
+      const now = readCarriers(at({ movementWound: turn, movementOut: turn, strikingWound: turn, strikingOut: turn, alarmWound: turn, alarmOut: turn }));
+      for (const key of ['movement', 'striking', 'alarm'] as const) expect(now[key], key).toBeCloseTo(full[key], 9);
     }
   });
 
-  it('감기·풀림이 뒤섞여도(감기→방전→재감기) 링 출력 == level', () => {
-    const driver = new PowerReserveDriver(1);
-    const graph = new MechanismGraph();
-    graph.add(new FnNode('w', (ctx) => (ctx.state.pr as PowerReserveState).alarmWind));
-    graph.add(new FnNode('u', (ctx) => (ctx.state.pr as PowerReserveState).alarmUnwind));
-    graph.add(new DifferentialNode({ id: 'ring', inputA: 'w', inputB: 'u' }));
-
-    const levels = [1, 0.9, 0.6, 0.61, 0.3, 0.31, 0.9999, 1, 0, 0.5];
-    for (const level of levels) {
-      const { wind, unwind } = driver.sample(level);
-      const pr: PowerReserveState = {
-        movementWind: 0, movementUnwind: 0, strikingWind: 0, strikingUnwind: 0, alarmWind: wind, alarmUnwind: unwind,
-      };
-      const out = graph.evaluate(0, { pr });
-      expect((out.get('ring') ?? 0) / PR_ANGLE_PER_LEVEL).toBeCloseTo(level, 9);
+  it('감기와 풀림이 뒤섞여도 남은 바퀴 수가 그대로 비율로 읽힌다', () => {
+    let [strikingWound, strikingOut, alarmWound, alarmOut] = [0, 0, 0, 0];
+    for (const [ds, da] of [[-0.1, -0.4], [-0.3, -0.2], [0.01, 0.6], [-0.61, -1], [1, 0.5]]) {
+      if (ds < 0) strikingOut -= ds; else strikingWound += ds;
+      if (da < 0) alarmOut -= da; else alarmWound += da;
+      const s = STRIKING_BARREL_TURNS * 2 * Math.PI;
+      const a = ALARM_BARREL_TURNS * 2 * Math.PI;
+      const level = readPowerReserve(at({
+        strikingWound: strikingWound * s, strikingOut: strikingOut * s, alarmWound: alarmWound * a, alarmOut: alarmOut * a,
+      }), full);
+      expect(level.striking).toBeCloseTo(1 + strikingWound - strikingOut, 9);
+      expect(level.alarm).toBeCloseTo(1 + alarmWound - alarmOut, 9);
     }
   });
 });
 
-describe('실제 조립 — PR 표시가 timeEngine 리저브 비율과 정확히 같다(감기·방전 시나리오)', () => {
+/**
+ * 무브먼트 비율의 허용 오차. 배럴이 실제로 돈 각에서 읽으므로 탈진기의 한 걸음(0.2초)과, 시작 시각의 초침 자리까지 트레인이 미리
+ * 돈 1분 이내의 풀림이 섞인다. 60시간 중 1분이 약 2.8e-4다.
+ */
+const MOVEMENT_TOLERANCE = 3e-4;
+
+describe('실제 조립 — PR 표시가 timeEngine 리저브 비율과 같다(감기·방전 시나리오)', () => {
   function scenario(): { engine: TimeEngine; kin: MovementKinematics; chrono: Chronograph } {
     const movement = createMovement(mats);
     const kin = new MovementKinematics(movement);
@@ -130,7 +134,7 @@ describe('실제 조립 — PR 표시가 timeEngine 리저브 비율과 정확�
     for (let i = 0; i < 30; i += 1) {
       tickOnce(engine, kin, chrono, 1);
       const pr = kin.powerReserveReadout;
-      expect(pr.movement).toBeCloseTo(engine.movementReserve, 9);
+      expect(Math.abs(pr.movement - engine.movementReserve)).toBeLessThan(MOVEMENT_TOLERANCE);
       expect(pr.striking).toBeCloseTo(engine.strikingReserve, 9);
       expect(pr.alarm).toBeCloseTo(engine.alarmReserve, 9);
     }
@@ -150,91 +154,69 @@ describe('실제 조립 — PR 표시가 timeEngine 리저브 비율과 정확�
       engine.windAlarm(0.5);
       tickOnce(engine, kin, chrono, 0.1);
       const pr = kin.powerReserveReadout;
-      expect(pr.movement).toBeCloseTo(engine.movementReserve, 9);
+      expect(Math.abs(pr.movement - engine.movementReserve)).toBeLessThan(MOVEMENT_TOLERANCE);
       expect(pr.striking).toBeCloseTo(engine.strikingReserve, 9);
       expect(pr.alarm).toBeCloseTo(engine.alarmReserve, 9);
     }
     expect(engine.movementReserve).toBeGreaterThan(0);
   });
 
-  it('완전 방전(리저브 0) 후에도 PR 표시가 0으로 정확히 일치한다', () => {
+  it('완전 방전(리저브 0) 후에도 PR 표시가 0을 가리킨다', () => {
     const { engine, kin, chrono } = scenario();
     engine.speed = 3600 * 100;
     for (let i = 0; i < 5; i += 1) tickOnce(engine, kin, chrono, 1);
     expect(engine.movementReserve).toBe(0);
     const pr = kin.powerReserveReadout;
-    expect(pr.movement).toBeCloseTo(0, 9);
+    expect(Math.abs(pr.movement)).toBeLessThan(MOVEMENT_TOLERANCE);
   });
 });
 
 describe('크라운 위치 인디케이터 캠', () => {
   it('winding/setting 두 상태에서 정확히 표에 정의한 각도로 선다', () => {
-    const dummyTourbillon = new THREE.Group();
-    const handle = buildPowerReserve(mats, dummyTourbillon);
-    const graph = new MechanismGraph();
-    registerPowerReserve(graph, handle);
-
-    const outWinding = new Map(graph.evaluate(0, { crownPosition: 'winding' }));
-    const outSetting = new Map(graph.evaluate(0, { crownPosition: 'setting' }));
-    expect(outWinding.get(PR_IDS.crownCam)).toBe(0);
-    expect(outSetting.get(PR_IDS.crownCam)).toBeCloseTo(Math.PI * 0.42, 12);
-    expect(handle.crownCam.rotation.z).toBeCloseTo(Math.PI * 0.42, 12);
+    const at = bench();
+    expect(at({ crownPosition: 'winding' }).get(PR_IDS.crownCam)).toBe(0);
+    expect(at({ crownPosition: 'setting' }).get(PR_IDS.crownCam)).toBeCloseTo(Math.PI * 0.42, 12);
   });
 });
 
 describe('배치·조립', () => {
-  const hub = new THREE.Vector2(0, 0);
-  const HUB_RADIUS = 8.75;
-  // Q8b: 투르비용 축이 (0,-19)에서 (0,-20)으로 옮겨졌다.
-  const tourbillon = new THREE.Vector2(0, -20);
-  const TOURBILLON_BUFFER = 5;
-  const MOVEMENT_SAFE_RADIUS = 34;
+  /** 두 축이 피치 반지름 합만큼 떨어져 있는지(mm 차이). */
+  const gap = (a: { x: number; y: number }, b: { x: number; y: number }, za: number, zb: number): number => (
+    Math.abs(Math.hypot(a.x - b.x, a.y - b.y) - ((za + zb) * HAND_MODULE) / 2)
+  );
 
-  const centers = [
-    ['movement', PR_CENTERS.movement],
-    ['striking', PR_CENTERS.striking],
-    ['alarm', PR_CENTERS.alarm],
-  ] as const;
-
-  it('세 차동 세트가 허브·투르비용·무브먼트 반지름을 벗어나지 않는다', () => {
-    for (const [name, c] of centers) {
-      expect(c.distanceTo(hub), `${name} 허브`).toBeGreaterThan(HUB_RADIUS + PR_OUTER_RADIUS);
-      expect(c.distanceTo(tourbillon), `${name} 투르비용`).toBeGreaterThan(TOURBILLON_BUFFER + PR_OUTER_RADIUS);
-      expect(c.length() + PR_OUTER_RADIUS, `${name} 무브먼트 반지름`).toBeLessThan(MOVEMENT_SAFE_RADIUS);
+  it('배럴 축의 피니언과 태양 휠·링·이륜이 피치 반지름 합만큼 떨어져 같은 층에서 물린다', () => {
+    for (const [key, { center, teeth, slots, winding, output }] of Object.entries(RESERVE_SETS)) {
+      expect(gap(winding, center, winding.teeth, teeth.sun), `${key} 태양`).toBeLessThan(0.003);
+      expect(winding.slot, `${key} 태양 층`).toBe(slots.sun);
+      if (key === 'movement') continue;
+      expect(gap(output, center, output.teeth, teeth.ring), `${key} 링`).toBeLessThan(0.003);
+      expect([slots.cup, slots.mesh], `${key} 링 층`).toContain(output.slot);
     }
+    const { center, teeth, slots, output } = RESERVE_SETS.movement;
+    const I = MOVEMENT_IDLER;
+    expect(gap(output, I, output.teeth, I.teethIn)).toBeLessThan(0.003);
+    expect(gap(I, center, I.teethOut, teeth.ring)).toBeLessThan(0.003);
+    expect([output.slot, I.slotOut]).toEqual([I.slotIn, slots.mesh]);
   });
 
-  it('세 차동 세트끼리 서로 겹치지 않는다', () => {
-    for (let i = 0; i < centers.length; i += 1) {
-      for (let j = i + 1; j < centers.length; j += 1) {
-        expect(centers[i][1].distanceTo(centers[j][1]), `${centers[i][0]} ↔ ${centers[j][0]}`)
-          .toBeGreaterThan(2 * PR_OUTER_RADIUS);
-      }
-    }
+  it('유성이 태양과 링 사이에 맞고, 네 개를 고르게 끼울 수 있는 잇수다', () => {
+    expect(PR_TEETH.ring).toBe(PR_TEETH.sun + 2 * PR_TEETH.planet);
+    expect(PR_PLANET_ORBIT).toBeCloseTo(((PR_TEETH.sun + PR_TEETH.planet) * HAND_MODULE) / 2, 12);
+    expect((PR_TEETH.sun + PR_TEETH.ring) % 4).toBe(0);
   });
 
-  it('유성 캐리어 반지름 + 유성 이끝이 링 보어보다 작다(부품이 실제로 들어간다)', () => {
-    const planetTip = (PR_TEETH.planet * PR_MODULE) / 2 + PR_MODULE;
-    const sunPitch = (PR_TEETH.sun * PR_MODULE) / 2;
-    const planetPitch = (PR_TEETH.planet * PR_MODULE) / 2;
-    const carrierRadius = sunPitch + planetPitch;
-    const ringBore = carrierRadius + planetTip; // buildDifferential이 쓰는 값과 같은 산식(여유 제외).
-    const ringTip = (PR_TEETH.ring * PR_MODULE) / 2 + PR_MODULE;
-    expect(ringBore).toBeLessThan(ringTip);
-  });
-
-  it('createMovement에 조립돼 PartEntry 12개(태양·캐리어·링×3 + 크라운 캠 + 인카블록 2)가 등록된다', () => {
+  it('createMovement에 조립돼 PartEntry 19개(태양·링·캐리어·피니언 둘 ×3 + 이륜 + 크라운 캠 + 인카블록 2)가 등록된다', () => {
     const movement = createMovement(mats);
     const ids = movement.parts.map((p) => p.id);
-    expect(ids).toContain('prMovementSun');
-    expect(ids).toContain('prMovementCarrier');
-    expect(ids).toContain('prMovementRing');
-    expect(ids).toContain('prStrikingRing');
-    expect(ids).toContain('prAlarmRing');
+    for (const { id } of Object.values(RESERVE_SETS)) {
+      for (const part of ['Sun', 'Ring', 'Carrier', 'WindingPinion', 'OutputPinion']) expect(ids).toContain(`${id}${part}`);
+    }
+    expect(ids).toContain('prMovementIdler');
     expect(ids).toContain('crownPositionCam');
     expect(ids).toContain('incablocTop');
     expect(ids).toContain('incablocBottom');
-    expect(movement.powerReserve.parts).toHaveLength(12);
+    expect(movement.powerReserve.parts).toHaveLength(19);
     const groupIds = new Set(movement.powerReserve.parts.map((p) => p.groupId));
     expect(groupIds.has('I')).toBe(true);
     expect(groupIds.has('A')).toBe(true);
