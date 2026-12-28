@@ -274,24 +274,21 @@ function buildCalendarShowcase(handle: SceneHandle): void {
   const calendar = buildPerpetualCalendar(mats);
   scene.add(calendar.group);
 
-  // 동축 표시 디스크 3개는 실제 조립(assembly.ts)과 같은 잇수·모듈·좌표로 세운다.
+  // 동축 표시 디스크 2개는 실제 조립(assembly.ts)과 같은 잇수·모듈·좌표로 세운다.
   const makeDisc = (
-    teeth: number, module: number, bore: number, spokes: number,
-    x: number, y: number, z: number,
+    teeth: number, module: number, x: number, y: number,
   ): THREE.Mesh => {
     const mesh = new THREE.Mesh(
-      createGearGeometry({ module, teeth, thickness: 1.2, boreRadius: bore, spokes }),
-      spokes > 0 ? mats.wheel : mats.calendarDisc,
+      createGearGeometry({ module, teeth, thickness: 1.2, boreRadius: 1.1, spokes: 3 }), mats.wheel,
     );
-    mesh.position.set(x, y, z);
+    mesh.position.set(x, y, 11);
     scene.add(mesh);
     return mesh;
   };
-  const dateWheel = makeDisc(56, 0.9, 21, 0, 0, 0, 12.5);
-  const dayWheel = makeDisc(14, 1.0, 1.1, 3, 0, 10, 11);
-  const monthWheel = makeDisc(12, 1.1, 1.1, 3, -15, 6, 11);
+  const dayWheel = makeDisc(14, 1.0, 0, 10);
+  const monthWheel = makeDisc(12, 1.1, -15, 6);
 
-  const graph = buildPerpetualCalendarGraph(calendar, { dateWheel, dayWheel, monthWheel });
+  const graph = buildPerpetualCalendarGraph(calendar, { dayWheel, monthWheel });
 
   // 2024-02-27 00:00부터 3초에 하루씩. 윤년 2월과 월말 다중 이송이 차례로 지나간다.
   const startMs = calendarDriveMs(2024, 2, 27, 0, 0, 0);
@@ -381,7 +378,7 @@ function buildAstroShowcase(handle: SceneHandle): void {
     // 1초 = 하루. 1분이면 두 달치 캠 회전을 볼 수 있다.
     const now = new Date(ASTRO_ANCHOR_MS + elapsed * DAY_MS);
     const out = graph.evaluate(astroDriveMs(now));
-    moonDisc.rotation.z = readAstro(out, astro, DEFAULT_OWNER_CITY).moonDiscRad;
+    moonDisc.rotation.z = readAstro(out, DEFAULT_OWNER_CITY).moonDiscRad;
     void readEquation(out);
   });
 

@@ -23,7 +23,7 @@ const movement = createMovement(createMaterials());
 const bundle = new Set([
   ...[movement.perpetualCalendar, movement.hebrewCalendar, movement.equationWorks, movement.motionWorks]
     .flatMap((m) => m.parts.map((p) => p.id)),
-  'dateWheel', 'dayWheel', 'monthWheel', 'hebrewWheel', 'handWeekdayTransfer', 'handMonthTransfer', 'handWeekTransfer', 'centerTube', 'frontPlate',
+  'dayWheel', 'monthWheel', 'hebrewWheel', 'handWeekdayTransfer', 'handMonthTransfer', 'handWeekTransfer', 'centerTube', 'frontPlate',
 ]);
 const inBundle = (id: string): boolean => bundle.has(partIdOf(id));
 

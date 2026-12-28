@@ -13,9 +13,10 @@ import {
   monthSnailRadiusAt, leapCamRadiusAt, readCalendar, readStarStep, jumperLift,
   CalendarStarNode, CAL_IDS, CAL_TEETH, CAL_POS, CAL_RADIUS, CAL_MODULE, CAL_LOWER_MODULE, CAL_SLICE,
   CYCLE_DAYS, JUMP_WINDOW_HOURS, MONTH_SNAIL_LENGTHS, LEAP_CAM_FEBRUARY,
-  BASCULE_GEOMETRY, LEAP_LEVER_GEOMETRY, followerAngle,
+  BASCULE_GEOMETRY, LEAP_LEVER_GEOMETRY, DATE_LEVER_STEP, followerAngle,
   type CalendarReadout,
 } from '../src/movement/modules/perpetualCalendar';
+import { BLADE_WIDTH } from '../src/geometry/flatPart';
 import * as THREE from 'three';
 
 const mats = createMaterials();
@@ -25,7 +26,6 @@ const TWO_PI = Math.PI * 2;
 function makeRig(): (driveMs: number) => CalendarReadout {
   const handle = buildPerpetualCalendar(mats);
   const discs = {
-    dateWheel: new THREE.Object3D(),
     dayWheel: new THREE.Object3D(),
     monthWheel: new THREE.Object3D(),
   };
@@ -296,11 +296,74 @@ describe('2100년 — 4년 주기 기계 캠의 정직한 한계', () => {
   });
 });
 
+describe('날짜 레버', () => {
+  const handle = buildPerpetualCalendar(mats);
+  const graph = buildPerpetualCalendarGraph(handle, { dayWheel: new THREE.Object3D(), monthWheel: new THREE.Object3D() });
+  handle.group.updateMatrixWorld(true);
+  /** 메시 위의 점(월드 xy): 삼각형 모서리마다 꼭짓점과 사이 점 셋. */
+  const surface = (mesh: THREE.Mesh): THREE.Vector2[] => {
+    const pos = mesh.geometry.getAttribute('position');
+    const index = mesh.geometry.index;
+    const at = (k: number): THREE.Vector3 =>
+      new THREE.Vector3().fromBufferAttribute(pos, index ? index.getX(k) : k).applyMatrix4(mesh.matrixWorld);
+    const pts: THREE.Vector2[] = [];
+    for (let k = 0; k < (index ?? pos).count; k += 3) {
+      const tri = [at(k), at(k + 1), at(k + 2)];
+      tri.forEach((a, i) => {
+        for (const f of [0, 0.25, 0.5, 0.75]) {
+          const p = a.clone().lerp(tri[(i + 1) % 3], f);
+          pts.push(new THREE.Vector2(p.x, p.y));
+        }
+      });
+    }
+    return pts;
+  };
+  const day = 86400000;
+  const start = calendarDriveMs(2026, 1, 1, 12, 0, 0);
+  const [body] = handle.dateLever.children as THREE.Mesh[];
+
+  it('1일에서 31일까지 하루 1.2°씩 돌고, 월말에 1일로 되돌아간다', () => {
+    const at = (d: number): number => graph.evaluate(start + d * day).get(CAL_IDS.dateLever)!;
+    const first = at(0);
+    for (let d = 0; d < 31; d++) expect(at(d) - first).toBeCloseTo(d * DATE_LEVER_STEP, 5);
+    expect(at(31)).toBeCloseTo(first, 5);
+  });
+
+  it('팔은 어느 날에도 스네일에 닿지 않고, 스프링은 꼬리에 붙어 따라간다', () => {
+    const spring = handle.dateLeverSpring;
+    spring.geometry.computeBoundingBox();
+    const bladeLength = spring.geometry.boundingBox!.max.x;
+    let arm = Infinity;
+    const tail: number[] = [];
+    const bin = (p: THREE.Vector2): number => Math.floor(((Math.atan2(p.y, p.x) + TWO_PI) % TWO_PI) / (TWO_PI / 360));
+    for (let d = 0; d < 31; d++) {
+      graph.evaluate(start + d * day);
+      handle.group.updateMatrixWorld(true);
+      const lever = surface(body);
+      // 스네일의 1°마다 가장 바깥 반지름.
+      const rim = new Array<number>(360).fill(0);
+      for (const q of surface(handle.dateSnail)) rim[bin(q)] = Math.max(rim[bin(q)], q.length());
+      for (const p of lever) arm = Math.min(arm, p.length() - rim[bin(p)]);
+      const blade = new THREE.Line3(spring.position.clone().setZ(0), spring.localToWorld(new THREE.Vector3(bladeLength, 0, 0)).setZ(0));
+      const pivot = new THREE.Vector2(CAL_POS.dateLever.x, CAL_POS.dateLever.y);
+      const near = lever.filter((p) => p.y < pivot.y && p.distanceTo(pivot) > 0.7);
+      tail.push(Math.min(...near.map((p) => {
+        const v = new THREE.Vector3(p.x, p.y, 0);
+        return blade.closestPointToPoint(v, true, new THREE.Vector3()).distanceTo(v) - BLADE_WIDTH / 2;
+      })));
+    }
+    expect(arm).toBeGreaterThan(0.1);
+    expect(Math.min(...tail)).toBeGreaterThan(0.005);
+    // 꼬리 위의 표본 간격(약 0.3) 때문에 실제 틈 0.05가 0.1까지로 재어진다.
+    expect(Math.max(...tail)).toBeLessThan(0.12);
+  });
+});
+
 describe('배치·조립', () => {
   const movement = createMovement(mats);
 
-  it('신규 부품 24개가 전부 그룹 B로 등록된다', () => {
-    expect(movement.perpetualCalendar.parts).toHaveLength(24);
+  it('신규 부품 27개가 전부 그룹 B로 등록된다', () => {
+    expect(movement.perpetualCalendar.parts).toHaveLength(27);
     for (const p of movement.perpetualCalendar.parts) expect(p.groupId).toBe('B');
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
@@ -337,7 +400,7 @@ describe('배치·조립', () => {
     // 월·히브리 표시 휠 윗면 10.93(z 10.78, 두께 0.3)과 앞 플레이트 아랫면 13.2 사이(Q8g).
     expect(Math.min(...zs) - 0.11).toBeGreaterThan(10.93);
     expect(Math.max(...zs) + 0.11).toBeLessThan(13.2);
-    // 날짜 링 보어 21 안쪽이라 링과 겹치지 않는다.
+    // 앞 플레이트의 필러와 관통축이 서는 가장자리(반지름 21 밖)를 넘지 않는다.
     const snailMax = Math.max(...Array.from({ length: 12 }, (_, i) => monthSnailRadiusAt(i)));
     const leapMax = Math.max(...Array.from({ length: 48 }, (_, i) => leapCamRadiusAt(i)));
     const outermost = Math.max(
@@ -352,20 +415,20 @@ describe('배치·조립', () => {
     expect(outermost).toBeLessThan(21);
   });
 
-  it('그래프 노드 27개가 각 부품 오브젝트에 회전을 기록한다', () => {
+  it('그래프 노드 29개가 각 부품 오브젝트에 회전을 기록한다', () => {
     const handle = buildPerpetualCalendar(mats);
     const discs = {
-      dateWheel: new THREE.Object3D(),
       dayWheel: new THREE.Object3D(),
       monthWheel: new THREE.Object3D(),
     };
     const graph = buildPerpetualCalendarGraph(handle, discs);
-    // CAL_IDS 23개와 점퍼 판스프링 4개(Q8g), 시험대 아워 휠 1개.
-    expect(graph.size).toBe(Object.keys(CAL_IDS).length + 5);
+    // CAL_IDS 24개와 점퍼 판스프링 4개(Q8g), 날짜 레버 스프링 1개, 시험대 아워 휠 1개.
+    expect(graph.size).toBe(Object.keys(CAL_IDS).length + 6);
     const out = graph.evaluate(calendarDriveMs(2026, 7, 28, 9, 30, 0));
     for (const id of Object.values(CAL_IDS)) expect(out.has(id)).toBe(true);
     expect(handle.dateStar.rotation.z).toBe(out.get(CAL_IDS.dateStar));
-    expect(discs.dateWheel.rotation.z).toBe(out.get(CAL_IDS.dateStar));
+    expect(handle.dateSnail.rotation.z).toBe(out.get(CAL_IDS.dateStar));
+    expect(handle.dateLever.rotation.z).toBe(out.get(CAL_IDS.dateLever));
     expect(handle.monthSnail.rotation.z).toBe(out.get(CAL_IDS.monthStar));
     expect(handle.grandeBascule.rotation.z).toBe(out.get(CAL_IDS.bascule));
     expect(handle.leapLever.rotation.z).toBe(out.get(CAL_IDS.leapLever));
@@ -399,7 +462,7 @@ describe('배치·조립', () => {
       chronograph: new Chronograph(),
       elapsedSeconds: 1,
       dtSeconds: 0.016,
-      displayTimeZone: 'UTC',
+      displayTimeZone: 'UTC', secondTimeZone: 'UTC',
       crownPosition: 'winding', sonnerieMode: 'grande',
       alarmHour: 7, alarmMinute: 0, alarmEnabled: false,
     });
@@ -409,7 +472,7 @@ describe('배치·조립', () => {
     expect(r.day).toBe(29);
     expect(r.daysInMonth).toBe(29);
     const w = movement.calendarWheels;
-    expect(w.dateWheel.rotation.z).toBeCloseTo(-TWO_PI * (28 / 31), 9);
+    expect(movement.perpetualCalendar.dateSnail.rotation.z).toBeCloseTo(-TWO_PI * (28 / 31), 9);
     expect(w.dayWheel.rotation.z).toBeCloseTo(
       -TWO_PI * ((r.dayOfWeek - 1) / 7), 9,
     );

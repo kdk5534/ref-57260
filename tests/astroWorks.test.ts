@@ -43,7 +43,7 @@ function makeRig(city = SEOUL): Rig {
 
 function sampleAt(rig: Rig, date: Date, city = SEOUL) {
   const out = rig.graph.evaluate(astroDriveMs(date));
-  return { astro: readAstro(out, rig.handle, city), equationMinutes: readEquation(out) };
+  return { astro: readAstro(out, city), equationMinutes: readEquation(out) };
 }
 
 /** 주기 p에서의 순환 거리(부호 있는 최단 차). */
@@ -272,7 +272,8 @@ describe('기구 배치·조립', () => {
     // Q8h에서 받침이 없던 축을 잡는 브릿지 7개가 더해져 295다.
     // Q9b에서 세 배럴을 감는 전환 요크·피니언·휠 10개가 더해져 305다.
     // Q9d에서 바늘·디스크를 돌리는 기어 열 26개와 분침 축, 핸드 코크가 더해지고 문 아이들러 3개·문 링이 빠져 329다.
-    expect(movement.parts).toHaveLength(329);
+    // Q9d②에서 캠 팔로워 바늘 셋·역행 날짜·제2시간대의 기어 열 6개와 날짜 스네일·레버·스프링이 더해지고 날짜 링이 빠져 337이다.
+    expect(movement.parts).toHaveLength(337);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
     for (const id of ['astroCenterPinion', 'astroSolarDayWheel', 'astroSiderealDayWheel',

@@ -11,11 +11,12 @@ import {
 import { MechanismGraph, GearNode, SlipNode } from '../graph';
 import type { PartEntry } from '../assembly';
 import { ALARM_IDS, SETTING_DISC_ARBOR_RADIUS } from './alarm';
-import { ASTRO_BRIDGE_FACE_Z, ASTRO_IDS, ASTRO_JEWEL_RADIUS } from './astro';
+import { ASTRO_BRIDGE_FACE_Z, ASTRO_IDS, ASTRO_JEWEL_RADIUS, ASTRO_POS } from './astro';
 import { CHRONO_IDS, CHRONO_POS } from './chronograph';
+import { EQUATION_IDS } from './equation';
 import { HEB_IDS } from './hebrewCalendar';
 import { MOTION_WORKS_IDS } from './motionWorks';
-import { CAL_IDS } from './perpetualCalendar';
+import { CAL_IDS, CAL_POS, CAL_THICKNESS, DATE_SNAIL_Z } from './perpetualCalendar';
 import {
   arborBore, stopWashers, BRIDGE_FACES, BACK_PLATE_INNER_Z, BACK_PLATE_OUTER_Z, FRONT_PLATE_INNER_Z, FRONT_PLATE_OUTER_Z,
   CENTER_ARBOR_RADIUS, DIAL_STUD_RADIUS, type HardwareSpec,
@@ -56,7 +57,8 @@ interface Axle {
 export type PipeKey =
   | 'hour' | 'minute' | 'seconds' | 'alarmHour' | 'alarmMinute' | 'moonAge' | 'goldenNumber' | 'hebrewDate' | 'yomKippur'
   | 'chronoHour' | 'chronoMinute' | 'chronoSeconds' | 'splitSeconds' | 'worldDisc' | 'moonDisc'
-  | 'annual' | 'starDisc' | 'siderealHour' | 'siderealMinute' | 'weekday' | 'month' | 'isoWeek';
+  | 'annual' | 'starDisc' | 'siderealHour' | 'siderealMinute' | 'weekday' | 'month' | 'isoWeek'
+  | 'equation' | 'sunrise' | 'sunset' | 'gregorianDate' | 'secondZoneHour' | 'secondZoneMinute';
 
 /** 구동 축에서 끝 축까지 한 줄로 물린 기어 열. */
 interface Run {
@@ -67,7 +69,7 @@ interface Run {
     x: number; y: number; wheel: Wheel;
     /** 구동 축에 새로 끼우는 휠의 보어. 없으면 이미 그 축에 있는 휠을 쓴다. */
     bore?: number;
-    /** 구동 축이 고정 스터드일 때 구동 부품과 이 휠을 한 몸으로 잇는 슬리브의 아래 끝 z. */
+    /** 구동 축이 고정 스터드일 때 구동 부품과 이 휠을 한 몸으로 잇는 슬리브의 구동 부품 쪽 끝 z. */
     sleeveFrom?: number;
   };
   idlers: readonly Axle[];
@@ -93,13 +95,15 @@ const onShaft = (key: string): string => `handShaft:${key}`;
 export const WORLD_SLIP_KEY = 'handWorldSlip';
 export const SIDEREAL_SLIP_KEY = 'handSiderealSlip';
 export const SIDEREAL_MINUTE_SLIP_KEY = 'handSiderealMinuteSlip';
+export const SECOND_ZONE_SLIP_KEY = 'handSecondZoneSlip';
 const SLIPS: Partial<Record<PipeKey, string>> = {
   worldDisc: WORLD_SLIP_KEY, starDisc: SIDEREAL_SLIP_KEY, siderealHour: SIDEREAL_SLIP_KEY, siderealMinute: SIDEREAL_MINUTE_SLIP_KEY,
+  secondZoneHour: SECOND_ZONE_SLIP_KEY,
 };
 
 /** 앞뒤 플레이트를 꿰어 양면을 잇는 관통축의 자리. 플레이트의 베어링 구멍도 이 자리에 뚫는다. */
 export const HAND_SHAFTS = {
-  weekday: { x: 29.6, y: 18.3 }, month: { x: -34.3, y: 3.4 }, week: { x: -32.7, y: 11.8 },
+  weekday: { x: 29.6, y: 18.3 }, date: { x: -18.6, y: -29.2 }, month: { x: -34.3, y: 3.4 }, week: { x: -32.7, y: 11.8 },
   chronoHour: { x: 26, y: 23 }, split: { x: -29.9084, y: 16.6503 }, chronoSeconds: { x: -22, y: 26.9 }, chronoMinute: { x: -9.6, y: 33.4 },
 } as const;
 /** 4번 휠에서 초침을 끌어내는 피니언(투르비용 피니언과 같은 8날)의 축. */
@@ -361,16 +365,47 @@ export const TRAINS: readonly Train[] = [
   },
   {
     id: 'handWeekdayTrain', nameKo: '요일 전달 열(뒤)', groupId: 'B', explode: [12, 6, -26],
-    description: '관통축에서 뒷면 요일 바늘의 관까지 스타의 걸음을 1:1로 옮기는 기어 열이다.',
+    description: '관통축에서 뒷면 요일 바늘의 관까지 스타의 걸음을 1:1로 옮기는 기어 열이다. 같은 피벗의 제2시간대 관 둘을 감싸고 돈다.',
     runs: [{
-      key: 'weekdayRear', driver: onShaft('weekdayInner'), from: { ...HAND_SHAFTS.weekday, wheel: [12, -17.4], bore: PLATE_ARBOR_BORE },
+      key: 'weekdayRear', driver: onShaft('weekdayInner'), from: { ...HAND_SHAFTS.weekday, wheel: [20, -17.5], bore: PLATE_ARBOR_BORE },
       idlers: [
-        axle(28.1383, 15.9118, 'astro', [23, -17.4]),
-        axle(26.7417, 12.7681, 'astro', [20, -17.4]),
-        axle(25.4719, 9.8308, 'astro', [20, -17.4]),
-        axle(25.0883, 6.4928, 'astro', [22, -17.4]),
+        axle(28.0084, 13.8564, 'astro', [39, -17.5]),
+        axle(24.224, 8.7948, 'astro', [40, -17.5]),
       ],
-      to: { x: 24, y: 4, wheel: [12, -17.4] }, pipe: 'weekday',
+      to: { x: 24, y: 4, wheel: [20, -17.5] }, pipe: 'weekday',
+    }],
+  },
+  {
+    id: 'handDateTransfer', nameKo: '날짜 전달 열(앞)', groupId: 'B', explode: [-10, -14, 21],
+    description: '날짜 스네일을 읽는 레버의 각을 세 배로 키워 가장자리 관통축까지 나르는 기어 열이다.',
+    runs: [{
+      key: 'dateInner', driver: CAL_IDS.dateLever,
+      from: { x: CAL_POS.dateLever.x, y: CAL_POS.dateLever.y, wheel: [36, 12.2], bore: STUD_BORE, sleeveFrom: DATE_SNAIL_Z + CAL_THICKNESS / 2 + 0.01 },
+      idlers: [
+        axle(-12.4290, -10.3125, 'frontInner', [35, 12.2]),
+        axle(-15.0596, -16.1468, 'frontInner', [45, 12.2]),
+        axle(-15.6419, -21.7969, 'frontInner', [26, 12.2]),
+        axle(-16.4339, -24.9799, 'frontInner', [15, 12.2]),
+        axle(-17.0643, -27.4610, 'frontInner', [17, 12.2]),
+      ],
+      to: { ...HAND_SHAFTS.date, wheel: [12, 12.2] },
+    }],
+  },
+  {
+    id: 'handDateTrain', nameKo: '날짜 전달 열(뒤)', groupId: 'B', explode: [-6, -10, -27],
+    description: '관통축에서 뒷면 중앙 역행 날짜 바늘의 관까지 가는 기어 열이다. 앞쪽 열과 합쳐 레버의 36°를 바늘의 180°로 키운다.',
+    runs: [{
+      key: 'dateRear', driver: onShaft('dateInner'), from: { ...HAND_SHAFTS.date, wheel: [20, -16.9], bore: PLATE_ARBOR_BORE },
+      idlers: [
+        axle(-20.3898, -25.7124, 'backOuter', [29, -16.9]),
+        axle(-15.2847, -22.7151, 'backOuter', [45, -16.9]),
+        axle(-14.1798, -14.4687, 'backOuter', [59, -16.9]),
+        axle(-11.2318, -8.2524, 'astro', [27, -16.9]),
+        axle(-10.0521, -4.2631, 'astro', [25, -16.9]),
+        axle(-5.9885, -2.797, 'astro', [29, -16.9]),
+        axle(-2.9475, 0.2714, 'astro', [25, -16.9]),
+      ],
+      to: { x: 0, y: 0, wheel: [12, -16.9] }, pipe: 'gregorianDate',
     }],
   },
   {
@@ -476,6 +511,76 @@ export const TRAINS: readonly Train[] = [
       to: { x: 0, y: 24, wheel: [19, -16.9] }, pipe: 'siderealHour',
     }],
   },
+  {
+    id: 'handSecondZoneTrain', nameKo: '제2시간대 전달 열', groupId: 'A', explode: [6, -6, -31],
+    description: '하루 네 바퀴 도는 천문 감속 휠의 아버에서 제2시간대 시침의 관까지 반으로 줄여 가고, 거기서 12배로 증속해 분침을 돌리는 기어 열이다. 끝 휠과 시침 관은 마찰로 물려, 도시를 바꾸면 두 바늘만 함께 미끄러진다.',
+    runs: [
+      {
+        key: 'secondZoneHour', driver: ASTRO_IDS.dayRed1, from: { x: -5.5685, y: 5.5685, wheel: [15, -17.5], bore: ASTRO_BORE },
+        idlers: [
+          axle(-4.8202, 3.1203, 'astro', [17, -17.5]),
+          axle(-8.7427, -0.1703, 'astro', [47, -17.5]),
+          axle(-2.6578, -4.4513, 'astro', [46, -17.5]),
+          axle(1.737, -6.3815, 'astro', [14, -17.5]),
+          axle(5.1175, -7.8357, 'astro', [32, -17.5]),
+          axle(10.313, -3.963, 'astro', [49, -17.5]),
+          axle(20.7853, -4.3635, 'astro', [82, -17.5], [82, -16.9]),
+        ],
+        to: { x: 24, y: 4, wheel: [30, -16.9] }, pipe: 'secondZoneHour',
+      },
+      {
+        key: 'secondZoneMinute', driver: 'handPipe:secondZoneHour',
+        from: { x: 24, y: 4, wheel: [48, -17.1], bore: handPipe(1).outer + 0.005 },
+        idlers: [axle(28.1569, 6.4, 'astro', [12, -17.1], [45, -16.7])],
+        to: { x: 24, y: 4, wheel: [15, -16.7] }, pipe: 'secondZoneMinute',
+      },
+    ],
+  },
+  {
+    id: 'handEquationTrain', nameKo: '시간방정식 전달 열', groupId: 'E', explode: [10, 2, -29],
+    description: '키드니 캠 팔로워의 아버에서 뒷면 중앙 시간방정식 바늘의 관까지 레버의 ±10°를 ±60°로 키워 옮기는 기어 열이다.',
+    runs: [{
+      key: 'equation', driver: EQUATION_IDS.follower, from: { ...ASTRO_POS.equationFollower, wheel: [21, -16.5], bore: ASTRO_BORE },
+      idlers: [
+        axle(11.7711, 6.0339, 'astro', [14, -16.5], [48, -16.9]),
+        axle(9.6675, 1.2784, 'astro', [17, -16.9]),
+        axle(7.7568, -1.0861, 'astro', [21, -16.9]),
+        axle(4.4088, -2.6137, 'astro', [25, -16.9], [25, -17.1]),
+        axle(0.571, -2.7412, 'astro', [23, -17.1]),
+      ],
+      to: { x: 0, y: 0, wheel: [12, -17.1] }, pipe: 'equation',
+    }],
+  },
+  {
+    id: 'handSunriseTrain', nameKo: '일출 전달 열', groupId: 'D', explode: [16, -6, -28],
+    description: '일출 팔로워의 아버에서 아래쪽 일출 바늘의 관까지 레버의 각을 6배로 키워 옮기는 기어 열이다. 레버 1°가 24분이다.',
+    runs: [{
+      key: 'sunrise', driver: ASTRO_IDS.sunriseFollower, from: { ...ASTRO_POS.sunriseFollower, wheel: [45, -17.1], bore: ASTRO_BORE },
+      idlers: [
+        axle(17.7375, 8.5929, 'astro', [15, -17.1], [24, -17.3]),
+        axle(15.6333, 1.5401, 'astro', [68, -17.3]),
+        axle(14.183, -7.7068, 'astro', [49, -17.3]),
+        axle(14.9511, -13.4154, 'backOuter', [23, -17.3]),
+        axle(17.1941, -16.4331, 'backOuter', [24, -17.3]),
+      ],
+      to: { x: 18.5, y: -19, wheel: [12, -17.3] }, pipe: 'sunrise',
+    }],
+  },
+  {
+    id: 'handSunsetTrain', nameKo: '일몰 전달 열', groupId: 'D', explode: [-12, -4, -28],
+    description: '일몰 팔로워의 아버에서 아래쪽 일몰 바늘의 관까지 레버의 각을 6배로 키워 옮기는 기어 열이다.',
+    runs: [{
+      key: 'sunset', driver: ASTRO_IDS.sunsetFollower, from: { ...ASTRO_POS.sunsetFollower, wheel: [24, -16.9], bore: ASTRO_BORE },
+      idlers: [
+        axle(-5.3255, 9.1790, 'astro', [12, -16.9], [36, -17.3]),
+        axle(-11.4432, 6.0313, 'astro', [50, -17.3]),
+        axle(-14.248, -0.4258, 'astro', [38, -17.3]),
+        axle(-15.1462, -7.3277, 'astro', [49, -17.3]),
+        axle(-20.3823, -13.896, 'backOuter', [56, -17.3]),
+      ],
+      to: { x: -18.5, y: -19, wheel: [12, -17.3] }, pipe: 'sunset',
+    }],
+  },
 ];
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -515,7 +620,9 @@ const PINS: ReadonlyArray<{ owner: string; innermost: PipeKey; seat: Seat; lowes
   { owner: 'handAnnualTrain', innermost: 'annual', seat: 'astro', lowest: -16.7 },
   { owner: 'handSiderealMinuteTrain', innermost: 'siderealMinute', seat: 'astro', lowest: -16.7 },
   { owner: 'handMonthTrain', innermost: 'month', seat: 'astro', lowest: -16.6 },
-  { owner: 'handWeekdayTrain', innermost: 'weekday', seat: 'astro', lowest: -17.4 },
+  { owner: 'handSecondZoneTrain', innermost: 'secondZoneMinute', seat: 'astro', lowest: -16.7 },
+  { owner: 'handSunriseTrain', innermost: 'sunrise', seat: 'backOuter', lowest: -17.3 },
+  { owner: 'handSunsetTrain', innermost: 'sunset', seat: 'backOuter', lowest: -17.3 },
 ];
 
 /** 분침 축: 센터 아버 끝에 씌우듯 압입한 컵(바깥 반지름·아래 끝·윗면·속바닥 z)에서 막대가 솟아 분침 허브까지 간다. */
@@ -593,8 +700,10 @@ export function buildHandWorks(mats: WatchMaterials): HandWorksHandle {
         const z = midZ(slot, firstDir(run));
         let geometry = handWheelGeometry(teeth, from.bore);
         if (from.sleeveFrom !== undefined) {
-          geometry = mergeSolids([geometry, tube(from.bore, SLEEVE_RADIUS, from.sleeveFrom - z, 0)]);
-          hardware.push(...stopWashers({ [owner]: from }, slot + HAND_WHEEL_THICKNESS + 0.01));
+          // 위로 선 스터드에서는 와셔가 휠을 덮고, 매달린 스터드에서는 슬리브가 판까지 닿아 휠이 밀리지 않는다.
+          const { face, dir } = SEATS[run.idlers[0].seat];
+          geometry = mergeSolids([geometry, tube(from.bore, SLEEVE_RADIUS, from.sleeveFrom - z, dir > 0 ? 0 : face + dir * 0.02 - z)]);
+          if (dir > 0) hardware.push(...stopWashers({ [owner]: from }, slot + HAND_WHEEL_THICKNESS + 0.01));
         }
         place(`hand:${run.key}:0`, geometry, from.x, from.y, z);
       }
@@ -673,7 +782,7 @@ export function buildHandWorks(mats: WatchMaterials): HandWorksHandle {
   };
   shaft('handSecondsTrain', S, 16.76, S.z - 0.52, [BRIDGE_FACES.repeaterPlate[0] - 0.12, FRONT_PLATE_INNER_Z - 0.12]);
 
-  // 관통축 일곱: 두 플레이트의 구멍에서 돌고, 플레이트 안쪽 면의 칼라 둘이 앞뒤로 밀리지 않게 잡는다.
+  // 관통축 여덟: 두 플레이트의 구멍에서 돌고, 플레이트 안쪽 면의 칼라 둘이 앞뒤로 밀리지 않게 잡는다.
   const collars = [FRONT_PLATE_INNER_Z - 0.12, BACK_PLATE_INNER_Z + 0.02];
   for (const train of TRAINS) {
     for (const run of train.runs) {

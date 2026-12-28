@@ -647,7 +647,8 @@ describe('무브먼트의 하드웨어 배치', () => {
     // Q8g: 캘린더 축과 표시 휠 축, 문 아이들러 3개를 배럴 브릿지 윗면(+8)과 앞 플레이트(+9)에 앉혀 78이다.
     // Q8h: 배럴 두 개의 아래 끝을 크로노그래프 브릿지에 앉히고, 리피터·소네리·크로노·알람·문 아이들러 축을 새 브릿지 7개로 옮겼다. 94다.
     // Q9d: 바늘 열로 뽑아낸 축은 브릿지·플레이트의 구멍을 지나가 그 끝의 보석이 빠지고, 문 아이들러 3축이 없어져 82다.
-    expect(seated.length).toBe(82);
+    // Q9d②: 뒤 플레이트에서 천문 브릿지를 지나 나가는 시간방정식 팔로워 아버의 보석이 더해져 83이다.
+    expect(seated.length).toBe(83);
     for (const item of seated) {
       const c = instancePosition(item);
       const r = item.diameter / 2;
@@ -697,6 +698,8 @@ describe('무브먼트의 하드웨어 배치', () => {
     const dims = SCREW_SIZES.pivot;
     const capBores = new Map<string, number>(['chronoDrivingWheel', 'crownWheel', 'intermediateWindingWheel', 'strikingWindingWheel2', 'settingIdler', 'crownPositionCam']
       .map((id) => [id, (movement.parts.find((p) => p.id === id)!.object as THREE.Mesh).geometry.userData.boreRadius as number]));
+    // Q9d②: 날짜 레버는 여러 메시를 묶은 부품이라 몸통에서 보어를 읽는다.
+    capBores.set('dateLever', (movement.perpetualCalendar.dateLever.children[0] as THREE.Mesh).geometry.userData.boreRadius as number);
     for (const item of screws) {
       const axis = instanceAxis(item);
       const surface = instancePosition(item);
@@ -736,7 +739,7 @@ describe('무브먼트의 하드웨어 배치', () => {
     // 아버에 끼우지 않는 고리. 보어가 다른 부품의 바깥을 돈다.
     const rings = new Map<string, string>([
       ['hourWheel', '캐논 피니언 이끝 바깥을 도는 아워 휠'],
-      ['dateWheel', '무브먼트 가장자리를 도는 날짜 링'],
+      ['dateSnail', '날짜 스타 밑면에 붙어 센터 튜브의 칼라 바깥을 도는 날짜 스네일(Q9d)'],
       ['dateStar', '센터 튜브 바깥을 도는 날짜 스타(Q8g)'],
       ['monthTransferFinger', '날짜 스타와 함께 센터 튜브 바깥을 도는 월 이송 핑거(Q8g)'],
       ['prMovementRing', '유성 기어열을 감싸는 링 기어'],

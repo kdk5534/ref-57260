@@ -130,7 +130,12 @@ function baseInputs(): Inputs {
 /** 기어 열이 눈금식대로 바늘을 세운 상태. 실제 기어 열이 이 각을 내는지는 tests/handWorks.test.ts가 본다. */
 function driven(inp: Inputs): Inputs & { driven: DrivenHands } {
   const now = inp.app.engine.now;
-  return { ...inp, driven: handTargets({ ...inp, utcHours: now.getUTCHours() + now.getUTCMinutes() / 60 + now.getUTCSeconds() / 3600 }) };
+  const sec = cityTime(inp.app.secondCity, now);
+  return {
+    ...inp, driven: handTargets({
+      ...inp, utcHours: now.getUTCHours() + now.getUTCMinutes() / 60 + now.getUTCSeconds() / 3600, secondZoneHours: sec.hour + sec.minute / 60,
+    }),
+  };
 }
 
 /** 표시마다 관찰되는 값(바늘 각도·디스크 자세·값 글자)을 문자열로 뜬다. */
@@ -295,14 +300,14 @@ describe('바인딩 — 기존 각도식 불변', () => {
 
   it('뒷면: 제2시간대 2·항성시 2·시간방정식·일출·일몰·역행 날짜·연간 바늘·별자리 디스크·태양', () => {
     const sec = cityTime(i.app.secondCity, now);
-    expect(b.secondZoneHour.mesh.rotation.z).toBeCloseTo(rz(valueToAngleDeg((sec.hour % 12) + sec.minute / 60, 0, 12, 0, 360)), 9);
-    expect(b.secondZoneMinute.mesh.rotation.z).toBeCloseTo(rz(valueToAngleDeg(sec.minute, 0, 60, 0, 360)), 9);
+    expect(b.secondZoneHour.mesh.rotation.z).toBeCloseTo(rz((sec.hour + sec.minute / 60) * 30), 9);
+    expect(b.secondZoneMinute.mesh.rotation.z).toBeCloseTo(rz((sec.hour + sec.minute / 60) * 360), 9);
     expect(b.siderealHour.mesh.rotation.z).toBe(i.astro.siderealDiscRad);
     expect(b.siderealMinute.mesh.rotation.z).toBe(i.astro.siderealMinuteRad);
     expect(b.equation.mesh.rotation.z).toBeCloseTo(rz(valueToAngleDeg(i.equationMinutes, -EQUATION_RANGE_MIN, EQUATION_RANGE_MIN, -60, 60)), 9);
     expect(b.sunrise.mesh.rotation.z).toBeCloseTo(rz(valueToAngleDeg(i.astro.sunriseHours, 0, 24, 0, 360)), 9);
     expect(b.sunset.mesh.rotation.z).toBeCloseTo(rz(valueToAngleDeg(i.astro.sunsetHours, 0, 24, 0, 360)), 9);
-    expect(b.gregorianDate.mesh.rotation.z).toBeCloseTo(rz(valueToAngleDeg(i.calendar.day, 1, i.calendar.daysInMonth, 270, 450)), 9);
+    expect(b.gregorianDate.mesh.rotation.z).toBeCloseTo(rz(valueToAngleDeg(i.calendar.day, 1, 31, 270, 450)), 9);
     expect(b.annual.mesh.rotation.z).toBeCloseTo(rz(i.astro.yearPhase * 360), 9);
     expect(d.back.starDisc!.rotation.z).toBe(i.astro.siderealDiscRad);
     const { raHours, decDeg } = solarRaDec(i.astro.solarLongitudeDeg);
@@ -529,7 +534,7 @@ describe('문페이즈 창 — 창 너머에는 문 디스크만 보인다', () 
     const graph = new MechanismGraph().add(benchCenterArbor());
     registerAstroWorks(graph, movement.astroWorks);
     const prev = movement.moonDisc.rotation.z;
-    const astroAt = (ms: number): AstroReadout => readAstro(graph.evaluate(astroDriveMs(new Date(ms))), movement.astroWorks, DEFAULT_OWNER_CITY);
+    const astroAt = (ms: number): AstroReadout => readAstro(graph.evaluate(astroDriveMs(new Date(ms))), DEFAULT_OWNER_CITY);
     const ageAt = (ms: number): number => astroAt(ms).moonAgeDays;
     // 앵커에서 한 삭망월을 6시간 간격으로 훑어 그믐·보름에 가장 가까운 시각을 찾는다.
     const steps = Array.from({ length: 125 }, (_, k) => ASTRO_ANCHOR_MS + k * 6 * 3600000);
@@ -571,7 +576,7 @@ describe('문페이즈 창 — 창 너머에는 문 디스크만 보인다', () 
     expect(ceiling.point.z).toBeCloseTo(DIAL_Z + m.pocketCeiling, 5);
     // 무브먼트 쪽 부품은 디스크 밑면보다 아래다(디스크 자리 원기둥 안에서).
     const discBottom = DIAL_Z + m.z0;
-    for (const id of ['hebProgramWheel', 'minuteWheel', 'settingWheel1', 'settingWheel2', 'dateWheel']) {
+    for (const id of ['hebProgramWheel', 'minuteWheel', 'settingWheel1', 'settingWheel2']) {
       const box = new THREE.Box3().setFromObject(movement.parts.find((p) => p.id === id)!.object);
       expect(box.max.z, id).toBeLessThan(discBottom);
     }

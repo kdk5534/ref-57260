@@ -33,7 +33,7 @@ import {
   registerPowerReserve, readPowerReserve, PowerReserveDriver, type PowerReserveState, type PowerReserveReadout,
 } from './modules/powerReserve';
 import {
-  registerHandWorks, readHandPipes, WORLD_SLIP_KEY, SIDEREAL_SLIP_KEY, SIDEREAL_MINUTE_SLIP_KEY, type PipeKey,
+  registerHandWorks, readHandPipes, WORLD_SLIP_KEY, SIDEREAL_SLIP_KEY, SIDEREAL_MINUTE_SLIP_KEY, SECOND_ZONE_SLIP_KEY, type PipeKey,
 } from './modules/handWorks';
 import { handTargets, type DrivenHands } from '../dials/dialBindings';
 import { Chronograph } from '../core/chronograph';
@@ -63,6 +63,8 @@ export interface KinematicsInput {
   dtSeconds: number;
   /** 레귤레이터 바늘이 가리켜야 할 벽시계의 IANA 시간대(오너 도시). */
   displayTimeZone: string;
+  /** 제2시간대 바늘이 가리켜야 할 도시의 IANA 시간대. */
+  secondTimeZone: string;
   /** 크라운 위치. 키리스 웍스 클러치 슬라이드를 결정한다. */
   crownPosition: CrownPosition;
   /** 소네리 모드. 모드 셀렉터 레버·표시 캠의 3위치를 결정한다. */
@@ -159,7 +161,6 @@ export class MovementKinematics {
     // 소네리는 시각 스네일과 시 랙을 리피터와 공유하므로 반드시 리피터 뒤에 얹는다.
     registerSonnerie(this.graph, movement.sonnerie, movement.repeater);
     registerPerpetualCalendar(this.graph, movement.perpetualCalendar, {
-      dateWheel: movement.calendarWheels.dateWheel,
       dayWheel: movement.calendarWheels.dayWheel,
       monthWheel: movement.calendarWheels.monthWheel,
     });
@@ -173,7 +174,7 @@ export class MovementKinematics {
     registerPowerReserve(this.graph, movement.powerReserve);
     registerHandWorks(this.graph, movement.handWorks);
 
-    this.evaluateGraph(HAND_MOUNT_MS, 0, 0, {
+    this.evaluateGraph(HAND_MOUNT_MS, 0, 0, 0, {
       ...repeaterGraphState(new RepeaterMechanismDriver().sample(0)),
       ...sonnerieGraphState(new SonnerieMechanismDriver().sample(0), 'grande'),
       ...chronoGraphState(new ChronoMechanismDriver().sample(new Chronograph(), 0)),
@@ -185,6 +186,7 @@ export class MovementKinematics {
     const targets = handTargets({
       hands: this.handAngles, chrono: this.chronoValues, astro: this.astroValues, hebrew: this.hebrewValues,
       calendar: this.calendarValues, alarmSettingRad: this.alarmSettingAngleValue, utcHours: 12,
+      equationMinutes: this.equationValue, secondZoneHours: 12,
     });
     this.handMounts = this.mapPipes((key) => targets[key] - this.pipeAngles[key]);
   }
@@ -326,10 +328,11 @@ export class MovementKinematics {
     this.escapementBeat = tourbillonAngles(smooth).beat;
     const releasedMs = input.trainMs + (steppedOuterAngle(smooth) - smooth) / this.tourbillonRate;
 
-    const zoneMs = this.zoneOffsetMs(input);
+    const zoneMs = this.zoneOffsetMs(input, input.displayTimeZone);
+    const secondZoneMs = this.zoneOffsetMs(input, input.secondTimeZone);
     const sonnerie = this.sonnerieDriver.sample(input.elapsedSeconds);
     this.sonnerieModeValue = input.sonnerieMode;
-    this.evaluateGraph(releasedMs, input.setMs, zoneMs, {
+    this.evaluateGraph(releasedMs, input.setMs, zoneMs, secondZoneMs, {
       ...repeaterGraphState(this.repeaterDriver.sample(input.elapsedSeconds)),
       ...sonnerieGraphState(sonnerie, input.sonnerieMode),
       ...chronoGraphState(this.chronoDriver.sample(input.chronograph, input.elapsedSeconds)),
@@ -339,7 +342,9 @@ export class MovementKinematics {
   }
 
   /** 트레인 시간 releasedMs에서 그래프를 평가하고 기구의 표시값과 바늘 관의 각을 되읽는다. */
-  private evaluateGraph(releasedMs: number, setMs: number, zoneMs: number, state: Record<string, unknown>): void {
+  private evaluateGraph(
+    releasedMs: number, setMs: number, zoneMs: number, secondZoneMs: number, state: Record<string, unknown>,
+  ): void {
     const mount = siderealMount(this.ownerCity);
     this.out = this.graph.evaluate(releasedMs, {
       [TIME_SETTING_KEY]: CENTER_RAD_PER_MS * (setMs + zoneMs),
@@ -348,6 +353,8 @@ export class MovementKinematics {
       [WORLD_SLIP_KEY]: (CENTER_RAD_PER_MS / 24) * zoneMs,
       [SIDEREAL_SLIP_KEY]: -mount,
       [SIDEREAL_MINUTE_SLIP_KEY]: -mount * 24,
+      // 제2시간대 시침 관은 UTC로 도는 끝 휠에서 그 도시의 시차만큼 미끄러져 있다(뒷면 바늘이라 도는 방향이 반대다).
+      [SECOND_ZONE_SLIP_KEY]: -(CENTER_RAD_PER_MS / 12) * secondZoneMs,
       ...state,
     });
 
@@ -362,7 +369,7 @@ export class MovementKinematics {
     const phase = calendarPhaseAt(dayWheelDriveMs(out.get(CAL_DAY_CLOCK.id)!, CAL_DAY_CLOCK));
     this.calendarValues = readCalendar(out, phase.day.year);
     this.hebrewValues = readHebrew(out, phase.day.dayIndex);
-    this.astroValues = readAstro(out, this.movement.astroWorks, this.ownerCity);
+    this.astroValues = readAstro(out, this.ownerCity);
     this.equationValue = readEquation(out);
     this.chronoValues = readChronograph(out);
     this.powerReserveValues = readPowerReserve(out);
@@ -371,10 +378,10 @@ export class MovementKinematics {
     this.pipeAngles = readHandPipes(out);
   }
 
-  /** 오너 도시 벽시계가 UTC보다 앞선 시간(ms). */
-  private zoneOffsetMs(input: KinematicsInput): number {
+  /** 시간대 timeZone의 벽시계가 UTC보다 앞선 시간(ms). */
+  private zoneOffsetMs(input: KinematicsInput, timeZone: string): number {
     const nowMs = Math.floor((input.trainMs + input.setMs) / 1000) * 1000;
-    const p = zonedParts(new Date(nowMs), input.displayTimeZone);
+    const p = zonedParts(new Date(nowMs), timeZone);
     return calendarDriveMs(p.year, p.month, p.day, p.hour, p.minute, p.second) - nowMs;
   }
 

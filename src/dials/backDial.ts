@@ -5,7 +5,7 @@ import type { CalendarReadout } from '../movement/modules/perpetualCalendar';
 import { initialCalendarReadout } from '../movement/modules/perpetualCalendar';
 import type { AstroReadout } from '../movement/modules/astro';
 import { initialAstroReadout, ZODIAC_BOUNDARY_PHASES } from '../movement/modules/astro';
-import { EQUATION_RANGE_MIN } from '../movement/modules/equation';
+import { EQUATION_RANGE_DEG, EQUATION_RANGE_MIN } from '../movement/modules/equation';
 import { BRIGHT_STARS, CONSTELLATION_LINES } from '../core/stars';
 import {
   createDialCanvas, makeTexture, drawTicks, drawCircle, fillCircle, drawText, strokeArc, drawGaugeArc,
@@ -105,9 +105,22 @@ function paintBackStatic(c: DialCanvas, lang: Lang): void {
   ctx.lineWidth = mmPx(c, 0.16);
   ctx.stroke();
 
+  // ── [46] 역행 날짜 호(1~31일, 하루 6°) ──
+  {
+    const ar = BACK_DATE_ARC;
+    const date = BACK_RINGS.date;
+    strokeArc(c, 0, 0, date.outer, ar.a0, ar.a1, { color: BACK_PRINT.blue, lineWidth: 0.05 });
+    drawTicks(c, 0, 0, date.outer, date.inner + 0.35, ar.a0, ar.a1, 30, true, {
+      color: BACK_PRINT.blue, lineWidth: 0.05, majorEvery: 5, majorLineWidth: 0.1, majorROuter: date.outer,
+    });
+    for (const d of [1, 5, 10, 15, 20, 25, 31]) {
+      ringText(c, 0, 0, date.numbers, ar.a0 + (d - 1) * 6, `${d}`, { font: fontMM(c, 0.55, SERIF), color: BACK_PRINT.blue });
+    }
+  }
+
   // ── [41] 시간방정식 부채꼴(중앙 동축 바늘, 틀 180° → −16분이 4시, +16분이 8시 쪽) ──
   const eq = BACK_RINGS.equation;
-  const eqDeg = (m: number): number => eq.frameDeg + (m / EQUATION_RANGE_MIN) * 60;
+  const eqDeg = (m: number): number => eq.frameDeg + (m / EQUATION_RANGE_MIN) * EQUATION_RANGE_DEG;
   strokeArc(c, 0, 0, eq.outer, eqDeg(-EQUATION_RANGE_MIN), eqDeg(EQUATION_RANGE_MIN), { color: BACK_PRINT.blue, lineWidth: 0.06 });
   for (let m = -16; m <= 16; m += 1) {
     radial(c, 0, 0, m % 4 === 0 ? eq.inner : eq.inner + 0.45, eq.outer, eqDeg(m), BACK_PRINT.blue, m % 4 === 0 ? 0.09 : 0.045);
@@ -224,22 +237,6 @@ function paintBackCell(c: DialCanvas, r: { key: string; x: number; y: number; w:
       fitText(c, r.x, r.y + (b ? 0.5 : 0), a, 0.72, r.w, { color: BACK_PRINT.ink, family: SERIF });
       if (b) fitText(c, r.x, r.y - 0.6, b, 0.48, r.w, { color: BACK_PRINT.soft });
       break;
-    case 'dateArc': {
-      // [46] 역행 날짜 눈금 — 눈금 수가 그달 길이(퍼페추얼 캘린더 스네일·윤년 캠)를 따른다.
-      const days = Number(a) || 31;
-      const ar = BACK_DATE_ARC;
-      const date = BACK_RINGS.date;
-      strokeArc(c, 0, 0, date.outer, ar.a0, ar.a1, { color: BACK_PRINT.blue, lineWidth: 0.05 });
-      drawTicks(c, 0, 0, date.outer, date.inner + 0.35, ar.a0, ar.a1, days - 1, true, {
-        color: BACK_PRINT.blue, lineWidth: 0.05, majorEvery: 5, majorLineWidth: 0.1, majorROuter: date.outer,
-      });
-      for (let d = 1; d <= days; d += 1) {
-        if (d !== 1 && d % 5 !== 0 && d !== days) continue;
-        const deg = ar.a0 + ((d - 1) / (days - 1)) * (ar.a1 - ar.a0);
-        ringText(c, 0, 0, date.numbers, deg, `${d}`, { font: fontMM(c, 0.55, SERIF), color: BACK_PRINT.blue });
-      }
-      break;
-    }
     default:
       fitText(c, r.x, r.y, a, r.key === 'city' ? 1.0 : 1.15, r.w - 0.4, { color: BACK_PRINT.ink, family: SERIF });
   }
@@ -269,19 +266,17 @@ export function createBackDial(dial: DialStructure, app: AppState, canvasScale =
 
   let calendar: CalendarReadout = initialCalendarReadout();
   let astro: AstroReadout = initialAstroReadout();
-  let equationMinutes = 0;
   let secondZoneIsDay = true;
   const content = (): Record<string, string[]> =>
-    backLiveContent({ app, calendar, astro, equationMinutes }, getLang(), secondZoneIsDay);
+    backLiveContent({ app, calendar, astro }, getLang(), secondZoneIsDay);
   atlas.paint(content(), true);
 
   function update(
-    appState: AppState, _dt: number, driven: DrivenHands, readout: CalendarReadout, astroReadout: AstroReadout, eqMinutes: number,
+    appState: AppState, _dt: number, driven: DrivenHands, readout: CalendarReadout, astroReadout: AstroReadout,
   ): void {
     calendar = readout;
     astro = astroReadout;
-    equationMinutes = eqMinutes;
-    secondZoneIsDay = applyBackHands(dial, { app: appState, driven, calendar, astro, equationMinutes });
+    secondZoneIsDay = applyBackHands(dial, { app: appState, driven, calendar, astro });
     atlas.paint(content());
   }
 

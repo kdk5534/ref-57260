@@ -135,10 +135,6 @@ export const PARTS_EN: Record<string, PartTranslation> = {
     name: 'Alarm bridge',
     description: 'A bridge whose jewel carries the upper end of the alarm barrel arbor and from which the alarm barrel click hangs. Three arbors of the alarm hammer train stand on its upper face. Its two feet, outside the drum, are screwed down.',
   },
-  dateWheel: {
-    name: 'Date wheel',
-    description: 'A ring gear turning just behind the dial. Coaxial with the 31-tooth date star, it jumps one step every midnight.',
-  },
   dayWheel: {
     name: 'Day wheel',
     description: 'A 27-tooth wheel coaxial with the 7-tooth day-of-week star. The date finger pushes it one step each midnight, and the gear train passes that step on to the day-of-week hand on the back.',
@@ -431,7 +427,19 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   dateStar: {
     name: '31-tooth date star',
-    description: "A 31-tooth star wheel coaxial with the date ring. It advances one step each midnight, and at month's end the grande bascule pushes it several steps at once.",
+    description: "A 31-tooth star wheel that carries the date snail. It advances one step each midnight, and at month's end the grande bascule pushes it several steps at once.",
+  },
+  dateSnail: {
+    name: 'Date snail cam',
+    description: 'A 31-step snail cam fixed to the underside of the date star. It rises one step a day and drops from the 31st to the 1st at once, which sends the retrograde date hand back at the end of the month.',
+  },
+  dateLever: {
+    name: 'Date lever',
+    description: 'A lever that reads the height of the date snail with a ruby roller. It is lifted 1.2° a day, and the gear train multiplies this by five to move the retrograde date hand on the back 6° a day.',
+  },
+  dateLeverSpring: {
+    name: 'Date lever return spring',
+    description: "A leaf spring that pushes the date lever's tail to hold the roller on the snail. When the lever drops off the 31st step, it supplies the force that returns the hand to the 1st.",
   },
   dateJumper: {
     name: 'Date jumper',
@@ -788,24 +796,24 @@ export const PARTS_EN: Record<string, PartTranslation> = {
     description: "An annual cam machined with a year's worth of sunrise times for the owner city's latitude/longitude. Changing the city re-cuts and re-fits the cam, just as on the real watch.",
   },
   astroSunriseFollower: {
-    name: 'Sunrise rack follower',
-    description: "A rack that reads the sunrise cam's profile with a ruby roller and turns the back-side sunrise hand.",
+    name: 'Sunrise follower lever',
+    description: "A lever that reads the sunrise cam's profile with a ruby roller. Its arbor passes out through the astronomical bridge, where a gear train multiplies the angle by six to turn the sunrise hand on the back.",
   },
   astroSunriseSpring: {
-    name: 'Sunrise rack return spring',
-    description: "A leaf spring that keeps the sunrise rack's roller pressed against the cam surface.",
+    name: 'Sunrise lever return spring',
+    description: "A leaf spring that keeps the sunrise lever's roller pressed against the cam surface.",
   },
   astroSunsetCam: {
     name: 'Sunset annual cam',
     description: "An annual cam machined with a year's worth of sunset times for the owner city.",
   },
   astroSunsetFollower: {
-    name: 'Sunset rack follower',
-    description: "A rack that reads the sunset cam's profile and turns the back-side sunset hand.",
+    name: 'Sunset follower lever',
+    description: "A lever that reads the sunset cam's profile. Its arbor turns in a long bore in the astronomical bridge, and a gear train multiplies the angle by six to turn the sunset hand on the back.",
   },
   astroSunsetSpring: {
-    name: 'Sunset rack return spring',
-    description: "A leaf spring that keeps the sunset rack's roller pressed against the cam surface.",
+    name: 'Sunset lever return spring',
+    description: "A leaf spring that keeps the sunset lever's roller pressed against the cam surface.",
   },
   astroMoonPinion1: {
     name: 'Moon phase drive pinion',
@@ -895,7 +903,15 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   handWeekdayTrain: {
     name: 'Day-of-week train (back)',
-    description: "A gear train that passes the star's step 1:1 from the through shaft to the pipe of the day-of-week hand on the back.",
+    description: "A gear train that passes the star's step 1:1 from the through shaft to the pipe of the day-of-week hand on the back. It turns around the two second time zone pipes on the same pivot.",
+  },
+  handDateTransfer: {
+    name: 'Date train (front)',
+    description: 'The gear train that multiplies the angle of the lever reading the date snail by three and carries it to a through shaft at the edge.',
+  },
+  handDateTrain: {
+    name: 'Date train (back)',
+    description: "The gear train from the through shaft to the pipe of the central retrograde date hand on the back. Together with the front train it turns the lever's 36° into the hand's 180°.",
   },
   handMonthTransfer: {
     name: 'Month train (front)',
@@ -929,6 +945,22 @@ export const PARTS_EN: Record<string, PartTranslation> = {
     name: 'Sidereal hour train',
     description: "A gear train that carries one turn per sidereal day from the arbor of the sidereal day wheel to the pipe of the sidereal hour hand at 12 o'clock on the back.",
   },
+  handSecondZoneTrain: {
+    name: 'Second time zone train',
+    description: 'A gear train that halves the rotation of the astronomical reduction wheel arbor, which turns four times a day, for the pipe of the second time zone hour hand, then gears it up 12:1 for the minute hand. The last wheel grips the hour pipe by friction, so only these two hands slip when the city changes.',
+  },
+  handEquationTrain: {
+    name: 'Equation of time train',
+    description: "A gear train from the arbor of the kidney cam follower to the pipe of the central equation hand on the back. It turns the lever's ±10° into ±60°.",
+  },
+  handSunriseTrain: {
+    name: 'Sunrise train',
+    description: "A gear train from the arbor of the sunrise follower to the pipe of the sunrise hand below. It multiplies the lever's angle by six, so 1° of the lever is 24 minutes.",
+  },
+  handSunsetTrain: {
+    name: 'Sunset train',
+    description: "A gear train from the arbor of the sunset follower to the pipe of the sunset hand below. It multiplies the lever's angle by six.",
+  },
   handMinutePost: {
     name: 'Minute hand post',
     description: 'A slender post pressed onto the end of the center arbor. It passes through the middle of the pipes stacked at the center and turns the minute hand on top together with the cannon pinion.',
@@ -937,15 +969,15 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   // ── src/movement/modules/equation.ts ──────────────────────────────────
   equationKidneyCam: {
     name: 'Equation of time kidney cam',
-    description: "A kidney-shaped cam fixed to the annual wheel. Its radius is machined for a full year so that it is exactly proportional to that day's equation of time (apparent solar time minus mean solar time).",
+    description: "A kidney-shaped cam fixed to the annual wheel. It is machined for a full year so that the angle of the follower lever is exactly proportional to that day's equation of time (apparent solar time minus mean solar time).",
   },
   equationFollower: {
-    name: 'Equation of time rack follower',
-    description: "A rack that reads the kidney cam's radius with a ruby roller and turns the +/-16-minute hand.",
+    name: 'Equation of time follower lever',
+    description: "A lever that reads the kidney cam's radius with a ruby roller. A gear train multiplies its ±10° by six to turn the ±16-minute hand.",
   },
   equationReturnSpring: {
     name: 'Equation of time return spring',
-    description: "A leaf spring that keeps the follower's roller pressed against the kidney cam face at all times. It supplies the force that returns the rack as the cam recedes.",
+    description: "A leaf spring that keeps the follower's roller pressed against the kidney cam face at all times. It supplies the force that returns the lever as the cam recedes.",
   },
 
   // ── src/movement/modules/repeater.ts ──────────────────────────────────
@@ -1303,11 +1335,11 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   backEquationHand: {
     name: 'Equation of time hand',
-    description: 'Points to the fan (-16 to +16 min) just above the tourbillon. Reads the kidney cam follower output (equationMinutes).',
+    description: 'Points to the fan (-16 to +16 min) just above the tourbillon. The lever that reads the kidney cam turns this hand through a gear train.',
   },
   backGregorianDateHand: {
     name: 'Retrograde Gregorian date hand',
-    description: "Runs along the date arc on the rim of the sky window (9, 12, 3 o'clock) and flies back at the month end. Reads the perpetual calendar date star output.",
+    description: "Runs along the date arc on the rim of the sky window (9, 12, 3 o'clock) 6° a day and flies back at the month end. The lever that reads the date snail turns this hand through a gear train.",
   },
   backAnnualHand: {
     name: 'Annual (zodiac) hand',
@@ -1335,18 +1367,18 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   backSecondZoneHourHand: {
     name: 'Second time zone hour hand',
-    description: 'The hour hand on the inner 12-hour scale of the left sub-dial. Reads the local time of the second time zone city.',
+    description: 'The hour hand on the inner 12-hour scale of the left sub-dial. A gear train from the astronomical reduction wheel that turns four times a day drives it, and when the city changes only the pipe slips to the new offset.',
   },
   backSecondZoneMinuteHand: {
     name: 'Second time zone minute hand',
-    description: 'The second time zone minute hand. The city name appears in the window above and day/night in the window beside it.',
+    description: 'The second time zone minute hand. It is geared up 12:1 from the hour hand pipe. The city name appears in the window above and day/night in the window beside it.',
   },
   backSunriseHand: {
     name: 'Sunrise hand',
-    description: "Shows today's sunrise time on the lower-left 24-hour sub-dial. Reads the annual cam rack follower output (sunriseHours).",
+    description: "Shows today's sunrise time on the lower-left 24-hour sub-dial. The lever that reads the annual cam turns this hand through a gear train.",
   },
   backSunsetHand: {
     name: 'Sunset hand',
-    description: "Shows today's sunset time on the lower-right 24-hour sub-dial. Reads the annual cam rack follower output (sunsetHours).",
+    description: "Shows today's sunset time on the lower-right 24-hour sub-dial. The lever that reads the annual cam turns this hand through a gear train.",
   },
 };

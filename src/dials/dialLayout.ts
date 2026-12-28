@@ -134,8 +134,6 @@ export interface LivePrintRegion {
   /** 놓이는 면의 z. */
   z: number;
   window?: string;
-  /** 고리 조각 모양(다이얼 중심 기준 반지름·시계 각도). x·y·w·h는 그 외접 사각형이다. */
-  arc?: { r0: number; r1: number; a0: number; a1: number };
 }
 
 export interface DialLayout {
@@ -241,8 +239,8 @@ export const BACK_RINGS = {
   equation: { inner: 8.4, outer: 9.4, frameDeg: 180 },
 } as const;
 
-/** 날짜 호 데칼의 고리 조각(별자리 창 r 10.2 바깥, 9시 → 12시 → 3시). */
-export const BACK_DATE_ARC = { r0: 10.55, r1: 13.7, a0: 270, a1: 450 } as const;
+/** 날짜 호가 시작하고 끝나는 시계 각(9시 → 12시 → 3시). 1일에서 31일까지다. */
+export const BACK_DATE_ARC = { a0: 270, a1: 450 } as const;
 
 export const BACK_LAYOUT: DialLayout = {
   side: 'back',
@@ -265,18 +263,18 @@ export const BACK_LAYOUT: DialLayout = {
     { key: 'sunset', x: 18.5, y: -19, base: FLOOR, bladeThickness: 0.08 },
   ],
   hands: [
-    { key: 'equation', display: 41, side: 'back', pivot: 'center', style: 'needle', length: 9.3, width: 0.5, tail: 1.8, material: 'polishedGold', group: 'E', frameDeg: BACK_RINGS.equation.frameDeg, nameKo: '시간방정식 바늘', description: '투르비용 바로 위 부채꼴(−16~+16분)을 가리킨다. 키드니 캠 팔로워 출력(equationMinutes)을 읽는다.' },
-    { key: 'gregorianDate', display: 46, side: 'back', pivot: 'center', style: 'retrograde', length: 11.9, width: 0.55, tail: 3.2, material: 'bluedSteel', group: 'B', nameKo: '그레고리 역행 날짜 바늘', description: '별자리 창 테두리의 날짜 호(9시→12시→3시)를 달리고 월말에 되돌아간다. 퍼페추얼 캘린더 날짜 스타 출력을 읽는다.' },
+    { key: 'equation', display: 41, side: 'back', pivot: 'center', style: 'needle', length: 9.3, width: 0.5, tail: 1.8, material: 'polishedGold', group: 'E', frameDeg: BACK_RINGS.equation.frameDeg, nameKo: '시간방정식 바늘', description: '투르비용 바로 위 부채꼴(−16~+16분)을 가리킨다. 키드니 캠을 읽는 레버가 기어 열로 이 바늘을 돌린다.' },
+    { key: 'gregorianDate', display: 46, side: 'back', pivot: 'center', style: 'retrograde', length: 11.9, width: 0.55, tail: 3.2, material: 'bluedSteel', group: 'B', nameKo: '그레고리 역행 날짜 바늘', description: '별자리 창 테두리의 날짜 호(9시→12시→3시)를 하루 6°씩 달리고 월말에 되돌아간다. 날짜 스네일을 읽는 레버가 기어 열로 이 바늘을 돌린다.' },
     { key: 'annual', display: 52, side: 'back', pivot: 'center', style: 'sun', length: 39.0, width: 0.6, tail: 7.0, material: 'polishedGold', group: 'D', nameKo: '연간(황도) 바늘', description: '작은 태양 평형추가 달린 옐로 골드 중앙 바늘. 가장자리 월·황도·계절 링을 가리키며 연간 휠 위상(yearPhase)을 그대로 받는다.' },
     { key: 'siderealHour', display: 39, side: 'back', pivot: 'sidereal', style: 'baton', length: 3.9, width: 0.5, tail: 1.0, material: 'polishedGold', group: 'D', nameKo: '항성시 시 바늘', description: '12시 항성시 서브다이얼(24시간)의 시 바늘. 항성일 휠 각도(siderealDiscRad)를 그대로 받는다.' },
     { key: 'siderealMinute', display: 40, side: 'back', pivot: 'sidereal', style: 'needle', length: 5.6, width: 0.4, tail: 1.2, material: 'polishedGold', group: 'D', nameKo: '항성시 분 바늘', description: '항성시 분 바늘. 항성시 휠 각도(siderealMinuteRad)를 그대로 받는다.' },
     { key: 'isoWeek', display: 50, side: 'back', pivot: 'right', style: 'needle', length: 3.9, width: 0.4, tail: 1.0, material: 'bluedSteel', group: 'B', nameKo: 'ISO 주 바늘', description: '오른쪽 서브다이얼 안쪽 1~53주 눈금을 가리킨다. 캘린더 기구의 ISO 주(isoWeek)를 읽는다.' },
     { key: 'month', display: 48, side: 'back', pivot: 'right', style: 'needle', length: 5.6, width: 0.45, tail: 1.2, material: 'bluedSteel', group: 'B', nameKo: '월 바늘', description: '오른쪽 서브다이얼 바깥 12개월 눈금을 가리킨다. 월 스타 출력(calendar.month)을 읽는다.' },
     { key: 'weekday', display: 47, side: 'back', pivot: 'left', style: 'needle', length: 5.6, width: 0.4, tail: 1.2, material: 'bluedSteel', group: 'B', nameKo: '요일 바늘', description: '왼쪽 서브다이얼 바깥 7요일 눈금을 가리킨다. 요일 스타 출력(calendar.dayOfWeek)을 읽는다.' },
-    { key: 'secondZoneHour', display: 4, side: 'back', pivot: 'left', style: 'leaf', length: 3.0, width: 0.75, tail: 0.9, material: 'polishedGold', group: 'A', nameKo: '제2시간대 시침', description: '왼쪽 서브다이얼 안쪽 12시간 눈금의 시침. 제2시간대 도시의 현지 시각을 읽는다.' },
-    { key: 'secondZoneMinute', display: 5, side: 'back', pivot: 'left', style: 'baton', length: 4.3, width: 0.4, tail: 1.0, material: 'polishedGold', group: 'A', nameKo: '제2시간대 분침', description: '제2시간대 분침. 위 창에 도시 이름, 옆 창에 낮/밤이 나온다.' },
-    { key: 'sunrise', display: 42, side: 'back', pivot: 'sunrise', style: 'needle', length: 4.8, width: 0.45, tail: 1.1, material: 'polishedGold', group: 'D', nameKo: '일출 바늘', description: '왼쪽 아래 24시간 서브다이얼에서 오늘 일출 시각을 가리킨다. 연간 캠 랙 팔로워 출력(sunriseHours)을 읽는다.' },
-    { key: 'sunset', display: 43, side: 'back', pivot: 'sunset', style: 'needle', length: 4.8, width: 0.45, tail: 1.1, material: 'polishedGold', group: 'D', nameKo: '일몰 바늘', description: '오른쪽 아래 24시간 서브다이얼에서 오늘 일몰 시각을 가리킨다. 연간 캠 랙 팔로워 출력(sunsetHours)을 읽는다.' },
+    { key: 'secondZoneHour', display: 4, side: 'back', pivot: 'left', style: 'leaf', length: 3.0, width: 0.75, tail: 0.9, material: 'polishedGold', group: 'A', nameKo: '제2시간대 시침', description: '왼쪽 서브다이얼 안쪽 12시간 눈금의 시침. 하루 네 바퀴 도는 천문 감속 휠에서 이어진 기어 열이 돌리고, 도시를 바꾸면 관만 미끄러져 새 시차에 선다.' },
+    { key: 'secondZoneMinute', display: 5, side: 'back', pivot: 'left', style: 'baton', length: 4.3, width: 0.4, tail: 1.0, material: 'polishedGold', group: 'A', nameKo: '제2시간대 분침', description: '제2시간대 분침. 시침 관에서 12배로 증속해 돈다. 위 창에 도시 이름, 옆 창에 낮/밤이 나온다.' },
+    { key: 'sunrise', display: 42, side: 'back', pivot: 'sunrise', style: 'needle', length: 4.8, width: 0.45, tail: 1.1, material: 'polishedGold', group: 'D', nameKo: '일출 바늘', description: '왼쪽 아래 24시간 서브다이얼에서 오늘 일출 시각을 가리킨다. 연간 캠을 읽는 레버가 기어 열로 이 바늘을 돌린다.' },
+    { key: 'sunset', display: 43, side: 'back', pivot: 'sunset', style: 'needle', length: 4.8, width: 0.45, tail: 1.1, material: 'polishedGold', group: 'D', nameKo: '일몰 바늘', description: '오른쪽 아래 24시간 서브다이얼에서 오늘 일몰 시각을 가리킨다. 연간 캠을 읽는 레버가 기어 열로 이 바늘을 돌린다.' },
   ],
   live: [
     { key: 'leapYear', x: 20.5, y: 13.2, w: 2.8, h: 2.8, z: WIN_FLOOR, window: 'leapYear' },
@@ -287,11 +285,6 @@ export const BACK_LAYOUT: DialLayout = {
     { key: 'sunriseText', x: -18.5, y: -21.4, w: 5.6, h: 2.4, z: FLOOR },
     { key: 'sunsetText', x: 18.5, y: -21.4, w: 5.6, h: 2.4, z: FLOOR },
     { key: 'season', x: -10.0, y: -29.2, w: 5.6, h: 2.0, z: DIAL_TOP },
-    // [46] 그레고리 날짜 호: 눈금 수가 그달 길이(daysInMonth)를 따르므로 값 글자처럼 아틀라스에 그린다.
-    {
-      key: 'dateArc', x: 0, y: BACK_DATE_ARC.r1 / 2, w: 2 * BACK_DATE_ARC.r1, h: BACK_DATE_ARC.r1, z: DIAL_TOP,
-      arc: BACK_DATE_ARC,
-    },
   ],
 };
 

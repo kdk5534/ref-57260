@@ -97,19 +97,6 @@ export function packLiveAtlas(regions: readonly LivePrintRegion[]): LiveAtlas {
   return { width: ATLAS_WIDTH, height: y + row + ATLAS_PAD, cells };
 }
 
-/** 다이얼 중심 기준 고리 조각 윤곽(시계 각도). */
-function arcLoop(a: { r0: number; r1: number; a0: number; a1: number }): THREE.Vector2[] {
-  const steps = 96;
-  const pts: THREE.Vector2[] = [];
-  const at = (r: number, deg: number): THREE.Vector2 => {
-    const t = THREE.MathUtils.degToRad(deg);
-    return new THREE.Vector2(r * Math.sin(t), r * Math.cos(t));
-  };
-  for (let k = 0; k <= steps; k++) pts.push(at(a.r1, a.a0 + ((a.a1 - a.a0) * k) / steps));
-  for (let k = steps; k >= 0; k--) pts.push(at(a.r0, a.a0 + ((a.a1 - a.a0) * k) / steps));
-  return pts;
-}
-
 /** 라이브 영역마다 판 면 위에 얇게 뜬 평면(창은 창 윤곽, 나머지는 사각형)을 만들고 UV를 아틀라스 칸에 맞춘다. */
 function createLiveDecalGeometry(side: DialSide, atlas: LiveAtlas): THREE.BufferGeometry {
   const layout = DIAL_LAYOUTS[side];
@@ -119,7 +106,7 @@ function createLiveDecalGeometry(side: DialSide, atlas: LiveAtlas): THREE.Buffer
   for (const cell of atlas.cells) {
     const r = cell.region;
     const win = r.window ? layout.windows.find((w) => w.key === r.window) : undefined;
-    const loop = win ? windowLoop(win) : r.arc ? arcLoop(r.arc) : [
+    const loop = win ? windowLoop(win) : [
       new THREE.Vector2(r.x - r.w / 2, r.y - r.h / 2), new THREE.Vector2(r.x + r.w / 2, r.y - r.h / 2),
       new THREE.Vector2(r.x + r.w / 2, r.y + r.h / 2), new THREE.Vector2(r.x - r.w / 2, r.y + r.h / 2),
     ];

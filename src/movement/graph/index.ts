@@ -9,7 +9,7 @@ export { SourceNode, type SourceOptions } from './sourceNode';
 export { GearNode, meshedAngle, drivingAngle, type GearOptions } from './gearNode';
 export { SlipNode, type SlipOptions } from './slipNode';
 export {
-  CamFollowerNode, followerAngle, followerEnvelopeProfile, steppedCamProfile, CAM_LUT_SAMPLES,
+  CamFollowerNode, followerAngle, camRadiusFromFollower, followerEnvelopeProfile, steppedCamProfile, CAM_LUT_SAMPLES,
   type CamProfile, type FollowerGeometry, type CamFollowerOptions,
 } from './camFollowerNode';
 export { LeverSpringNode, type LeverSpringOptions } from './leverSpringNode';

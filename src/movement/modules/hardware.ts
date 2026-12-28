@@ -151,7 +151,7 @@ export const ALARM_BRIDGE_FACE_Z = -3.156;
  * - chronoWheelBridge: 스플릿 랙 윗면(−11.45)과 트레인 브릿지 밑면(−10.59) 높이 사이. 크로노 축들의 위 피벗을 받친다.
  * - alarmTrainBridge: 알람 거버너 윗면(−1.86) 위. 알람 해머 트레인의 위 피벗을 받친다.
  * - sonnerieBridge: 타격 대기어 밑면(4.65) 아래. sonnerieLeverBridge: 리프팅 레버 4(윗면 8.29)와 플라이 휠(밑면 9.11) 사이.
- *   sonnerieTopBridge: 문 전달 기어 윗면(10.55)과 날짜 링 밑면(11.9) 사이.
+ *   sonnerieTopBridge: 문 전달 기어 윗면(10.55)과 캘린더 층 사이.
  * - keylessBridge: 크라운 위치 캠(윗면 3.3)과 배럴 브릿지 밑면 사이.
  * - repeaterPlate: 투르비용 브릿지 윗면(8.84)과 리피터 맨 아래 슬라이스(밑면 9.64) 사이.
  * - handCock: 히브리 24시간 휠 윗면(16.28)과 3시 바늘의 맨 아래 휠(16.9) 사이. 3시 바늘 핀이 여기에 선다.

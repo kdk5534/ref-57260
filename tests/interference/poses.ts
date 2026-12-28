@@ -7,7 +7,7 @@ import { StrikingEngine, AlarmEngine, type GongIndex } from '../../src/core/stri
 
 /** 자세 하나의 입력. now는 엔진에 맞출 시각이다. */
 export type PoseInput = Omit<
-  KinematicsInput, 'trainMs' | 'setMs' | 'chronograph' | 'elapsedSeconds' | 'dtSeconds' | 'displayTimeZone'
+  KinematicsInput, 'trainMs' | 'setMs' | 'chronograph' | 'elapsedSeconds' | 'dtSeconds' | 'displayTimeZone' | 'secondTimeZone'
 > & { now: Date };
 
 /** 무브먼트 하나를 자세에서 자세로 옮기는 장치. 자세는 POSES 순서대로만 입힌다(결정적). */
@@ -28,7 +28,7 @@ export class PoseRig {
       this.elapsed += dt;
       this.kinematics.update({
         ...input, trainMs: engine.trainMs, setMs: engine.setMs, chronograph: this.app.chrono, elapsedSeconds: this.elapsed, dtSeconds: dt,
-        displayTimeZone: this.app.ownerCity.timeZone,
+        displayTimeZone: this.app.ownerCity.timeZone, secondTimeZone: this.app.secondCity.timeZone,
       });
     }
     this.applyHands();
@@ -48,7 +48,7 @@ export class PoseRig {
       app: this.app, driven: k.drivenHands, hebrew: k.hebrewReadout, powerReserve: k.powerReserveReadout,
     });
     applyBackHands(this.movement.dials.back, {
-      app: this.app, driven: k.drivenHands, calendar: k.calendarReadout, astro: k.astroReadout, equationMinutes: k.equationMinutes,
+      app: this.app, driven: k.drivenHands, calendar: k.calendarReadout, astro: k.astroReadout,
     });
   }
 

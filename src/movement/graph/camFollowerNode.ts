@@ -43,6 +43,15 @@ export function followerAngle(profile: CamProfile, geom: FollowerGeometry, camAn
   return geom.pivotAngle + Math.PI + (geom.orientation ?? 1) * Math.acos(cos);
 }
 
+/** 팔로워 레버 각도에서 캠 반지름(mm)을 정확히 역산한다. followerAngle의 역함수다. */
+export function camRadiusFromFollower(geom: FollowerGeometry, leverAngle: number): number {
+  const d = geom.pivotDistance;
+  const l = geom.armLength;
+  const c = Math.cos(leverAngle - geom.pivotAngle - Math.PI);
+  const rho = Math.sqrt(Math.max(0, d * d + l * l - 2 * d * l * c));
+  return rho - geom.rollerRadius;
+}
+
 /**
  * 롤러가 실제로 지나는 자리에서 깎은 캠 외형(롤러 원들의 안쪽 포락선). followerAngle은 접촉을 피벗 방향 반지름으로
  * 근사하므로 프로파일 그대로 깎으면 기울기가 큰 곳에서 롤러가 캠 살에 묻힌다(Q8a 감사 0.05). 캠 각을 촘촘히 돌려

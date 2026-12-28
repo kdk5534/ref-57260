@@ -103,7 +103,6 @@ export interface MovementHandle {
   /** 문페이즈 디스크 (앞 다이얼 판 밑면 자리의 얇은 원판, 금 달 2개가 180°). */
   moonDisc: THREE.Group;
   calendarWheels: {
-    dateWheel: THREE.Object3D;
     dayWheel: THREE.Object3D;
     monthWheel: THREE.Object3D;
     hebrewWheel: THREE.Object3D;
@@ -152,8 +151,6 @@ export interface AssemblyQualityOptions {
   partDetail?: number;
 }
 
-/** makeGear의 기본 모듈 (mm, 날짜 휠이 쓴다). 잇수 × M / 2 = 피치 반지름. */
-const M = 0.9;
 /**
  * 고잉 트레인의 단별 모듈(mm). 맞물린 두 휠은 같은 모듈이고 중심거리는 (잇수 합) × 모듈 ÷ 2다.
  * 배럴 대기어(26)–센터 피니언(10) 18.0, 센터 휠(30)–3번 피니언(6) 9.9, 3번 휠(28)–4번 피니언(7) 8.75,
@@ -297,10 +294,10 @@ function makeGear(
   teeth: number,
   thickness: number,
   mat: THREE.Material,
-  opts: { module?: number; spokes?: number; bore?: number; tipRound?: number } = {},
+  opts: { module: number; spokes?: number; bore?: number; tipRound?: number },
 ): THREE.Mesh {
   const geo = createGearGeometry({
-    module: opts.module ?? M,
+    module: opts.module,
     teeth,
     thickness,
     boreRadius: opts.bore ?? 0,
@@ -327,14 +324,14 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   // ── 1. 메인 플레이트 2장 ──────────────────────────────────────────────
   // 컷아웃 원들은 서로 겹치지 않게 잡았다 (캡 삼각분할이 겹침을 허용하지 않는다).
   // 가운데 창(r15)과 오른쪽 위 창은 Q8g에서 막았다: 그 자리 안쪽 면에 캘린더 축 위 보석이, 바깥 면에 모션 웍스·히브리 축
-  // 아래 보석이 박힌다. 대신 캘린더 축들 사이에 작은 창 셋을 두고, 센터 튜브·전달 아버·히브리 날짜 아버가 지나는 구멍만 뚫는다.
+  // 아래 보석이 박힌다. 대신 캘린더 축들 사이에 작은 창 둘을 두고, 센터 튜브·전달 아버·히브리 날짜 아버가 지나는 구멍만 뚫는다.
   /** 양면을 잇는 관통축 일곱이 도는 구멍. 앞뒤 플레이트에 같은 자리로 뚫는다. */
   const handShaftHoles = Object.values(HAND_SHAFTS).map(({ x, y }) => ({ x, y, r: ARBOR_BODY_RATIO + 0.03 }));
   const frontCutouts = [
-    // 12시·왼쪽 위 창은 막고 아래 창 셋은 줄였다(Q9d): 바깥 면에 바늘로 가는 기어 열(핸드 웍스)의 스터드와 바늘 관의 핀이 선다.
-    { x: -22, y: -14, r: 9 }, { x: 23.8, y: -15.2, r: 6.3 },
+    // 12시·왼쪽 위 창은 막고 아래 창 셋은 줄였다(Q9d): 양쪽 면에 바늘로 가는 기어 열(핸드 웍스)의 스터드와 바늘 관의 핀이 선다.
+    { x: -23.4, y: -13.6, r: 7.5 }, { x: 23.8, y: -15.2, r: 6.3 },
     { x: 0, y: -27, r: 5.8 },
-    { x: 6, y: 2.5, r: 4 }, { x: 8.2, y: -8, r: 3.6 }, { x: -6, y: -8.5, r: 2.8 },
+    { x: 6, y: 2.5, r: 4 }, { x: 8.2, y: -8, r: 3.6 },
     { x: 0, y: 0, r: CENTER_TUBE.outer },
     // 오른쪽 아래 창은 욤 키푸르 포인터 스터드(17, −12)가 설 살을 남기려고 좁혔다(Q8h).
     // 앞 플레이트를 지나는 아버의 구멍은 틈 0.03으로 좁혀 위쪽 베어링으로 쓴다(Q8h).
@@ -351,11 +348,12 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   // 대신 센터 아버 긴 피벗(반지름 0.15)과 문 전달 아버(몸통 0.42)가 지나는 구멍만 뚫는다.
   // 오른쪽 위 창은 (24, 13) r7 → (27.5, 13.5) r4.5로 줄였다(Q8d): 크로노 시 카운터 축(18.96, 12.92)의 밑 보석 자리가
   // 창 안에 떨어졌고, 해머 0번 피벗 스터드(21.5, 9.5)도 이 살 위에 선다.
-  // 왼쪽 위 창은 (−24, 13) r7 → (−25.6, 9.9) r3.2로 줄였다(Q9d): 스플릿 초 관통축의 구멍과 그 뒤쪽 기어 열의 스터드가 이 살에 선다.
+  // 왼쪽 위 창은 (−24, 13) r7 → (−25.6, 9.9) r3.2로, 왼쪽 가운데 창은 r7 → r6.5로 줄였다(Q9d): 스플릿 초 관통축의 구멍과
+  // 뒤쪽 기어 열들의 스터드가 이 살에 선다.
   const backCutouts = [
     { x: P_TOURBILLON.x, y: P_TOURBILLON.y, r: 10 },
     { x: -25.6, y: 9.9, r: 3.2 }, { x: 27.5, y: 13.5, r: 4.5 },
-    { x: -25, y: -8, r: 7 }, { x: 25, y: -8, r: 7 },
+    { x: -25.3, y: -7.7, r: 6.5 }, { x: 25, y: -8, r: 7 },
     { x: 0, y: 28, r: 6.5 },
     { x: 0, y: 0, r: 0.19 }, { x: -27, y: 0, r: 0.6 },
     ...handShaftHoles,
@@ -626,7 +624,6 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     {
       id: 'sonnerieTopBridge', nameKo: '소네리 앞 브릿지',
       description: '핀 드럼·플라이·야간 휠·모드 캠의 고정 축이 매달리는 브릿지다. 모드 레버와 야간 레버, 월 점퍼의 피벗도 여기에 걸린다.',
-      // 필러는 날짜 링(반지름 21~24.6) 안팎으로 비켜 선다(Q8h).
       ...slab('sonnerieTopBridge'), explode: [-20, -12, 24], side: -1,
       screws: [[-31.2, -6.2], [-11.3, -28.9], [-19.4, -23.6], [-18, -3.6], [-9.4, -15.6]],
       standoff: FRONT_PLATE_INNER_Z,
@@ -652,8 +649,11 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
       ],
       screws: [0, 3, 4, 6, 7],
       standoff: -14.8,
-      // 연간·항성일·항성시 축은 이 구멍을 지나 나와 바늘로 가는 휠을 싣는다(Q9d).
-      bores: [ASTRO_POS.annual, ASTRO_POS.siderealDay, ASTRO_POS.siderealHour]
+      // 연간·항성일·항성시·24시간 감속 축과 캠 팔로워 셋의 축은 이 구멍을 지나 나와 바늘로 가는 휠을 싣는다(Q9d).
+      bores: [
+        ASTRO_POS.annual, ASTRO_POS.siderealDay, ASTRO_POS.siderealHour, ASTRO_POS.dayRed1,
+        ASTRO_POS.equationFollower, ASTRO_POS.sunriseFollower, ASTRO_POS.sunsetFollower,
+      ]
         .map(({ x, y }): [number, number, number] => [x, y, ASTRO_JEWEL_RADIUS * ARBOR_BODY_RATIO + 0.03]),
     },
     {
@@ -882,13 +882,9 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     })),
   );
 
-  // ── 5. 캘린더 휠 4개 + 문페이즈 디스크 ────────────────────────────────
+  // ── 5. 캘린더 휠 3개 + 문페이즈 디스크 ────────────────────────────────
   // 요일·월·히브리 캘린더 휠은 스타의 걸음을 바늘까지 나르는 기어 열(핸드 웍스)의 첫 휠이다(Q9d). 요일·월 휠은 스타 층
   // 밑에서, 히브리 휠은 다이얼 밑에서 다음 휠과 물린다.
-  // 날짜 링 모듈 0.82(이끝 23.78): 이 링의 이빨 띠가 12시 쪽 축들을 지나므로
-  // 이끝을 24.58 안으로 들였다(Q8c, 0.9에서 줄임). 이 이는 아무것과도 물리지 않는다(날짜 스타와 동축 구동).
-  const dateWheel = makeGear(56, 1.2, mats.calendarDisc, { module: 0.82, bore: 21 });
-  dateWheel.position.set(0, 0, 12.5);
   const displayBore = arborBore({ r: DISPLAY_JEWEL_RADIUS });
   const dayWheel = new THREE.Mesh(handWheelGeometry(27, displayBore), mats.wheel);
   dayWheel.position.set(CAL_POS.dayStar.x, CAL_POS.dayStar.y, 10.3);
@@ -896,10 +892,8 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   monthWheel.position.set(CAL_POS.monthStar.x, CAL_POS.monthStar.y, 10.9);
   const hebrewWheel = new THREE.Mesh(handWheelGeometry(53, displayBore), mats.wheel);
   hebrewWheel.position.set(HEB_POS.dateStar.x, HEB_POS.dateStar.y, 17.37);
-  group.add(dateWheel, dayWheel, monthWheel, hebrewWheel);
+  group.add(dayWheel, monthWheel, hebrewWheel);
 
-  add('dateWheel', dateWheel, '날짜 휠',
-    '다이얼 바로 뒤에서 도는 링 기어다. 31치 날짜 스타와 동축이라 자정마다 한 칸씩 점프한다.', [0, 0, 34], 'B');
   add('dayWheel', dayWheel, '요일 휠',
     '7치 요일 스타와 동축인 27날 휠이다. 날짜 핑거가 자정에 미는 하루 한 칸을 기어 열로 넘겨 뒷면 요일 바늘을 돌린다.', [-6, 14, 32], 'B');
   add('monthWheel', monthWheel, '월 휠',
@@ -1225,7 +1219,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     caseExterior,
     dials,
     moonDisc,
-    calendarWheels: { dateWheel, dayWheel, monthWheel, hebrewWheel },
+    calendarWheels: { dayWheel, monthWheel, hebrewWheel },
     train,
     motionWorks,
     perpetualCalendar,

@@ -6,6 +6,7 @@ import { createMovement } from '../src/movement/assembly';
 import { MovementKinematics } from '../src/movement/kinematics';
 import { createAppState } from '../src/appState';
 import { WORLD_CITIES } from '../src/core/cities';
+import { zonedParts } from '../src/core/timezone';
 import { handTargets } from '../src/dials/dialBindings';
 import { HAND_MODULE, HAND_SHAFTS, HAND_WHEEL_THICKNESS, SEATS, TRAINS, type PipeKey } from '../src/movement/modules/handWorks';
 
@@ -22,7 +23,7 @@ function settle(steps = 12): void {
     kinematics.update({
       trainMs: app.engine.trainMs, setMs: app.engine.setMs, running: true, movementWind: 0.8, strikingWind: 0.6, alarmWind: 0.5,
       wound: app.engine.wound, chronograph: app.chrono, elapsedSeconds: elapsed, dtSeconds: 0.05,
-      displayTimeZone: app.ownerCity.timeZone, crownPosition: 'winding', sonnerieMode: 'grande',
+      displayTimeZone: app.ownerCity.timeZone, secondTimeZone: app.secondCity.timeZone, crownPosition: 'winding', sonnerieMode: 'grande',
       alarmHour: app.alarm.hour, alarmMinute: app.alarm.minute, alarmEnabled: false,
     });
   }
@@ -31,10 +32,16 @@ function settle(steps = 12): void {
 /** 기어 열이 낸 각이 눈금식과 0.01° 넘게 다른 바늘·디스크. */
 function mismatches(label: string): string[] {
   const now = app.engine.now;
+  const second = zonedParts(now, app.secondCity.timeZone);
+  // 이스케이프먼트가 기어를 0.2초씩 끊어 보내므로, 제2시간대의 분은 시계 분침이 벽시계보다 늦은 만큼 늦춰 견준다.
+  const own = zonedParts(now, app.ownerCity.timeZone);
+  const ms = now.getMilliseconds() / 1000;
+  const late = (own.minute * 60 + own.second + ms + (kinematics.regulatorHands.minuteRad / TWO_PI) * 3600) % 3600;
   const target = handTargets({
     hands: kinematics.regulatorHands, chrono: kinematics.chronoReadout, astro: kinematics.astroReadout, hebrew: kinematics.hebrewReadout,
     calendar: kinematics.calendarReadout, alarmSettingRad: kinematics.alarmSettingRad,
-    utcHours: (now.getTime() % 86400000) / 3600000,
+    utcHours: (now.getTime() % 86400000) / 3600000, equationMinutes: kinematics.equationMinutes,
+    secondZoneHours: second.hour + second.minute / 60 + (second.second + ms - late) / 3600,
   });
   const driven = kinematics.drivenHands;
   return (Object.keys(target) as PipeKey[]).flatMap((key) => {
@@ -82,10 +89,10 @@ describe('기어 열의 물림', () => {
     expect(seen).toBeGreaterThan(20);
   });
 
-  it('바늘·디스크 22개의 관이 모두 무브먼트 배럴이나 사람이 맞춘 부품(알람 세팅·크로노 랙)까지 거슬러 올라간다', () => {
+  it('바늘·디스크 28개의 관이 모두 무브먼트 배럴이나 사람이 맞춘 부품(알람 세팅·크로노 랙)까지 거슬러 올라간다', () => {
     const nodes = new Map(kinematics.graph.sorted().map((n) => [n.id, n]));
     const pipes = [...nodes.keys()].filter((id) => id.startsWith('handPipe:'));
-    expect(pipes).toHaveLength(22);
+    expect(pipes).toHaveLength(28);
     for (const id of pipes) {
       const chain: string[] = [];
       for (let at: string | undefined = id; at !== undefined; at = nodes.get(at)?.inputs[0]) chain.push(at);
@@ -149,7 +156,7 @@ describe('도는 부품이 쓸고 지나는 자리', () => {
       disc(`${run.key}/끝`, run.to.x, run.to.y, run.to.wheel);
     }
     for (const [key, { x, y }] of Object.entries(HAND_SHAFTS)) {
-      const rear = ['weekday', 'month', 'week'].includes(key);
+      const rear = ['weekday', 'date', 'month', 'week'].includes(key);
       bodies.push({ label: `관통축 ${key}`, x, y, r: 0.35, z0: rear ? -16 : -14, z1: rear ? 14 : 16 });
     }
 
@@ -193,12 +200,13 @@ describe('바늘의 각은 눈금식과 같다', () => {
     '2020-02-29T23:59:30.000Z', '2026-12-14T03:17:42.250Z', '2027-03-30T13:48:13.400Z', '2028-10-01T05:00:00.000Z', '2031-07-09T18:33:07.700Z',
   ];
 
-  it('시각과 오너 도시를 어떻게 바꿔도 22개 모두 0.01° 안에서 맞는다', () => {
+  it('시각과 오너 도시를 어떻게 바꿔도 28개 모두 0.01° 안에서 맞는다', () => {
     const bad: string[] = [];
     app.alarm.hour = 5;
     app.alarm.minute = 37;
     for (const name of ['Seoul', 'New York', 'Dhaka', 'Sydney']) {
       const city = WORLD_CITIES.find((c) => c.name === name)!;
+      app.secondCity = app.ownerCity;
       app.ownerCity = city;
       kinematics.setOwnerCity(city);
       for (const t of TIMES) {

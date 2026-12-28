@@ -69,6 +69,8 @@ export interface AuditRun {
 export interface RunOptions {
   /** false면 P0만 감사하고 나머지 자세는 움직임 기록(강체 판정)에만 쓴다. */
   auditPoses: boolean;
+  /** 자세를 여러 프로세스가 나눠 감사할 때 이 실행이 맡는 몫(0부터, 전체 몫 수). */
+  part?: readonly [number, number];
 }
 
 /** 감사 전체를 결정적으로 돌린다. */
@@ -90,7 +92,7 @@ export function runAudit(options: RunOptions): AuditRun {
   const open = new Set<string>();
   let classifyMs = 0;
 
-  for (const pose of POSES) {
+  for (const [index, pose] of POSES.entries()) {
     const s0 = performance.now();
     pose.apply(rig);
     updateSolids(roots, solids);
@@ -101,7 +103,7 @@ export function runAudit(options: RunOptions): AuditRun {
     if (first) for (const s of solids) reference.set(s, s.stateKey);
     const moved = first ? new Set(solids) : new Set(solids.filter((s) => s.stateKey !== reference.get(s)));
     const stats = emptyStats();
-    const audited = first || options.auditPoses;
+    const audited = options.part ? index % options.part[1] === options.part[0] : first || options.auditPoses;
     if (audited) {
       const list = auditSolids(solids, { only: first ? undefined : moved, stats, shallow: first ? shallow : undefined });
       // 나사·샤통 규칙은 그 자세의 형상으로 따져야 하므로 지금 가른다. 강체 규칙은 모든 자세를 본 뒤 가른다.

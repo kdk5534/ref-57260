@@ -9,11 +9,11 @@ import type { AstroReadout } from '../movement/modules/astro';
 import type { HebrewReadout } from '../movement/modules/hebrewCalendar';
 import type { PowerReserveReadout } from '../movement/modules/powerReserve';
 import type { PipeKey } from '../movement/modules/handWorks';
-import { EQUATION_RANGE_MIN } from '../movement/modules/equation';
+import { EQUATION_RANGE_DEG, EQUATION_RANGE_MIN } from '../movement/modules/equation';
 import { SYNODIC_MONTH } from '../core/astronomy';
 import { cityTime } from '../core/cities';
 import type { Lang } from '../core/i18n';
-import { STAR_CHART } from './dialLayout';
+import { BACK_DATE_ARC, STAR_CHART } from './dialLayout';
 import type { DialStructure } from './dialStructure';
 
 /** 시계 각도(12시 = 0, 시계 방향 도)를 바늘 rotation.z로. */
@@ -48,6 +48,9 @@ export interface DrivenReadouts {
   calendar: CalendarReadout;
   alarmSettingRad: number;
   utcHours: number;
+  equationMinutes: number;
+  /** 제2시간대 도시의 시각(시, 소수). */
+  secondZoneHours: number;
 }
 
 export interface FrontInputs {
@@ -62,7 +65,6 @@ export interface BackInputs {
   driven: DrivenHands;
   calendar: CalendarReadout;
   astro: AstroReadout;
-  equationMinutes: number;
 }
 
 /** 알람 세팅 디스크 각도 → 12시간 소수 시(이전 다이얼과 같은 식). */
@@ -109,6 +111,15 @@ export function handTargets(r: DrivenReadouts): Record<PipeKey, number> {
     weekday: deg(valueToAngleDeg(calendar.dayOfWeek, 1, 8, 0, 360)),
     month: deg(valueToAngleDeg(calendar.month, 1, 13, 0, 360)),
     isoWeek: deg(valueToAngleDeg(calendar.isoWeek, 1, 54, 0, 360)),
+    // [46] 역행 날짜 — 1일(9시)에서 31일(3시)까지 하루 6°.
+    gregorianDate: deg(valueToAngleDeg(calendar.day, 1, 31, BACK_DATE_ARC.a0, BACK_DATE_ARC.a1)),
+    // [41] 시간방정식, [42][43] 일출·일몰.
+    equation: deg(valueToAngleDeg(r.equationMinutes, -EQUATION_RANGE_MIN, EQUATION_RANGE_MIN, -EQUATION_RANGE_DEG, EQUATION_RANGE_DEG)),
+    sunrise: deg(astro.sunriseHours * 15),
+    sunset: deg(astro.sunsetHours * 15),
+    // [4][5] 제2시간대.
+    secondZoneHour: deg(r.secondZoneHours * 30),
+    secondZoneMinute: deg(r.secondZoneHours * 360),
   };
 }
 
@@ -163,25 +174,8 @@ export function starProject(raHours: number, decDeg: number): [number, number] {
 
 /** 뒷면 바늘·디스크를 돌리고, 낮/밤 창이 쓸 제2시간대 낮 여부를 돌려준다. */
 export function applyBackHands(d: DialStructure, input: BackInputs): boolean {
-  const h = d.hands;
-  const { app, driven, calendar, astro } = input;
-  const now = app.engine.now;
+  const { app, driven, astro } = input;
   applyDriven(d, driven);
-
-  // [4][5] 제2시간대(이전 앞면 서브다이얼과 같은 식).
-  const sec = cityTime(app.secondCity, now);
-  setAngle(h.secondZoneHour.mesh, valueToAngleDeg((sec.hour % 12) + sec.minute / 60, 0, 12, 0, 360));
-  setAngle(h.secondZoneMinute.mesh, valueToAngleDeg(sec.minute, 0, 60, 0, 360));
-
-  // [41] 시간방정식 — 키드니 캠 팔로워 출력.
-  setAngle(h.equation.mesh, valueToAngleDeg(input.equationMinutes, -EQUATION_RANGE_MIN, EQUATION_RANGE_MIN, -60, 60));
-
-  // [42][43] 일출·일몰 — 연간 캠 랙 팔로워 출력.
-  setAngle(h.sunrise.mesh, valueToAngleDeg(astro.sunriseHours, 0, 24, 0, 360));
-  setAngle(h.sunset.mesh, valueToAngleDeg(astro.sunsetHours, 0, 24, 0, 360));
-
-  // [46] 역행 날짜 — 퍼페추얼 캘린더 스타 휠 각도에서 온 날짜, 눈금 수(월 길이)는 스네일·윤년 캠이 정한다.
-  setAngle(h.gregorianDate.mesh, valueToAngleDeg(calendar.day, 1, calendar.daysInMonth, 270, 450));
 
   // [38][55] 별자리 디스크(1 항성일 1회전)와 그 위 태양 자리(연간 휠 위상의 황경).
   if (d.starDisc) d.starDisc.rotation.z = driven.starDisc;
@@ -191,7 +185,7 @@ export function applyBackHands(d: DialStructure, input: BackInputs): boolean {
     d.sunMarker.position.x = x;
     d.sunMarker.position.y = y;
   }
-  return sec.isDay;
+  return cityTime(app.secondCity, app.engine.now).isDay;
 }
 
 // ── 값 글자(라이브 인쇄) ────────────────────────────────────────────────
@@ -249,8 +243,6 @@ export function backLiveContent(input: Omit<BackInputs, 'driven'>, lang: Lang, s
     sunriseText: [formatHM(astro.sunriseHours), `${en ? 'Day' : '낮'} ${formatLength(dayLen)}`],
     sunsetText: [formatHM(astro.sunsetHours), `${en ? 'Night' : '밤'} ${formatLength(24 - dayLen)}`],
     season: [(en ? SEASON_LABELS_EN : SEASON_LABELS_KO)[astro.seasonIndex]],
-    // [46] 날짜 호 눈금 수 = 그달 길이(스네일·윤년 캠).
-    dateArc: [`${calendar.daysInMonth}`],
   };
 }
 

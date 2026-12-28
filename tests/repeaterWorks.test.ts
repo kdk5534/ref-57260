@@ -239,7 +239,7 @@ describe('올-오어-나씽 피스', () => {
 describe('배치·조립', () => {
   const Z = Object.values(REP_SLICE);
 
-  it('리피터 층은 배럴 브릿지 윗면과 날짜 링 아랫면 11.9 사이에 든다', () => {
+  it('리피터 층은 배럴 브릿지 윗면과 캘린더 층 11.9 사이에 든다', () => {
     for (const z of Z) {
       expect(z - REP_THICKNESS / 2).toBeGreaterThan(BARREL_BRIDGE_FACE_Z);
       expect(z + REP_THICKNESS / 2).toBeLessThan(11.9);

@@ -6,11 +6,11 @@ import {
   createFlatPartGeometry, arcLineTo, camGeometry, defaultChamfer, PIVOT_EYE_RADIUS, PIVOT_HOLE_RADIUS,
   BLADE_WIDTH, SPRING_FOOT_RADIUS, SPRING_PIN_HOLE,
 } from '../../geometry/flatPart';
-import { ARBOR_FIT_CLEARANCE } from '../../geometry/hardware';
+import { ARBOR_BODY_RATIO, ARBOR_FIT_CLEARANCE } from '../../geometry/hardware';
 import { bridgeFaceOffset } from '../../geometry/parts';
 import { jewelSeatZ } from '../hardware';
 import {
-  MechanismGraph, SlipNode, GearNode, CamFollowerNode, meshedAngle, CENTER_ARBOR_ID, followerAngle, followerEnvelopeProfile, LeverSpringNode,
+  MechanismGraph, SlipNode, GearNode, CamFollowerNode, meshedAngle, CENTER_ARBOR_ID, followerAngle, camRadiusFromFollower, followerEnvelopeProfile, LeverSpringNode,
   type CamProfile, type FollowerGeometry,
 } from '../graph';
 import type { PartEntry } from '../assembly';
@@ -221,9 +221,9 @@ const P_MOONRED = circleIntersection(
   P_MOON_ARBOR, cd(T.moonPinion2, T.moonTransferWheel, MOON_TRANSFER_MODULE), -1,
 );
 
-/** 일출·일몰 캠과 팔로워가 놓이는 슬라이스(시간방정식 키드니 캠은 equation.ts의 4). */
+/** 일출·일몰 캠과 팔로워가 놓이는 슬라이스(시간방정식 키드니 캠은 equation.ts의 0). */
 const SUNRISE_SLICE = 2;
-const SUNSET_SLICE = 0;
+const SUNSET_SLICE = 4;
 /** 천문 브릿지 PartEntry id(assembly.ts가 이 id로 브릿지를 만든다). */
 export const ASTRO_BRIDGE_ID = 'astroBridge';
 
@@ -242,14 +242,14 @@ function followerGeometry(pivotDeg: number): FollowerGeometry {
 }
 
 /**
- * 일출 캠 팔로워(연간 휠 중심 기준 −30도). 60도·30도면 랙 뒤 섹터 끝(피벗에서 바깥쪽으로 약 5.6)이 케이스 밴드
+ * 일출 캠 팔로워(연간 휠 중심 기준 −30도). 60도·30도면 꼬리 끝(피벗에서 바깥쪽으로 약 5.6)이 케이스 밴드
  * 레지(반지름 35.3, |z| 14.85~15.4)를 넘어 Q8c에서 돌렸다. −30도에서 한 해 최대 반지름은 30.41이다.
  */
 export const SUNRISE_FOLLOWER = followerGeometry(-30);
-/** 일몰 캠 팔로워(−60도). */
-export const SUNSET_FOLLOWER = followerGeometry(-60);
-/** 시간방정식 키드니 캠 팔로워(0도) — equation.ts가 쓴다. */
-export const EQUATION_FOLLOWER = followerGeometry(0);
+/** 일몰 캠 팔로워(225도). 맨 아래 슬라이스라 위쪽 휠들에 막히지 않고, 아버가 천문 브릿지에서만 받쳐진다(Q9d). */
+export const SUNSET_FOLLOWER = followerGeometry(225);
+/** 시간방정식 키드니 캠 팔로워(−60도) — equation.ts가 쓴다. */
+export const EQUATION_FOLLOWER = followerGeometry(-60);
 
 /** 부품 중심 좌표(mm). */
 export const ASTRO_POS = {
@@ -267,8 +267,8 @@ export const ASTRO_POS = {
   moonRed: P_MOONRED,
   moonArbor: P_MOON_ARBOR,
   sunriseFollower: step(P_ANNUAL, -30, FOLLOWER_PIVOT_DISTANCE),
-  sunsetFollower: step(P_ANNUAL, -60, FOLLOWER_PIVOT_DISTANCE),
-  equationFollower: step(P_ANNUAL, 0, FOLLOWER_PIVOT_DISTANCE),
+  sunsetFollower: step(P_ANNUAL, 225, FOLLOWER_PIVOT_DISTANCE),
+  equationFollower: step(P_ANNUAL, -60, FOLLOWER_PIVOT_DISTANCE),
 } as const;
 
 /** 슬라이스 인덱스(0-based)로 z를 준다. */
@@ -325,10 +325,16 @@ const A0_MOONARBOR = meshedAngle(A0_MOONRED, T.moonPinion2, T.moonTransferWheel,
 export const ANNUAL_SAMPLES = 365;
 /** 캠 기준 반지름(mm). */
 export const CAM_BASE_RADIUS = 7.0;
-/** 시간방정식 캠 계수(mm/분). ±16분이 ±1.28mm가 된다. */
-export const EQUATION_CAM_K = 0.08;
-/** 일출·일몰 캠 최대 편차(mm). 도시별 진폭을 이 값에 정규화한다. */
-export const SUN_CAM_SWING = 1.5;
+/** 팔로워 아버에서 바늘 관까지의 증속비. 핸드 웍스의 시간방정식·일출·일몰 열이 모두 이 비로 이어진다. */
+export const FOLLOWER_HAND_RATIO = 6;
+/** 일출·일몰 바늘이 한 시간에 도는 각(rad). 24시간 눈금이다. */
+const SUN_HAND_RAD_PER_HOUR = TWO_PI / 24;
+/**
+ * 팔로워가 캠 기준 반지름에 설 때의 시각(시). 어느 도시든 일출은 4.3~10.3시, 일몰은 15.7~23.7시라 레버가 이 자리에서
+ * ±10.5° 안에 머문다. 기준이 도시와 상관없으므로 도시를 바꿔도 캠만 갈아 끼우고 바늘은 그대로 둔다.
+ */
+const SUNRISE_REF_HOUR = 7;
+const SUNSET_REF_HOUR = 19.5;
 
 /** i번째 샘플의 시각(회귀년을 365등분). */
 export function annualSampleDate(index: number): Date {
@@ -355,23 +361,23 @@ export function annualCamProfile(samples: readonly number[], pivotAngle: number)
   return (phi) => sampleAt(samples, (phase - phi) / TWO_PI);
 }
 
-/** 팔로워 레버 각도에서 캠 반지름(mm)을 정확히 역산한다. followerAngle의 역함수다. */
-export function camRadiusFromFollower(geom: FollowerGeometry, leverAngle: number): number {
-  const d = geom.pivotDistance;
-  const l = geom.armLength;
-  const c = Math.cos(leverAngle - geom.pivotAngle - Math.PI);
-  const rho = Math.sqrt(Math.max(0, d * d + l * l - 2 * d * l * c));
-  return rho - geom.rollerRadius;
+/** 캠 기준 반지름에서의 팔로워 각(rad). 리턴 스프링을 이 자세에 맞춰 놓는다. */
+export function followerRestAngle(geom: FollowerGeometry): number {
+  return followerAngle(() => CAM_BASE_RADIUS, geom, 0);
 }
 
-/** 시간방정식 캠 샘플(반지름 mm). r = 기준 + k·EoT(분). */
-export const EQUATION_CAM_SAMPLES: readonly number[] = (() => {
-  const out: number[] = [];
-  for (let i = 0; i < ANNUAL_SAMPLES; i += 1) {
-    out.push(CAM_BASE_RADIUS + EQUATION_CAM_K * equationOfTime(annualSampleDate(i)));
-  }
-  return out;
-})();
+/**
+ * 바늘이 기준 자리에서 handRad만큼 돌아 있어야 할 때의 캠 반지름(mm). 팔로워 각이 표시값에 비례하도록 깎으므로 기어 열만
+ * 이어도 고른 눈금에 맞는다.
+ */
+export function linearCamRadius(geom: FollowerGeometry, handRad: number): number {
+  return camRadiusFromFollower(geom, followerRestAngle(geom) + handRad / FOLLOWER_HAND_RATIO);
+}
+
+/** 팔로워 각에서 바늘이 기준 자리에서 돈 각(rad)을 되읽는다. linearCamRadius의 역이다. */
+export function followerHandRad(geom: FollowerGeometry, leverAngle: number): number {
+  return (leverAngle - followerRestAngle(geom)) * FOLLOWER_HAND_RATIO;
+}
 
 /** 태양 황경 샘플(도, 연속 증가). 계절·황도 표시와 태양 위치가 여기서 나온다. */
 export const SOLAR_LONGITUDE_SAMPLES: readonly number[] = (() => {
@@ -431,46 +437,29 @@ export function zodiacIndexAtPhase(phase01: number): number {
   return Math.floor(solarLongitudeAtPhase(phase01) / 30) % 12;
 }
 
-/** 도시 위경도로 일출·일몰 캠 샘플을 굽는다. 도시가 바뀌면 캠을 다시 깎는 것과 같다. */
-export interface SunCamData {
-  /** 반지름 샘플(mm). */
-  samples: number[];
-  /** 시각 중앙값(시). 반지름 → 시각 역산에 쓴다. */
-  midHours: number;
-  /** mm당 시간 환산 계수(시/mm). */
-  hoursPerMM: number;
-}
-
-function bakeSunCam(city: WorldCity, pick: (t: ReturnType<typeof sunTimes>) => Date | null): SunCamData {
-  const hours: number[] = [];
-  let last = 6;
+/** 도시 위경도로 일출·일몰 캠의 반지름 샘플(mm)을 굽는다. 도시가 바뀌면 캠을 다시 깎는 것과 같다. */
+function bakeSunCam(
+  city: WorldCity, geom: FollowerGeometry, refHour: number, pick: (t: ReturnType<typeof sunTimes>) => Date | null,
+): number[] {
+  const samples: number[] = [];
+  let hour = refHour;
   for (let i = 0; i < ANNUAL_SAMPLES; i += 1) {
-    const at = annualSampleDate(i);
-    const picked = pick(sunTimes(at, city.latitudeDeg, city.longitudeDeg));
+    const picked = pick(sunTimes(annualSampleDate(i), city.latitudeDeg, city.longitudeDeg));
     if (picked) {
       // 오너 도시 벽시계 기준 시각(시). 표준시 오프셋도 캠에 함께 굽는다 — 실물 도시 맞춤 캠과 같다.
       const p = zonedParts(picked, city.timeZone);
-      last = p.hour + p.minute / 60 + p.second / 3600;
+      hour = p.hour + p.minute / 60 + p.second / 3600;
     }
-    hours.push(last);
+    samples.push(linearCamRadius(geom, (hour - refHour) * SUN_HAND_RAD_PER_HOUR));
   }
-  const min = Math.min(...hours);
-  const max = Math.max(...hours);
-  const midHours = (min + max) / 2;
-  const half = Math.max((max - min) / 2, 1e-6);
-  const mmPerHour = SUN_CAM_SWING / half;
-  return {
-    samples: hours.map((h) => CAM_BASE_RADIUS + (h - midHours) * mmPerHour),
-    midHours,
-    hoursPerMM: 1 / mmPerHour,
-  };
+  return samples;
 }
 
-/** 오너 도시의 일출·일몰 캠 데이터를 굽는다. */
-export function bakeSunCams(city: WorldCity): { sunrise: SunCamData; sunset: SunCamData } {
+/** 오너 도시의 일출·일몰 캠 샘플을 굽는다. */
+function bakeSunCams(city: WorldCity): { sunrise: number[]; sunset: number[] } {
   return {
-    sunrise: bakeSunCam(city, (t) => t.sunrise),
-    sunset: bakeSunCam(city, (t) => t.sunset),
+    sunrise: bakeSunCam(city, SUNRISE_FOLLOWER, SUNRISE_REF_HOUR, (t) => t.sunrise),
+    sunset: bakeSunCam(city, SUNSET_FOLLOWER, SUNSET_REF_HOUR, (t) => t.sunset),
   };
 }
 
@@ -490,8 +479,8 @@ function makeGear(
   }), mat);
 }
 
-/** 팔로워 랙: 피벗 눈(원점) → 팔 → 롤러 자리 → 반대쪽 부채꼴 이(표시 바늘 피니언과 물린다). */
-export function rackGeometry(armLength: number, thickness: number): THREE.BufferGeometry {
+/** 팔로워 레버: 아버에 박히는 눈(원점) → 팔 → 롤러 자리, 반대쪽은 리턴 스프링이 미는 꼬리. */
+function followerLeverGeometry(armLength: number, thickness: number): THREE.BufferGeometry {
   const s = new THREE.Shape();
   const w = 0.45;
   const a = Math.acos(w / PIVOT_EYE_RADIUS);
@@ -502,17 +491,16 @@ export function rackGeometry(armLength: number, thickness: number): THREE.Buffer
   s.lineTo(w * 0.7, armLength - 0.6);
   s.lineTo(w, eyeY);
   arcLineTo(s, 0, 0, PIVOT_EYE_RADIUS, a, -a);
-  // 피벗 반대쪽 짧은 섹터(랙 이가 새겨진 부분).
   s.lineTo(w * 1.5, -2.6);
   s.lineTo(-w * 1.5, -2.6);
   s.lineTo(-w, -eyeY);
   arcLineTo(s, 0, 0, PIVOT_EYE_RADIUS, -Math.PI + a, -Math.PI - a);
   s.closePath();
-  return createFlatPartGeometry(s, thickness, { bore: PIVOT_HOLE_RADIUS });
+  return createFlatPartGeometry(s, thickness, { bore: ASTRO_ARBOR_BORE });
 }
 
 /**
- * 랙을 캠에 눌러 붙이는 리턴 스프링. 원점이 고정단이고 핀이 지나는 둥근 발을 둔다. foot을 주면 발이 나사 눈이다.
+ * 레버를 캠에 눌러 붙이는 리턴 스프링. 원점이 고정단이고 핀이 지나는 둥근 발을 둔다. foot을 주면 발이 나사 눈이다.
  * 블레이드 끝이 가늘어 모따기는 폭에 맞춰 줄인다.
  */
 function returnSpringGeometry(
@@ -545,17 +533,12 @@ function sunCamGeometry(samples: readonly number[], geom: FollowerGeometry): THR
 
 /**
  * 일출·일몰·시간방정식 리턴 스프링 자리(팔로워 기준틀, mm). 기준틀은 캠 기준 반지름(7.0)에서의 팔 방향(+x)이다.
- * 고정단은 팔 밑 캠 쪽에 있고, 블레이드가 피벗 밑을 지나 랙 꼬리를 밑에서 밀어 올린다 — 꼬리가 올라가면 롤러가 캠에 눌린다.
+ * 고정단은 팔 밑 캠 쪽에 있고, 블레이드가 피벗 밑을 지나 레버 꼬리를 밑에서 밀어 올린다 — 꼬리가 올라가면 롤러가 캠에 눌린다.
  * 캠 반지름 5.5~8.5(어느 도시든 이 안이다) 내내 꼬리와 0.02~0.1 떨어져 따라간다(2D 탐색).
  */
 const RETURN_SPRING = { x: 1.8, y: -1.4, tipX: -2.3, tipY: -0.76, bow: 0.1 } as const;
 
-/** 캠 기준 반지름에서의 팔로워 각(rad). 리턴 스프링을 이 자세에 맞춰 놓는다. */
-export function followerRestAngle(geom: FollowerGeometry): number {
-  return followerAngle(() => CAM_BASE_RADIUS, geom, 0);
-}
-
-/** 랙 꼬리를 미는 리턴 스프링을 놓는다. foot이면 고정단에 나사 눈을 둔다. */
+/** 레버 꼬리를 미는 리턴 스프링을 놓는다. foot이면 고정단에 나사 눈을 둔다. */
 export function makeReturnSpring(
   geom: FollowerGeometry, pivot: THREE.Vector2, z: number, mat: THREE.Material, foot = false,
 ): THREE.Mesh {
@@ -577,15 +560,15 @@ export function returnSpringNode(id: string, leverId: string, geom: FollowerGeom
   });
 }
 
-/** 피벗 그룹 + 랙 + 루비 롤러. 회전은 그룹의 rotation.z로 준다. */
+/** 피벗 그룹 + 레버 + 루비 롤러. 회전은 그룹의 rotation.z로 준다. */
 export function makeFollower(
   pos: THREE.Vector2, z: number, geom: FollowerGeometry, mats: WatchMaterials,
 ): THREE.Group {
   const pivot = new THREE.Group();
   pivot.position.set(pos.x, pos.y, z);
-  const rack = new THREE.Mesh(rackGeometry(geom.armLength, ASTRO_THICKNESS), mats.leverSteel);
-  rack.rotation.z = -Math.PI / 2;
-  pivot.add(rack);
+  const lever = new THREE.Mesh(followerLeverGeometry(geom.armLength, ASTRO_THICKNESS), mats.leverSteel);
+  lever.rotation.z = -Math.PI / 2;
+  pivot.add(lever);
   const roller = new THREE.Mesh(
     new THREE.CylinderGeometry(geom.rollerRadius, geom.rollerRadius, ASTRO_THICKNESS, 12),
     mats.ruby,
@@ -660,11 +643,9 @@ export interface AstroWorksHandle {
   moonPinion1: THREE.Mesh;
   moonRedWheel: THREE.Group;
   moonTransferArbor: THREE.Group;
-  /** 현재 굽혀 있는 일출·일몰 캠 데이터. 도시 변경 시 교체된다. */
-  camData: { sunrise: SunCamData; sunset: SunCamData };
-  /** 오너 도시. */
-  city: WorldCity;
-  /** 회전 아버(항성시·문페이즈·연간 휠 트레인)와 상하 보석, 일출·일몰 팔로워 피벗 고정 나사. 도시 변경과 무관하다. */
+  /** 처음 도시의 일출·일몰 캠 반지름 샘플. 그래프에 배선할 때 팔로워가 읽는다. */
+  sunCams: { sunrise: number[]; sunset: number[] };
+  /** 회전 아버(항성시·문페이즈·연간 휠 트레인, 일출·일몰 팔로워)와 상하 보석. 도시 변경과 무관하다. */
   hardware: HardwareSpec[];
 }
 
@@ -816,8 +797,8 @@ export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWor
     [18, 2, -24]);
 
   // ── 연간 캠 2개(일출/일몰) + 랙 팔로워 ──────────────────────────────────
-  const camData = bakeSunCams(city);
-  const sunriseCam = new THREE.Mesh(sunCamGeometry(camData.sunrise.samples, SUNRISE_FOLLOWER), mats.polishedSteel);
+  const sunCams = bakeSunCams(city);
+  const sunriseCam = new THREE.Mesh(sunCamGeometry(sunCams.sunrise, SUNRISE_FOLLOWER), mats.polishedSteel);
   sunriseCam.position.set(P_ANNUAL.x, P_ANNUAL.y, Z[SUNRISE_SLICE]);
   group.add(sunriseCam);
   add('astroSunriseCam', sunriseCam, '일출 연간 캠',
@@ -826,14 +807,14 @@ export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWor
 
   const sunriseFollower = makeFollower(ASTRO_POS.sunriseFollower, Z[SUNRISE_SLICE], SUNRISE_FOLLOWER, mats);
   group.add(sunriseFollower);
-  add('astroSunriseFollower', sunriseFollower, '일출 랙 팔로워',
-    '루비 롤러로 일출 캠 깊이를 읽어 뒷면 일출 바늘을 돌리는 랙이다.', [24, 16, -26]);
+  add('astroSunriseFollower', sunriseFollower, '일출 팔로워 레버',
+    '루비 롤러로 일출 캠 깊이를 읽는 레버다. 레버가 박힌 아버가 천문 브릿지를 지나 나가고, 거기서 기어 열이 6배로 키워 뒷면 일출 바늘을 돌린다.', [24, 16, -26]);
   const sunriseSpring = makeReturnSpring(SUNRISE_FOLLOWER, ASTRO_POS.sunriseFollower, Z[SUNRISE_SLICE], mats.springSteel);
   group.add(sunriseSpring);
-  add('astroSunriseSpring', sunriseSpring, '일출 랙 리턴 스프링',
-    '일출 랙 롤러를 캠 면에 눌러 붙이는 판스프링이다.', [26, 18, -26]);
+  add('astroSunriseSpring', sunriseSpring, '일출 레버 리턴 스프링',
+    '일출 레버의 롤러를 캠 면에 눌러 붙이는 판스프링이다.', [26, 18, -26]);
 
-  const sunsetCam = new THREE.Mesh(sunCamGeometry(camData.sunset.samples, SUNSET_FOLLOWER), mats.polishedSteel);
+  const sunsetCam = new THREE.Mesh(sunCamGeometry(sunCams.sunset, SUNSET_FOLLOWER), mats.polishedSteel);
   sunsetCam.position.set(P_ANNUAL.x, P_ANNUAL.y, Z[SUNSET_SLICE]);
   group.add(sunsetCam);
   add('astroSunsetCam', sunsetCam, '일몰 연간 캠',
@@ -841,12 +822,12 @@ export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWor
 
   const sunsetFollower = makeFollower(ASTRO_POS.sunsetFollower, Z[SUNSET_SLICE], SUNSET_FOLLOWER, mats);
   group.add(sunsetFollower);
-  add('astroSunsetFollower', sunsetFollower, '일몰 랙 팔로워',
-    '일몰 캠 깊이를 읽어 뒷면 일몰 바늘을 돌리는 랙이다.', [24, -14, -26]);
-  const sunsetSpring = makeReturnSpring(SUNSET_FOLLOWER, ASTRO_POS.sunsetFollower, Z[SUNSET_SLICE], mats.springSteel);
+  add('astroSunsetFollower', sunsetFollower, '일몰 팔로워 레버',
+    '일몰 캠 깊이를 읽는 레버다. 아버가 천문 브릿지의 긴 구멍에서 돌며, 기어 열이 6배로 키워 뒷면 일몰 바늘을 돌린다.', [6, -14, -26]);
+  const sunsetSpring = makeReturnSpring(SUNSET_FOLLOWER, ASTRO_POS.sunsetFollower, Z[SUNSET_SLICE], mats.springSteel, true);
   group.add(sunsetSpring);
-  add('astroSunsetSpring', sunsetSpring, '일몰 랙 리턴 스프링',
-    '일몰 랙 롤러를 캠 면에 눌러 붙이는 판스프링이다.', [26, -16, -26]);
+  add('astroSunsetSpring', sunsetSpring, '일몰 레버 리턴 스프링',
+    '일몰 레버의 롤러를 캠 면에 눌러 붙이는 판스프링이다.', [4, -16, -26]);
 
   // ── 문페이즈 정밀 트레인 ────────────────────────────────────────────────
   const moonPinion1 = makeGear(T.moonPinion1, MOON_RED_MODULE, th, mats.pinion, { bore });
@@ -877,11 +858,11 @@ export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWor
 
   const hardware: HardwareSpec[] = [
     // 천문 층 회전 아버 10개(24시간 감속·평균태양일·항성시 4·연간 4·문페이즈 감속).
-    // 위 보석은 뒤 플레이트 바깥 면, 아래 보석은 천문 브릿지 바깥 면에 박힌다. 연간·항성일·항성시 축 셋은 아래 끝이 브릿지의
-    // 구멍(베어링)을 지나 나와 바늘로 가는 휠(핸드 웍스)을 싣는다.
+    // 위 보석은 뒤 플레이트 바깥 면, 아래 보석은 천문 브릿지 바깥 면에 박힌다. 연간·항성일·항성시 축과 일출 팔로워 축은 아래
+    // 끝이 브릿지의 구멍(베어링)을 지나 나와 바늘로 가는 휠(핸드 웍스)을 싣는다.
     ...arborJewels(
       {
-        astroDayReduction: P_DAYRED, astroSolarDayWheel: P_SOLARDAY,
+        astroSolarDayWheel: P_SOLARDAY,
         astroSiderealStack: P_SIDWHEEL1, astroSiderealMinuteStack: P_SIDMIN1,
         astroAnnualStack1: P_ANN1, astroAnnualStack2: P_ANN2, astroMoonReductionWheel: P_MOONRED,
       },
@@ -889,6 +870,7 @@ export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWor
     ).map((s) => ({ ...s, top: { mount: 'backPlate' }, bottom: { mount: ASTRO_BRIDGE_ID } })),
     ...([
       ['astroAnnualWheel', P_ANNUAL, -16.69], ['astroSiderealDayWheel', P_SIDDAY, -17.29], ['astroSiderealHourWheel', P_SIDHOUR, -17.49],
+      ['astroDayReduction', P_DAYRED, -17.49], ['astroSunriseFollower', ASTRO_POS.sunriseFollower, -17.09],
     ] as const).map(([owner, p, zBottom]): HardwareSpec => ({
       kind: 'arbor', owner, x: p.x, y: p.y, zTop: ASTRO_TOP_JEWEL_Z, zBottom, r: ASTRO_JEWEL_RADIUS,
       top: { mount: 'backPlate' }, bottom: 'plain',
@@ -899,9 +881,17 @@ export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWor
       zTop: MOON_ARBOR_TOP_Z, zBottom: jewelSeatZ(ASTRO_BRIDGE_FACE_Z, -1, MOON_ARBOR_JEWEL_RADIUS),
       r: MOON_ARBOR_JEWEL_RADIUS, top: 'plain', bottom: { mount: ASTRO_BRIDGE_ID },
     },
-    // 일출·일몰 팔로워 피벗 고정 나사(시간방정식 팔로워는 equation.ts가 담당). 머리는 다이얼 쪽, 생크는 뒤 플레이트에 박힌다.
-    ...pivotScrews(parts, ['astroSunriseFollower', 'astroSunsetFollower'], ASTRO_THICKNESS / 2, true),
-    ...springPins(parts, ['astroSunriseSpring', 'astroSunsetSpring'], ASTRO_THICKNESS / 2, BACK_PLATE_OUTER_Z),
+    // 일몰 팔로워 아버: 위가 연간 감속 휠에 막혀 천문 브릿지의 긴 구멍에서만 돈다. 앞으로는 레버가, 뒤로는 칼라가 막는다.
+    {
+      kind: 'arbor', owner: 'astroSunsetFollower', x: ASTRO_POS.sunsetFollower.x, y: ASTRO_POS.sunsetFollower.y,
+      zTop: Z[SUNSET_SLICE] + th / 2 + 0.02, zBottom: -16.89, r: ASTRO_JEWEL_RADIUS, top: 'plain', bottom: 'plain',
+    },
+    {
+      kind: 'washer', owner: 'astroSunsetFollower', x: ASTRO_POS.sunsetFollower.x, y: ASTRO_POS.sunsetFollower.y,
+      z: ASTRO_BRIDGE_FACE_Z - 0.12, rInner: ASTRO_JEWEL_RADIUS * ARBOR_BODY_RATIO, rOuter: 0.56, thickness: 0.1,
+    },
+    ...springPins(parts, ['astroSunriseSpring'], th / 2, BACK_PLATE_OUTER_Z),
+    ...pivotScrews(parts, ['astroSunsetSpring'], th / 2),
   ];
 
   return {
@@ -913,7 +903,7 @@ export function buildAstroWorks(mats: WatchMaterials, city: WorldCity): AstroWor
     annPinion1, annual1, annual2, annPinion3, annualWheel,
     sunriseCam, sunriseFollower, sunriseSpring, sunsetCam, sunsetFollower, sunsetSpring,
     moonPinion1, moonRedWheel, moonTransferArbor,
-    camData, city,
+    sunCams,
     hardware,
   };
 }
@@ -1056,8 +1046,8 @@ export function registerAstroWorks(graph: MechanismGraph, handle: AstroWorksHand
     coaxial: true,
     object: handle.sunsetCam,
   }));
-  graph.add(makeSunFollowerNode(ids.sunriseFollower, ids.sunriseCam, handle.camData.sunrise, SUNRISE_FOLLOWER, handle.sunriseFollower));
-  graph.add(makeSunFollowerNode(ids.sunsetFollower, ids.sunsetCam, handle.camData.sunset, SUNSET_FOLLOWER, handle.sunsetFollower));
+  graph.add(makeSunFollowerNode(ids.sunriseFollower, ids.sunriseCam, handle.sunCams.sunrise, SUNRISE_FOLLOWER, handle.sunriseFollower));
+  graph.add(makeSunFollowerNode(ids.sunsetFollower, ids.sunsetCam, handle.sunCams.sunset, SUNSET_FOLLOWER, handle.sunsetFollower));
   graph.add(returnSpringNode('astroSunriseSpring', ids.sunriseFollower, SUNRISE_FOLLOWER, handle.sunriseSpring));
   graph.add(returnSpringNode('astroSunsetSpring', ids.sunsetFollower, SUNSET_FOLLOWER, handle.sunsetSpring));
 
@@ -1089,12 +1079,12 @@ export function registerAstroWorks(graph: MechanismGraph, handle: AstroWorksHand
 }
 
 function makeSunFollowerNode(
-  id: string, camId: string, data: SunCamData, geom: FollowerGeometry, object: THREE.Object3D,
+  id: string, camId: string, samples: readonly number[], geom: FollowerGeometry, object: THREE.Object3D,
 ): CamFollowerNode {
   return new CamFollowerNode({
     id,
     driverId: camId,
-    profile: annualCamProfile(data.samples, geom.pivotAngle),
+    profile: annualCamProfile(samples, geom.pivotAngle),
     geometry: geom,
     object,
   });
@@ -1107,21 +1097,19 @@ function makeSunFollowerNode(
 export function setAstroOwnerCity(
   handle: AstroWorksHandle, graph: MechanismGraph, city: WorldCity,
 ): void {
-  const camData = bakeSunCams(city);
-  handle.camData = camData;
-  handle.city = city;
+  const { sunrise, sunset } = bakeSunCams(city);
 
   handle.sunriseCam.geometry.dispose();
-  handle.sunriseCam.geometry = sunCamGeometry(camData.sunrise.samples, SUNRISE_FOLLOWER);
+  handle.sunriseCam.geometry = sunCamGeometry(sunrise, SUNRISE_FOLLOWER);
   handle.sunsetCam.geometry.dispose();
-  handle.sunsetCam.geometry = sunCamGeometry(camData.sunset.samples, SUNSET_FOLLOWER);
+  handle.sunsetCam.geometry = sunCamGeometry(sunset, SUNSET_FOLLOWER);
 
   graph.replace(makeSunFollowerNode(
-    ASTRO_IDS.sunriseFollower, ASTRO_IDS.sunriseCam, camData.sunrise,
+    ASTRO_IDS.sunriseFollower, ASTRO_IDS.sunriseCam, sunrise,
     SUNRISE_FOLLOWER, handle.sunriseFollower,
   ));
   graph.replace(makeSunFollowerNode(
-    ASTRO_IDS.sunsetFollower, ASTRO_IDS.sunsetCam, camData.sunset,
+    ASTRO_IDS.sunsetFollower, ASTRO_IDS.sunsetCam, sunset,
     SUNSET_FOLLOWER, handle.sunsetFollower,
   ));
 }
@@ -1150,9 +1138,9 @@ export interface AstroReadout {
   zodiacIndex: number;
   /** 북반구 계절 인덱스(0=봄 … 3=겨울). */
   seasonIndex: number;
-  /** 일출 랙이 가리키는 시각(시, 오너 도시 벽시계 근사). */
+  /** 일출 레버가 가리키는 시각(시, 오너 도시 벽시계 근사). */
   sunriseHours: number;
-  /** 일몰 랙이 가리키는 시각(시). */
+  /** 일몰 레버가 가리키는 시각(시). */
   sunsetHours: number;
   /** 낮 길이(시). */
   dayLengthHours: number;
@@ -1178,9 +1166,7 @@ export function siderealMount(city: WorldCity): number {
 const MOON_MOUNT = -Math.PI * (meanMoonAge(new Date(ASTRO_ANCHOR_MS)) / SYNODIC_MONTH);
 
 /** 그래프 출력에서 뒷면 천문 표시값을 되읽는다. */
-export function readAstro(
-  out: ReadonlyMap<string, number>, handle: AstroWorksHandle, city: WorldCity,
-): AstroReadout {
+export function readAstro(out: ReadonlyMap<string, number>, city: WorldCity): AstroReadout {
   const angle = (id: string): number => {
     const v = out.get(id);
     if (v === undefined) throw new Error(`astro: 그래프 출력에 '${id}'가 없다`);
@@ -1199,12 +1185,11 @@ export function readAstro(
   const solarLongitudeDeg = solarLongitudeAtPhase(yearPhase);
   const zodiacIndex = Math.floor(solarLongitudeDeg / 30) % 12;
 
-  const riseR = camRadiusFromFollower(SUNRISE_FOLLOWER, angle(ASTRO_IDS.sunriseFollower));
-  const setR = camRadiusFromFollower(SUNSET_FOLLOWER, angle(ASTRO_IDS.sunsetFollower));
-  const sunriseHours = handle.camData.sunrise.midHours
-    + (riseR - CAM_BASE_RADIUS) * handle.camData.sunrise.hoursPerMM;
-  const sunsetHours = handle.camData.sunset.midHours
-    + (setR - CAM_BASE_RADIUS) * handle.camData.sunset.hoursPerMM;
+  const sunHours = (id: string, geom: FollowerGeometry, refHour: number): number => (
+    refHour + followerHandRad(geom, angle(id)) / SUN_HAND_RAD_PER_HOUR
+  );
+  const sunriseHours = sunHours(ASTRO_IDS.sunriseFollower, SUNRISE_FOLLOWER, SUNRISE_REF_HOUR);
+  const sunsetHours = sunHours(ASTRO_IDS.sunsetFollower, SUNSET_FOLLOWER, SUNSET_REF_HOUR);
 
   return {
     siderealDiscRad: sidDisc,
