@@ -292,6 +292,8 @@ export interface BandSlotFeature {
    * 반길이·반높이가 이 값으로 넓어진다(모서리 반지름은 홈과 같다).
    */
   pocket?: { halfLength: number; halfHeight: number; lid: number };
+  /** 홈 바닥에서 안쪽 보어까지 뚫린 틈(손잡이의 심이 지나는 자리). 반길이는 바깥면의 호로 재고, 모서리는 홈과 같은 비율로 둥글다. */
+  through?: { halfLength: number; halfHeight: number };
 }
 
 export type BandFeature = BandRoundFeature | BandSlotFeature;
@@ -442,13 +444,18 @@ export function createCaseBandGeometry(features: readonly BandFeature[], segment
   const outerLast = rows;
   for (const [r, z] of BAND_FRONT_FACE) prof.push({ r, z, surf: 'face' });
   const boreZ = new Set<number>([D.boreHalfZ, -D.boreHalfZ]);
+  const addBoreRows = (z: number, half: number): void => {
+    const reach = half + BORE_ROW_MARGIN;
+    boreZ.add(Math.round((z + reach) * 1e6) / 1e6);
+    boreZ.add(Math.round((z - reach) * 1e6) / 1e6);
+  };
   for (const f of features) {
-    if (f.kind !== 'round') continue;
+    if (f.kind === 'slot') {
+      if (f.through) addBoreRows(f.z, f.through.halfHeight);
+      continue;
+    }
     const last = f.steps[f.steps.length - 1];
-    if (last.depth !== 'through') continue;
-    const reach = last.radius + BORE_ROW_MARGIN;
-    boreZ.add(Math.round((f.z + reach) * 1e6) / 1e6);
-    boreZ.add(Math.round((f.z - reach) * 1e6) / 1e6);
+    if (last.depth === 'through') addBoreRows(f.z, last.radius);
   }
   const boreFirst = prof.length;
   for (const z of [...boreZ].sort((a, b) => b - a)) prof.push({ r: D.boreRadius, z, surf: 'bore' });
@@ -629,6 +636,13 @@ export function createCaseBandGeometry(features: readonly BandFeature[], segment
       const arcSteps = Math.max(3, detailSteps(6));
       let outline = roundedRect(f.halfLength, f.halfHeight, f.corner, arcSteps, 0.5);
       let pocketOutline: Array<[number, number]> = [];
+      let slit: Array<[number, number]> = [];
+      if (f.through) {
+        [slit, outline] = subdividePair(
+          roundedRect(f.through.halfLength, f.through.halfHeight, (f.through.halfHeight * f.corner) / f.halfHeight, arcSteps, Infinity),
+          roundedRect(f.halfLength, f.halfHeight, f.corner, arcSteps, Infinity), 0.5,
+        );
+      }
       if (f.pocket) {
         [outline, pocketOutline] = subdividePair(
           roundedRect(f.halfLength, f.halfHeight, f.corner, arcSteps, Infinity),
@@ -686,6 +700,18 @@ export function createCaseBandGeometry(features: readonly BandFeature[], segment
         wall(outline, 0, f.depth);
       }
       const floorRing = floorPts.map((p) => acc.vec(p, outerSurf.normal(Math.atan2(p.y, p.x), p.z)));
+      if (f.through) {
+        const edge = sunk(slit, f.depth);
+        const bottom = slit.map(([s, dz]) => {
+          const t = thetaOf(s);
+          return new THREE.Vector3(D.boreRadius * Math.cos(t), D.boreRadius * Math.sin(t), zc + dz);
+        });
+        const slitN = wallNormals(slit);
+        stripBetween(acc, floorRing, edge.map((p) => acc.vec(p, outerSurf.normal(Math.atan2(p.y, p.x), p.z))));
+        stripBetween(acc, edge.map((p, i) => acc.vec(p, slitN[i])), bottom.map((p, i) => acc.vec(p, slitN[i])));
+        fillAround(boreSurf, tc, zc, bottom.map((p) => ({ ...surfaceVertex(boreSurf, p), z: p.z })));
+        continue;
+      }
       const centerR = rc - f.depth;
       const center = acc.vec(
         new THREE.Vector3(centerR * Math.cos(tc), centerR * Math.sin(tc), zc), outerSurf.normal(tc, zc),
@@ -998,8 +1024,8 @@ export const ENGRAVING_ATLAS = {
   regions: {
     /** 소네리 셀렉터 위 S·N·C(셀렉터 단 −2·0·+2mm, 라벨 폭 6mm). */
     sonnerie: { x: 0, y: 0, w: 480, h: 112, glyphs: [{ text: 'S', a: 1 / 6 }, { text: 'N', a: 0.5 }, { text: 'C', a: 5 / 6 }] },
-    /** 그랑/쁘띠 셀렉터 위 G·P(단 ±1mm, 라벨 폭 4mm). */
-    strikeMode: { x: 0, y: 128, w: 320, h: 112, glyphs: [{ text: 'G', a: 0.25 }, { text: 'P', a: 0.75 }] },
+    /** 그랑/쁘띠 셀렉터 위 P·G(단 −1·+1mm, 라벨 폭 4mm). */
+    strikeMode: { x: 0, y: 128, w: 320, h: 112, glyphs: [{ text: 'P', a: 0.25 }, { text: 'G', a: 0.75 }] },
     /** 알람음 셀렉터 위 N·C. */
     alarmSound: { x: 336, y: 128, w: 320, h: 112, glyphs: [{ text: 'N', a: 0.25 }, { text: 'C', a: 0.75 }] },
     /** 크라운 위치 표시판 R·C·M(간격 3mm, 판 길이 9.2mm). */

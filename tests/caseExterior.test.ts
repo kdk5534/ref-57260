@@ -271,6 +271,7 @@ describe('케이스 외장 — 간섭', () => {
       }
       for (const c of [C.repeater, C.sonnerie, C.strikeMode, C.alarmSound]) {
         const l = local(c.theta);
+        if ('through' in c && Math.abs(l.s) <= c.through.halfLength + 1e-3 && Math.abs(p.z - c.z) <= c.through.halfHeight + 1e-3) return false;
         if (Math.abs(l.s) <= c.halfLength + 1e-3 && Math.abs(p.z - c.z) <= c.halfHeight + 1e-3
           && r >= bandOuterRadius(p.z) - c.depth - 1e-3) return false;
       }
@@ -300,36 +301,26 @@ describe('케이스 외장 — 부품 등록과 자세', () => {
     expect(high.parts.find((p) => p.id === 'crown')!.groupId).toBe('I');
   });
 
-  it('기존 상태만 읽어 크라운 당김·위치 창·알람 크라운·세 셀렉터 자세를 맞춘다', () => {
+  it('기존 상태만 읽어 크라운 당김·위치 창·알람 크라운·알람음 셀렉터 자세를 맞춘다', () => {
     const mv = createMovement(mats);
     const ce = mv.caseExterior;
     const obj = (id: string): THREE.Object3D => mv.parts.find((p) => p.id === id)!.object.children[0];
     const base: CasePoseInput = {
-      crownPosition: 'winding', alarmHatchOpen: false, sonnerieMode: 'grande', nightSilence: false, alarmSound: 'plain',
+      crownPosition: 'winding', alarmHatchOpen: false, alarmSound: 'plain',
     };
     ce.setPose(base, Infinity);
     expect(mv.crown.position.y).toBe(0);
     expect(obj('alarmCrown').position.x).toBe(0);
     const winding = obj('crownPositionIndicator').rotation.z;
-    const chime = obj('sonnerieSelector').rotation.z;
-    const grande = obj('strikeModeSelector').rotation.z;
     const plain = obj('alarmSoundSelector').rotation.z;
 
-    ce.setPose({ ...base, crownPosition: 'setting', alarmHatchOpen: true, sonnerieMode: 'petite', alarmSound: 'carillon' }, Infinity);
+    ce.setPose({ ...base, crownPosition: 'setting', alarmHatchOpen: true, alarmSound: 'carillon' }, Infinity);
     expect(mv.crown.position.y).toBeCloseTo(CROWN_PULL, 6);
     expect(obj('alarmCrown').position.x).toBeCloseTo(ALARM_CROWN_POP, 6);
     expect(obj('crownPositionIndicator').rotation.z).toBeLessThan(winding);
-    expect(obj('strikeModeSelector').rotation.z).toBeGreaterThan(grande);
     expect(obj('alarmSoundSelector').rotation.z).toBeGreaterThan(plain);
-    expect(obj('sonnerieSelector').rotation.z).toBeCloseTo(chime, 6); // 쁘띠도 차임 단(C)이다
 
-    ce.setPose({ ...base, nightSilence: true }, Infinity);
-    const night = obj('sonnerieSelector').rotation.z;
-    ce.setPose({ ...base, sonnerieMode: 'silence' }, Infinity);
-    const silence = obj('sonnerieSelector').rotation.z;
-    expect(silence).toBeLessThan(night);
-    expect(night).toBeLessThan(chime);
-
+    ce.setPose(base, Infinity);
     // 시간이 짧으면 목표 쪽으로 일부만 움직인다.
     ce.setPose({ ...base, crownPosition: 'setting' }, 0.01);
     expect(mv.crown.position.y).toBeGreaterThan(0);

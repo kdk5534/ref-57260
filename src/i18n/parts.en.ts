@@ -133,7 +133,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   sonnerieTopBridge: {
     name: 'Sonnerie front bridge',
-    description: 'A bridge from which the fixed studs of the pin drum, the fly and the mode cam hang. The pivots of the mode lever and the month jumper are fixed to it as well.',
+    description: 'A bridge from which the fixed stud of the fly hangs and in which the arbor of the mode pinion turns. The pivot of the month jumper is fixed to it as well.',
   },
   alarmBridge: {
     name: 'Alarm bridge',
@@ -313,15 +313,15 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   repeaterBandSlide: {
     name: 'Repeater band slide',
-    description: "The slide knob in the band groove between 8 and 9 o'clock. Pushed to its end, it drives the inner repeater slide so the watch strikes the hours, quarters and minutes.",
+    description: "The slide knob in the band groove between 4 and 5 o'clock. Its stem passes through the band and climbs along the rim of the movement; pushed to its end, the tip drives the repeater slide so the watch strikes the hours, quarters and minutes.",
   },
   sonnerieSelector: {
     name: 'Sonnerie selector',
-    description: "A three-position selector at 7 o'clock: S silence, N night silence, C chime.",
+    description: "A three-position selector at 7 o'clock: S silence, N night silence, C chime. Its stem passes through the band and turns the silence selector ring.",
   },
   strikeModeSelector: {
     name: 'Grande/petite sonnerie selector',
-    description: "A two-position selector between 6 and 7 o'clock: G grande sonnerie (hours at every quarter), P petite sonnerie (quarters only).",
+    description: "A two-position selector between 6 and 7 o'clock: G grande sonnerie (hours at every quarter), P petite sonnerie (quarters only). Its stem passes through the band and turns the grande/petite selector ring.",
   },
   alarmSoundSelector: {
     name: 'Alarm sound selector',
@@ -1103,7 +1103,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   handSonnerieModeTrain: {
     name: 'Sonnerie mode train',
-    description: "A gear train above the front plate that carries the mode cam's position (silent, petite, grande) to the 8 o'clock mode hand.",
+    description: "A gear train above the front plate that carries the turn of the mode pinion (silent, petite, grande) to the 8 o'clock mode hand.",
   },
   handAlarmOnTrain: {
     name: 'Alarm S/R train',
@@ -1215,7 +1215,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   repeaterSlide: {
     name: 'Repeater slide',
-    description: "The actuating slide pushed by the panel's minute repeater button. It carries the all-or-nothing hook round with it, and as its spring returns it, it cocks the trigger again.",
+    description: "The actuating slide whose tip is pushed by the repeater knob on the case. It carries the all-or-nothing hook round with it, and as its spring returns it, it cocks the trigger again.",
   },
   repeaterTriggerLever: {
     name: 'Repeater trigger lever',
@@ -1341,7 +1341,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   sonneriePetiteHook: {
     name: 'Petite sonnerie hook',
-    description: 'A second hook on the hour rack. It opens only on the hour, so petite sonnerie strikes no hours at the quarters; in grande sonnerie it is held up out of the way.',
+    description: 'A second hook on the hour rack. It opens only on the hour, so petite sonnerie strikes no hours at the quarters; in grande sonnerie a pin on the selector ring pushes its ear and holds it up out of the way.',
   },
   sonneriePetiteHookSpring: {
     name: 'Petite sonnerie hook spring',
@@ -1359,13 +1359,33 @@ export const PARTS_EN: Record<string, PartTranslation> = {
     name: 'Quarter and minute rack hook spring',
     description: 'A flat spring that presses the noses of the hook into the quarter and minute ratchets.',
   },
-  sonnerieModeLever: {
-    name: 'Sonnerie mode selector lever',
-    description: "A selector lever moving among three positions: grande sonnerie, petite sonnerie, silent. It always points to the same state as the panel's sonnerie mode.",
+  sonnerieSilenceRing: {
+    name: 'Silence selector ring',
+    description: 'A segment of a ring that travels around the rim of the movement with the S-N-C selector on the case. Steps on its inner edge push the night lever at S, and block the silence lever at C so the watch strikes as it does by day.',
   },
-  sonnerieModeCam: {
-    name: 'Sonnerie mode cam',
-    description: "A 6-notch cam the selector turns in 60-degree steps. Its arbor rises above the front plate and, through a gear train, sets the 8 o'clock mode hand to GS, PS or silent.",
+  sonnerieStrikeRing: {
+    name: 'Grande/petite selector ring',
+    description: 'A segment of a ring that travels with the G-P selector on the case. At G a pin at its far end holds up the petite hook, so the hours follow every quarter; at P it lets the hook go and the hours strike only on the hour.',
+  },
+  sonnerieSilenceDetent: {
+    name: 'Silence selector detent',
+    description: 'A flat spring whose nose drops into one of three notches in the ring and keeps the S-N-C selector in place.',
+  },
+  sonnerieStrikeDetent: {
+    name: 'Grande/petite selector detent',
+    description: 'A flat spring whose nose drops into one of two notches in the ring and keeps the G-P selector in place. It shares one pin with the silence selector detent.',
+  },
+  sonnerieModeLever: {
+    name: 'Sonnerie mode lever',
+    description: 'A lever that reads the inner edges of both selector rings with a single nose. No step means grande, the low step petite and the high step silent; its toothed segment turns the mode hand pinion in 60-degree steps.',
+  },
+  sonnerieModeLeverSpring: {
+    name: 'Mode lever spring',
+    description: 'A flat spring that keeps the nose of the mode lever on the rings.',
+  },
+  sonnerieModePinion: {
+    name: 'Sonnerie mode pinion',
+    description: "A 12-tooth pinion in mesh with the toothed segment of the mode lever. Its arbor rises above the front plate and, through a gear train, sets the 8 o'clock mode hand to GS, PS or 0.",
   },
   sonnerieNightPinion: {
     name: 'Night silence pinion',
@@ -1377,15 +1397,23 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   sonnerieNightCam: {
     name: 'Night silence cam',
-    description: 'A 24-hour cam with a larger radius only across the 10-hour span from 22:00 to 08:00. In this range the sensing lever is pushed up, blocking automatic striking.',
+    description: 'A 24-hour cam with a larger radius only across the 10-hour span from 22:00 to 08:00. In this range it pushes the sensing lever over, blocking automatic striking.',
   },
   sonnerieNightLever: {
     name: 'Night silence sensing lever',
-    description: 'A lever whose ruby roller reads the height of the night silence cam. When the cam presents its raised side, the lever is tipped and holds back the sonnerie release.',
+    description: 'A lever whose ruby roller reads the height of the 24-hour cam. When the cam pushes it at ten in the evening, or the S step of the selector ring pushes its tail, it tips over and presses the silence lever toward the drum through a coupling spring.',
   },
   sonnerieNightLeverSpring: {
     name: 'Night silence lever return spring',
-    description: 'A thin blade spring that keeps the roller of the sensing lever on the cam. When the cam drops at 8 in the morning, it sends the lever back to the position that allows striking.',
+    description: 'A flat spring that keeps the roller of the sensing lever on the cam. When the cam drops at eight in the morning it draws both levers back and frees the drum.',
+  },
+  sonnerieNightCoupling: {
+    name: 'Silence coupling spring',
+    description: 'A flat spring on the arm of the night lever that pushes the silence lever. While the drum is still turning, or the C step of the selector ring blocks the lever, it bends and waits.',
+  },
+  sonnerieSilenceLever: {
+    name: 'Silence lever',
+    description: 'A lever that drops its finger into a notch of the drum locking disc to stop automatic striking. If a melody is under way the finger rides the rim and falls into the next stopping notch, so the melody always finishes.',
   },
 
   // ── src/movement/modules/alarm.ts ─────────────────────────────────────
@@ -1571,7 +1599,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   frontSonnerieModeHand: {
     name: 'Sonnerie mode hand',
-    description: "Points to the upper-left fan at 12 o'clock (GS, PS, silent). Reads the sonnerie selector state.",
+    description: "Points to the fan at 8 o'clock (silent, PS, GS). The mode lever that reads the selector rings turns it through a pinion and a gear train.",
   },
   frontStrikingReserveHand: {
     name: 'Striking power reserve hand',

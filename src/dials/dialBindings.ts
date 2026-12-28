@@ -34,7 +34,7 @@ export const STRIKING_RESERVE_DEG = { empty: 155, full: 155 - STRIKING_SPAN } as
 export const ALARM_RESERVE_DEG = { empty: 205, full: 205 + ALARM_SPAN } as const;
 /** 알람 S/R 부채꼴(S = 꺼짐, R = 울림 — 가정). */
 export const ALARM_MODE_DEG = { off: 55, on: -5 } as const;
-/** 소네리 모드 부채꼴. 모드 캠의 60°가 바늘에서 28.8°가 된다. */
+/** 소네리 모드 부채꼴. 모드 피니언의 60°가 바늘에서 28.8°가 된다. */
 export const SONNERIE_MODE_DEG: Readonly<Record<SonnerieMode, number>> = { silence: 305, petite: 305 + 28.8, grande: 305 + 57.6 };
 /** 12/13개월 부채꼴. 윤년 레버의 각을 6배로 키운 값이다. */
 export const MONTHS_IN_YEAR_DEG = { twelve: -6 * LEAP_LEVER_SWING_DEG, thirteen: 6 * LEAP_LEVER_SWING_DEG } as const;

@@ -4,8 +4,9 @@ import { WatchMaterials } from '../../scene/materials';
 import { bladeGeometry, createFlatPartGeometry, slabGeometry, BLADE_WIDTH } from '../../geometry/flatPart';
 import { mergeSolids } from '../../geometry/cageParts';
 import { capsuleLoop, discLoop, loopShape, pathLoops, unionShape } from '../../geometry/outlineUnion';
-import { LeverSpringNode, requireInput, type EvalContext, type MechanismGraph, type MechanismNode } from '../graph';
+import { LeverSpringNode, requireInput, SolvedLeverNode, type EvalContext, type MechanismGraph, type MechanismNode } from '../graph';
 import type { PartEntry } from '../assembly';
+import { CASE_CONTROLS } from './caseExterior';
 import { springPins, studAxles, BRIDGE_FACES, FRONT_PLATE_INNER_Z, SLEEVE_GAP, type HardwareSpec } from './hardware';
 import { convexGap, direction, distance, polar, settle, turn, turnLoop, type Loop, type Pt } from './planarContact';
 import { ALL_OR_NOTHING_MIN, HOOK_Z, REP_SLICE, REP_THICKNESS, slideAt, TRIGGER_SNAP } from './repeater';
@@ -106,6 +107,14 @@ const pressed = (ctx: EvalContext): number | null => {
 };
 /** 슬라이드가 문턱을 넘는 때(초). */
 const FREE_AT = settle(0, 1, (t) => slideAt(t) < ALL_OR_NOTHING_MIN, 200);
+
+/** 슬라이드가 slide만큼 돌았을 때, 그 끝을 미는 케이스 손잡이의 각(rad, 홈 가운데 0). */
+export function repeaterKnobAngle(slide: number): number {
+  const tip = turn(SLIDE_TIP, slide, SLIDE_POST);
+  const reach = Math.asin((SLIDE_WIDTH / 2 + 0.005) / distance([0, 0], tip));
+  const turned = direction([0, 0], tip) - reach - CASE_CONTROLS.repeater.toe.face;
+  return Math.atan2(Math.sin(turned), Math.cos(turned));
+}
 
 /** 그래프 노드 id. */
 export const TRIGGER_IDS = { slide: 'repSlide', trigger: 'repTriggerLever', allOrNothing: 'repAllOrNothing' } as const;
@@ -249,7 +258,7 @@ export function buildRepeaterTrigger(mats: WatchMaterials): RepeaterTriggerHandl
   const carry = polar(CARRY_PIN.at, CARRY_AZIMUTH);
   const slide = add('repeaterSlide', lever(slideLoops(), discLoop(carry, CARRY_PIN.radius)),
     SLIDE_POST, S.s8, '리피터 슬라이드',
-    '패널의 미닛 리피터 버튼이 미는 작동 슬라이드다. 갈고리를 함께 돌려 끝까지 밀었을 때만 트리거를 놓게 하고, 스프링에 밀려 돌아오면서 트리거를 다시 장전한다.',
+    '케이스의 리피터 손잡이가 끝을 미는 작동 슬라이드다. 갈고리를 함께 돌려 끝까지 밀었을 때만 트리거를 놓게 하고, 스프링에 밀려 돌아오면서 트리거를 다시 장전한다.',
     [34, -14, 26]);
   const trigger = add('repeaterTriggerLever', lever(
     triggerLoops(), around(TRIGGER_POST, [CATCH_BLOCK])[0], discLoop(polar(PUSH_PIN.at, NOSE_AZIMUTH), PUSH_PIN.radius),
@@ -298,9 +307,10 @@ export function buildRepeaterTrigger(mats: WatchMaterials): RepeaterTriggerHandl
   return { group, parts, slide, trigger, hook, springs, hardware };
 }
 
-/** 슬라이드가 갈고리를 돌리고, 갈고리가 놓은 트리거가 랙 훅을 민다. */
-export function registerRepeaterTrigger(graph: MechanismGraph, handle: RepeaterTriggerHandle): void {
+/** 슬라이드가 갈고리를 돌리고, 갈고리가 놓은 트리거가 랙 훅을 민다. knob은 케이스 밴드에서 슬라이드의 끝을 미는 손잡이다. */
+export function registerRepeaterTrigger(graph: MechanismGraph, handle: RepeaterTriggerHandle, knob?: THREE.Object3D): void {
   graph.add(new SlideNode(handle.slide));
+  if (knob) graph.add(new SolvedLeverNode('repKnob', [TRIGGER_IDS.slide], knob, repeaterKnobAngle));
   graph.add(new TriggerNode(handle.trigger));
   graph.add(new AllOrNothingNode(handle.hook));
   const ids = TRIGGER_IDS;

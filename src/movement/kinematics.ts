@@ -22,11 +22,14 @@ import { registerEquationWorks, readEquation } from './modules/equation';
 import {
   registerRepeater, readRepeaterSnails, repeaterArmed, repeaterRun, RepeaterReading,
 } from './modules/repeater';
-import { registerSonnerie, readNightSilence, sonnerieRun, strikeGraphState } from './modules/sonnerie';
+import { registerSonnerie, sonnerieRun, strikeGraphState } from './modules/sonnerie';
 import { registerStrikeWorks } from './modules/strikeWorks';
 import { anchorReleases, readAnchor, registerStrikeLocks } from './modules/strikeLocks';
 import { registerStrikeHooks } from './modules/strikeHooks';
 import { registerRepeaterTrigger } from './modules/repeaterTrigger';
+import { selectorAngles, selectorGraphState, type SelectorAngles } from './modules/selectorLayout';
+import { readSonnerieMode, registerStrikeSelectors } from './modules/strikeSelectors';
+import { readDrumHeld, readNightSilence, registerStrikeSilence } from './modules/strikeSilence';
 import { drumSecondsFor, restingStrikeDrive, StrikeTrainDriver, type QuarterIndex, type TimedStrike } from './modules/strikePlan';
 import { HAMMER_LIFT } from './modules/strikeContacts';
 import { ALARM_SWING_KEY, registerHammers } from './modules/hammers';
@@ -73,9 +76,8 @@ export interface KinematicsInput {
   secondTimeZone: string;
   /** 크라운 위치. 키리스 웍스 클러치 슬라이드를 결정한다. */
   crownPosition: CrownPosition;
-  /** 소네리 모드. 모드 셀렉터 레버·모드 캠의 3위치를 결정한다. */
+  /** 소네리 모드와 야간 침묵 설정. 케이스의 두 셀렉터가 설 자리를 정하고, 나머지는 셀렉터에 이어진 링과 레버가 한다. */
   sonnerieMode: SonnerieMode;
-  /** 야간 침묵 셀렉터가 켜져 있는지. 켜져 있으면 야간 캠이 높은 동안 드럼이 잠긴다. */
   nightSilence: boolean;
   /** 알람 설정 시각(24시간제). 세팅 디스크 목표각과 릴리즈 위상 판정에 쓴다. */
   alarmHour: number;
@@ -84,6 +86,8 @@ export interface KinematicsInput {
   alarmEnabled: boolean;
 }
 
+/** 셀렉터를 옮기는 손의 빠르기(1/초). */
+const SELECTOR_RATE = 12;
 /** 알람이 해머를 들었다 놓는 시간(초). */
 const ALARM_SWING_SECONDS = 0.15;
 /** 태엽 지오메트리를 다시 쓰는 최소 변화량. */
@@ -127,10 +131,10 @@ export class MovementKinematics {
   /** 소네리와 리피터가 함께 쓰는 타격 트레인. 타격 배럴이 풀린 만큼만 돈다. */
   private readonly strikeDriver = new StrikeTrainDriver();
   private repeaterValues: RepeaterReading = { hour: 12, quarter: 0, minute: 0 };
-  private sonnerieModeValue: SonnerieMode = 'grande';
+  /** 케이스 셀렉터 둘이 지금 서 있는 각. 첫 프레임에 설정에 맞춰 세운다. */
+  private selectors: SelectorAngles | null = null;
   /** 앞 프레임에 침묵이 드럼을 붙잡고 있었는지. */
   private drumSilenced = false;
-  private nightSilenceValue = false;
   private lastElapsed = 0;
   private calendarValues: CalendarReadout = initialCalendarReadout();
   private hebrewValues: HebrewReadout = initialHebrewReadout();
@@ -161,7 +165,9 @@ export class MovementKinematics {
     registerSonnerie(this.graph, movement.sonnerie);
     registerStrikeWorks(this.graph, movement.strikeWorks);
     registerStrikeLocks(this.graph, movement.strikeLocks);
-    registerRepeaterTrigger(this.graph, movement.repeaterTrigger);
+    registerRepeaterTrigger(this.graph, movement.repeaterTrigger, movement.caseExterior.knobs.repeater);
+    registerStrikeSelectors(this.graph, movement.strikeSelectors, movement.caseExterior.knobs);
+    registerStrikeSilence(this.graph, movement.strikeSilence);
     registerStrikeHooks(this.graph, movement.strikeHooks);
     registerHammers(this.graph, movement.hammerWorks);
     registerPerpetualCalendar(this.graph, movement.perpetualCalendar, {
@@ -180,7 +186,8 @@ export class MovementKinematics {
 
     // 바늘은 세 배럴을 가득 감아 두고 끼운다. 트레인이 HAND_MOUNT_MS까지 풀어낸 만큼 무브먼트 태엽도 감겨 있는 자세다.
     this.evaluateGraph(HAND_MOUNT_MS, 0, 0, 0, {
-      ...strikeGraphState(restingStrikeDrive(), 'grande'),
+      ...strikeGraphState(restingStrikeDrive()),
+      ...selectorGraphState(selectorAngles('grande', true)),
       [ALARM_SWING_KEY]: this.alarmSwings(0),
       ...chronoGraphState(new ChronoMechanismDriver().sample(new Chronograph(), 0)),
       ...this.auxState({
@@ -328,12 +335,12 @@ export class MovementKinematics {
 
   /** 야간 침묵 캠 감지 레버가 가리키는 상태(22:00~08:00에 true). */
   get nightSilenceDetected(): boolean {
-    return this.nightSilenceValue;
+    return readNightSilence(this.out);
   }
 
-  /** 모드 셀렉터 레버가 서 있는 위치. */
+  /** 모드 레버가 서 있는 위치. */
   get sonnerieModeLever(): SonnerieMode {
-    return this.sonnerieModeValue;
+    return readSonnerieMode(this.out);
   }
 
   /** 알람이 해머 하나를 들었다 놓는다. */
@@ -362,9 +369,10 @@ export class MovementKinematics {
     const strike = this.strikeDriver.sample(
       releasedAngle(input.wound.striking, STRIKING_BARREL_TURNS, input.strikingWind), input.elapsedSeconds,
     );
-    this.sonnerieModeValue = input.sonnerieMode;
+    this.moveSelectors(input);
     this.evaluateGraph(releasedMs, input.setMs, zoneMs, secondZoneMs, {
-      ...strikeGraphState(strike, input.sonnerieMode),
+      ...strikeGraphState(strike),
+      ...selectorGraphState(this.selectors!),
       [ALARM_SWING_KEY]: this.alarmSwings(input.dtSeconds),
       ...chronoGraphState(this.chronoDriver.sample(input.chronograph, input.elapsedSeconds, (input.trainMs - releasedMs) / 1000)),
       ...this.auxState(input),
@@ -373,13 +381,23 @@ export class MovementKinematics {
     this.movement.moonDisc.rotation.z = this.pipeAngles.moonDisc + this.handMounts.moonDisc;
   }
 
+  /** 케이스 셀렉터 둘을 설정한 자리로 옮긴다. */
+  private moveSelectors(input: KinematicsInput): void {
+    const target = selectorAngles(input.sonnerieMode, input.nightSilence);
+    const from = this.selectors ?? target;
+    const k = 1 - Math.exp(-Math.max(0, input.dtSeconds) * SELECTOR_RATE);
+    this.selectors = {
+      silence: from.silence + (target.silence - from.silence) * k, strike: from.strike + (target.strike - from.strike) * k,
+    };
+  }
+
   /**
-   * 앵커가 드럼을 놓는지 읽어 구동기에 알린다. 침묵이면 드럼이 아예 나서지 않는다. 이미 나선 드럼을 침묵이 붙잡고 있었으면
+   * 앵커가 드럼을 놓는지 읽어 구동기에 알린다. 침묵 레버가 원판을 붙잡고 있으면 드럼이 아예 나서지 않는다. 이미 나선 드럼을 침묵이 붙잡고 있었으면
    * 풀리는 순간 앵커가 내려와 있는 한 밀린 멜로디를 바로 친다.
    */
   private lockDrum(input: KinematicsInput): void {
     const driver = this.strikeDriver;
-    const silent = input.sonnerieMode === 'silence' || (input.nightSilence && this.nightSilenceValue);
+    const silent = readDrumHeld(this.out);
     const lifted = anchorReleases(readAnchor(this.out), driver.waitingQuarter);
     driver.anchor(lifted && !silent);
     if (this.drumSilenced && !silent && !lifted && driver.drumReady) {
@@ -414,7 +432,6 @@ export class MovementKinematics {
       secondRad: this.tourbillonZero - this.tourbillonPinion.rotation.z,
     };
     this.repeaterValues = readRepeaterSnails(out);
-    this.nightSilenceValue = readNightSilence(out);
     const phase = calendarPhaseAt(dayWheelDriveMs(out.get(CAL_DAY_CLOCK.id)!, CAL_DAY_CLOCK));
     this.calendarValues = readCalendar(out, phase.day.year);
     this.hebrewValues = readHebrew(out, phase.day.dayIndex);

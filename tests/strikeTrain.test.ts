@@ -28,7 +28,7 @@ registerRepeater(graph, repeater);
 registerSonnerie(graph, sonnerie);
 registerStrikeWorks(graph, works);
 
-const evaluate = (drive: StrikeDrive): void => { graph.evaluate(0, strikeGraphState(drive, 'grande')); };
+const evaluate = (drive: StrikeDrive): void => { graph.evaluate(0, strikeGraphState(drive)); };
 const oracle = (hour: number, minute: number, mode: SonnerieMode = 'grande') => {
   const engine = new StrikingEngine();
   engine.config = { mode, nightSilence: false };

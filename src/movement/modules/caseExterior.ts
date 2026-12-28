@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { WatchMaterials } from '../../scene/materials';
 import type { PartEntry } from '../assembly';
 import type { CrownPosition } from '../../core/timeEngine';
-import type { SonnerieMode, AlarmSound } from '../../core/striking';
+import type { AlarmSound } from '../../core/striking';
 import { detailSteps } from '../../geometry/flatPart';
 import { mergeSolids } from '../../geometry/cageParts';
 import {
@@ -22,6 +22,10 @@ const deg = (d: number): number => (d * Math.PI) / 180;
  * 비워 둔다 — 손잡이가 밴드 밖으로 솟아 보우 포함 높이 131.7을 넘지 않게 한다.
  */
 export const CASE_CONTROLS = {
+  /** 손잡이가 미끄러지는 둘레의 반지름. 손잡이의 각은 positions를 이 값으로 나눈 것이다. */
+  knobRadius: bandOuterRadius(0),
+  /** 손잡이에서 밴드의 틈을 지나 무브먼트 가장자리까지 뻗는 심: 안쪽 끝의 반지름과 둘레·z 방향 반폭. */
+  stem: { inner: 36.55, halfWidth: 0.25, halfHeight: 0.35 },
   /** 펜던트 밑동이 앉는 자리(seat)와 크라운 튜브가 지나는 관통 구멍(radius). */
   stemHole: { theta: deg(90), z: KEYLESS_Z, seat: 5.7, seatDepth: 3.0, radius: 1.55 },
   /** pocket은 창(1.6 × 1.25)보다 긴 표시판(반길이 4.6)이 ±3.0 미끄러지는 밴드 속 자리다. */
@@ -30,9 +34,14 @@ export const CASE_CONTROLS = {
     pocket: { halfLength: 7.8, halfHeight: 1.5, lid: 0.7 },
   },
   rattrapante: { theta: deg(120), z: 0, seat: 2.5, seatDepth: 1.0, hole: 1.3 },
-  repeater: { theta: deg(200), z: 0, halfLength: 6.0, halfHeight: 1.1, depth: 1.6, rest: 3.4 },
-  sonnerie: { theta: deg(240), z: 0, halfLength: 3.2, halfHeight: 0.85, depth: 1.1, positions: [-2, 0, 2] },
-  strikeMode: { theta: deg(256), z: 0, halfLength: 2.2, halfHeight: 0.85, depth: 1.1, positions: [-1, 1] },
+  /** 쉬는 자리(rest)에서 반시계로 민다. toe는 심에서 앞으로 올라가 리피터 슬라이드의 끝을 미는 발가락이다(face는 미는 면의 방향각). */
+  repeater: {
+    theta: deg(311.57), z: 0, halfLength: 2.93, halfHeight: 1.1, corner: 0.5, depth: 1.6, rest: -1.28,
+    through: { halfLength: 1.75, halfHeight: 0.45 },
+    toe: { face: deg(318.99), inner: 35.7, z: [11.18, 11.36] },
+  },
+  sonnerie: { theta: deg(240), z: 0, halfLength: 3.2, halfHeight: 0.85, depth: 1.1, positions: [-2, 0, 2], through: { halfLength: 2.6, halfHeight: 0.45 } },
+  strikeMode: { theta: deg(256), z: 0, halfLength: 2.2, halfHeight: 0.85, depth: 1.1, positions: [1, -1], through: { halfLength: 1.6, halfHeight: 0.45 } },
   alarmSound: { theta: deg(284), z: 0, halfLength: 2.2, halfHeight: 0.85, depth: 1.1, positions: [-1, 1] },
   alarmCrown: { theta: ALARM_STEM_THETA, z: KEYLESS_Z, seat: 3.4, seatDepth: 3.0, hole: 1.0 },
 } as const;
@@ -49,8 +58,6 @@ const INDICATOR_OUTER = 48.25;
 export interface CasePoseInput {
   crownPosition: CrownPosition;
   alarmHatchOpen: boolean;
-  sonnerieMode: SonnerieMode;
-  nightSilence: boolean;
   alarmSound: AlarmSound;
 }
 
@@ -62,6 +69,8 @@ export interface CaseExteriorHandle {
   crown: THREE.Group;
   /** 알람 크라운(movement.alarmCrown). 로컬 X 회전 = 스템 각. */
   alarmCrown: THREE.Object3D;
+  /** 무브먼트의 기구와 맞물려, 그래프가 돌리는 손잡이. 로컬 Z 회전 = 홈 가운데에서 간 각. */
+  knobs: Readonly<Record<'silence' | 'strike' | 'repeater', THREE.Object3D>>;
   /** 각인 재질(화이트골드 클론). 브라우저에서 캔버스 맵을 얹는다(scene/engravingTexture.ts). */
   engraving: THREE.MeshPhysicalMaterial;
   /** 조작부 자세를 상태에 맞춘다. dt(초)만큼 부드럽게 따라가고, Infinity면 바로 맞춘다. */
@@ -95,6 +104,7 @@ export function buildCaseExterior(mats: WatchMaterials): CaseExteriorHandle {
   // ── 밴드 ──
   const slot = (c: Omit<BandSlotFeature, 'kind' | 'corner'>, corner = c.halfHeight): BandFeature => ({
     kind: 'slot', theta: c.theta, z: c.z, halfLength: c.halfLength, halfHeight: c.halfHeight, corner, depth: c.depth, pocket: c.pocket,
+    through: c.through,
   });
   const features: BandFeature[] = [
     {
@@ -106,7 +116,7 @@ export function buildCaseExterior(mats: WatchMaterials): CaseExteriorHandle {
       kind: 'round', theta: C.rattrapante.theta, z: C.rattrapante.z,
       steps: [{ radius: C.rattrapante.seat, depth: C.rattrapante.seatDepth }, { radius: C.rattrapante.hole, depth: 'through' }],
     },
-    slot(C.repeater),
+    slot(C.repeater, C.repeater.corner),
     slot(C.sonnerie),
     slot(C.strikeMode),
     slot(C.alarmSound),
@@ -209,27 +219,35 @@ export function buildCaseExterior(mats: WatchMaterials): CaseExteriorHandle {
   add('rattrapantePusher', pusherMount, '라트라팡트 푸셔',
     '11시 방향 밴드 푸셔다. 스플릿 초침을 멈추고 다시 누르면 크로노 초침을 따라잡게 한다.', radialOffset(C.rattrapante.theta, 12));
 
-  const knob = (floorDepth: number, halfLength: number, halfHeight: number, ridges: number): THREE.Mesh =>
-    new THREE.Mesh(createSlideKnobGeometry(rc - floorDepth + 0.03, rc + 0.5, halfLength, halfHeight, ridges), mats.whiteGold);
+  const knob = (
+    floorDepth: number, halfLength: number, halfHeight: number, ridges: number, inside: THREE.BufferGeometry[] = [],
+  ): THREE.Mesh => new THREE.Mesh(mergeSolids([
+    createSlideKnobGeometry(rc - floorDepth + 0.03, rc + 0.5, halfLength, halfHeight, ridges), ...inside,
+  ]), mats.whiteGold);
+  /** 밴드의 틈을 지나는 심. */
+  const stem = (floorDepth: number): THREE.BufferGeometry => {
+    const outer = rc - floorDepth + 0.3;
+    return new THREE.BoxGeometry(outer - C.stem.inner, 2 * C.stem.halfWidth, 2 * C.stem.halfHeight).translate((outer + C.stem.inner) / 2, 0, 0);
+  };
   const repeaterMount = mount(C.repeater.theta, C.repeater.z);
-  const repeaterKnob = knob(C.repeater.depth, 1.5, 1.0, 3);
+  const repeaterKnob = knob(C.repeater.depth, 1.3, 1.0, 3, [stem(C.repeater.depth), ...repeaterCarrier()]);
   repeaterKnob.rotation.z = C.repeater.rest / rc;
   repeaterMount.add(repeaterKnob);
   add('repeaterBandSlide', repeaterMount, '리피터 밴드 슬라이드',
-    '8~9시 방향 밴드 홈의 슬라이드 손잡이다. 끝까지 밀면 안쪽 리피터 슬라이드를 밀어 시·쿼터·분을 치게 한다.',
+    '4~5시 방향 밴드 홈의 슬라이드 손잡이다. 심이 밴드를 지나 무브먼트 가장자리에서 앞으로 올라가고, 끝까지 밀면 그 끝이 리피터 슬라이드를 밀어 시·쿼터·분을 치게 한다.',
     radialOffset(C.repeater.theta, 10));
 
   const sonnerieMount = mount(C.sonnerie.theta, C.sonnerie.z);
-  const sonnerieKnob = knob(C.sonnerie.depth, 0.6, 0.72, 1);
+  const sonnerieKnob = knob(C.sonnerie.depth, 0.6, 0.72, 1, [stem(C.sonnerie.depth)]);
   sonnerieMount.add(sonnerieKnob);
   add('sonnerieSelector', sonnerieMount, '소네리 셀렉터',
-    '7시 방향 3단 셀렉터다. S 침묵, N 야간 침묵, C 차임을 고른다.', radialOffset(C.sonnerie.theta, 10));
+    '7시 방향 3단 셀렉터다. S 침묵, N 야간 침묵, C 차임을 고른다. 심이 밴드를 지나 침묵 선택 링을 돌린다.', radialOffset(C.sonnerie.theta, 10));
 
   const strikeMount = mount(C.strikeMode.theta, C.strikeMode.z);
-  const strikeKnob = knob(C.strikeMode.depth, 0.6, 0.72, 1);
+  const strikeKnob = knob(C.strikeMode.depth, 0.6, 0.72, 1, [stem(C.strikeMode.depth)]);
   strikeMount.add(strikeKnob);
   add('strikeModeSelector', strikeMount, '그랑/쁘띠 소네리 셀렉터',
-    '6~7시 사이 2단 셀렉터다. G 그랑 소네리(쿼터마다 시도 친다), P 쁘띠 소네리(쿼터만 친다)를 고른다.',
+    '6~7시 사이 2단 셀렉터다. G 그랑 소네리(쿼터마다 시도 친다), P 쁘띠 소네리(쿼터만 친다)를 고른다. 심이 밴드를 지나 그랑/쁘띠 선택 링을 돌린다.',
     radialOffset(C.strikeMode.theta, 10));
 
   const alarmSoundMount = mount(C.alarmSound.theta, C.alarmSound.z);
@@ -253,14 +271,28 @@ export function buildCaseExterior(mats: WatchMaterials): CaseExteriorHandle {
     crown.position.y = toward(crown.position.y, setting ? CROWN_PULL : 0, k);
     indicator.rotation.z = toward(indicator.rotation.z, (setting ? -INDICATOR_PITCH : INDICATOR_PITCH) / INDICATOR_OUTER, k);
     alarmCrown.position.x = toward(alarmCrown.position.x, input.alarmHatchOpen ? ALARM_CROWN_POP : 0, k);
-    const sonnerieIndex = input.sonnerieMode === 'silence' ? 0 : input.nightSilence ? 1 : 2;
-    sonnerieKnob.rotation.z = toward(sonnerieKnob.rotation.z, C.sonnerie.positions[sonnerieIndex] / rc, k);
-    strikeKnob.rotation.z = toward(strikeKnob.rotation.z, C.strikeMode.positions[input.sonnerieMode === 'petite' ? 1 : 0] / rc, k);
     alarmSoundKnob.rotation.z = toward(
       alarmSoundKnob.rotation.z, C.alarmSound.positions[input.alarmSound === 'carillon' ? 1 : 0] / rc, k,
     );
   };
-  setPose({ crownPosition: 'winding', alarmHatchOpen: false, sonnerieMode: 'grande', nightSilence: true, alarmSound: 'plain' }, Infinity);
+  setPose({ crownPosition: 'winding', alarmHatchOpen: false, alarmSound: 'plain' }, Infinity);
 
-  return { group, parts, crown, alarmCrown, engraving, setPose };
+  const knobs = { silence: sonnerieKnob, strike: strikeKnob, repeater: repeaterKnob };
+  return { group, parts, crown, alarmCrown, knobs, engraving, setPose };
+}
+
+/** 리피터 손잡이의 심에서 무브먼트와 밴드 사이를 돌아 슬라이드의 높이까지 올라가는 팔과 발가락(손잡이 방향이 로컬 +X). */
+function repeaterCarrier(): THREE.BufferGeometry[] {
+  const { theta, toe } = CASE_CONTROLS.repeater;
+  const [inner, outer] = [36.45, 37.35];
+  const face = toe.face - theta;
+  /** 반지름 r0~r1, 둘레각 a0~a1, 높이 z0~z1의 휜 조각. */
+  const piece = (r0: number, r1: number, a0: number, a1: number, z0: number, z1: number): THREE.BufferGeometry => (
+    createCurvedBlockGeometry(r0, r1, (a1 - a0) / 2, z0, z1, 6).rotateZ((a0 + a1) / 2)
+  );
+  const [near, far] = [face - 1.25 / outer, face - 0.05 / outer];
+  return [
+    piece(inner, outer, -0.6 / outer, far, -CASE_CONTROLS.stem.halfHeight, 0.9), piece(inner, outer, near, far, 0, toe.z[1]),
+    piece(toe.inner, inner + 0.2, near + 0.1 / outer, face, toe.z[0], toe.z[1]),
+  ];
 }

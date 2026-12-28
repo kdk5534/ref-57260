@@ -166,12 +166,10 @@ if (location.search.includes('showcase')) {
     });
     frontDial.update(appState, dt, kinematics.drivenHands, kinematics.calendarReadout, kinematics.astroReadout, kinematics.hebrewReadout, kinematics.powerReserveReadout);
     backDial.update(appState, dt, kinematics.drivenHands, kinematics.calendarReadout, kinematics.astroReadout, kinematics.hebrewReadout, kinematics.powerReserveReadout);
-    // 케이스 조작부는 기존 상태만 따른다(크라운 당김·위치 창, 알람 해치, 소네리·그랑/쁘띠·알람음 셀렉터).
+    // 케이스 조작부는 기존 상태만 따른다(크라운 당김·위치 창, 알람 해치, 알람음 셀렉터). 나머지 손잡이는 기구의 그래프가 돌린다.
     movement.caseExterior.setPose({
       crownPosition: engine.crownPosition,
       alarmHatchOpen: engine.alarmHatchOpen,
-      sonnerieMode: appState.striking.config.mode,
-      nightSilence: appState.striking.config.nightSilence,
       alarmSound: appState.alarm.sound,
     }, dt);
     view.update(dt);

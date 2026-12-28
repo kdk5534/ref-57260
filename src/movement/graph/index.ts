@@ -1,4 +1,4 @@
-// 메커니즘 그래프 공개 진입점. 노드 9종과 그래프/어댑터를 한곳에서 내보낸다.
+// 메커니즘 그래프 공개 진입점. 노드 10종과 그래프/어댑터를 한곳에서 내보낸다.
 export type { EvalContext, MechanismNode, OutputChannel } from './types';
 export { requireInput } from './types';
 export type { Rational } from './rational';
@@ -13,6 +13,7 @@ export {
   type CamProfile, type FollowerGeometry, type CamFollowerOptions,
 } from './camFollowerNode';
 export { LeverSpringNode, type LeverSpringOptions } from './leverSpringNode';
+export { SolvedLeverNode } from './solvedLeverNode';
 export { SnailRackNode, type SnailRackOptions } from './snailRackNode';
 export { JumperNode, smoothStep, type JumperOptions } from './jumperNode';
 export { DifferentialNode, type DifferentialOptions } from './differentialNode';

@@ -1,21 +1,18 @@
-// 타격 배럴의 대기어와 원심 거버너, 릴리즈 레버, 모드 셀렉터, 야간 침묵 캠을 조립하는 그랑/쁘띠 소네리 모듈(그룹 G).
+// 타격 배럴의 대기어와 원심 거버너, 24시간 야간 침묵 캠을 조립하는 그랑/쁘띠 소네리 모듈(그룹 G).
 import * as THREE from 'three';
 import { WatchMaterials } from '../../scene/materials';
 import { createGearGeometry } from '../../geometry/involuteGear';
+import { camGeometry, weightArmGeometry } from '../../geometry/flatPart';
 import {
-  armGeometry, bladeGeometry, camGeometry, weightArmGeometry, BLADE_WIDTH, PIVOT_HOLE_RADIUS,
-} from '../../geometry/flatPart';
-import {
-  MechanismGraph, GearNode, StateLeverNode, CamFollowerNode, LeverSpringNode, followerAngle, followerEnvelopeProfile, meshedAngle,
+  MechanismGraph, GearNode, followerAngle, followerEnvelopeProfile, meshedAngle,
   steppedCamProfile, smoothStep, type CamProfile, type EvalContext, type FollowerGeometry, type MechanismNode,
 } from '../graph';
 import type { PartEntry } from '../assembly';
 import { RACKS, REP_IDS, REP_POS, REP_THICKNESS, REP_ARBOR_BORE } from './repeater';
 import { CROSSING, drumSecondsFor, type QuarterIndex, type StrikeCounts, type StrikeDrive } from './strikePlan';
-import type { SonnerieMode, StrikeSequence } from '../../core/striking';
-import { ARBOR_BODY_RATIO } from '../../geometry/hardware';
+import type { StrikeSequence } from '../../core/striking';
 import {
-  arborBore, overhungArbors, springPins, studAxles, studScrews, BRIDGE_FACES, FRONT_PLATE_INNER_Z, SLEEVE_GAP, type HardwareSpec,
+  arborBore, overhungArbors, studAxles, BRIDGE_FACES, FRONT_PLATE_INNER_Z, SLEEVE_GAP, type HardwareSpec,
 } from './hardware';
 import { jewelSeatZ } from '../hardware';
 
@@ -56,9 +53,9 @@ export function sonnerieRun(
   return { run: { drum: drumSecondsFor(quarter), hour, quarter: 0, minute: 0 }, quarter };
 }
 
-/** 그래프 state에 실을 타격 트레인의 상태와 소네리 모드. */
-export function strikeGraphState(drive: StrikeDrive, mode: SonnerieMode): Record<string, unknown> {
-  return { strike: drive, sonnerieMode: mode };
+/** 그래프 state에 실을 타격 트레인의 상태. */
+export function strikeGraphState(drive: StrikeDrive): Record<string, unknown> {
+  return { strike: drive };
 }
 
 const driveOf = (ctx: EvalContext): StrikeDrive => ctx.state.strike as StrikeDrive;
@@ -108,23 +105,6 @@ export function nightSilenceAt(hourOfDay: number): boolean {
   const h = ((hourOfDay % 24) + 24) % 24;
   return h >= NIGHT_SILENCE_START || h < NIGHT_SILENCE_END;
 }
-
-// ────────────────────────────────────────────────────────────────────────────
-// 4. 모드 셀렉터 — 패널 소네리 모드와 같은 3위치
-// ────────────────────────────────────────────────────────────────────────────
-
-/** 모드 셀렉터 레버의 3위치 각도(rad). */
-export const SONNERIE_MODE_ANGLES: Readonly<Record<SonnerieMode, number>> = {
-  grande: 0.38,
-  petite: 0,
-  silence: -0.38,
-};
-/** 모드 캠의 3위치 각도(rad). 캠의 축에서 이어진 기어 열이 이 각을 반으로 줄여 8시 모드 바늘을 돌린다. */
-export const SONNERIE_MODE_CAM_ANGLES: Readonly<Record<SonnerieMode, number>> = {
-  grande: TWO_PI / 3,
-  petite: TWO_PI / 6,
-  silence: 0,
-};
 
 // ────────────────────────────────────────────────────────────────────────────
 // 5. 노드
@@ -180,12 +160,9 @@ export const SON_Z = {
   /** 플라이 휠 + 거버너 피니언. */
   fly: 9.2,
   governor: 9.5,
-  /** 야간 캠과, 그 위에서 시 스네일 축의 피니언에 물리는 24시간 휠, 캠 밑을 지나며 롤러만 올려 대는 감지 레버. 앞 플레이트에 매달린다. */
-  nightLever: 11.86,
+  /** 야간 캠과, 그 위에서 시 스네일 축의 피니언에 물리는 24시간 휠. 앞 플레이트에 매달린다. */
   nightCam: 12.08,
   nightWheel: 12.3,
-  /** 모드 레버와 모드 캠. */
-  mode: 10.2,
 } as const;
 /** 왼쪽 묶음 회전 아버의 보석 반지름(mm). */
 export const SON_JEWEL_RADIUS = 0.8;
@@ -194,7 +171,7 @@ export const SON_JEWEL_RADIUS = 0.8;
  * 대기어 아버는 타격 배럴 아버의 연장이라 배럴 보석의 샤통(윗면 −1.48) 바로 위에서 시작해 소네리 브릿지의 구멍을 지나온다.
  */
 const SON_ARBOR_END_Z = {
-  barrel: [-1.4, 5.1], intermediate: 6.6, flyDrive: 5.2, fly: 8.6, mode: 9.9,
+  barrel: [-1.4, 5.1], intermediate: 6.6, flyDrive: 5.2, fly: 8.6,
 } as const;
 const SON_ARBOR_BORE = arborBore({ r: SON_JEWEL_RADIUS });
 
@@ -232,19 +209,16 @@ const P_FLY = polar(P_FLY_DRIVE, ((SON_TEETH.flyDriveWheel + SON_TEETH.flyPinion
 /** 축간거리 6.51 = (48 + 6) × 0.24 / 2 + 여유. */
 const P_GOVERNOR = polar(P_FLY, ((SON_TEETH.flyWheel + SON_TEETH.governorPinion) * FLY_MODULE) / 2 + LEAF_PLAY, -20);
 
-/** 모드 셀렉터 레버 피벗과 모드 캠. */
-const P_MODE_LEVER = new THREE.Vector2(-28, -8);
-export const MODE_CAM_RADIUS = 3.0;
-export const MODE_LEVER_ARM = 2.6;
-const P_MODE_CAM = polar(P_MODE_LEVER, MODE_CAM_RADIUS + MODE_LEVER_ARM - 0.1, 30);
+/** 8시 모드 바늘로 가는 축. 모드 레버(strikeSelectors.ts)가 이 축의 피니언을 돌린다. */
+const P_MODE_PINION = new THREE.Vector2(-23.2369, -5.25);
 
-/** 야간 침묵 24시간 휠·캠의 축과 감지 레버 피벗. 휠은 시 스네일 축의 피니언에 바로 물린다. */
+/** 야간 침묵 24시간 휠·캠의 축과 감지 레버(strikeSilence.ts)의 피벗. 휠은 시 스네일 축의 피니언에 바로 물린다. */
 export const NIGHT_MODULE = 0.34;
 const P_NIGHT = polar(REP_POS.hourSnail, ((SON_TEETH.nightPinion + SON_TEETH.nightWheel) * NIGHT_MODULE) / 2, 0);
-const P_NIGHT_LEVER = polar(P_NIGHT, 5.2, 90);
+const P_NIGHT_LEVER = new THREE.Vector2(4.4, -33);
 /** 감지 레버의 팔로워 기하. */
 export const NIGHT_FOLLOWER: FollowerGeometry = {
-  pivotDistance: P_NIGHT.distanceTo(P_NIGHT_LEVER), pivotAngle: angleBetween(P_NIGHT, P_NIGHT_LEVER), armLength: 3.5, rollerRadius: 0.35,
+  pivotDistance: P_NIGHT.distanceTo(P_NIGHT_LEVER), pivotAngle: angleBetween(P_NIGHT, P_NIGHT_LEVER), armLength: 8.7, rollerRadius: 0.35,
 };
 /** 야간 침묵 캠 반지름(mm). 깊은 쪽이 타격 허용, 높은 쪽이 침묵이다. */
 export const NIGHT_CAM_RADIUS = { active: 3.2, silent: 3.8 } as const;
@@ -262,19 +236,6 @@ export const nightCamProfile: CamProfile = steppedCamProfile(
   NIGHT_FOLLOWER.pivotAngle - meshedAngle(0, SON_TEETH.nightPinion, SON_TEETH.nightWheel, angleBetween(REP_POS.hourSnail, P_NIGHT)) - TWO_PI / 48,
   0.8,
 );
-/** 감지 레버 리턴 스프링: 팔의 바깥 옆을 밀어 롤러를 캠에 붙인다. 팔과 나란히 누워 끝이 피벗에서 contact인 자리에 닿는다. */
-export const NIGHT_LEVER_WIDTH = 0.8;
-const NIGHT_SPRING = (() => {
-  const length = 5;
-  const contact = 2;
-  const along = (NIGHT_LEVER_ANGLES.active + NIGHT_LEVER_ANGLES.silent) / 2;
-  const off = NIGHT_LEVER_WIDTH / 2 + BLADE_WIDTH * 0.3 + 0.03;
-  const u = new THREE.Vector2(Math.cos(along), Math.sin(along));
-  return {
-    length, angle: along + Math.PI, gain: -contact / length,
-    pos: new THREE.Vector2(P_NIGHT_LEVER.x + u.x * (contact + length) - u.y * off, P_NIGHT_LEVER.y + u.y * (contact + length) + u.x * off),
-  };
-})();
 
 export const SON_POS = {
   barrelWheel: P_BARREL,
@@ -282,8 +243,7 @@ export const SON_POS = {
   flyDrive: P_FLY_DRIVE,
   fly: P_FLY,
   governor: P_GOVERNOR,
-  modeLever: P_MODE_LEVER,
-  modeCam: P_MODE_CAM,
+  modePinion: P_MODE_PINION,
   night: P_NIGHT,
   nightLever: P_NIGHT_LEVER,
 } as const;
@@ -296,31 +256,6 @@ function makeGear(
   teeth: number, module: number, thickness: number, mat: THREE.Material, bore = 0, spokes = 0,
 ): THREE.Mesh {
   return new THREE.Mesh(createGearGeometry({ module, teeth, thickness, boreRadius: bore, spokes }), mat);
-}
-
-/** 3위치 모드 캠. 60°마다 노치가 있어 어느 자리에서든 하나가 레버(캠에서 본 방위 210°) 앞에 온다. */
-function modeCamGeometry(radius: number, thickness: number): THREE.BufferGeometry {
-  return camGeometry((a) => radius - (-Math.cos(6 * a) > 0.48 ? 0.8 : 0), thickness, SON_ARBOR_BORE, 240);
-}
-
-/** 피벗 눈(원점, 반지름 0.95) + 로컬 +X 방향 팔. bore는 눈 가운데 구멍(기본은 피벗 나사 구멍). */
-function leverArmGeometry(length: number, width: number, thickness: number, bore = PIVOT_HOLE_RADIUS): THREE.BufferGeometry {
-  return armGeometry(length, width, thickness, 0.95, bore);
-}
-
-/** 피벗 마운트(쉬는 자세) + 그래프가 돌리는 구동 그룹 2단 구조. P8a와 같은 규약이다. */
-interface PivotedPart {
-  mount: THREE.Group;
-  driven: THREE.Group;
-}
-
-function makePivot(pos: THREE.Vector2, z: number, restAngle: number): PivotedPart {
-  const mount = new THREE.Group();
-  mount.position.set(pos.x, pos.y, z);
-  mount.rotation.z = restAngle;
-  const driven = new THREE.Group();
-  mount.add(driven);
-  return { mount, driven };
 }
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -336,12 +271,9 @@ export const SON_IDS = {
   governor: 'sonGovernor',
   governorWeightA: 'sonGovernorWeightA',
   governorWeightB: 'sonGovernorWeightB',
-  modeLever: 'sonModeLever',
-  modeCam: 'sonModeCam',
   nightPinion: 'sonNightPinion',
   nightCam: 'sonNightCam',
   nightWheel: 'sonNightWheel',
-  nightLever: 'sonNightLever',
 } as const;
 
 export interface SonnerieHandle {
@@ -354,14 +286,10 @@ export interface SonnerieHandle {
   /** 거버너 전체(스핀 그룹). 자식으로 웨이트 팔 2개를 품는다. */
   governor: THREE.Group;
   governorWeights: [THREE.Group, THREE.Group];
-  modeLever: THREE.Group;
-  modeCam: THREE.Mesh;
   nightPinion: THREE.Mesh;
   nightWheel: THREE.Mesh;
   nightCam: THREE.Mesh;
-  nightLever: THREE.Group;
-  nightLeverSpring: THREE.Mesh;
-  /** 회전 아버(대기어·중간 휠·플라이·거버너·야간 캠)와 상하 보석, 모드/야간 레버 피벗 고정 나사. */
+  /** 회전 아버(대기어·중간 휠·플라이·거버너)와 상하 보석, 야간 캠의 스터드. */
   hardware: HardwareSpec[];
 }
 
@@ -449,22 +377,6 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     '타격 속도를 일정하게 붙잡는 원심 조속기다. 타격이 시작되면 회전이 붙으면서 웨이트 2개가 원심력으로 벌어져 공기 저항으로 속도를 잡는다.',
     [-4, -20, 28]);
 
-  // ── 모드 셀렉터 ──────────────────────────────────────────────────────────
-  const modeLever = makePivot(P_MODE_LEVER, SON_Z.mode, angleBetween(P_MODE_LEVER, P_MODE_CAM));
-  const modeLeverArm = new THREE.Mesh(leverArmGeometry(MODE_LEVER_ARM, 0.9, th), mats.leverSteel);
-  modeLever.driven.add(modeLeverArm);
-  group.add(modeLever.mount);
-  add('sonnerieModeLever', modeLever.mount, '소네리 모드 셀렉터 레버',
-    '그랑 소네리 / 쁘띠 소네리 / 침묵 3위치를 오가는 셀렉터 레버다. 패널의 소네리 모드와 같은 상태를 가리킨다.',
-    [-30, -12, 28]);
-
-  const modeCam = new THREE.Mesh(modeCamGeometry(3.0, th), mats.polishedSteel);
-  modeCam.position.set(P_MODE_CAM.x, P_MODE_CAM.y, SON_Z.mode);
-  group.add(modeCam);
-  add('sonnerieModeCam', modeCam, '소네리 모드 캠',
-    '셀렉터가 60°씩 돌리는 6노치 캠이다. 축이 앞 플레이트 위로 올라가 기어 열로 8시 모드 바늘을 GS·PS·침묵 자리에 세운다.',
-    [-26, -6, 28]);
-
   // ── 야간 침묵 캠 ─────────────────────────────────────────────────────────
   const nightPinion = makeGear(SON_TEETH.nightPinion, NIGHT_MODULE, th, mats.pinion, REP_ARBOR_BORE);
   nightPinion.position.set(REP_POS.hourSnail.x, REP_POS.hourSnail.y, SON_Z.nightWheel);
@@ -489,28 +401,6 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     '22시부터 8시까지 10시간 구간만 반지름이 큰 24시간 캠이다. 이 구간에서 감지 레버가 밀려 올라가 자동 타격을 막는다.',
     [6, -28, 26]);
 
-  const nightLever = new THREE.Group();
-  nightLever.position.set(P_NIGHT_LEVER.x, P_NIGHT_LEVER.y, SON_Z.nightLever);
-  nightLever.rotation.z = NIGHT_LEVER_ANGLES.silent;
-  const nightRoller = new THREE.Mesh(
-    new THREE.CylinderGeometry(NIGHT_FOLLOWER.rollerRadius, NIGHT_FOLLOWER.rollerRadius, SON_Z.nightCam - SON_Z.nightLever, 12), mats.ruby,
-  );
-  nightRoller.rotation.x = Math.PI / 2;
-  nightRoller.position.set(NIGHT_FOLLOWER.armLength, 0, th / 2 + (SON_Z.nightCam - SON_Z.nightLever) / 2);
-  nightLever.add(new THREE.Mesh(leverArmGeometry(NIGHT_FOLLOWER.armLength, NIGHT_LEVER_WIDTH, th), mats.leverSteel), nightRoller);
-  group.add(nightLever);
-  add('sonnerieNightLever', nightLever, '야간 침묵 감지 레버',
-    '루비 롤러로 야간 침묵 캠의 높낮이를 읽는 레버다. 캠이 높은 쪽을 내밀면 젖혀져 소네리 릴리즈를 붙잡는다.',
-    [10, -22, 26]);
-
-  const nightLeverSpring = new THREE.Mesh(bladeGeometry(NIGHT_SPRING.length, BLADE_WIDTH, th), mats.springSteel);
-  nightLeverSpring.position.set(NIGHT_SPRING.pos.x, NIGHT_SPRING.pos.y, SON_Z.nightLever);
-  nightLeverSpring.rotation.z = NIGHT_SPRING.angle;
-  group.add(nightLeverSpring);
-  add('sonnerieNightLeverSpring', nightLeverSpring, '야간 침묵 레버 리턴 스프링',
-    '감지 레버의 롤러를 캠에 붙여 두는 가는 판스프링이다. 아침 8시에 캠이 낮아지면 레버를 타격 허용 자리로 돌려보낸다.',
-    [12, -26, 26]);
-
   const hardware: HardwareSpec[] = [
     // 대기어 아버: 아래 끝은 타격 배럴 아버에 물리고 몸통은 소네리 브릿지의 구멍이 잡는다.
     {
@@ -532,34 +422,19 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
       kind: 'washer', owner: 'sonnerieNightWheel', x: P_NIGHT.x, y: P_NIGHT.y, z: SON_Z.nightWheel + th / 2 + 0.02,
       rInner: SON_ARBOR_BORE - SLEEVE_GAP, rOuter: 0.7, thickness: FRONT_PLATE_INNER_Z - (SON_Z.nightWheel + th / 2 + 0.02) - 0.005,
     },
-    // 모드 캠의 아버는 소네리 앞 브릿지와 앞 플레이트의 구멍에서 돌며 다이얼 밑까지 올라가 바늘로 가는 첫 휠(핸드 웍스)을 싣는다.
-    // 브릿지 윗면과 플레이트 밑면의 칼라 둘이 위아래로 밀리지 않게 잡는다.
-    {
-      kind: 'arbor', owner: 'sonnerieModeCam', x: P_MODE_CAM.x, y: P_MODE_CAM.y, r: SON_JEWEL_RADIUS,
-      zBottom: SON_ARBOR_END_Z.mode, zTop: 15.66, bottom: 'plain', top: 'plain',
-    },
-    ...[BRIDGE_FACES.sonnerieTopBridge[1] + 0.02, FRONT_PLATE_INNER_Z - 0.12].map((z): HardwareSpec => (
-      { kind: 'washer', owner: 'sonnerieModeCam', x: P_MODE_CAM.x, y: P_MODE_CAM.y, z, rInner: SON_JEWEL_RADIUS * ARBOR_BODY_RATIO, rOuter: 0.56, thickness: 0.1 }
-    )),
     // 거버너 아버는 거버너 브릿지 윗면과 소네리 앞 브릿지 밑면 사이에 걸린다.
     {
       kind: 'arbor', owner: 'sonnerieGovernor', x: P_GOVERNOR.x, y: P_GOVERNOR.y, r: SON_JEWEL_RADIUS,
       zBottom: jewelSeatZ(BRIDGE_FACES.sonnerieLeverBridge[1], 1, SON_JEWEL_RADIUS), bottom: { mount: 'sonnerieLeverBridge' },
       zTop: jewelSeatZ(BRIDGE_FACES.sonnerieTopBridge[0], -1, SON_JEWEL_RADIUS), top: { mount: 'sonnerieTopBridge' },
     },
-    // 모드 레버는 소네리 앞 브릿지 밑에, 야간 레버와 그 스프링은 앞 플레이트 밑에 스터드로 건다.
-    ...studScrews(parts, ['sonnerieModeLever'], th / 2, BRIDGE_FACES.sonnerieTopBridge[0]),
-    ...studScrews(parts, ['sonnerieNightLever'], th / 2, FRONT_PLATE_INNER_Z),
-    ...springPins(parts, ['sonnerieNightLeverSpring'], th / 2, FRONT_PLATE_INNER_Z),
   ];
 
   return {
     group, parts,
     barrelWheel, intermediate, flyDrive, flyIntermediate,
     governor, governorWeights,
-    modeLever: modeLever.driven,
-    modeCam,
-    nightPinion, nightWheel, nightCam, nightLever, nightLeverSpring,
+    nightPinion, nightWheel, nightCam,
     hardware,
   };
 }
@@ -610,20 +485,7 @@ export function registerSonnerie(graph: MechanismGraph, handle: SonnerieHandle):
   graph.add(new GovernorWeightNode({ id: ids.governorWeightA, sign: 1, object: handle.governorWeights[0] }));
   graph.add(new GovernorWeightNode({ id: ids.governorWeightB, sign: -1, object: handle.governorWeights[1] }));
 
-  graph.add(new StateLeverNode({
-    id: ids.modeLever,
-    key: 'sonnerieMode',
-    angles: SONNERIE_MODE_ANGLES,
-    object: handle.modeLever,
-  }));
-  graph.add(new StateLeverNode({
-    id: ids.modeCam,
-    key: 'sonnerieMode',
-    angles: SONNERIE_MODE_CAM_ANGLES,
-    object: handle.modeCam,
-  }));
-
-  // 야간 침묵: 시 스타 축 → 피니언 → 24시간 휠 = 캠 → 감지 레버.
+  // 야간 침묵: 시 스타 축 → 피니언 → 24시간 휠 = 캠.
   graph.add(new GearNode({
     id: ids.nightPinion, driverId: REP_IDS.hourStar, driverTeeth: t.nightPinion, teeth: t.nightPinion, coaxial: true, object: handle.nightPinion,
   }));
@@ -634,38 +496,11 @@ export function registerSonnerie(graph: MechanismGraph, handle: SonnerieHandle):
   graph.add(new GearNode({
     id: ids.nightCam, driverId: ids.nightWheel, driverTeeth: t.nightWheel, teeth: t.nightWheel, coaxial: true, object: handle.nightCam,
   }));
-  graph.add(new CamFollowerNode({
-    id: ids.nightLever, driverId: ids.nightCam, profile: nightCamProfile, geometry: NIGHT_FOLLOWER, object: handle.nightLever,
-  }));
-  graph.add(new LeverSpringNode({
-    id: 'sonNightLeverSpring', leverId: ids.nightLever, leverRest: (NIGHT_LEVER_ANGLES.active + NIGHT_LEVER_ANGLES.silent) / 2,
-    object: handle.nightLeverSpring, gain: NIGHT_SPRING.gain,
-  }));
 }
 
 // ────────────────────────────────────────────────────────────────────────────
 // 10. 되읽기
 // ────────────────────────────────────────────────────────────────────────────
-
-/** 감지 레버 각도에서 "지금이 야간 침묵 구간인가"를 되읽는다. */
-export function readNightSilence(out: ReadonlyMap<string, number>): boolean {
-  const a = out.get(SON_IDS.nightLever);
-  if (a === undefined) throw new Error('sonnerie: 그래프 출력에 야간 침묵 레버 값이 없다');
-  return Math.abs(a - NIGHT_LEVER_ANGLES.silent) < Math.abs(a - NIGHT_LEVER_ANGLES.active);
-}
-
-/** 모드 셀렉터 레버 각도에서 모드를 되읽는다. */
-export function readSonnerieMode(out: ReadonlyMap<string, number>): SonnerieMode {
-  const a = out.get(SON_IDS.modeLever);
-  if (a === undefined) throw new Error('sonnerie: 그래프 출력에 모드 레버 값이 없다');
-  let best: SonnerieMode = 'petite';
-  let bestGap = Number.POSITIVE_INFINITY;
-  for (const mode of ['grande', 'petite', 'silence'] as const) {
-    const gap = Math.abs(SONNERIE_MODE_ANGLES[mode] - a);
-    if (gap < bestGap) { bestGap = gap; best = mode; }
-  }
-  return best;
-}
 
 /** 시 랙이 지금 몇 톱니를 물고 있는지(공유 랙 각도에서 되읽는다). */
 export function readSharedHourRackSteps(out: ReadonlyMap<string, number>): number {

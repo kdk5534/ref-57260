@@ -19,7 +19,8 @@ import { HEB_IDS, HEB_POS } from './hebrewCalendar';
 import { MOTION_WORKS_IDS } from './motionWorks';
 import { CAL_IDS, CAL_POS, CAL_THICKNESS, DATE_SNAIL_Z } from './perpetualCalendar';
 import { PR_IDS, RESERVE_SETS } from './powerReserve';
-import { SON_IDS, SON_JEWEL_RADIUS, SON_POS } from './sonnerie';
+import { SELECTOR_IDS } from './selectorLayout';
+import { SON_JEWEL_RADIUS, SON_POS } from './sonnerie';
 import {
   arborBore, stopWashers, BRIDGE_FACES, BACK_PLATE_INNER_Z, BACK_PLATE_OUTER_Z, FRONT_PLATE_INNER_Z, FRONT_PLATE_OUTER_Z,
   CENTER_ARBOR_RADIUS, DIAL_STUD_RADIUS, type HardwareSpec,
@@ -638,9 +639,9 @@ export const TRAINS: readonly Train[] = [
   },
   {
     id: 'handSonnerieModeTrain', nameKo: '소네리 모드 전달 열', groupId: 'G', explode: [-12, -6, 25],
-    description: '소네리 모드 캠의 축이 앞 플레이트 위로 올라와, 침묵·프티트·그랑드의 자리를 8시 모드 바늘로 옮기는 기어 열이다.',
+    description: '모드 레버에 물린 피니언의 축이 앞 플레이트 위로 올라와, 침묵·프티트·그랑드의 자리를 8시 모드 바늘로 옮기는 기어 열이다.',
     runs: [{
-      key: 'sonnerieMode', driver: SON_IDS.modeCam, from: { ...SON_POS.modeCam, wheel: [12, 15.5], bore: arborBore({ r: SON_JEWEL_RADIUS }) },
+      key: 'sonnerieMode', driver: SELECTOR_IDS.modePinion, from: { ...SON_POS.modePinion, wheel: [12, 15.5], bore: arborBore({ r: SON_JEWEL_RADIUS }) },
       idlers: [axle(-23.4901, -9.0816, 'front', [36, 15.5]), axle(-22.9302, -14.7339, 'front', [35, 15.5])],
       to: { x: -23.5, y: -19.5, wheel: [25, 15.5] }, pipe: 'sonnerieMode',
     }],

@@ -35,7 +35,7 @@ for (const section of SECTIONS) {
   graph.add(new StrikeAngleNode(STRIKE_IDS[section], (d) => palletAngle(section, d.turned[section])));
 }
 
-const IDLE = strikeGraphState(restingStrikeDrive(), 'grande');
+const IDLE = strikeGraphState(restingStrikeDrive());
 
 /** reading을 치는 운행을 걸고 발동 뒤 t초의 상태를 읽는다. */
 function driveAt(reading: RepeaterReading, t: number): StrikeDrive {
@@ -140,7 +140,7 @@ describe('랙의 낙하와 회수', () => {
     let moving = 0;
     for (let i = 0; i <= 100; i += 1) {
       const drive = driveAt(read, start + (STEP_SECONDS.minute * i) / 100);
-      graph.evaluate(wallClockDriveMs(5, 44, 0), strikeGraphState(drive, 'grande'));
+      graph.evaluate(wallClockDriveMs(5, 44, 0), strikeGraphState(drive));
       const v = repeater.minuteRack.rotation.z / RACKS.minute.tooth;
       expect(v).toBeLessThanOrEqual(prev + 1e-6);
       if (prev - v > 1e-6) moving += 1;
@@ -163,7 +163,7 @@ describe('랙의 낙하와 회수', () => {
       const heel = rack.localToWorld(new THREE.Vector3()).add(new THREE.Vector3(-Math.cos(angle), -Math.sin(angle), 0));
       rack.worldToLocal(heel);
       const offs = Array.from({ length: 21 }, (_, i) => {
-        graph.evaluate(wallClockDriveMs(12, 59, 0), strikeGraphState(driveAt(read, REPEATER_DROP + (FALL_SECONDS * i) / 20), 'grande'));
+        graph.evaluate(wallClockDriveMs(12, 59, 0), strikeGraphState(driveAt(read, REPEATER_DROP + (FALL_SECONDS * i) / 20)));
         for (const o of [spring, rack]) o.updateWorldMatrix(true, false);
         const tip = rack.worldToLocal(spring.localToWorld(new THREE.Vector3(length, 0, 0)));
         return heel.x * tip.y - heel.y * tip.x;

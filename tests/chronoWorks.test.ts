@@ -95,8 +95,8 @@ describe('배치', () => {
     expect(movement.chronoWorks.parts).toHaveLength(42);
     expect(new Set(movement.chronoWorks.parts.map((p) => p.id))).toEqual(new Set(Object.values(CHRONO_IDS)));
     for (const p of movement.chronoWorks.parts) expect(p.groupId).toBe('F');
-    // 부품 28개이던 크로노그래프를 실제로 맞닿아 움직이는 42개로 다시 짜(Q9e) 355에서 369, 타격 트레인과 해머를 더해(Q9f) 391이 됐다.
-    expect(movement.parts).toHaveLength(403);
+    // 부품 28개이던 크로노그래프를 실제로 맞닿아 움직이는 42개로 다시 짜(Q9e) 355에서 369, 타격 트레인과 잠금·셀렉터를 더해(Q9f) 410이 됐다.
+    expect(movement.parts).toHaveLength(410);
     expect(new Set(movement.parts.map((p) => p.id)).size).toBe(movement.parts.length);
   });
 });

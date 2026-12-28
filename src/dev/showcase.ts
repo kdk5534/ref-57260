@@ -1,7 +1,7 @@
 // 지오메트리 라이브러리 검증용 부품 쇼케이스 씬 (?showcase 로 진입)
 import * as THREE from 'three';
 import { SceneHandle } from '../scene/scene';
-import { createMaterials, type WatchMaterials } from '../scene/materials';
+import { createMaterials } from '../scene/materials';
 import { createGearGeometry, gearInfo } from '../geometry/involuteGear';
 import { createBarrel } from '../geometry/mainspring';
 import { createTourbillon } from '../geometry/tourbillon';
@@ -41,6 +41,9 @@ import { buildRepeaterTrigger, registerRepeaterTrigger } from '../movement/modul
 import { buildSonnerie, registerSonnerie, sonnerieRun, strikeGraphState } from '../movement/modules/sonnerie';
 import { buildStrikeWorks, registerStrikeWorks } from '../movement/modules/strikeWorks';
 import { buildStrikeHooks, registerStrikeHooks } from '../movement/modules/strikeHooks';
+import { selectorAngles, selectorGraphState } from '../movement/modules/selectorLayout';
+import { buildStrikeSelectors, registerStrikeSelectors } from '../movement/modules/strikeSelectors';
+import { buildStrikeSilence, registerStrikeSilence } from '../movement/modules/strikeSilence';
 import { anchorReleases, buildStrikeLocks, readAnchor, registerStrikeLocks } from '../movement/modules/strikeLocks';
 import { BARREL_RATE, StrikeTrainDriver } from '../movement/modules/strikePlan';
 import {
@@ -417,7 +420,7 @@ function buildHebrewShowcase(handle: SceneHandle): void {
 
 /** 모션 웍스·리피터·소네리·타격 트레인을 실제 조립과 같은 좌표에 올린 그래프와, 배럴이 푼 각으로 도는 구동기. */
 function strikingBench(scene: THREE.Scene): {
-  mats: WatchMaterials; graph: MechanismGraph; driver: StrikeTrainDriver;
+  graph: MechanismGraph; driver: StrikeTrainDriver;
   state: (dt: number, elapsed: number) => Record<string, unknown>;
 } {
   const mats = createMaterials();
@@ -427,7 +430,12 @@ function strikingBench(scene: THREE.Scene): {
   const strikeWorks = buildStrikeWorks(mats);
   const trigger = buildRepeaterTrigger(mats);
   const hooks = buildStrikeHooks(mats);
-  scene.add(motion.group, repeater.group, sonnerie.group, strikeWorks.group, trigger.group, hooks.group);
+  const locks = buildStrikeLocks(mats);
+  const selectors = buildStrikeSelectors(mats);
+  const silence = buildStrikeSilence(mats);
+  scene.add(
+    motion.group, repeater.group, sonnerie.group, strikeWorks.group, trigger.group, hooks.group, locks.group, selectors.group, silence.group,
+  );
 
   const graph = buildMotionWorksGraph(motion);
   registerRepeater(graph, repeater);
@@ -435,13 +443,16 @@ function strikingBench(scene: THREE.Scene): {
   registerStrikeWorks(graph, strikeWorks);
   registerRepeaterTrigger(graph, trigger);
   registerStrikeHooks(graph, hooks);
+  registerStrikeLocks(graph, locks);
+  registerStrikeSelectors(graph, selectors);
+  registerStrikeSilence(graph, silence);
   const driver = new StrikeTrainDriver();
   let released = 0;
   return {
-    mats, graph, driver,
+    graph, driver,
     state: (dt, elapsed) => {
       released += driver.demand(dt, elapsed) * BARREL_RATE;
-      return strikeGraphState(driver.sample(released, elapsed), 'grande');
+      return { ...strikeGraphState(driver.sample(released, elapsed)), ...selectorGraphState(selectorAngles('grande', false)) };
     },
   };
 }
@@ -473,10 +484,7 @@ function buildRepeaterShowcase(handle: SceneHandle): void {
  * 쿼터 1분 전에 앵커가 들려 드럼이 나서고, 쿼터가 되면 풀려 드럼 회전 → 시 축의 시각 타종과 랙 회수를 차례로 보여준다.
  */
 function buildSonnerieShowcase(handle: SceneHandle): void {
-  const { mats, graph, driver, state } = strikingBench(handle.scene);
-  const locks = buildStrikeLocks(mats);
-  handle.scene.add(locks.group);
-  registerStrikeLocks(graph, locks);
+  const { graph, driver, state } = strikingBench(handle.scene);
   const engine = new StrikingEngine();
   driver.mountDrum(4);
 

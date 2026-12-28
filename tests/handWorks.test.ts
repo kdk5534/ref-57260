@@ -114,6 +114,9 @@ describe('도는 부품이 쓸고 지나는 자리', () => {
   /** 크로노그래프의 레버·스프링. 이들이 오가는 자리는 motionSweepChrono가 훑는다. */
   const CHRONO_SWINGS = /^chrono(ClutchCarrier|Brake|Clamp\w+|Isolator|ResetHammer|MainRack|SplitRack|SplitRoller|\w+Jumper|\w+Spring)$/;
 
+  /** 무브먼트 중심을 몇 도만 도는 선택 링과 케이스 손잡이. 이들이 오가는 자리는 motionSweepSelectors가 훑는다. */
+  const SELECTORS = /^son(Silence|Strike)(Ring|Knob)$/;
+
   /** 다각형이 축 (0,0)에서 떨어진 거리의 최솟값과 최댓값. */
   function radii(poly: ReadonlyArray<readonly [number, number]>): [number, number] {
     let min = Infinity;
@@ -174,7 +177,7 @@ describe('도는 부품이 쓸고 지나는 자리', () => {
     let rotors = 0;
     for (const node of kinematics.graph.sorted()) {
       const { object } = node as { object?: THREE.Object3D };
-      if (!object || node.id.startsWith('hand') || SWINGS.test(node.constructor.name) || CHRONO_SWINGS.test(node.id)) continue;
+      if (!object || node.id.startsWith('hand') || SWINGS.test(node.constructor.name) || CHRONO_SWINGS.test(node.id) || SELECTORS.test(node.id)) continue;
       rotors += 1;
       const axis = object.getWorldPosition(new THREE.Vector3());
       const near = bodies.map((b) => ({ ...b, d: Math.hypot(b.x - axis.x, b.y - axis.y) })).filter((b) => b.d > 0.01);

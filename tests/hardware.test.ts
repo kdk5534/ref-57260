@@ -707,7 +707,7 @@ describe('무브먼트의 하드웨어 배치', () => {
     expect(screws.length).toBeGreaterThan(30);
     const dims = SCREW_SIZES.pivot;
     const capBores = new Map<string, number>(['chronoDrivingWheel', 'crownWheel', 'intermediateWindingWheel', 'strikingWindingWheel2', 'settingIdler', 'crownPositionCam', 'sonnerieNightCam', 'strikeTransferA', 'strikeTransferB', 'strikeTransferC',
-      'repeaterHourRack', 'repeaterQuarterRack', 'repeaterMinuteRack', 'repeaterSlide', 'repeaterTriggerLever']
+      'repeaterHourRack', 'repeaterQuarterRack', 'repeaterMinuteRack', 'repeaterSlide', 'repeaterTriggerLever', 'sonnerieModeLever']
       .map((id) => {
         // 랙은 매단 그룹 안에 판이 들어 있다.
         const { object } = movement.parts.find((p) => p.id === id)!;

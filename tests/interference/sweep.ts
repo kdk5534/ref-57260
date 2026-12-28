@@ -17,13 +17,13 @@ export class Sweep {
   private readonly motion = new MotionLog();
   private readonly found = new Map<string, { p: Penetration; label: string; geometric: boolean }>();
 
-  /** groups에 든 기능 그룹의 부품이 움직인 쌍만 본다. */
+  /** groups에 든 기능 그룹의 부품이 움직인 쌍만 본다. 케이스는 'case'를 넣을 때만 함께 본다. */
   constructor(private readonly groups: readonly GroupId[]) {
     this.rig = new PoseRig(this.movement);
     const cage = new Set<unknown>();
     this.movement.tourbillon.group.traverse((o) => { cage.add(o); });
     this.solids = collectSolids(this.movement)
-      .filter((s) => !cage.has(s.meta.mesh) && !COVERED_BY_POSES.test(s.id) && s.meta.group !== 'case');
+      .filter((s) => !cage.has(s.meta.mesh) && !COVERED_BY_POSES.test(s.id) && (groups.includes('case') || s.meta.group !== 'case'));
   }
 
   /** 지금 자세를 감사한다. record면 함께 도는 부품을 가려낼 기록에도 남기고, later에 맞는 부품의 움직임은 다음 감사로 미룬다. */

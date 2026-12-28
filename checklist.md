@@ -265,7 +265,7 @@
   - [x] ① 배럴 → 이륜 → 차동 셋 → 드럼·시·쿼터·분 축 → 캠·핀 → 해머. 힘은 `tests/energyBudget.test.ts`, 순서와 박자는 `tests/strikeTrain.test.ts`, 작동 훑기는 `tests/motionSweepStriking.test.ts`
   - [x] ②a 드럼의 쿼터 잠금: 릴리즈 캠·앵커·멈춤 원판(`strikeLocks.ts`, `tests/strikeLocks.test.ts`)
   - [x] ②b 랙마다의 훅과 래칫, 드럼이 도는 동안 시 축 막기, 리피터 트리거와 올오어나씽(`strikeHooks.ts`·`repeaterTrigger.ts`, `tests/strikeHooks.test.ts`)
-  - [ ] ②c 침묵·야간·그랑/쁘띠 셀렉터가 잠금에 닿는 길, 운행 중 재발동 막기
+  - [x] ②c 케이스 셀렉터 → 선택 링 → 침묵 레버·쁘띠 훅·모드 바늘(`strikeSelectors.ts`·`strikeSilence.ts`, `tests/strikeSilence.test.ts`, `tests/motionSweepSelectors.test.ts`). 재발동 막기는 넣지 않기로 했다(이유는 context-notes)
   - [ ] ③ 알람 트레인을 알람 배럴이 구동
   - [ ] ④ 핑거·점퍼·레버의 실제 접촉과 남은 받침
 - [x] Q9b 태엽 회전수·감는 길: 태엽 길이를 보존한 채 60·30·24시간분(23.08·9.375·8.86바퀴)을 돌고, 세 배럴 모두 크라운에서 기어로 감긴다(`tests/winding.test.ts`)

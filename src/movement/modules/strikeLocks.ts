@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import { WatchMaterials } from '../../scene/materials';
 import { bladeGeometry, createFlatPartGeometry, slabGeometry } from '../../geometry/flatPart';
 import { mergeSolids } from '../../geometry/cageParts';
-import { tube } from '../../geometry/handWheel';
 import { discLoop, loopShape, pathLoops, unionShape } from '../../geometry/outlineUnion';
 import { GearNode, LeverSpringNode, requireInput, type EvalContext, type MechanismGraph, type MechanismNode } from '../graph';
 import type { PartEntry } from '../assembly';
@@ -11,6 +10,7 @@ import { springPins, stopWashers, studAxles, arborBore, FRONT_PLATE_INNER_Z, SLE
 import { cliffCam } from './cliffCam';
 import { circleMeet, direction, distance, polar, turnLoop, type Loop, type Pt } from './planarContact';
 import { HOOK_Z, QUARTER_ARBOR_PHASE, REP_ARBOR_BORE, REP_IDS, REP_POS, REP_THICKNESS } from './repeater';
+import { DISC_RADIUS, discOutline } from './selectorLayout';
 import { DRUM_SECONDS, DRUM_STOP, DRUM_WARNING, drumSecondsBefore, QUARTERS, STRIKE_IDS, STRIKE_POS, type QuarterIndex } from './strikePlan';
 import { SON_JEWEL_RADIUS } from './sonnerie';
 
@@ -61,8 +61,6 @@ const PALLETS = {
   outer: { inner: DRUM_STOP.radius - 0.08, reach: 4.85, width: 0.15 },
   inner: { inner: 2.75, reach: DRUM_STOP.radius - 0.24, width: 0.3 },
 } as const;
-/** 원판의 반지름(mm). */
-const DISC_RADIUS = 4.0;
 
 /** 쿼터 q를 치기 앞서 바깥 턱에 걸리는 핀의 방위(rad, 드럼 각 0). 드럼은 시계 방향으로 돈다. */
 export const stopPinAngle = (quarter: QuarterIndex): number => (
@@ -201,15 +199,21 @@ export interface StrikeLocksHandle {
   hardware: HardwareSpec[];
 }
 
-/** 멈춤 원판: 드럼 아버에 끼우는 판과, 그 위에 선 멈춤 핀 넷. 원점은 판의 가운데 높이다. */
+/**
+ * 멈춤 원판: 드럼 아버에 끼우는 홈 파인 판과, 그 위에 선 멈춤 핀 넷. 원판 밖으로 나간 긴 핀은 같은 높이의 침묵 레버 위로 지나간다.
+ * 원점은 판의 가운데 높이다.
+ */
 function discGeometry(): THREE.BufferGeometry {
   const top = LOCK_Z.pins - LOCK_Z.disc + TH / 2;
-  const pins = QUARTERS.map((q) => {
-    const reach = pinOuter(q) - STOP_PIN.inner;
-    return new THREE.BoxGeometry(reach, 2 * STOP_PIN.half, top - TH / 2 + 0.04)
-      .translate(STOP_PIN.inner + reach / 2, 0, (top + TH / 2 - 0.04) / 2).rotateZ(stopPinAngle(q));
-  });
-  return mergeSolids([tube(arborBore({ r: SON_JEWEL_RADIUS }), DISC_RADIUS, -TH / 2, TH / 2), ...pins]);
+  const pin = (quarter: QuarterIndex, outer: number, z0: number): THREE.BufferGeometry => (
+    new THREE.BoxGeometry(outer - STOP_PIN.inner, 2 * STOP_PIN.half, top - z0)
+      .translate((STOP_PIN.inner + outer) / 2, 0, (top + z0) / 2).rotateZ(stopPinAngle(quarter))
+  );
+  const bore = arborBore({ r: SON_JEWEL_RADIUS });
+  return mergeSolids([
+    slabGeometry(loopShape(discOutline()), -TH / 2, TH / 2, { bore, chamfer: 0.01 }),
+    ...QUARTERS.map((q) => pin(q, Math.min(pinOuter(q), DISC_RADIUS - 0.05), TH / 2 - 0.04)), pin(4, pinOuter(4), TH / 2 + 0.04),
+  ]);
 }
 
 /** 앵커: 판 한 장과, 판 밑에서 핀의 층으로 내려온 두 턱. 원점은 기둥, 판의 가운데 높이다. */

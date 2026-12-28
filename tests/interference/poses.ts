@@ -37,13 +37,11 @@ export class PoseRig {
     }
     this.applyHands();
     this.movement.caseExterior.setPose({
-      crownPosition: input.crownPosition, alarmHatchOpen: this.hatchOpen, sonnerieMode: input.sonnerieMode,
-      nightSilence: this.nightSilence, alarmSound: this.alarmSound,
+      crownPosition: input.crownPosition, alarmHatchOpen: this.hatchOpen, alarmSound: this.alarmSound,
     }, Infinity);
   }
 
   hatchOpen = false;
-  nightSilence = true;
   alarmSound: 'plain' | 'carillon' = 'plain';
 
   applyHands(): void {
@@ -158,10 +156,9 @@ export const POSES: readonly PoseDef[] = [
       // 앞 자세의 타종 시퀀스(가장 긴 리피터도 1분 안쪽)가 끝나도록 2분을 흘린 뒤 조작부를 바꾼다.
       rig.settle(BASE, 4, 30);
       rig.hatchOpen = true;
-      rig.nightSilence = false;
       rig.alarmSound = 'carillon';
       rig.settle({
-        ...BASE, crownPosition: 'setting', sonnerieMode: 'silence', alarmHour: 22, alarmMinute: 30, alarmEnabled: true,
+        ...BASE, crownPosition: 'setting', sonnerieMode: 'silence', nightSilence: false, alarmHour: 22, alarmMinute: 30, alarmEnabled: true,
       }, 40, 0.1);
     },
   },

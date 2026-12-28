@@ -29,6 +29,8 @@ import { buildStrikeWorks, StrikeWorksHandle, STRIKE_SHAFT_BORE } from './module
 import { buildStrikeLocks, StrikeLocksHandle } from './modules/strikeLocks';
 import { buildStrikeHooks, StrikeHooksHandle } from './modules/strikeHooks';
 import { buildRepeaterTrigger, RepeaterTriggerHandle } from './modules/repeaterTrigger';
+import { buildStrikeSelectors, StrikeSelectorsHandle } from './modules/strikeSelectors';
+import { buildStrikeSilence, StrikeSilenceHandle } from './modules/strikeSilence';
 import { buildHammers, HammersHandle } from './modules/hammers';
 import { HAMMER_POS, STRIKE_POS } from './modules/strikePlan';
 import { buildAlarm, AlarmHandle, ALARM_JEWEL_RADIUS as ALARM_TRAIN_JEWEL_RADIUS, ALARM_POS, SETTING_DISC_ARBOR_RADIUS } from './modules/alarm';
@@ -129,7 +131,7 @@ export interface MovementHandle {
   hebrewCalendar: HebrewCalendarHandle;
   /** 미닛 리피터 기구(시·쿼터·미닛 스네일, 랙 3개, 개더링 팔레트 3개, 올-오어-나씽 피스). */
   repeater: RepeaterHandle;
-  /** 그랑/쁘띠 소네리 기구(타격 배럴 대기어, 원심 거버너, 릴리즈 레버, 모드·야간 침묵 캠). */
+  /** 그랑/쁘띠 소네리 기구(타격 배럴 대기어, 원심 거버너, 야간 침묵 캠). */
   sonnerie: SonnerieHandle;
   /** 타격 트레인(핀 드럼, 차동 셋, 시·쿼터·분 축의 해머 캠). */
   strikeWorks: StrikeWorksHandle;
@@ -137,6 +139,9 @@ export interface MovementHandle {
   /** 랙 훅 셋과 드럼 캠, 리피터 슬라이드·올오어나씽·트리거. */
   strikeHooks: StrikeHooksHandle;
   repeaterTrigger: RepeaterTriggerHandle;
+  /** 케이스 셀렉터와 함께 도는 선택 링 둘과 모드 레버, 드럼을 붙잡는 침묵 레버. */
+  strikeSelectors: StrikeSelectorsHandle;
+  strikeSilence: StrikeSilenceHandle;
   /** 알람 기구(세팅 디스크·릴리즈 레버·소형 해머 트레인·거버너·온오프 레버). */
   alarm: AlarmHandle;
   /** 파워리저브 유성 차동 3세트 + 크라운 위치 캠 + 인카블록 2개. */
@@ -343,7 +348,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     { x: ASTRO_POS.moonArbor.x, y: ASTRO_POS.moonArbor.y, r: ARBOR_BODY_RATIO + 0.03 },
     { x: SECONDS_ARBOR.x, y: SECONDS_ARBOR.y, r: ARBOR_BODY_RATIO + 0.03 },
     ...handShafts.map(shaftHole),
-    { x: SON_POS.modeCam.x, y: SON_POS.modeCam.y, r: SON_JEWEL_RADIUS * ARBOR_BODY_RATIO + 0.03 },
+    { x: SON_POS.modePinion.x, y: SON_POS.modePinion.y, r: SON_JEWEL_RADIUS * ARBOR_BODY_RATIO + 0.03 },
     { x: KEYLESS_POS.settingWheel1.x, y: KEYLESS_POS.settingWheel1.y, r: ARBOR_BODY_RATIO + 0.03 },
   ];
   // 투르비용 창은 케이지 축 둘레로 반지름 10 — 뒤 다이얼 개구부(9.1)보다 조금 크고, 뒤 코크의 발(11.9)이 살 위에 앉는다.
@@ -660,9 +665,9 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     },
     {
       id: 'sonnerieTopBridge', nameKo: '소네리 앞 브릿지',
-      description: '플라이·모드 캠의 고정 축이 매달리는 브릿지다. 모드 레버와 월 점퍼의 피벗도 여기에 걸린다.',
+      description: '플라이의 고정 축이 매달리고 모드 피니언의 아버가 도는 브릿지다. 월 점퍼의 피벗도 여기에 걸린다.',
       ...slab('sonnerieTopBridge'), explode: [-20, -12, 24], side: -1,
-      bores: [[SON_POS.modeCam.x, SON_POS.modeCam.y, SON_JEWEL_RADIUS * ARBOR_BODY_RATIO + 0.03]],
+      bores: [[SON_POS.modePinion.x, SON_POS.modePinion.y, SON_JEWEL_RADIUS * ARBOR_BODY_RATIO + 0.03]],
       screws: [[-31.2, -6.2], [-11.3, -28.9], [-19.4, -23.6], [-18, -3.6], [-9.4, -15.6]],
       standoff: FRONT_PLATE_INNER_Z,
       outline: [
@@ -1168,7 +1173,9 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   hardware.add(...strikeLocks.hardware);
   const strikeHooks = buildStrikeHooks(mats);
   const repeaterTrigger = buildRepeaterTrigger(mats);
-  for (const m of [strikeHooks, repeaterTrigger]) {
+  const strikeSelectors = buildStrikeSelectors(mats);
+  const strikeSilence = buildStrikeSilence(mats);
+  for (const m of [strikeHooks, repeaterTrigger, strikeSelectors, strikeSilence]) {
     group.add(m.group);
     parts.push(...m.parts);
     hardware.add(...m.hardware);
@@ -1256,7 +1263,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     repeater,
     sonnerie,
     strikeWorks,
-    strikeLocks, strikeHooks, repeaterTrigger,
+    strikeLocks, strikeHooks, repeaterTrigger, strikeSelectors, strikeSilence,
     alarm,
     powerReserve,
     handWorks,

@@ -12,9 +12,11 @@ import { anchorAngle, LOCK_IDS, LOCK_POST } from '../src/movement/modules/strike
 import { distance, polar } from '../src/movement/modules/planarContact';
 import { QUARTER_ARBOR_PHASE, RACKS, REP_IDS } from '../src/movement/modules/repeater';
 import { SLIDE_TRAVEL, triggerAngle, TRIGGER_IDS, TRIGGER_TRAVEL } from '../src/movement/modules/repeaterTrigger';
-import { HOOK_FREE, HOOK_IDS, triggerLift } from '../src/movement/modules/strikeHooks';
+import { heldLift, HOLD_PIN, HOOK_FREE, HOOK_IDS, triggerLift } from '../src/movement/modules/strikeHooks';
 import { BARREL_RATE, DRUM_SECONDS, DRUM_STOP, HAMMER_POS, STRIKE_POS, STEP_SECONDS, STEP_STRIKES } from '../src/movement/modules/strikePlan';
 import { RACK_TEETH, RATCHETS } from '../src/movement/modules/strikeRacks';
+import { DETENT, DETENT_NOSE, detentAngle, FINGER_LOOP, KNOB_G, MODE_STEP, NIGHT_TRAVEL, SELECTOR_IDS, SILENCE_POST } from '../src/movement/modules/selectorLayout';
+import { COUPLING, SILENCE_IDS } from '../src/movement/modules/strikeSilence';
 import { KEYLESS_TEETH as T } from '../src/movement/modules/keyless';
 import { BEAT_HZ } from '../src/geometry/escapement';
 import { BASE, PoseRig, REFERENCE_TIME } from './interference/poses';
@@ -118,7 +120,7 @@ const anchor = (() => {
     work += lifted;
     peak = Math.max(peak, lifted / (TWO_PI / steps));
   }
-  return { pull, drag, work, peak };
+  return { pull, drag, work, peak, drum };
 })();
 /** 쿼터 아버는 배럴이 한 바퀴 도는 동안 도는 시간만큼 돈다. */
 const HOURS_PER_BARREL = MOVEMENT_MAX_HOURS / MOVEMENT_BARREL_TURNS;
@@ -187,6 +189,50 @@ describe('랙 훅과 리피터 트리거', () => {
     expect(hour(0)).toBeGreaterThan(drag('hour') * 1.3);
     expect(petite(0)).toBeGreaterThan(drag('hour') * 1.3);
     expect(both(0)).toBeGreaterThan((drag('quarter') + drag('minute')) * 1.3);
+  });
+});
+
+describe('침묵 레버와 선택 링', () => {
+  const { nightSpring, coupling } = movement.strikeSilence;
+  const bladeOf = (mesh: THREE.Mesh): Blade => mesh.geometry.userData.blade as Blade;
+  const gainOf = (id: string): number => Math.abs((rig.kinematics.graph.node(id) as unknown as { gain: number }).gain);
+
+  it('아침의 되돌림 스프링은 가득 감긴 드럼이 손가락을 누르는 마찰을 이기고 손가락을 끝까지 뺀다', () => {
+    const face = FINGER_LOOP.map((p) => ({ r: distance(STRIKE_POS.drum, p), arm: distance(SILENCE_POST, p) })).sort((a, b) => a.r - b.r)[0];
+    const drag = (anchor.drum / face.r) * (A.polished * face.arm + A.friction * A.pivotRadius);
+    const gain = gainOf(`${SILENCE_IDS.night}Spring`);
+    expect(bladeTorque(bladeOf(nightSpring), A.preload) * gain).toBeGreaterThan(drag * 1.3);
+  });
+
+  it('밤 10시에 캠이 야간 레버를 넘기는 일은 한 시간치 동력의 5% 아래다', () => {
+    const bent = (blade: Blade, gain: number): number => bladeEnergy(blade, A.preload + gain * NIGHT_TRAVEL) - bladeEnergy(blade, A.preload);
+    const work = bent(bladeOf(nightSpring), gainOf(`${SILENCE_IDS.night}Spring`)) + bent(bladeOf(coupling), Math.abs(COUPLING.gain));
+    const hourly = (barrelTorque(0) * TWO_PI) / HOURS_PER_BARREL;
+    expect(work / (A.mesh ** 3 * A.sliding)).toBeLessThan(hourly * 0.05);
+  });
+
+  it('모드 레버의 스프링은 모드 바늘까지 이어지는 열의 마찰을 넉넉히 이긴다', () => {
+    const blade = movement.parts.find((p) => p.id === 'sonnerieModeLeverSpring')!.object as THREE.Mesh;
+    const gain = gainOf(`${SELECTOR_IDS.modeLever}Spring`);
+    // 그랑에서 쁘띠로 한 칸 옮기는 동안 움직이는 모든 부품의 무게가 피벗에서 내는 마찰을 레버로 환산한다.
+    const drag = frictionLoad(movement.group, rho, (q) => {
+      rig.settle({ ...BASE, sonnerieMode: q === 0 ? 'grande' : 'petite' }, 40);
+    }, 0, MODE_STEP, A.friction * A.pivotRadius);
+    expect(drag).toBeGreaterThan(0);
+    expect(bladeTorque(bladeOf(blade), A.preload) * gain * A.mesh ** 4).toBeGreaterThan(drag * 3);
+  });
+
+  it('C에 막힌 결합 스프링은 밤새 휘어 있어도 변형률 1%를 넘지 않는다', () => {
+    expect(bladeStrain(bladeOf(coupling), Math.abs(COUPLING.gain) * NIGHT_TRAVEL + A.preload)).toBeLessThan(0.01);
+  });
+
+  it('선택 점퍼는 쁘띠 훅의 스프링이 링을 되미는 힘을 버틴다', () => {
+    const gain = gainOf(`${HOOK_IDS.petite}Spring`);
+    const push = (bladeTorque(bladeOf(movement.strikeHooks.springs.petite), A.preload + gain * heldLift(KNOB_G)) * gain) / distance(LOCK_POST, HOLD_PIN.at);
+    const seated = A.preload + Math.abs(detentAngle('strike', KNOB_G));
+    const radial = bladeTorque(bladeOf(movement.strikeSelectors.detents.strike), seated) / distance(DETENT.root, DETENT_NOSE);
+    // 골의 비탈은 반지름 방향 힘의 절반쯤을 둘레 방향으로 돌린다.
+    expect(radial * 0.5).toBeGreaterThan(push * 1.5);
   });
 });
 
