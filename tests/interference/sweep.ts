@@ -34,9 +34,9 @@ export class Sweep {
       .filter((s) => !cage.has(s.meta.mesh) && !COVERED_BY_POSES.test(s.id) && (groups.includes('case') || s.meta.group !== 'case'));
   }
 
-  /** 지금 설정 그대로, 트레인 시간만 박자로 나누지 않은 ms(UTC)로 옮긴다. 박자보다 빨리 움직이는 기구를 잘게 볼 때 쓴다. */
+  /** 지금 설정 그대로, 시각만 박자로 나누지 않은 ms(UTC)로 옮긴다. 박자보다 빨리 움직이는 기구를 잘게 볼 때 쓴다. */
   at(ms: number): void {
-    this.evaluate(ms, { ...this.state, [BEAT_LEAD_KEY]: 0 });
+    this.evaluate(ms - this.rig.app.engine.setMs, { ...this.state, [BEAT_LEAD_KEY]: 0 });
   }
 
   /** 지금 자세를 감사한다. record면 함께 도는 부품을 가려낼 기록에도 남기고, later에 맞는 부품의 움직임은 다음 감사로 미룬다. */

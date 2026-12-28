@@ -270,12 +270,12 @@
   - [x] ③b 릴리즈 캠을 시각과 알람 설정의 차동으로 돌리고, 알람 크라운을 거꾸로 돌려 설정 시각을 맞춘다(`alarmSetting.ts`·`crownClicks.ts`, `tests/alarmSetting.test.ts`)
   - [ ] ④ 핑거·점퍼·레버의 실제 접촉과 남은 받침
     - [x] ④a 그레고리력: 자정 캠과 스프링이 핑거 축을 튕기고, 핑거·폴·점퍼가 스타를 실제로 밀어 넘긴다(`indexWorks.ts`·`calendarLayout.ts`·`midnightWorks.ts`·`monthEnd.ts`·`weekWorks.ts`, `tests/calendarForces.test.ts`, `tests/motionSweepMidnight.test.ts`)
-    - [ ] ④b 히브리력
+    - [x] ④b 히브리력: 같은 자정 캠이 핑거 축 하나를 더 튕기고, 월 스타와 늘 물린 19년 프로그램 링이 월말 폴을 놓아준다. 욤 키푸르 바늘은 남은 날 대신 날짜를 가리킨다(`hebrewLayout.ts`·`hebrewProgram.ts`·`hebrewGate.ts`·`hebrewYears.ts`)
     - [ ] ④c 리피터의 시 스타·서프라이즈 피스·점퍼
     - [ ] ④d 나머지 레버·스프링·받침
 - [x] Q9b 태엽 회전수·감는 길: 태엽 길이를 보존한 채 60·30·24시간분(23.08·9.375·8.86바퀴)을 돌고, 세 배럴 모두 크라운에서 기어로 감긴다(`tests/winding.test.ts`)
 - [x] Q9c 토크 수지: 부품 형상에서 관성과 토크를 적분해 밸런스 진동수·진폭, 태엽·판스프링의 탄성 한계, 달력·해머 에너지를 고정했다(`tests/energyBudget.test.ts`, 가정은 `tests/energy/budget.ts`의 `ASSUMED`)
-- [ ] Q9f로 넘김: 자정 넘김이 1분 창에 몰려 있다. 그레고리력은 하루 내내 당긴 스프링이 0.3초에 넘기게 바꾸고 그 힘을 테스트로 고정했다(④a). 히브리력이 남았다(④b)
+- [x] Q9f로 넘김: 자정 넘김이 1분 창에 몰려 있다. 그레고리력은 하루 내내 당긴 스프링이 0.3초에 넘기게 바꾸고 그 힘을 테스트로 고정했다(④a). 히브리력도 같은 튕김에 넘어간다(④b)
 
 ## Q10: 성능 최적화 (opus)
 - [ ] 정적 부품 배칭(재질×그룹) — 피킹·분해·솔로·단면 유지, 드로우콜·프레임 시간 실측

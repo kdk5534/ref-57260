@@ -6,7 +6,8 @@ import type { RegulatorAngles } from '../movement/modules/motionWorks';
 import type { CalendarReadout } from '../movement/modules/perpetualCalendar';
 import type { ChronoReadout } from '../movement/modules/chronograph';
 import type { AstroReadout } from '../movement/modules/astro';
-import { LEAP_LEVER_SWING_DEG, type HebrewReadout } from '../movement/modules/hebrewCalendar';
+import type { HebrewReadout } from '../movement/modules/hebrewCalendar';
+import { KIPPUR_DEG_PER_DAY, LEAP_LEVER_SWING_DEG } from '../movement/modules/hebrewYears';
 import type { PowerReserveReadout } from '../movement/modules/powerReserve';
 import type { PipeKey } from '../movement/modules/handWorks';
 import { EQUATION_RANGE_DEG, EQUATION_RANGE_MIN } from '../movement/modules/equation';
@@ -38,10 +39,8 @@ export const ALARM_MODE_DEG = { off: 55, on: -5 } as const;
 export const SONNERIE_MODE_DEG: Readonly<Record<SonnerieMode, number>> = { silence: 305, petite: 305 + 28.8, grande: 305 + 57.6 };
 /** 12/13개월 부채꼴. 윤년 레버의 각을 6배로 키운 값이다. */
 export const MONTHS_IN_YEAR_DEG = { twelve: -6 * LEAP_LEVER_SWING_DEG, thirteen: 6 * LEAP_LEVER_SWING_DEG } as const;
-/**
- * 6시 욤 키푸르 역행 부채꼴(390일 → 0일). 바늘이 포인터 랙과 1:1로 물려, 하루에 랙의 한 걸음(120° / 385)씩 움직이는 눈금이다.
- */
-export const YOM_KIPPUR_DEG = { far: 120 + (390 * 120) / 385, zero: 120, maxDays: 390 } as const;
+/** 6시 욤 키푸르 부채꼴: 9월 10일(9월 1일이 1)부터 40일 동안의 날짜가 아래쪽에 왼쪽에서 오른쪽으로 놓인다. */
+export const YOM_KIPPUR_DEG = { first: 10, last: 50, from: 180 + 20 * KIPPUR_DEG_PER_DAY, to: 180 - 20 * KIPPUR_DEG_PER_DAY } as const;
 
 /** 기어 열이 관째로 돌리는 바늘·디스크의 회전각(rotation.z, rad). 문 디스크 말고는 다이얼의 바늘·디스크 key와 같다. */
 export type DrivenHands = Readonly<Record<PipeKey, number>>;
@@ -105,7 +104,7 @@ export function handTargets(r: DrivenReadouts): Record<PipeKey, number> {
     moonDisc: astro.moonDiscRad,
     goldenNumber: deg(valueToAngleDeg(hebrew.goldenNumber, 1, 20, 0, 360)),
     hebrewDate: deg(valueToAngleDeg(hebrew.day, 1, 31, 0, 360)),
-    yomKippur: deg(valueToAngleDeg(hebrew.daysToYomKippur, 0, YOM_KIPPUR_DEG.maxDays, YOM_KIPPUR_DEG.zero, YOM_KIPPUR_DEG.far)),
+    yomKippur: deg(valueToAngleDeg(hebrew.kippurDay, YOM_KIPPUR_DEG.first, YOM_KIPPUR_DEG.last, YOM_KIPPUR_DEG.from, YOM_KIPPUR_DEG.to)),
     // [7] 세계시 디스크 — UTC로 하루 1회전.
     worldDisc: deg((11 - r.utcHours) * 15),
     // [39][40] 항성시, [38] 별자리 디스크(1 항성일 1회전).

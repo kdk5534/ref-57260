@@ -24,10 +24,12 @@ export function camTurn(f: number): number {
 /** 24시간 휠의 핀이 드는 캠의 홈: 반지름과 핀 반지름(mm). 홈은 캠이 앞서 나가는 각만큼 길다. */
 export const DAY_PIN = { at: 1.7, radius: 0.15, slot: 0.17 } as const;
 
+/** 자정 캠에서 본 레버 피벗의 방위(rad). 히브리 핑거 축의 휠을 비켜 있다. */
+const FLICK_AZIMUTH = 30 * DEG;
 /** 레버의 피벗, 롤러까지의 팔, 스프링이 미는 기둥의 자리(피벗에서의 거리)와 반지름(mm). */
-export const FLICK_LEVER = { pivot: polar(7, 15 * DEG, CAL_AXIS.midnight), arm: 5.8, width: 0.5, post: 4, postRadius: 0.2 } as const;
+export const FLICK_LEVER = { pivot: polar(7, FLICK_AZIMUTH, CAL_AXIS.midnight), arm: 5.8, width: 0.5, post: 4, postRadius: 0.2 } as const;
 export const FLICK_GEOMETRY = {
-  pivotDistance: 7, pivotAngle: 15 * DEG, armLength: FLICK_LEVER.arm, rollerRadius: 0.4, orientation: 1,
+  pivotDistance: 7, pivotAngle: FLICK_AZIMUTH, armLength: FLICK_LEVER.arm, rollerRadius: 0.4, orientation: 1,
 } as const;
 /** 캠의 가장 낮은 자리와 가장 높은 자리의 반지름(mm). */
 export const FLICK_CAM = { low: 2.4, high: 4.2 } as const;
@@ -50,7 +52,7 @@ export const flickProfile: CamProfile = (phi) => flickRadius(phi - FLICK_GEOMETR
 export const flickOutline = (): CamProfile => followerEnvelopeProfile(flickProfile, FLICK_GEOMETRY);
 
 /** 레버를 캠으로 누르는 판스프링의 고정단과 폭·두께(mm). */
-const FLICK_SPRING = { root: [15.6, 0.4] as Pt, width: 0.2, thickness: 0.5, set: 0.09 } as const;
+const FLICK_SPRING = { root: [17.41, 0.14] as Pt, width: 0.2, thickness: 0.5, set: 0.09 } as const;
 export const FLICK_SPRING_THICKNESS = FLICK_SPRING.thickness;
 /** 스프링이 캠의 가장 낮은 자리에서 이미 휘어 있는 각(rad). */
 export const FLICK_SPRING_SET = FLICK_SPRING.set;

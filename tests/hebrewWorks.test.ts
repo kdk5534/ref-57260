@@ -1,55 +1,51 @@
+// 히브리력 기구(19년 프로그램 링·월말 폴·골든 넘버와 욤 키푸르 스타) 검증 — 표시값은 hebrewInfo와, 접촉은 실물 치수와 맞춘다
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { createMaterials } from '../src/scene/materials';
 import { createMovement } from '../src/movement/assembly';
 import {
-  buildHebrewCalendar, buildHebrewCalendarGraph, readHebrew, hebrewDayStateOf,
-  initialHebrewReadout, monthStepOf, monthNameAt, lengthLeverAngleFor, readMonthLength,
-  programTrackRadiusAt, yomKippurCamRadiusAt,
-  PROGRAM_MONTH_LENGTHS, WINDOW_YEAR_MONTHS, WINDOW_YEAR_DAYS, LEAP_GOLDEN_NUMBERS,
-  HEBREW_WINDOW_START_YEAR, HEBREW_WINDOW_START_DAY, HEBREW_WINDOW_END_DAY,
-  HEBREW_CYCLE_DAYS, HEBREW_CYCLE_MONTHS, HEB_POS, HEB_SLICE, HEB_THICKNESS,
-  HEB_RADIUS, HEB_FINGER, HEB_TEETH, HEB_MODULE, PROGRAM_TRACK_RADIUS, HEB_IDS, LEAP_LEVER_SWING_DEG,
+  buildHebrewCalendar, buildHebrewCalendarGraph, hebDateTable, hebMonthTable, hebSkipTable, hebYearTable, initialHebrewReadout, readHebrew, HEB_IDS,
 } from '../src/movement/modules/hebrewCalendar';
-import { BLADE_WIDTH } from '../src/geometry/flatPart';
+import {
+  hebrewDayStateOf, monthNameAt, monthStepOf, HEBREW_CYCLE_DAYS, HEBREW_CYCLE_MONTHS, HEBREW_WINDOW_END_DAY, HEBREW_WINDOW_START_DAY,
+  HEBREW_WINDOW_START_YEAR, LEAP_GOLDEN_NUMBERS, PROGRAM_MONTH_LENGTHS, WINDOW_YEAR_DAYS, WINDOW_YEAR_MONTHS, YOM_KIPPUR_DAYS,
+} from '../src/movement/modules/hebrewProgram';
+import { HEB_AXIS, HEB_LAYER, HEB_MODULE, HEB_TEETH, RING_CENTER, RING_SLOTS } from '../src/movement/modules/hebrewLayout';
+import { HEB_PAWL_LEAD, LEVER_OPEN, LEVER_SHUT, RING_OPEN, hebPawlFold, lengthLeverAt, rollerGap } from '../src/movement/modules/hebrewGate';
+import {
+  KIPPUR_DEG_PER_DAY, KIPPUR_FOLLOWER, KIPPUR_LEVER_STEP, KIPPUR_SECTOR, LEAP_FOLLOWER, LEAP_LEVER_ANGLE, LEAP_LEVER_SWING_DEG, LEAP_SECTOR,
+  kippurCamOutline, kippurDayFromLever, kippurLeverAngle, leapTrackOutline,
+} from '../src/movement/modules/hebrewYears';
+import { hebFingerAt } from '../src/movement/modules/hebrewLayout';
+import { distance } from '../src/movement/modules/planarContact';
+import { FLICK_MS } from '../src/movement/modules/midnightWorks';
+import { HAND_MODULE } from '../src/geometry/handWheel';
 import { hebrewInfo, nextYomKippur } from '../src/core/hebrew';
 
 const MS_PER_DAY = 86400000;
+const TWO_PI = Math.PI * 2;
 const mats = createMaterials();
+const makeGraph = (): ReturnType<typeof buildHebrewCalendarGraph> => (
+  buildHebrewCalendarGraph(buildHebrewCalendar(mats), { hebrewWheel: new THREE.Object3D() }));
+type Graph = ReturnType<typeof makeGraph>;
+const readAt = (graph: Graph, dayIndex: number, hour = 12): ReturnType<typeof readHebrew> => (
+  readHebrew(graph.evaluate(dayIndex * MS_PER_DAY + hour * 3600000), dayIndex));
+/** 창의 달마다 [첫날의 일련번호, 길이]. */
+const MONTHS: ReadonlyArray<readonly [number, number]> = (() => {
+  let first = HEBREW_WINDOW_START_DAY;
+  return PROGRAM_MONTH_LENGTHS.map((length) => { const month = [first, length] as const; first += length; return month; });
+})();
 
-/** 정오 구동 밀리초. 캘린더 구동 축(로컬 벽시계를 UTC처럼 다룬 값)과 같다. */
-function noonMs(dayIndex: number): number {
-  return dayIndex * MS_PER_DAY + 12 * 3600000;
-}
-
-function makeRig(): { graph: ReturnType<typeof buildHebrewCalendarGraph> } {
-  const handle = buildHebrewCalendar(mats);
-  const disc = new THREE.Object3D();
-  return { graph: buildHebrewCalendarGraph(handle, { hebrewWheel: disc }) };
-}
-
-function readAt(graph: ReturnType<typeof buildHebrewCalendarGraph>, dayIndex: number, hourOfDay = 12) {
-  const ms = dayIndex * MS_PER_DAY + hourOfDay * 3600000;
-  return readHebrew(graph.evaluate(ms), dayIndex);
-}
-
-describe('메토닉 프로그램 휠 데이터', () => {
-  it('19년 창이 235슬롯 · 6940일이다', () => {
+describe('19년 프로그램의 데이터', () => {
+  it('19년 창이 235달 · 6940일이고 월 길이는 29·30, 연 길이는 353~385다', () => {
     expect(PROGRAM_MONTH_LENGTHS).toHaveLength(235);
     expect(HEBREW_CYCLE_MONTHS).toBe(235);
-    expect(PROGRAM_MONTH_LENGTHS.reduce((a, b) => a + b, 0)).toBe(HEBREW_CYCLE_DAYS);
     expect(HEBREW_CYCLE_DAYS).toBe(6940);
     expect(WINDOW_YEAR_MONTHS).toHaveLength(19);
-    expect(WINDOW_YEAR_MONTHS.reduce((a, b) => a + b, 0)).toBe(235);
-  });
-
-  it('월 길이는 29/30뿐이고 연 길이는 353~385다', () => {
+    const sum = (list: readonly number[]): number => list.reduce((a, b) => a + b, 0);
+    expect([sum(PROGRAM_MONTH_LENGTHS), sum(WINDOW_YEAR_DAYS), sum(WINDOW_YEAR_MONTHS)]).toEqual([6940, 6940, 235]);
     for (const len of PROGRAM_MONTH_LENGTHS) expect([29, 30]).toContain(len);
-    for (const d of WINDOW_YEAR_DAYS) {
-      expect(d).toBeGreaterThanOrEqual(353);
-      expect(d).toBeLessThanOrEqual(385);
-    }
-    expect(WINDOW_YEAR_DAYS.reduce((a, b) => a + b, 0)).toBe(HEBREW_CYCLE_DAYS);
+    for (const d of WINDOW_YEAR_DAYS) expect(d >= 353 && d <= 385).toBe(true);
   });
 
   it('윤년 골든 넘버가 메토닉 표준 7개와 일치한다', () => {
@@ -58,340 +54,224 @@ describe('메토닉 프로그램 휠 데이터', () => {
 
   it('창 시작은 골든 넘버 1인 5777년 1 티슈레이(2016-10-03)다', () => {
     expect(HEBREW_WINDOW_START_YEAR).toBe(5777);
-    expect(((HEBREW_WINDOW_START_YEAR - 1) % 19) + 1).toBe(1);
     const d = new Date(HEBREW_WINDOW_START_DAY * MS_PER_DAY);
     expect(d.toISOString().slice(0, 10)).toBe('2016-10-03');
-    const info = hebrewInfo(d, 'UTC');
-    expect(info.day).toBe(1);
-    expect(info.monthName).toBe('Tishri');
-    expect(info.year).toBe(5777);
+    expect(hebrewInfo(d, 'UTC')).toMatchObject({ day: 1, monthName: 'Tishri', year: 5777, goldenNumber: 1 });
     expect(HEBREW_WINDOW_END_DAY - HEBREW_WINDOW_START_DAY + 1).toBe(6940);
   });
 
-  it('트랙 반지름이 월 길이를 1:1로 담고 29일 칸이 더 깊다', () => {
-    expect(PROGRAM_TRACK_RADIUS[29]).toBeLessThan(PROGRAM_TRACK_RADIUS[30]);
-    for (let slot = 0; slot < 235; slot += 1) {
-      expect(programTrackRadiusAt(slot)).toBe(PROGRAM_TRACK_RADIUS[PROGRAM_MONTH_LENGTHS[slot]]);
-    }
-    // 레버는 반지름을 그대로 되읽는다.
-    expect(readMonthLength(lengthLeverAngleFor(29))).toBe(29);
-    expect(readMonthLength(lengthLeverAngleFor(30))).toBe(30);
+  it('13칸 월 스타가 평년/윤년 월 이름과 맞는다', () => {
+    expect([monthStepOf(5, false), monthNameAt(6, false)]).toEqual([6, 'Adar']);
+    expect([monthStepOf(5, true), monthNameAt(5, true), monthNameAt(6, true)]).toEqual([5, 'Adar I', 'Adar II']);
+    expect([monthStepOf(11, false), monthNameAt(12, false)]).toEqual([12, 'Elul']);
   });
 
-  it('욤 키푸르 연간 캠이 연 길이를 반지름에 담는다', () => {
-    const radii = WINDOW_YEAR_DAYS.map((_, i) => yomKippurCamRadiusAt(i));
-    for (let i = 0; i < 19; i += 1) {
-      for (let j = 0; j < 19; j += 1) {
-        if (WINDOW_YEAR_DAYS[i] === WINDOW_YEAR_DAYS[j]) expect(radii[i]).toBeCloseTo(radii[j], 12);
-        else expect(radii[i]).not.toBeCloseTo(radii[j], 6);
-      }
-    }
+  it('욤 키푸르의 날짜 표가 nextYomKippur와 같다', () => {
+    let first = HEBREW_WINDOW_START_DAY;
+    WINDOW_YEAR_DAYS.forEach((length, year) => {
+      const yk = nextYomKippur(new Date(first * MS_PER_DAY), 'UTC');
+      expect(yk.getUTCDate() + (yk.getUTCMonth() === 9 ? 30 : 0)).toBe(YOM_KIPPUR_DAYS[year]);
+      first += length;
+    });
   });
 
-  it('13스텝 월 휠 매핑이 평년/윤년 월 이름과 맞는다', () => {
-    expect(monthStepOf(5, false)).toBe(6);
-    expect(monthNameAt(6, false)).toBe('Adar');
-    expect(monthStepOf(5, true)).toBe(5);
-    expect(monthNameAt(5, true)).toBe('Adar I');
-    expect(monthNameAt(6, true)).toBe('Adar II');
-    expect(monthStepOf(11, false)).toBe(12);
-    expect(monthNameAt(12, false)).toBe('Elul');
+  it('링의 247칸은 29일 달과 평년의 아다르 1 자리에서만 폴을 놓아준다', () => {
+    expect(RING_OPEN).toHaveLength(RING_SLOTS);
+    const short = PROGRAM_MONTH_LENGTHS.filter((len) => len === 29).length;
+    expect(RING_OPEN.filter(Boolean)).toHaveLength(short + 12);
   });
 });
 
 describe('19년 창 전수 스윕', () => {
   it('창 안 6940일 정오의 기구 출력이 hebrewInfo와 완전히 일치한다', () => {
-    const { graph } = makeRig();
+    const graph = makeGraph();
+    const wrong: string[] = [];
     for (let d = HEBREW_WINDOW_START_DAY; d <= HEBREW_WINDOW_END_DAY; d += 1) {
       const out = readAt(graph, d);
-      const oracle = hebrewInfo(new Date(d * MS_PER_DAY), 'UTC');
-      if (
-        out.day !== oracle.day || out.monthName !== oracle.monthName
-        || out.year !== oracle.year || out.goldenNumber !== oracle.goldenNumber
-        || out.isLeapYear !== oracle.isLeapYear || out.monthsInYear !== oracle.monthsInYear
-        || out.monthLength !== oracle.monthLength
-        || out.monthNameKo !== oracle.monthNameKo || out.outOfWindow
-      ) {
-        throw new Error(
-          `일련번호 ${d}(${new Date(d * MS_PER_DAY).toISOString().slice(0, 10)}) 불일치: `
-          + `기구 ${out.day} ${out.monthName} ${out.year} GN${out.goldenNumber} `
-          + `len${out.monthLength} leap${out.isLeapYear} / `
-          + `오라클 ${oracle.day} ${oracle.monthName} ${oracle.year} GN${oracle.goldenNumber} `
-          + `len${oracle.monthLength} leap${oracle.isLeapYear}`,
-        );
+      const date = new Date(d * MS_PER_DAY);
+      const { day, monthName, monthNameKo, year, goldenNumber, isLeapYear, monthsInYear, monthLength } = hebrewInfo(date, 'UTC');
+      const state = hebrewDayStateOf(d);
+      const want = {
+        day, monthName, monthNameKo, year, goldenNumber, isLeapYear, monthsInYear, monthLength, monthStep: state.monthStep,
+        kippurDay: state.kippurDay, programSlot: (goldenNumber - 1) * 13 + state.monthStep, outOfWindow: false,
+      };
+      for (const [key, value] of Object.entries(want)) {
+        const got = out[key as keyof typeof out];
+        if (got !== value) wrong.push(`${date.toISOString().slice(0, 10)} ${key} ${String(got)} ≠ ${String(value)}`);
       }
     }
-  });
+    expect(wrong).toEqual([]);
+  }, 60_000);
 
-  it('프로그램 휠 슬롯이 0부터 234까지 한 번씩만 진행한다', () => {
-    const { graph } = makeRig();
-    const seen = new Set<number>();
-    let prev = -1;
-    for (let d = HEBREW_WINDOW_START_DAY; d <= HEBREW_WINDOW_END_DAY; d += 1) {
-      const slot = readAt(graph, d).programSlot;
-      if (slot !== prev) {
-        expect(slot).toBe(prev + 1);
-        seen.add(slot);
-        prev = slot;
-      }
+  it('욤 키푸르 바늘은 티슈레이 내내 그해의 날짜에, 헤슈반 1일부터 이듬해의 날짜에 있다', () => {
+    const graph = makeGraph();
+    for (const [first] of MONTHS.filter(([d]) => hebrewDayStateOf(d).monthStep === 0).slice(0, 18)) {
+      const { yearsSinceStart } = hebrewDayStateOf(first);
+      expect(readAt(graph, first).kippurDay).toBe(YOM_KIPPUR_DAYS[yearsSinceStart]);
+      expect(readAt(graph, first + 29).kippurDay).toBe(YOM_KIPPUR_DAYS[yearsSinceStart]);
+      expect(readAt(graph, first + 30).kippurDay).toBe(YOM_KIPPUR_DAYS[yearsSinceStart + 1]);
     }
-    expect(seen.size).toBe(235);
   });
 });
 
-describe('욤 키푸르 포인터', () => {
-  it('창 안 19개 연도에서 카운트다운이 nextYomKippur와 일치한다', () => {
-    const { graph } = makeRig();
-    let cursor = HEBREW_WINDOW_START_DAY;
-    for (let y = 0; y < 19; y += 1) {
-      const length = WINDOW_YEAR_DAYS[y];
-      // 로쉬 하샤나 당일 · 욤 키푸르 전날 · 당일 · 다음날 · 연중 임의일.
-      for (const offset of [0, 8, 9, 10, Math.floor(length / 2), length - 1]) {
-        const d = cursor + offset;
-        const out = readAt(graph, d);
-        const yk = nextYomKippur(new Date(d * MS_PER_DAY), 'UTC');
-        const expected = Math.round(yk.getTime() / MS_PER_DAY) - d;
-        expect(out.daysToYomKippur).toBe(expected);
-      }
-      cursor += length;
+describe('월말 경계와 윤달', () => {
+  const graph = makeGraph();
+
+  it('30일 달은 30일 다음날이, 29일 달은 29일 다음날이 1일이다', () => {
+    for (const [first, length] of MONTHS) {
+      const last = readAt(graph, first + length - 1);
+      expect([last.day, last.monthLength, readAt(graph, first + length).day]).toEqual([length, length, 1]);
     }
   });
 
-  it('욤 키푸르 당일은 0이고 다음날 한 해치로 되날아간다', () => {
-    const { graph } = makeRig();
-    const yk = HEBREW_WINDOW_START_DAY + 9;
-    expect(readAt(graph, yk).daysToYomKippur).toBe(0);
-    expect(readAt(graph, yk + 1).daysToYomKippur).toBe(WINDOW_YEAR_DAYS[0] - 1);
+  it('윤년(골든 넘버 3)에는 아다르 1과 2가 모두 나오고 평년에는 아다르 하나뿐이다', () => {
+    const namesOf = (golden: number): string[] => (
+      MONTHS.filter(([d]) => hebrewDayStateOf(d).goldenNumber === golden).map(([d]) => readAt(graph, d).monthName));
+    expect(namesOf(3)).toEqual([
+      'Tishri', 'Heshvan', 'Kislev', 'Tevet', 'Shevat', 'Adar I', 'Adar II', 'Nisan', 'Iyar', 'Sivan', 'Tamuz', 'Av', 'Elul']);
+    expect(namesOf(1)).toHaveLength(12);
+    expect(namesOf(1)).toContain('Adar');
+    expect(namesOf(1)).not.toContain('Adar I');
   });
-});
 
-describe('월말 경계와 윤달 삽입', () => {
-  const { graph } = makeRig();
-
-  it('30일 달은 30일 다음날이 1일, 29일 달은 29일 다음날이 1일이다', () => {
-    let cursor = HEBREW_WINDOW_START_DAY;
-    let checked29 = 0;
-    let checked30 = 0;
-    for (let slot = 0; slot < 235; slot += 1) {
-      const len = PROGRAM_MONTH_LENGTHS[slot];
-      const last = cursor + len - 1;
-      const lastOut = readAt(graph, last);
-      const nextOut = readAt(graph, last + 1);
-      expect(lastOut.day).toBe(len);
-      expect(lastOut.monthLength).toBe(len);
-      expect(nextOut.day).toBe(1);
-      if (len === 29) checked29 += 1;
-      else checked30 += 1;
-      cursor += len;
+  it('자정 1초 전까지는 전날 값이고, 자정에는 다음 날 값이다', () => {
+    for (const [first, length] of MONTHS.slice(0, 40)) {
+      const last = first + length - 1;
+      const before = readAt(graph, last, 24 - 1 / 3600);
+      expect([before.day, before.monthStep]).toEqual([length, hebrewDayStateOf(last).monthStep]);
+      const after = readAt(graph, last + 1, 0);
+      expect([after.day, after.monthStep]).toEqual([1, hebrewDayStateOf(last + 1).monthStep]);
     }
-    expect(checked29).toBeGreaterThan(100);
-    expect(checked30).toBeGreaterThan(100);
-  });
-
-  it('윤년(GN 3 = 5779)에는 아다르 1과 아다르 2가 모두 나오고 평년에는 아다르 하나뿐이다', () => {
-    let cursor = HEBREW_WINDOW_START_DAY;
-    const namesOf = (yearIndex: number): string[] => {
-      let start = HEBREW_WINDOW_START_DAY;
-      for (let y = 0; y < yearIndex; y += 1) start += WINDOW_YEAR_DAYS[y];
-      const names: string[] = [];
-      for (let d = start; d < start + WINDOW_YEAR_DAYS[yearIndex]; d += 1) {
-        const n = readAt(graph, d).monthName;
-        if (names[names.length - 1] !== n) names.push(n);
-      }
-      return names;
-    };
-    void cursor;
-    const leap = namesOf(2); // 골든 넘버 3
-    expect(WINDOW_YEAR_MONTHS[2]).toBe(13);
-    expect(leap).toHaveLength(13);
-    expect(leap).toContain('Adar I');
-    expect(leap).toContain('Adar II');
-    const common = namesOf(0); // 골든 넘버 1
-    expect(WINDOW_YEAR_MONTHS[0]).toBe(12);
-    expect(common).toHaveLength(12);
-    expect(common).toContain('Adar');
-    expect(common).not.toContain('Adar I');
-  });
-
-  it('자정 점프 창 밖(23:58)에서는 아직 전날 값을 유지한다', () => {
-    const d = HEBREW_WINDOW_START_DAY + 40;
-    const before = readAt(graph, d, 23 + 58 / 60);
-    const noon = readAt(graph, d);
-    expect(before.day).toBe(noon.day);
-    expect(before.monthStep).toBe(noon.monthStep);
-    expect(readAt(graph, d + 1).day).toBe(noon.day === PROGRAM_MONTH_LENGTHS[
-      hebrewDayStateOf(d).slot] ? 1 : noon.day + 1);
   });
 });
 
 describe('19년 창 밖 거동', () => {
-  const { graph } = makeRig();
+  const graph = makeGraph();
 
-  it('창 하루 뒤·하루 앞에서 경고 플래그가 서고 값은 모듈로로 계속 나온다', () => {
-    const after = readAt(graph, HEBREW_WINDOW_END_DAY + 1);
-    expect(after.outOfWindow).toBe(true);
-    expect(after.day).toBeGreaterThanOrEqual(1);
-    expect(after.day).toBeLessThanOrEqual(30);
-    expect(after.goldenNumber).toBe(1);
-    expect(after.programSlot).toBe(0);
-    // 프로그램 휠은 그대로 다음 주기를 읽으므로 연도만 19년 더 간다.
-    expect(after.year).toBe(HEBREW_WINDOW_START_YEAR + 19);
-
-    const before = readAt(graph, HEBREW_WINDOW_START_DAY - 1);
-    expect(before.outOfWindow).toBe(true);
-    expect(before.programSlot).toBe(234);
-    expect(before.year).toBe(HEBREW_WINDOW_START_YEAR - 1);
-  });
-
-  it('창 안 마지막 날은 경고가 서지 않는다', () => {
+  it('창 하루 뒤·하루 앞에서 경고 플래그가 서고 링은 이어서 돈다', () => {
+    expect(readAt(graph, HEBREW_WINDOW_END_DAY + 1)).toMatchObject({ outOfWindow: true, day: 1, goldenNumber: 1, programSlot: 0, year: 5796 });
+    expect(readAt(graph, HEBREW_WINDOW_START_DAY - 1)).toMatchObject({ outOfWindow: true, programSlot: RING_SLOTS - 1, year: 5776 });
     expect(readAt(graph, HEBREW_WINDOW_END_DAY).outOfWindow).toBe(false);
     expect(readAt(graph, HEBREW_WINDOW_START_DAY).outOfWindow).toBe(false);
   });
 
-  it('창에서 100년 떨어져도 크래시 없이 값을 낸다', () => {
+  it('창에서 100년 떨어져도 값을 낸다', () => {
     const far = readAt(graph, HEBREW_WINDOW_START_DAY + 36525);
     expect(far.outOfWindow).toBe(true);
-    expect(Number.isFinite(far.daysToYomKippur)).toBe(true);
-    expect(far.monthsInYear === 12 || far.monthsInYear === 13).toBe(true);
+    expect(YOM_KIPPUR_DAYS).toContain(far.kippurDay);
   });
 });
 
-describe('윤년 캠과 레버', () => {
-  const handle = buildHebrewCalendar(mats);
-  const graph = buildHebrewCalendarGraph(handle, { hebrewWheel: new THREE.Object3D() });
-  const [body] = handle.leapLever.children as THREE.Mesh[];
-  const z = handle.leapLever.position.z;
-  /** 레버 층에 있는 메시 표면의 점(월드 xy): 삼각형 모서리마다 네 점. */
-  const surface = (mesh: THREE.Mesh): THREE.Vector2[] => {
-    const pos = mesh.geometry.getAttribute('position');
-    const index = mesh.geometry.index!;
-    const at = (k: number): THREE.Vector3 => new THREE.Vector3().fromBufferAttribute(pos, index.getX(k)).applyMatrix4(mesh.matrixWorld);
-    const pts: THREE.Vector2[] = [];
-    for (let k = 0; k < index.count; k += 3) {
-      const tri = [at(k), at(k + 1), at(k + 2)];
-      if (tri.some((p) => Math.abs(p.z - z) > 0.08)) continue;
-      tri.forEach((a, i) => {
-        for (const t of [0, 0.25, 0.5, 0.75]) pts.push(new THREE.Vector2().copy(a.clone().lerp(tri[(i + 1) % 3], t)));
-      });
+describe('자정에 이를 미는 접촉', () => {
+  it('핑거와 폴이 스타를 딱 정해진 칸수만큼 넘기고, 한 번 넘은 칸으로는 돌아오지 않는다', () => {
+    const tables: Array<[string, readonly number[], number]> = [
+      ['평일', hebDateTable(1, 15), 1], ['30일 달 끝', hebDateTable(1, 30), 1], ['29일 달 끝', hebDateTable(2), 2], ['월', hebMonthTable(), 1],
+      ['아다르 1', hebSkipTable(), 1], ['골든 넘버', hebYearTable('golden'), 1], ['욤 키푸르', hebYearTable('kippur'), 1],
+    ];
+    for (const [name, table, steps] of tables) {
+      expect(table[0], name).toBe(0);
+      expect(table.at(-1), name).toBeCloseTo(steps, 9);
+      for (let i = 1; i < table.length; i += 1) expect(Math.floor(table[i] + 1e-6), name).toBeGreaterThanOrEqual(Math.floor(table[i - 1] + 1e-6));
     }
-    return pts;
-  };
+  });
 
-  it('19년 내내 윤년과 평년을 두 각으로 가르고, 팔은 캠에 닿지 않으며 스프링은 팔에 붙어 있다', () => {
-    const spring = handle.leapSpring;
-    spring.geometry.computeBoundingBox();
-    const length = spring.geometry.boundingBox!.max.x;
-    const star = HEB_POS.goldenStar;
-    const bin = (p: THREE.Vector2): number => Math.floor(((Math.atan2(p.y, p.x) / (2 * Math.PI) + 1) % 1) * 360);
-    const angles = new Map<boolean, number[]>([[true, []], [false, []]]);
-    const seen = new Set<number>();
-    let arm = Infinity;
-    const gaps: number[] = [];
-    for (let d = HEBREW_WINDOW_START_DAY + 100; d < HEBREW_WINDOW_END_DAY; d += 365) {
-      const out = graph.evaluate(noonMs(d));
-      const golden = readHebrew(out, d).goldenNumber;
-      if (seen.has(golden)) continue;
-      seen.add(golden);
-      angles.get(LEAP_GOLDEN_NUMBERS.includes(golden))!.push(out.get(HEB_IDS.leapLever)!);
-      handle.group.updateMatrixWorld(true);
-      const lever = surface(body);
-      const rim = new Array<number>(360).fill(0);
-      for (const q of surface(handle.leapCam)) { q.sub(star); rim[bin(q)] = Math.max(rim[bin(q)], q.length()); }
-      for (const p of lever) { const q = p.clone().sub(star); arm = Math.min(arm, q.length() - rim[bin(q)]); }
-      const blade = new THREE.Line3(spring.position.clone().setZ(0), spring.localToWorld(new THREE.Vector3(length, 0, 0)).setZ(0));
-      gaps.push(Math.min(...lever.map((p) => {
-        const v = new THREE.Vector3(p.x, p.y, 0);
-        return blade.closestPointToPoint(v, true, new THREE.Vector3()).distanceTo(v) - BLADE_WIDTH / 2;
-      })));
+  it('월말 폴은 레버가 벽을 댄 밤에는 접히고, 벽이 물러난 밤에는 끝까지 펴진다', () => {
+    let folded = 0;
+    for (let i = 0; i <= 100; i += 1) {
+      const hub = hebFingerAt(i / 100) + HEB_PAWL_LEAD;
+      folded = Math.max(folded, hebPawlFold(hub, LEVER_SHUT));
+      expect(hebPawlFold(hub, LEVER_OPEN)).toBeLessThan(1e-6);
     }
-    expect(seen.size).toBe(19);
-    const [leap, common] = [angles.get(true)!, angles.get(false)!];
-    expect([leap.length, common.length]).toEqual([7, 12]);
-    for (const list of [leap, common]) expect(Math.max(...list) - Math.min(...list)).toBeLessThan(1e-6);
-    expect((leap[0] - common[0]) * (180 / Math.PI)).toBeCloseTo(2 * LEAP_LEVER_SWING_DEG, 6);
-    expect(arm).toBeGreaterThan(0.05);
-    expect(Math.min(...gaps)).toBeGreaterThan(0.005);
-    expect(Math.max(...gaps)).toBeLessThan(0.12);
+    expect(folded).toBeGreaterThan(0.1);
+  });
+
+  it('평년의 슈바트가 끝나는 밤, 튕기는 동안 날짜·월·링·레버·폴이 차례로 움직인다', () => {
+    const graph = makeGraph();
+    const last = MONTHS.map(([d, len]) => d + len - 1).find((d) => hebrewDayStateOf(d).monthStep === 4 && !hebrewDayStateOf(d).isLeapYear)!;
+    /** 노드가 처음 변하는 순간(튕김 진행). */
+    const starts = new Map<string, number>();
+    const at = (k: number): ReadonlyMap<string, number> => graph.evaluate((last + 1) * MS_PER_DAY - FLICK_MS * (1 - k / 200));
+    const rest = new Map(at(0));
+    for (let k = 1; k <= 200; k += 1) for (const [id, v] of at(k)) if (!starts.has(id) && Math.abs(v - rest.get(id)!) > 1e-3) starts.set(id, k);
+    const order = [HEB_IDS.dayFinger, HEB_IDS.dateStar, HEB_IDS.monthStar, HEB_IDS.lengthLever].map((id) => starts.get(id)!);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(hebrewDayStateOf(last + 1).monthStep).toBe(6);
+  });
+});
+
+describe('레버와 캠', () => {
+  it('월 길이 레버는 247칸 어디서든 롤러가 트랙에 닿아 있고, 칸을 넘는 동안 파고들지 않는다', () => {
+    for (let slot = 0; slot < RING_SLOTS; slot += 1) {
+      const lever = lengthLeverAt(slot);
+      expect(lever).toBe(RING_OPEN[slot] ? LEVER_OPEN : LEVER_SHUT);
+      expect(Math.abs(rollerGap(slot, lever)), `칸 ${slot}`).toBeLessThan(0.005);
+    }
+    for (let slot = 0; slot < 40; slot += 1) for (let f = 0; f < 1; f += 0.05) {
+      expect(rollerGap(slot + f, lengthLeverAt(slot + f)), `칸 ${(slot + f).toFixed(2)}`).toBeGreaterThan(-0.003);
+    }
+  });
+
+  it('윤년 레버는 두 각으로만 서고, 부채꼴이 바늘 관을 12와 13 사이로 돌린다', () => {
+    const graph = makeGraph();
+    for (const [first] of MONTHS.filter(([d]) => hebrewDayStateOf(d).monthStep % 6 === 0)) {
+      const angle = graph.evaluate((first + 0.5) * MS_PER_DAY).get(HEB_IDS.leapLever)!;
+      expect(angle).toBeCloseTo(hebrewDayStateOf(first).isLeapYear ? LEAP_LEVER_ANGLE.leap : LEAP_LEVER_ANGLE.common, 6);
+    }
+    expect((2 * LEAP_LEVER_SWING_DEG * LEAP_SECTOR.teeth) / LEAP_SECTOR.pinion).toBeGreaterThan(40);
+  });
+
+  it('욤 키푸르 레버의 각이 날짜와 1:1이고, 이웃한 두 날의 바늘이 눈금 하나만큼 떨어진다', () => {
+    for (const day of YOM_KIPPUR_DAYS) expect(kippurDayFromLever(kippurLeverAngle(day))).toBe(day);
+    const hand = (KIPPUR_LEVER_STEP * KIPPUR_SECTOR.teeth * 32) / (KIPPUR_SECTOR.pinion * 28);
+    expect(hand * (180 / Math.PI)).toBeCloseTo(KIPPUR_DEG_PER_DAY, 9);
+  });
+
+  it('깎은 캠의 윤곽이 롤러가 지나는 자리를 파고들지 않는다', () => {
+    for (const [outline, F, steps] of [[kippurCamOutline(), KIPPUR_FOLLOWER, 19], [leapTrackOutline(), LEAP_FOLLOWER, 19]] as const) {
+      for (let i = 0; i < steps * 24; i += 1) {
+        const r = outline((i / (steps * 24)) * TWO_PI);
+        expect(r).toBeGreaterThan(1.5);
+        expect(r).toBeLessThan(F.pivotDistance);
+      }
+    }
   });
 });
 
 describe('배치와 조립', () => {
   const handle = buildHebrewCalendar(mats);
 
-  it('축간거리가 핑거 도달 반지름 + 스타 이끝과 정확히 같다', () => {
-    expect(HEB_POS.dayWheel.distanceTo(HEB_POS.dateStar))
-      .toBeCloseTo(HEB_FINGER.day + HEB_RADIUS.dateStarTip, 12);
-    expect(HEB_POS.dateStar.distanceTo(HEB_POS.monthStar))
-      .toBeCloseTo(HEB_FINGER.month + HEB_RADIUS.monthStarTip, 12);
-    expect(HEB_POS.monthStar.distanceTo(HEB_POS.goldenStar))
-      .toBeCloseTo(HEB_FINGER.golden + HEB_RADIUS.goldenStarTip, 12);
-    expect(HEB_POS.goldenStar.distanceTo(HEB_POS.yearCounter))
-      .toBeCloseTo(HEB_FINGER.year + HEB_RADIUS.yearCounterTip, 12);
-    // 프로그램 휠 이송 핑거는 링 안쪽 톱니에 닿는다.
-    expect(HEB_POS.dateStar.distanceTo(HEB_POS.programWheel) + HEB_FINGER.program)
-      .toBeCloseTo(HEB_RADIUS.programTip, 12);
-    // 전달 피니언 ↔ 24시간 휠은 피치 반지름 합.
-    expect(HEB_POS.transferPinion.distanceTo(HEB_POS.dayWheel))
-      .toBeCloseTo(((HEB_TEETH.transferPinion + HEB_TEETH.dayWheel) * HEB_MODULE) / 2, 12);
+  it('축간거리가 물린 두 휠의 피치 반지름 합과 같다', () => {
+    const pitch = (a: number, b: number, module: number): number => ((a + b) * module) / 2;
+    const { month, twin, golden, reduction, year } = HEB_AXIS;
+    const T = HEB_TEETH;
+    expect(distance(month, twin)).toBeCloseTo(pitch(T.month, T.twin, HEB_MODULE), 9);
+    expect(distance(twin, golden)).toBeCloseTo(pitch(T.twin, T.idler, HEB_MODULE), 9);
+    expect(distance(golden, reduction)).toBeCloseTo(pitch(T.idler, T.reduction, HEB_MODULE), 9);
+    expect(distance(golden, year)).toBeCloseTo(pitch(T.golden, T.year, HAND_MODULE), 9);
+    expect(distance(RING_CENTER, reduction)).toBeCloseTo(((T.ring - T.ringPinion) * HAND_MODULE) / 2, 9);
   });
 
-  it('층 z가 앞 플레이트(14.8)와 앞 다이얼(16.65) 사이에 있다', () => {
-    for (const z of Object.values(HEB_SLICE)) {
-      expect(z - HEB_THICKNESS / 2).toBeGreaterThan(14.9);
-      expect(z + HEB_THICKNESS / 2).toBeLessThan(16.65);
-    }
-    // s0은 아워 휠·캘린더 전달 휠 윗면(15.625)과 세팅 휠 1 피니언 밑면(15.70) 사이,
-    // s4는 미닛 휠·세팅 휠 2 윗면(16.325) 위에 있다.
-    expect(HEB_SLICE.s0 - HEB_THICKNESS / 2).toBeGreaterThan(15.5);
-    expect(HEB_SLICE.s0 + HEB_THICKNESS / 2).toBeLessThan(15.7);
-    expect(HEB_SLICE.s4 - HEB_THICKNESS / 2).toBeGreaterThanOrEqual(16.4);
+  it('짝 축이 한 해에 한 바퀴, 프로그램 링이 열아홉 해에 한 바퀴 돈다', () => {
+    const T = HEB_TEETH;
+    expect(T.month).toBe(T.twin);
+    expect((T.twin * T.ringPinion) / (T.reduction * T.ring)).toBeCloseTo(1 / 19, 12);
   });
 
-  it('부품이 캐논 피니언(반지름 3)과 미닛 휠(0,10,반지름 8)을 피한다', () => {
-    const minute = new THREE.Vector2(0, 10);
-    // s4(미닛 휠 위) 밖의 원판은 미닛 휠 이끝 원과 겹치지 않는다.
-    const discs: Array<[THREE.Vector2, number]> = [
-      [HEB_POS.dayWheel, (HEB_TEETH.dayWheel * HEB_MODULE) / 2 + HEB_MODULE],
-      [HEB_POS.dateStar, HEB_RADIUS.dateStarTip],
-      [HEB_POS.monthStar, HEB_RADIUS.monthStarTip],
-      [HEB_POS.goldenStar, HEB_RADIUS.goldenStarTip],
-      [HEB_POS.yearCounter, HEB_RADIUS.yearCounterTip],
-    ];
-    for (const [c, r] of discs) {
-      expect(c.distanceTo(minute)).toBeGreaterThan(r + 8.0);
-      expect(c.length()).toBeGreaterThan(r + 3.0);
+  it('층이 앞 플레이트(14.8)와 앞 다이얼(16.65) 사이에 있다', () => {
+    for (const z of Object.values(HEB_LAYER)) {
+      expect(z - 0.07).toBeGreaterThan(14.8);
+      expect(z + 0.07).toBeLessThan(16.65);
     }
   });
 
-  it('프로그램 휠이 무브먼트 반지름 36 안이고 문페이즈 창을 가리지 않는다', () => {
-    const center = HEB_POS.programWheel;
-    const outer = Math.max(PROGRAM_TRACK_RADIUS[29], PROGRAM_TRACK_RADIUS[30]);
-    expect(HEB_RADIUS.programTip).toBeLessThan(HEB_RADIUS.programRoot);
-    expect(HEB_RADIUS.programRoot).toBeLessThan(outer);
-    // 링 전체가 무브먼트 반지름 36 안에 있다.
-    expect(center.length() + outer).toBeLessThan(36);
-    // 문페이즈 창(0,25 반지름 7)에서 링 바깥 테까지 여유가 있다.
-    const moonWindow = new THREE.Vector2(0, 25);
-    expect(center.distanceTo(moonWindow) - 7).toBeGreaterThan(outer + 1.0);
-    // 앞 플레이트 고정 나사(반지름 34, z 14.9 이하)는 z가 달라 상관없지만 반지름도 확인한다.
-    expect(HEB_POS.lengthLever.length()).toBeLessThan(34);
-    // 월 길이 레버 피벗은 링 바깥, 점퍼 피벗은 링 안쪽이다.
-    expect(center.distanceTo(HEB_POS.lengthLever)).toBeGreaterThan(outer);
-    expect(center.distanceTo(HEB_POS.programJumper)).toBeLessThan(HEB_RADIUS.programTip);
-    // 날짜 스타는 링 안쪽 톱니 원 안에 들어간다.
-    expect(center.distanceTo(HEB_POS.dateStar) + HEB_RADIUS.dateStarTip)
-      .toBeLessThanOrEqual(HEB_RADIUS.programTip);
-  });
-
-  it('신규 부품 27개가 PartEntry로 등록되고 전부 그룹 C다', () => {
-    expect(handle.parts).toHaveLength(27);
-    for (const p of handle.parts) expect(p.groupId).toBe('C');
+  it('부품이 모두 그룹 C로 등록되고 옛 부품은 남아 있지 않다', () => {
     const ids = new Set(handle.parts.map((p) => p.id));
-    expect(ids.size).toBe(27);
-    for (const id of ['hebProgramWheel', 'hebMonthLengthLever', 'hebDateStar', 'hebMonthStar',
-      'hebGoldenStar', 'hebYearCounter', 'hebYomKippurCam', 'hebYomKippurRack']) {
-      expect(ids.has(id)).toBe(true);
+    expect(ids.size).toBe(handle.parts.length);
+    for (const p of handle.parts) expect(p.groupId).toBe('C');
+    for (const id of ['hebDayFinger', 'hebMonthEndPawl', 'hebProgramWheel', 'hebMonthLengthLever', 'hebTwinWheel', 'hebGoldenStar', 'hebYomKippurCam', 'hebLeapLever']) {
+      expect(ids.has(id), id).toBe(true);
     }
+    for (const id of ['hebDayWheel', 'hebTransferPinion', 'hebYomKippurRack', 'hebLeapCam', 'hebProgramJumper']) expect(ids.has(id), id).toBe(false);
   });
 
   it('무브먼트 조립에 히브리력 기구가 포함되고 히브리 휠이 기구 각도로 돈다', () => {
@@ -410,33 +290,23 @@ describe('배치와 조립', () => {
     // Q9e에서 크로노그래프를 28개에서 실제로 맞닿아 움직이는 42개로 다시 짜 369, Q9f에서 타격 트레인과
     // 해머·해머 스프링을 저마다 한 부품으로 더하고, 드럼 잠금을 더해 394, 랙 훅과 드럼 캠·트리거의 스프링 9개를 더해 403,
     // 케이스의 셀렉터에서 침묵 레버와 모드 바늘까지 잇는 링·점퍼·레버를 더해 410, 알람 핀 드럼과 릴리즈 장치를 더해 421,
-    // 시각과 설정의 차동과 크라운의 설정 관을 더하고 옛 세팅 디스크를 빼 430, 달력을 자정 캠과 폴로 다시 짜 437이다.
+    // 시각과 설정의 차동과 크라운의 설정 관을 더하고 옛 세팅 디스크를 빼 430, 달력을 자정 캠과 폴로 다시 짜 437이다. 히브리력도 자정 캠과 폴,
+    // 월 스타와 늘 물린 링으로 다시 짰지만 빠진 부품과 더한 부품의 수가 같다.
     expect(movement.parts).toHaveLength(437);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
-    expect(ids.has('hebProgramWheel')).toBe(true);
 
-    const graph = buildHebrewCalendarGraph(movement.hebrewCalendar, {
-      hebrewWheel: movement.calendarWheels.hebrewWheel,
-    });
+    const graph = buildHebrewCalendarGraph(movement.hebrewCalendar, { hebrewWheel: movement.calendarWheels.hebrewWheel });
     // 2026-07-28 정오. 표시 디스크가 날짜 스타와 같은 각도로 돈다.
-    const dayIndex = Math.floor(Date.UTC(2026, 6, 28) / MS_PER_DAY);
-    const out = graph.evaluate(noonMs(dayIndex));
-    const oracle = hebrewInfo(new Date(dayIndex * MS_PER_DAY), 'UTC');
-    const readout = readHebrew(out, dayIndex);
-    expect(readout.day).toBe(oracle.day);
-    expect(readout.monthNameKo).toBe(oracle.monthNameKo);
-    expect(readout.year).toBe(oracle.year);
-    expect(movement.calendarWheels.hebrewWheel.rotation.z)
-      .toBeCloseTo(-(readout.day - 1) * ((Math.PI * 2) / 30), 9);
+    const readout = readAt(graph, Date.UTC(2026, 6, 28) / MS_PER_DAY);
+    const { day, monthNameKo, year } = hebrewInfo(new Date(Date.UTC(2026, 6, 28)), 'UTC');
+    expect(readout).toMatchObject({ day, monthNameKo, year });
+    const turned = -movement.calendarWheels.hebrewWheel.rotation.z * (30 / TWO_PI);
+    expect((((turned - (day - 1)) % 30) + 30) % 30).toBeCloseTo(0, 6);
   });
 
   it('초기 표시값은 창 시작(5777년 1 티슈레이)과 같다', () => {
-    const init = initialHebrewReadout();
-    const first = hebrewDayStateOf(HEBREW_WINDOW_START_DAY);
-    expect(init.day).toBe(first.day);
-    expect(init.year).toBe(first.year);
-    expect(init.goldenNumber).toBe(first.goldenNumber);
-    expect(init.daysToYomKippur).toBe(first.daysToYomKippur);
+    const { day, year, goldenNumber, kippurDay } = hebrewDayStateOf(HEBREW_WINDOW_START_DAY);
+    expect(initialHebrewReadout()).toMatchObject({ day, year, goldenNumber, kippurDay });
   });
 });

@@ -6,7 +6,7 @@ import type { Solid } from './audit';
 
 /** 받침 없이 떠 있는 자리 하나. */
 export interface Unsupported {
-  kind: 'arbor' | 'jewel' | 'screw' | 'stud' | 'pillar' | 'bridge' | 'part';
+  kind: 'arbor' | 'jewel' | 'screw' | 'stud' | 'steadyPin' | 'pillar' | 'bridge' | 'part';
   owner: string;
   detail: string;
   x: number; y: number; z: number;
@@ -119,7 +119,8 @@ export function findUnsupported(movement: MovementHandle, solids: readonly Solid
         break;
       }
       case 'stud':
-        if (!holderAt(frame, c, TOUCH)) report('stud', owner, '뿌리가 판에 닿지 않는다', c);
+      case 'steadyPin':
+        if (!holderAt(frame, c, TOUCH)) report(item.kind, owner, '뿌리가 판에 닿지 않는다', c);
         break;
       case 'pillar':
         for (const side of [1, -1] as const) {

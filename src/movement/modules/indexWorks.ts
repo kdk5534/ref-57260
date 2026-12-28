@@ -39,6 +39,8 @@ export interface Jumper {
   star: IndexStar;
   center: Pt;
   pivot: Pt;
+  /** 스타가 도는 방향. */
+  spin: 1 | -1;
   /** 앉은 자세에서 피벗 → 부리 끝의 길이(mm)와 방향(rad). */
   arm: number;
   rest: number;
@@ -94,7 +96,7 @@ export function solveJumper(star: IndexStar, center: Pt, pivot: Pt, side: 1 | -1
   const table = Array.from({ length: LIFT_SAMPLES + 1 }, (_, i) => Math.max(0, land(seat + (spin * p * i) / LIFT_SAMPLES) - base));
   const peak = table.indexOf(Math.max(...table)) / LIFT_SAMPLES;
   return {
-    star, center, pivot, arm, rest, azimuth, seat, away, peak,
+    star, center, pivot, spin, arm, rest, azimuth, seat, away, peak,
     beak: turnLoop(beak, away * base), elbow: turn(at(top, 0), away * base),
     lift: (progress) => {
       const t = (progress - Math.floor(progress)) * LIFT_SAMPLES;
@@ -227,7 +229,7 @@ export class StarJumperNode implements MechanismNode {
   }
 
   evaluate(ctx: EvalContext): number {
-    const { star, away, lift } = this.jumper;
-    return away * lift(Math.abs(requireInput(ctx, this.inputs[0], this.id)) / starPitch(star));
+    const { star, spin, away, lift } = this.jumper;
+    return away * lift((spin * requireInput(ctx, this.inputs[0], this.id)) / starPitch(star));
   }
 }

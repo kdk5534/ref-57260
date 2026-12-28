@@ -7,6 +7,7 @@ import type { AstroReadout } from '../movement/modules/astro';
 import { initialHebrewReadout, type HebrewReadout } from '../movement/modules/hebrewCalendar';
 import type { PowerReserveReadout } from '../movement/modules/powerReserve';
 import { SYNODIC_MONTH } from '../core/astronomy';
+import { valueToAngleDeg } from '../geometry/hands';
 import { WORLD_CITIES } from '../core/cities';
 import {
   createDialCanvas, makeTexture, drawTicks, drawCircle, fillCircle, drawText, strokeArc, drawGaugeArc,
@@ -29,7 +30,7 @@ export interface DialHandle {
    * driven은 기어 열이 바늘 관을 돌린 각이다 — 관에 끼운 바늘과 디스크가 이 각에 선다.
    * calendar는 퍼페추얼 캘린더 스타 휠 각도에서 되읽은 표시값이다 — 앞면 다이얼은 쓰지 않는다.
    * astro는 천문 기구 출력이다 — 앞면 다이얼은 쓰지 않는다.
-   * hebrew는 235슬롯 메토닉 프로그램 휠이 만든 히브리력 표시값이다 — 뒷면 다이얼은 쓰지 않는다.
+   * hebrew는 19년 프로그램 링과 스타들이 만든 히브리력 표시값이다 — 뒷면 다이얼은 쓰지 않는다.
    * powerReserve는 파워리저브 유성 차동 3세트의 캐리어 출력이다(값 자체는 timeEngine.xxxReserve와 같다).
    */
   update(
@@ -154,15 +155,18 @@ function paintFrontStatic(c: DialCanvas, lang: Lang): void {
     line(c, ...polarMM(sp.x, sp.y, d % 5 === 0 || d === 1 ? 5.8 : 6.0, a), ...polarMM(sp.x, sp.y, 6.35, a), PRINT.gold, 0.05);
     if (d === 1 || d % 5 === 0) drawText(c, ...polarMM(sp.x, sp.y, 5.3, a), `${d}`, { font: fontMM(c, 0.42), color: PRINT.gold });
   }
-  sectorBand(c, sp.x, sp.y, 3.55, 3.75, YOM_KIPPUR_DEG.zero, YOM_KIPPUR_DEG.far, 'rgba(138,106,28,0.35)');
-  for (let v = 0; v <= YOM_KIPPUR_DEG.maxDays; v += 30) {
-    const a = YOM_KIPPUR_DEG.zero + (v / YOM_KIPPUR_DEG.maxDays) * (YOM_KIPPUR_DEG.far - YOM_KIPPUR_DEG.zero);
-    line(c, ...polarMM(sp.x, sp.y, 3.55, a), ...polarMM(sp.x, sp.y, v % 90 === 0 ? 4.3 : 4.0, a), PRINT.gold, 0.05);
+  // 욤 키푸르 부채꼴: 9월 10일부터 10월 20일까지. 10월 1일은 31이다.
+  const kippurAt = (day: number): number => (
+    valueToAngleDeg(day, YOM_KIPPUR_DEG.first, YOM_KIPPUR_DEG.last, YOM_KIPPUR_DEG.from, YOM_KIPPUR_DEG.to));
+  sectorBand(c, sp.x, sp.y, 3.55, 3.75, YOM_KIPPUR_DEG.to, YOM_KIPPUR_DEG.from, 'rgba(138,106,28,0.35)');
+  for (let day = YOM_KIPPUR_DEG.first; day <= YOM_KIPPUR_DEG.last; day += 1) {
+    line(c, ...polarMM(sp.x, sp.y, 3.55, kippurAt(day)), ...polarMM(sp.x, sp.y, day % 10 === 0 ? 4.3 : day % 5 === 0 ? 4.05 : 3.75, kippurAt(day)), PRINT.gold, day % 5 === 0 ? 0.05 : 0.03);
   }
-  for (const v of [0, 90, 180, 270, 390]) {
-    const a = YOM_KIPPUR_DEG.zero + (v / YOM_KIPPUR_DEG.maxDays) * (YOM_KIPPUR_DEG.far - YOM_KIPPUR_DEG.zero);
-    drawText(c, ...polarMM(sp.x, sp.y, 2.95, a), `${v}`, { font: fontMM(c, 0.32), color: PRINT.gold });
+  for (const [day, label] of [[10, '10'], [20, '20'], [30, '30'], [40, '10'], [50, '20']] as const) {
+    drawText(c, ...polarMM(sp.x, sp.y, 2.95, kippurAt(day)), label, { font: fontMM(c, 0.32), color: PRINT.gold });
   }
+  drawText(c, ...polarMM(sp.x, sp.y, 2.35, kippurAt(18)), 'SEPT', { font: fontMM(c, 0.28), color: PRINT.gold });
+  drawText(c, ...polarMM(sp.x, sp.y, 2.35, kippurAt(42)), 'OCT', { font: fontMM(c, 0.28), color: PRINT.gold });
   drawText(c, sp.x, sp.y + 3.4, 'SECONDES', { font: fontMM(c, 0.42), color: PRINT.soft });
   drawText(c, sp.x, sp.y - 1.7, 'KIPPOUR', { font: fontMM(c, 0.3), color: PRINT.gold });
 

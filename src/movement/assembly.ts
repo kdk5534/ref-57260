@@ -20,7 +20,8 @@ import {
   buildAstroWorks, AstroWorksHandle, ASTRO_POS, ASTRO_JEWEL_RADIUS, ASTRO_BRIDGE_ID, ASTRO_BRIDGE_Z, ASTRO_BRIDGE_THICKNESS,
 } from './modules/astro';
 import { buildEquationWorks, EquationWorksHandle } from './modules/equation';
-import { buildHebrewCalendar, HebrewCalendarHandle, HEB_POS } from './modules/hebrewCalendar';
+import { buildHebrewCalendar, HebrewCalendarHandle } from './modules/hebrewCalendar';
+import { GOLDEN_ARBOR, HEB_AXIS } from './modules/hebrewLayout';
 import {
   buildRepeater, RepeaterHandle,
 } from './modules/repeater';
@@ -131,7 +132,7 @@ export interface MovementHandle {
   astroWorks: AstroWorksHandle;
   /** 시간방정식 기구(키드니 캠 + 랙 팔로워). */
   equationWorks: EquationWorksHandle;
-  /** 히브리력 기구(235슬롯 메토닉 프로그램 휠·월 길이 레버·날짜/월/골든넘버 스타). */
+  /** 히브리력 기구(19년 프로그램 링·월 길이 레버·날짜/월/골든 넘버/욤 키푸르 스타). */
   hebrewCalendar: HebrewCalendarHandle;
   /** 미닛 리피터 기구(시·쿼터·미닛 스네일, 랙 3개, 개더링 팔레트 3개, 올-오어-나씽 피스). */
   repeater: RepeaterHandle;
@@ -344,17 +345,19 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   const frontCutouts = [
     // 12시·왼쪽 위 창은 막고 아래 창 셋은 줄였다(Q9d): 양쪽 면에 바늘로 가는 기어 열(핸드 웍스)의 스터드와 바늘 관의 핀이 선다.
     // 아래 양쪽 창은 8시·4시 쌍부채꼴의 바늘 핀과 관통축이 설 살을 남기려고 바깥으로 옮겨 좁혔다.
-    { x: -27.5, y: -12, r: 3 }, { x: 24.6, y: -13.6, r: 4.2 },
+    { x: -27.5, y: -12, r: 3 }, { x: 24.6, y: -14.9, r: 2.9 },
     { x: 0, y: -27, r: 5.8 },
-    { x: 6, y: 2.5, r: 4 }, { x: 8.2, y: -8, r: 3.6 },
+    { x: 6.6, y: 1.7, r: 2.9 }, { x: 8.2, y: -8, r: 3.6 },
     { x: 0, y: 0, r: CENTER_TUBE.outer },
-    // 오른쪽 아래 창은 욤 키푸르 포인터 스터드(17, −12)가 설 살을 남기려고 좁혔다(Q8h).
+    // 오른쪽 아래 창은 욤 키푸르 포인터 스터드(17, −12)와 골든 넘버 점퍼의 스터드가 설 살을 남기려고 좁혔다(Q8h, Q9f).
     // 앞 플레이트를 지나는 아버의 구멍은 틈 0.03으로 좁혀 위쪽 베어링으로 쓴다(Q8h).
     { x: CAL_POS.transfer.x, y: CAL_POS.transfer.y, r: ARBOR_BODY_RATIO + 0.03 },
-    { x: HEB_POS.dateStar.x, y: HEB_POS.dateStar.y, r: DISPLAY_JEWEL_RADIUS * ARBOR_BODY_RATIO + 0.03 },
+    { x: HEB_AXIS.date[0], y: HEB_AXIS.date[1], r: DISPLAY_JEWEL_RADIUS * ARBOR_BODY_RATIO + 0.03 },
     { x: ASTRO_POS.moonArbor.x, y: ASTRO_POS.moonArbor.y, r: ARBOR_BODY_RATIO + 0.03 },
     { x: SECONDS_ARBOR.x, y: SECONDS_ARBOR.y, r: ARBOR_BODY_RATIO + 0.03 },
     ...handShafts.map(shaftHole),
+    shaftHole({ x: HEB_AXIS.finger[0], y: HEB_AXIS.finger[1] }),
+    { x: HEB_AXIS.golden[0], y: HEB_AXIS.golden[1], r: GOLDEN_ARBOR * ARBOR_BODY_RATIO + 0.03 },
     { x: SON_POS.modePinion.x, y: SON_POS.modePinion.y, r: SON_JEWEL_RADIUS * ARBOR_BODY_RATIO + 0.03 },
     { x: KEYLESS_POS.settingWheel1.x, y: KEYLESS_POS.settingWheel1.y, r: ARBOR_BODY_RATIO + 0.03 },
   ];
@@ -713,13 +716,13 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     },
     {
       id: 'handCock', nameKo: '3시 바늘 코크',
-      description: '히브리 24시간 휠 위를 건너는 작은 코크다. 3시 서브다이얼의 두 바늘 관이 도는 고정 핀이 이 위에 선다.',
+      description: '히브리 월 스타와 짝 휠 위를 건너는 작은 코크다. 3시 서브다이얼의 두 바늘 관이 도는 고정 핀이 이 위에 선다.',
       ...slab('handCock'), explode: [16, 0, 25], side: 1,
-      screws: [[23.5, 1.3]],
+      screws: [[16.4, -4.8]],
       standoff: FRONT_PLATE_OUTER_Z,
       outline: [
-        [19.2, -0.45], [19.6, -0.8], [20.4, -0.8], [21.6, -0.6], [22.7, -0.1], [23.7, 0.3], [24.4, 0.9], [24.4, 1.7],
-        [23.9, 2.2], [23.1, 2.2], [22.5, 1.7], [21.6, 0.9], [20.4, 0.8], [19.6, 0.8], [19.2, 0.45],
+        [15.64, -4.23], [15.47, -4.62], [15.48, -5.04], [15.68, -5.41], [16.01, -5.67], [16.43, -5.75], [16.84, -5.64], [17.16, -5.37],
+        [20.64, -0.48], [20.78, -0.15], [20.77, 0.20], [20.61, 0.52], [20.33, 0.73], [19.98, 0.80], [19.63, 0.71], [19.36, 0.48],
       ],
     },
   ];
@@ -946,7 +949,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   const monthWheel = new THREE.Mesh(handWheelGeometry(18, displayBore), mats.wheel);
   monthWheel.position.set(CAL_POS.monthStar.x, CAL_POS.monthStar.y, 10.7);
   const hebrewWheel = new THREE.Mesh(handWheelGeometry(53, displayBore), mats.wheel);
-  hebrewWheel.position.set(HEB_POS.dateStar.x, HEB_POS.dateStar.y, 17.37);
+  hebrewWheel.position.set(HEB_AXIS.date[0], HEB_AXIS.date[1], 17.37);
   group.add(dayWheel, monthWheel, hebrewWheel);
 
   add('dayWheel', dayWheel, '요일 휠',
@@ -1119,7 +1122,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
       id: 'clickAlarm', nameKo: '알람 배럴 클릭',
       description: '알람 배럴의 래칫을 무는 클릭이다. 알람 배럴은 크라운이 아닌 별도 감기지만 클릭 기구는 같다.',
       center: P_ALARM_BARREL, radius: 3.85, z: alarmBarrel.ratchet.position.z + ALARM_BARREL_Z, teeth: RATCHET_TEETH,
-      bearing: 3.49, face: BRIDGE_FACES.alarmBridge[0], groupId: 'H',
+      bearing: 3.55, face: BRIDGE_FACES.alarmBridge[0], groupId: 'H',
     },
   ];
   const ratchetTop = (b: BarrelAssembly): number => {
@@ -1157,7 +1160,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   parts.push(...equationWorks.parts);
   hardware.add(...equationWorks.hardware);
 
-  // ── 8-h. 히브리력 기구 (앞 플레이트와 앞 다이얼 사이 z 15.5 ~ 16.55 층) ──
+  // ── 8-h. 히브리력 기구 (앞 플레이트와 앞 다이얼 사이 z 14.86 ~ 16.55 층) ──
   const hebrewCalendar = buildHebrewCalendar(mats);
   group.add(hebrewCalendar.group);
   parts.push(...hebrewCalendar.parts);

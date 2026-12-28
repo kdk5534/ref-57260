@@ -1,1513 +1,605 @@
-// 19년 메토닉 주기를 235슬롯 프로그램 휠로 구운 히브리력 기구 모듈(그룹 C).
+// 자정 캠이 튕기는 힘으로 넘어가는 히브리력 기구 모듈(그룹 C): 날짜·월·골든 넘버·욤 키푸르 스타와, 19년치 달을 새긴 프로그램 링
 import * as THREE from 'three';
 import { WatchMaterials } from '../../scene/materials';
-import { createGearGeometry, toothOutline, WHEEL_TIP_ROUND } from '../../geometry/involuteGear';
+import { createGearGeometry, internalToothOutline } from '../../geometry/involuteGear';
 import {
-  createFlatPartGeometry, starWheelGeometry, camGeometry, fingerGeometry, jumperGeometry, arcLineTo,
-  bladeGeometry, BLADE_WIDTH, PIVOT_EYE_RADIUS,
+  camGeometry, createFlatPartGeometry, detailSteps, slabGeometry, starWheelGeometry, PIVOT_HOLE_RADIUS,
 } from '../../geometry/flatPart';
+import { discLoop, loopShape, unionShape } from '../../geometry/outlineUnion';
 import { mergeSolids } from '../../geometry/cageParts';
 import { midZ, tube, HAND_MODULE, HAND_WHEEL_THICKNESS, SLEEVE_RADIUS, STUD_BORE } from '../../geometry/handWheel';
+import { ARBOR_FIT_CLEARANCE } from '../../geometry/hardware';
 import {
-  MechanismGraph, SourceNode, GearNode, CamFollowerNode, rational, drivingAngle,
-  requireInput, followerAngle, followerEnvelopeProfile, steppedCamProfile, LeverSpringNode,
-  type CamProfile, type EvalContext, type FollowerGeometry,
-  type MechanismNode, type OutputChannel,
+  MechanismGraph, SourceNode, GearNode, SolvedLeverNode, LeverSpringNode, followerAngle, meshedAngle, rational, requireInput,
+  type EvalContext, type MechanismNode,
 } from '../graph';
 import {
-  CalendarStarNode, JumperLeverNode, makeJumperSpring, calendarPhaseAt, dayWheelDriveMs, readStarStep,
-  CAL_IDS, CAL_POS, CAL_TRANSFER_ZERO, type DayState, type DayWheelClock,
+  dayWheelDriveMs, readStarStep, rimLoop, springPawl, MidnightCamNode, CAL_ARBOR_BOTTOM_Z, CAL_DAY_CLOCK, CAL_IDS,
 } from './perpetualCalendar';
-import { hebrewInfo, nextYomKippur } from '../../core/hebrew';
+import { CAL_LAYER, FLICK, placed } from './calendarLayout';
 import type { PartEntry } from '../assembly';
-import { SCREW_SIZES } from '../../geometry/hardware';
 import {
-  arborBore, springPins, stopWashers, studAxles, studScrews, DIAL_STUD_RADIUS, DISPLAY_JEWEL_RADIUS, FRONT_PLATE_OUTER_Z, type HardwareSpec,
+  arborBore, arborJewels, overhungArbors, springPins, stopWashers, studAxles, studScrews, DIAL_STUD_RADIUS, DISPLAY_JEWEL_RADIUS,
+  FRONT_PLATE_INNER_Z, FRONT_PLATE_OUTER_Z, SLEEVE_GAP, type HardwareSpec,
 } from './hardware';
+import {
+  HEBREW_CYCLE_YEARS, HEBREW_WINDOW_END_DAY, HEBREW_WINDOW_START_DAY, HEBREW_WINDOW_START_YEAR, hebrewDayStateOf, monthNameAt, MONTH_NAME_KO,
+  YOM_KIPPUR_DAYS,
+} from './hebrewProgram';
+import {
+  GOLDEN_ARBOR, HEB_AXIS, HEB_FINGER_MODULE, HEB_FLICK_START, HEB_JUMPER, HEB_JUMPER_SPRING, HEB_LAYER, HEB_MODULE, HEB_MONTH_FINGER_ANGLE, HEB_SPIN, HEB_STAR,
+  HEB_STAR_LAYER, HEB_TEETH, HEB_THICKNESS, HEB_YEAR_FINGER, RING_CENTER, RING_SLOTS, RING_THICKNESS, hebDateFingerLoop, hebDatePitch,
+  hebFingerAt, hebMonthFingerLoop, hebMonthPitch, hebYearFingerAngle, hebYearFingerLoop, type HebStar,
+} from './hebrewLayout';
+import {
+  ADAR_ANGLE, ADAR_TOOTH, HEB_MONTH_END_ANGLE, HEB_MONTH_END_TOOTH, HEB_PAWL, HEB_PAWL_LEAD, LENGTH_LEVER_PIVOT, LENGTH_ROLLER, LEVER_OPEN, LEVER_SHUT,
+  adarAt, adarLoop, hebBeakAt, hebBeakLoop, hebMonthEndAt, hebMonthEndLoop, hebPawlFold, hebPawlLoops, hebPinArmLoop, lengthLeverAt, lengthLeverLoops,
+  lengthLeverSpring, ringPitch, ringSlotOutline,
+} from './hebrewGate';
+import {
+  KIPPUR_FOLLOWER, KIPPUR_LEVER_PIVOT, KIPPUR_LEVER_REST, KIPPUR_PINION, KIPPUR_SECTOR, LEAP_FOLLOWER, LEAP_LEVER_ANGLE, LEAP_LEVER_PIVOT,
+  kippurCamOutline, kippurCamProfile, kippurDayFromLever, kippurLeverLoops, kippurLeverSpring, leapLeverAt, leapLeverLoops, leapLeverSpring,
+  leapSectorLoops, leapTrackOutline,
+} from './hebrewYears';
+import { clearOfTeeth, IndexStarNode, jumperLoops, jumperSpring, pushStar, readTable, StarJumperNode } from './indexWorks';
+import { convexGap, direction, polar, type Loop, type Pt } from './planarContact';
+import { sideBlade, type SideSpring } from './repeaterTrigger';
 
 const TWO_PI = Math.PI * 2;
 const MS_PER_DAY = 86400000;
 
-function smoothStep(t: number): number {
-  const x = t < 0 ? 0 : t > 1 ? 1 : t;
-  return x * x * (3 - 2 * x);
-}
-
 // ────────────────────────────────────────────────────────────────────────────
-// 1. 프로그램 휠 데이터 — 19년 창의 월 길이를 빌드 타임에 굽는다
+// 1. 스타가 넘어가는 표 — 자정에 핑거와 폴이 이를 미는 만큼을 접촉에서 푼다
 // ────────────────────────────────────────────────────────────────────────────
 
-/**
- * 프로그램 휠 유효 창의 첫 히브리 연도. 골든 넘버 1이 되도록 5777을 골랐다
- * (5777 mod 19 === 1). 창은 5777~5795이고 그레고리력 2016-10-03 ~ 2035-10-02에 걸친다.
- * 현재 시각(2026)이 창 한가운데에 들어온다.
- */
-export const HEBREW_WINDOW_START_YEAR = 5777;
-/** 메토닉 주기 연수. */
-export const HEBREW_CYCLE_YEARS = 19;
-/** 메토닉 주기 삭망월 수 = 프로그램 휠 슬롯 수. 12×12 + 7×13 = 235. */
-export const HEBREW_CYCLE_MONTHS = 235;
-
-/** 13스텝 월 표시 휠의 슬롯 이름. 평년에는 슬롯 5(아다르 1)를 건너뛴다. */
-export const HEBREW_MONTH_WHEEL: readonly string[] = [
-  'Tishri', 'Heshvan', 'Kislev', 'Tevet', 'Shevat', 'Adar I', 'Adar II',
-  'Nisan', 'Iyar', 'Sivan', 'Tamuz', 'Av', 'Elul',
-];
-
-const MONTH_NAME_KO: Readonly<Record<string, string>> = {
-  Tishri: '티슈레이',
-  Heshvan: '헤슈반',
-  Kislev: '키슬레브',
-  Tevet: '테베트',
-  Shevat: '슈바트',
-  Adar: '아다르',
-  'Adar I': '아다르 1',
-  'Adar II': '아다르 2',
-  Nisan: '니산',
-  Iyar: '이야르',
-  Sivan: '시반',
-  Tamuz: '탐무즈',
-  Av: '아브',
-  Elul: '엘룰',
+/** 창 시작부터 스타마다 넘어온 칸수. 스타의 각은 이 값에서 곧장 나온다. */
+const STAR_COUNT: Readonly<Record<HebStar, (dayIndex: number) => number>> = {
+  date: (n) => { const s = hebrewDayStateOf(n); return s.monthsSinceStart * HEB_STAR.date.teeth + s.day - 1; },
+  month: (n) => hebrewDayStateOf(n).monthCount,
+  golden: (n) => hebrewDayStateOf(n).yearsSinceStart,
+  kippur: (n) => hebrewDayStateOf(n).kippurYear,
 };
 
-/** 연중 월 순번(0부터) → 13스텝 월 휠 슬롯. 평년은 아다르 1 자리를 건너뛴다. */
-export function monthStepOf(monthInYear: number, isLeapYear: boolean): number {
-  if (isLeapYear) return monthInYear;
-  return monthInYear < 5 ? monthInYear : monthInYear + 1;
-}
-
-/** 월 휠 슬롯 + 윤년 여부 → ICU 월 이름. 평년의 슬롯 6은 'Adar'다. */
-export function monthNameAt(monthStep: number, isLeapYear: boolean): string {
-  if (monthStep === 6 && !isLeapYear) return 'Adar';
-  return HEBREW_MONTH_WHEEL[monthStep];
-}
-
-interface BakedWindow {
-  /** 235슬롯 월 길이(29/30). 프로그램 휠 단차의 단일 출처다. */
-  monthLengths: number[];
-  /** 19개 연도의 월 수(12/13). */
-  yearMonths: number[];
-  /** 19개 연도의 일수(353~385). 욤 키푸르 연간 캠이 이 값을 인코딩한다. */
-  yearDays: number[];
-  /** 슬롯 → 그 슬롯이 속한 연도 인덱스(0~18). */
-  slotYear: number[];
-  /** 연도 인덱스 → 첫 슬롯 번호. */
-  yearFirstSlot: number[];
-  /** 연도 인덱스 → 주기 시작일로부터의 누적 일수. */
-  yearFirstDay: number[];
-  /** 슬롯 시작 누적 일수(길이 236). */
-  cumDays: number[];
-  /** 1970-01-01 = 0 기준 1 티슈레이(창 시작)의 일련번호. */
-  startDay: number;
-}
-
-/**
- * 창의 월 길이 배열을 hebrew.ts(Intl 히브리력)로 굽는다. **모듈 로드 시 1회만** 돌고,
- * 이후 런타임은 이 표만 읽는다 — 기구가 hebrewInfo를 직접 조회하는 경로는 없다.
- * 1 티슈레이는 그 해 욤 키푸르(티슈레이 10일)의 9일 전이므로 nextYomKippur에서 역산한다.
- */
-function bakeWindow(): BakedWindow {
-  const yk = nextYomKippur(
-    new Date(Date.UTC(HEBREW_WINDOW_START_YEAR - 3761, 6, 1)), 'UTC',
-  );
-  const startDay = Math.round(yk.getTime() / MS_PER_DAY) - 9;
-
-  const monthLengths: number[] = [];
-  const yearMonths: number[] = [];
-  const slotYear: number[] = [];
-  let dayIndex = startDay;
-  let year = HEBREW_WINDOW_START_YEAR;
-  let monthsThisYear = 0;
-  let yearIndex = 0;
-
-  for (let slot = 0; slot < HEBREW_CYCLE_MONTHS; slot += 1) {
-    const info = hebrewInfo(new Date(dayIndex * MS_PER_DAY), 'UTC');
-    if (info.day !== 1) {
-      throw new Error(`hebrewCalendar: 슬롯 ${slot}이 월 1일이 아니다 (${info.day})`);
-    }
-    if (info.year !== year) {
-      yearMonths.push(monthsThisYear);
-      yearIndex += 1;
-      year = info.year;
-      monthsThisYear = 0;
-    }
-    // 13스텝 월 휠 매핑이 ICU 월 이름과 일치하는지 굽는 자리에서 확인한다.
-    const expected = monthNameAt(monthStepOf(monthsThisYear, info.isLeapYear), info.isLeapYear);
-    if (expected !== info.monthName) {
-      throw new Error(`hebrewCalendar: 월 휠 매핑 불일치 (${expected} ≠ ${info.monthName})`);
-    }
-    monthLengths.push(info.monthLength);
-    slotYear.push(yearIndex);
-    monthsThisYear += 1;
-    dayIndex += info.monthLength;
-  }
-  yearMonths.push(monthsThisYear);
-
-  if (yearMonths.length !== HEBREW_CYCLE_YEARS) {
-    throw new Error(`hebrewCalendar: 창 연도 수가 ${yearMonths.length}이다`);
-  }
-
-  const cumDays = [0];
-  for (let i = 0; i < HEBREW_CYCLE_MONTHS; i += 1) cumDays.push(cumDays[i] + monthLengths[i]);
-
-  const yearFirstSlot: number[] = [];
-  const yearFirstDay: number[] = [];
-  const yearDays: number[] = [];
-  let slotCursor = 0;
-  for (let y = 0; y < HEBREW_CYCLE_YEARS; y += 1) {
-    yearFirstSlot.push(slotCursor);
-    yearFirstDay.push(cumDays[slotCursor]);
-    slotCursor += yearMonths[y];
-    yearDays.push(cumDays[slotCursor] - cumDays[yearFirstSlot[y]]);
-  }
-
-  return {
-    monthLengths, yearMonths, yearDays, slotYear, yearFirstSlot, yearFirstDay, cumDays, startDay,
-  };
-}
-
-const WINDOW = bakeWindow();
-
-/** 235슬롯 프로그램 휠의 월 길이 배열(29/30). */
-export const PROGRAM_MONTH_LENGTHS: readonly number[] = WINDOW.monthLengths;
-/** 19년 창의 연도별 월 수(12/13). */
-export const WINDOW_YEAR_MONTHS: readonly number[] = WINDOW.yearMonths;
-/** 19년 창의 연도별 일수. */
-export const WINDOW_YEAR_DAYS: readonly number[] = WINDOW.yearDays;
-/** 1 티슈레이(창 시작)의 일련번호. 1970-01-01 로컬 자정 = 0. */
-export const HEBREW_WINDOW_START_DAY = WINDOW.startDay;
-/** 프로그램 휠 한 바퀴의 일수(19년). */
-export const HEBREW_CYCLE_DAYS = WINDOW.cumDays[HEBREW_CYCLE_MONTHS];
-/** 창 마지막 날의 일련번호(포함). */
-export const HEBREW_WINDOW_END_DAY = HEBREW_WINDOW_START_DAY + HEBREW_CYCLE_DAYS - 1;
-
-/** 골든 넘버가 이 집합에 있으면 윤년(13개월)이다. 프로그램 휠 데이터에서 굽는다. */
-export const LEAP_GOLDEN_NUMBERS: readonly number[] = WINDOW.yearMonths
-  .map((m, i) => (m === 13 ? i + 1 : 0))
-  .filter((g) => g > 0);
-
-/** 히브리 연도 최대 일수(욤 키푸르 카운트다운 눈금 수의 근거). */
-const MAX_YEAR_DAYS = Math.max(...WINDOW.yearDays);
-/** 욤 키푸르 카운트다운 눈금 수. 0 ~ (최대 연 길이 − 1)일까지 담는다. */
-export const YOM_KIPPUR_STEPS = MAX_YEAR_DAYS;
-
-// ────────────────────────────────────────────────────────────────────────────
-// 2. 프로그램 휠 데이터로 굴러가는 기계식 히브리력 (일련번호의 순수 함수)
-// ────────────────────────────────────────────────────────────────────────────
-
-/** 프로그램 휠·스타 각도의 단일 출처가 되는 하루 단위 기구 상태. */
-export interface HebrewDayState {
-  /** 1970-01-01 로컬 자정 = 0. */
-  dayIndex: number;
-  /** 프로그램 휠 슬롯(0~234). */
-  slot: number;
-  /** 이번 달 1일부터의 날짜(1~30). */
-  day: number;
-  /** 13스텝 월 휠 슬롯(0~12). */
-  monthStep: number;
-  /** 메토닉 주기 내 연도 위치(1~19). */
-  goldenNumber: number;
-  /** 창 시작 연도부터의 누적 연수(창 밖이면 음수/19 이상). */
-  yearsSinceStart: number;
-  year: number;
-  isLeapYear: boolean;
-  monthLength: number;
-  yearLength: number;
-  /** 다음 욤 키푸르(티슈레이 10일)까지 남은 일수. 당일이면 0. */
-  daysToYomKippur: number;
-  /** 19년 프로그램 휠 창 안이면 true. */
-  inWindow: boolean;
-}
-
-const stateCache = new Map<number, HebrewDayState>();
-
-/** 일련번호 → 기구 상태. 프로그램 휠 표만 쓴다(hebrewInfo를 호출하지 않는다). */
-export function hebrewDayStateOf(dayIndex: number): HebrewDayState {
-  const hit = stateCache.get(dayIndex);
-  if (hit) return hit;
-
-  const n = dayIndex - HEBREW_WINDOW_START_DAY;
-  const cycles = Math.floor(n / HEBREW_CYCLE_DAYS);
-  const rem = n - cycles * HEBREW_CYCLE_DAYS;
-  let slot = 0;
-  while (slot < HEBREW_CYCLE_MONTHS - 1 && WINDOW.cumDays[slot + 1] <= rem) slot += 1;
-
-  const yearIndex = WINDOW.slotYear[slot];
-  const yearLength = WINDOW.yearDays[yearIndex];
-  const dayInYear = rem - WINDOW.yearFirstDay[yearIndex];
-  const isLeapYear = WINDOW.yearMonths[yearIndex] === 13;
-  const state: HebrewDayState = {
-    dayIndex,
-    slot,
-    day: rem - WINDOW.cumDays[slot] + 1,
-    monthStep: monthStepOf(slot - WINDOW.yearFirstSlot[yearIndex], isLeapYear),
-    goldenNumber: yearIndex + 1,
-    yearsSinceStart: cycles * HEBREW_CYCLE_YEARS + yearIndex,
-    year: HEBREW_WINDOW_START_YEAR + cycles * HEBREW_CYCLE_YEARS + yearIndex,
-    isLeapYear,
-    monthLength: WINDOW.monthLengths[slot],
-    yearLength,
-    daysToYomKippur: dayInYear <= 9 ? 9 - dayInYear : yearLength - dayInYear + 9,
-    inWindow: cycles === 0,
-  };
-  if (stateCache.size > 512) stateCache.clear();
-  stateCache.set(dayIndex, state);
-  return state;
-}
-
-/** 퍼페추얼 캘린더의 DayState에서 히브리 기구 상태를 얻는다(같은 일련번호 축을 쓴다). */
-function fromDay(day: DayState): HebrewDayState {
-  return hebrewDayStateOf(day.dayIndex);
-}
-
-// ────────────────────────────────────────────────────────────────────────────
-// 3. 배치 (근거는 context-notes.md P7 절)
-// ────────────────────────────────────────────────────────────────────────────
-
-/**
- * 히브리력 층 z 슬라이스(mm). 앞 플레이트 상단 14.8과 핸드 웍스 휠 층(16.7~) 사이에서
- * 모션 웍스(아워 휠 15.075~15.625 · 미닛 휠 15.775~16.325 · 캐논 피니언 반지름 3.0)와
- * 키리스 세팅 휠 2(15.775~16.325) · 세팅 휠 1 피니언(15.70~16.40)을 피해 잡은 5장이다.
- * 모든 부품이 반지름 19 밖에 있거나(s0~s3) 미닛 휠 위(s4)에 있어 이 층과 겹치지 않는다.
- */
-export const HEB_SLICE = {
-  /** 욤 키푸르 계열. 아워 휠·전달 휠 윗면(15.625) 위, 세팅 휠 1 피니언 밑면(15.70) 아래. */
-  s0: 15.58,
-  /** 월 이송 핑거 + 월 휠. */
-  s1: 15.79,
-  /** 전달 피니언 + 24시간 휠 + 골든 넘버 계열. */
-  s2: 16.00,
-  /** 날짜 스타 + 일 이송 핑거 + 연도 카운터. */
-  s3: 16.21,
-  /** 235슬롯 프로그램 휠 + 이송 핑거 + 월 길이 레버. 미닛 휠·세팅 휠 2 윗면(16.325) 위. */
-  s4: 16.47,
-} as const;
-/** 히브리력 층 부품 두께(mm). */
-export const HEB_THICKNESS = 0.14;
-/** 히브리력 축의 다이얼 쪽 끝 z. */
-const HEB_DIAL_PIVOT_Z = 16.57;
-/** 핸드 웍스의 첫 휠(z 17.1)까지 싣는 골든 넘버·욤 키푸르 스터드의 끝 z. */
-const HAND_STUD_TOP_Z = 17.35;
-/** 월 휠 아버의 위 끝 z. 프로그램 링(16.40~) 밑을 지나므로 링 아래에서 끝낸다. */
-const HEB_MONTH_ARBOR_TOP_Z = 16.32;
-
-function angleBetween(from: THREE.Vector2, to: THREE.Vector2): number {
-  return Math.atan2(to.y - from.y, to.x - from.x);
-}
-
-function v2(x: number, y: number): THREE.Vector2 {
-  return new THREE.Vector2(x, y);
-}
-
-function step(from: THREE.Vector2, deg: number, distance: number): THREE.Vector2 {
-  const a = (deg * Math.PI) / 180;
-  return v2(from.x + distance * Math.cos(a), from.y + distance * Math.sin(a));
-}
-
-/** 전달 피니언-24시간 휠 단의 모듈(mm). 축간거리 6.3이라야 날짜 아버가 24시간 휠 이끝 밖에 선다(Q8g, 5/16날 모듈 0.5에서 바꿈). */
-export const HEB_MODULE = 0.3;
-
-/** 잇수·슬롯 수. */
-export const HEB_TEETH = {
-  /** 캘린더 전달 아버 위에 얹은 히브리 전달 피니언. */
-  transferPinion: 10,
-  /** 하루 1회전 휠. 10/32라 전달 아버(3.2회전/일)에서 정확히 1회전/일이 된다. */
-  dayWheel: 32,
-  dateStar: 30,
-  monthStar: 13,
-  goldenStar: 19,
-  /** 연도 카운터 일의 자리 휠. */
-  yearCounter: 10,
-  programWheel: HEBREW_CYCLE_MONTHS,
-} as const;
-
-/** 스타 이끝/이뿌리 반지름(mm). */
-export const HEB_RADIUS = {
-  dateStarTip: 4.5,
-  dateStarRoot: 3.7,
-  monthStarTip: 3.0,
-  monthStarRoot: 2.4,
-  goldenStarTip: 3.2,
-  goldenStarRoot: 2.6,
-  yearCounterTip: 2.0,
-  yearCounterRoot: 1.5,
-  /** 프로그램 휠 안쪽 톱니 이끝(안쪽을 향한다). 이송 핑거가 여기를 민다. */
-  programTip: 21.0,
-  /** 프로그램 휠 안쪽 톱니 이뿌리. */
-  programRoot: 21.5,
-} as const;
-
-/**
- * 프로그램 휠 바깥 테 = 월 길이 트랙 반지름(mm). 29일 칸이 더 깊다(P4 스네일과 같은 규약).
- * 한 칸의 폭이 0.65뿐이라 단차를 0.15로 두고, 롤러(반지름 0.2)가 바닥에 닿았다가 경사를 타고 빠져나오게 한다.
- */
-export const PROGRAM_TRACK_RADIUS: Readonly<Record<number, number>> = { 29: 24.45, 30: 24.6 };
-/** 트랙 단차의 호 길이(mm). 링은 한 방향으로만 돌아 내려가는 쪽은 거의 수직, 올라오는 쪽은 45° 경사다. */
-const TRACK_FALL_RUN = 0.04;
-const TRACK_RISE_RUN = 0.15;
-/** 29일 칸에서 쉬는 롤러가 칸 시작에서 떨어진 호 길이(mm). 레버가 비스듬히 들려 30일 칸에서는 0.24 앞쪽에 앉는다. */
-const TRACK_REST_ARC = 0.4;
-
-/** 트랙 반지름을 월 길이로 되읽는다(월 길이 전환 레버가 하는 일). */
-function lengthFromTrackRadius(r: number): number {
-  if (PROGRAM_TRACK_RADIUS[29] === r) return 29;
-  if (PROGRAM_TRACK_RADIUS[30] === r) return 30;
-  throw new Error(`hebrewCalendar: 트랙 반지름 ${r}에 대응하는 월 길이가 없다`);
-}
-
-/** 슬롯 번호의 트랙 반지름(mm). */
-export function programTrackRadiusAt(slot: number): number {
-  const s = ((slot % HEBREW_CYCLE_MONTHS) + HEBREW_CYCLE_MONTHS) % HEBREW_CYCLE_MONTHS;
-  return PROGRAM_TRACK_RADIUS[WINDOW.monthLengths[s]];
-}
-
-/** 욤 키푸르 연간 캠 반지름(mm). 연 길이 353~385를 반지름에 직접 새긴다. 하루 0.03이라 칸 사이 경사를 롤러가 타 넘는다(Q8g, 0.08에서 줄임). */
-export function yomKippurCamRadiusAt(goldenStep: number): number {
-  const g = ((goldenStep % HEBREW_CYCLE_YEARS) + HEBREW_CYCLE_YEARS) % HEBREW_CYCLE_YEARS;
-  return 3.4 + 0.03 * (WINDOW.yearDays[g] - 353);
-}
-
-// ── 중심 좌표 ────────────────────────────────────────────────────────────
-// 방위각은 다섯 층의 원판·핑거·레버·축·보석·나사와 앞 플레이트 창을 한꺼번에 놓고 가장 좁은 틈을 넓힌 배치 탐색의 결과다
-// (Q8g, context-notes.md). 축간거리는 핑거 도달 + 스타 이끝, 잇수 합 × 모듈 / 2로 정해져 있어 방위만 고를 수 있다.
-/** 히브리 날짜 스타 — hebrewWheel 표시 디스크와 동축이다. 캘린더 날짜 핑거·24시간 휠·파워리저브 축을 피한 자리다. */
-const P_DATE = v2(17.5, 7.15);
-/** 캘린더 전달 아버(P4). 여기에 히브리 전달 피니언을 얹는다. */
-const P_TRANSFER = v2(CAL_POS.transfer.x, CAL_POS.transfer.y);
-/** 히브리 24시간 휠. 전달 피니언과 (10+32)×0.3/2 = 6.3mm 떨어져 물린다. */
-const P_DAY = step(P_TRANSFER, 325.35, ((HEB_TEETH.transferPinion + HEB_TEETH.dayWheel) * HEB_MODULE) / 2);
-/** 히브리 월 휠. 날짜 스타에서 5.5mm(핑거 2.5 + 이끝 3.0). */
-const P_MONTH = step(P_DATE, 55.2, 5.5);
-/** 골든 넘버 휠. 월 휠에서 7.0mm(핑거 3.8 + 이끝 3.2). */
-const P_GOLDEN = step(P_MONTH, 101.47, 7.0);
-/** 연도 카운터 휠. 골든 넘버 휠에서 5.5mm(핑거 3.5 + 이끝 2.0). */
-const P_YEAR = step(P_GOLDEN, 170.67, 5.5);
-
-/**
- * 프로그램 휠(대형 링) 중심. 안쪽 이끝(21.0)이 날짜 스타를 품고, 바깥 테(24.6)가 케이스 안쪽과 문페이즈 창(0, 25) 사이를
- * 지나는 좁은 자리다. 무브먼트와 동심으로 두면 링 테가 문페이즈 창을 가로질러 달을 가린다.
- */
-const P_PROGRAM = v2(8.72, -6.65);
-
-/** 부품 중심 좌표(mm). */
-export const HEB_POS = {
-  transferPinion: P_TRANSFER,
-  dayWheel: P_DAY,
-  dateStar: P_DATE,
-  dateJumper: step(P_DATE, 136.58, 7.0),
-  monthStar: P_MONTH,
-  monthJumper: step(P_MONTH, 342.17, 5.6),
-  goldenStar: P_GOLDEN,
-  goldenJumper: step(P_GOLDEN, 338.54, 5.8),
-  yearCounter: P_YEAR,
-  programWheel: P_PROGRAM,
-  /** 프로그램 휠 점퍼 피벗. 링 안쪽 반지름 17.0(바깥으로 뻗은 팔 4.0이 안쪽 이끝 21.0에 닿는다). */
-  programJumper: step(P_PROGRAM, 19.29, 17.0),
-  /** 월 길이 전환 레버 피벗. 링 바깥 반지름 28.5. */
-  lengthLever: step(P_PROGRAM, 229.51, 28.5),
-  yomKippurFollower: step(P_GOLDEN, 102.52, 7.0),
-  yomKippurRack: v2(17, -12),
-  /** 윤년 레버 피벗. 레버의 72날 부채꼴이 12시 오른쪽 바늘(16.5, 23)의 12날 관에 물린다. */
-  leapLever: v2(16.5 + Math.sqrt(6.72 ** 2 - 1), 22),
-} as const;
-
-/**
- * 프로그램 링 안내 롤러 3개의 방위(도, 링 중심 기준). 링에는 가운데 축이 없으므로 안쪽 이끝에 닿는 롤러 셋이 중심을 잡고,
- * 롤러 밑 플랜지가 링을 받친다.
- */
-const PROGRAM_GUIDE_DEG = [37.74, 178.77, 275.29] as const;
-/** 안내 롤러 반지름과 이끝 사이 틈(mm). */
-const PROGRAM_GUIDE = { roller: 1.0, gap: 0.03, flange: 1.45, stud: 0.35 } as const;
-
-/** 핑거 도달 반지름(mm). 전부 "축간거리 − 스타 이끝"으로 유도한다. */
-export const HEB_FINGER = {
-  /** 24시간 휠에 붙어 자정마다 날짜 스타를 미는 핑거. */
-  day: P_DAY.distanceTo(P_DATE) - HEB_RADIUS.dateStarTip,
-  /** 날짜 스타 아버에 붙어 월말에 월 휠을 미는 핑거. */
-  month: P_DATE.distanceTo(P_MONTH) - HEB_RADIUS.monthStarTip,
-  /** 날짜 스타 아버에 붙어 월말에 프로그램 휠 안쪽 톱니를 한 칸 미는 긴 핑거. */
-  program: HEB_RADIUS.programTip - P_DATE.distanceTo(P_PROGRAM),
-  /** 월 휠 아버에 붙어 로쉬 하샤나에 골든 넘버 휠을 미는 핑거. */
-  golden: P_MONTH.distanceTo(P_GOLDEN) - HEB_RADIUS.goldenStarTip,
-  /** 골든 넘버 휠 아버에 붙어 연도 카운터를 미는 핑거. */
-  year: P_GOLDEN.distanceTo(P_YEAR) - HEB_RADIUS.yearCounterTip,
-} as const;
-
-/** 월 길이 전환 레버 팔로워 기하. 프로그램 휠 바깥 트랙을 롤러로 읽는다(캠 중심 = 링 중심). */
-export const LENGTH_LEVER_GEOMETRY: FollowerGeometry = {
-  pivotDistance: P_PROGRAM.distanceTo(HEB_POS.lengthLever),
-  pivotAngle: Math.atan2(
-    HEB_POS.lengthLever.y - P_PROGRAM.y, HEB_POS.lengthLever.x - P_PROGRAM.x,
-  ),
-  armLength: 4.5,
-  rollerRadius: 0.2,
+const memo = new Map<string, readonly number[]>();
+const once = (key: string, solve: () => readonly number[]): readonly number[] => {
+  if (!memo.has(key)) memo.set(key, solve());
+  return memo.get(key)!;
 };
 
-/** 욤 키푸르 연간 캠 팔로워 기하. */
-export const YOM_KIPPUR_FOLLOWER: FollowerGeometry = {
-  pivotDistance: P_GOLDEN.distanceTo(HEB_POS.yomKippurFollower),
-  pivotAngle: Math.atan2(
-    HEB_POS.yomKippurFollower.y - P_GOLDEN.y, HEB_POS.yomKippurFollower.x - P_GOLDEN.x,
-  ),
-  armLength: 4.6,
-  rollerRadius: 0.4,
-};
-
-/** 욤 키푸르 캠 프로파일의 위상. */
-const YOM_KIPPUR_CAM_PHASE = YOM_KIPPUR_FOLLOWER.pivotAngle - Math.PI / HEBREW_CYCLE_YEARS;
-
-/** 욤 키푸르 연간 캠(19슬롯)의 운동 법칙. */
-export const yomKippurCamProfile: CamProfile = steppedCamProfile(
-  yomKippurCamRadiusAt, HEBREW_CYCLE_YEARS, YOM_KIPPUR_CAM_PHASE, 0.8,
-);
-
-/** 윤년 캠(골든 넘버 축의 19칸)과 레버의 층 z(두께 가운데). 레버의 부채꼴은 한 층 위에 있다. */
-const LEAP_CAM_Z = midZ(16.6, 1);
-const LEAP_SECTOR_Z = midZ(16.8, 1);
-/** 윤년 캠 팔로워 기하. */
-export const LEAP_FOLLOWER: FollowerGeometry = {
-  pivotDistance: P_GOLDEN.distanceTo(HEB_POS.leapLever),
-  pivotAngle: Math.atan2(HEB_POS.leapLever.y - P_GOLDEN.y, HEB_POS.leapLever.x - P_GOLDEN.x),
-  armLength: 3.4, rollerRadius: 0.3, orientation: -1,
-};
-/** 윤년 캠의 반지름(mm): 평년 칸은 높고 윤년 칸은 낮다. */
-const LEAP_CAM_RADIUS = { common: 3.95, leap: 3.5 } as const;
-/** 윤년 캠의 운동 법칙. 칸 0이 골든 넘버 1이다. */
-export const leapYearCamProfile: CamProfile = steppedCamProfile(
-  (step) => (LEAP_GOLDEN_NUMBERS.includes(step + 1) ? LEAP_CAM_RADIUS.leap : LEAP_CAM_RADIUS.common),
-  HEBREW_CYCLE_YEARS, LEAP_FOLLOWER.pivotAngle - Math.PI / HEBREW_CYCLE_YEARS, 0.7,
-);
-/** 평년·윤년 자세의 레버 각(rad)과, 그 가운데에서 한쪽으로 도는 각(도). */
-const LEAP_LEVER_ANGLES = {
-  common: followerAngle(() => LEAP_CAM_RADIUS.common, LEAP_FOLLOWER, 0),
-  leap: followerAngle(() => LEAP_CAM_RADIUS.leap, LEAP_FOLLOWER, 0),
-} as const;
-export const LEAP_LEVER_SWING_DEG = ((LEAP_LEVER_ANGLES.leap - LEAP_LEVER_ANGLES.common) * 90) / Math.PI;
-/**
- * 윤년 레버 리턴 스프링의 고정단 자리·길이·놓는 각(두 자세의 가운데)과, 레버가 1rad 돌 때 고정단에서 도는 각. 팔 밑동을 옆에서 밀어
- * 롤러를 캠에 붙인다(2D 탐색: 레버가 도는 내내 틈 0.03 안팎).
- */
-const LEAP_SPRING = { x: 17.4, y: 27.6, length: 6.8, angle: (-47.375 * Math.PI) / 180, gain: -0.2255 } as const;
-
-/** 월 길이 전환 레버의 두 자세(rad). 트랙 반지름을 코사인 법칙으로 그대로 푼다. */
-export function lengthLeverAngleFor(monthLength: number): number {
-  const r = PROGRAM_TRACK_RADIUS[monthLength];
-  if (r === undefined) throw new Error(`hebrewCalendar: 월 길이 ${monthLength}는 트랙에 없다`);
-  return followerAngle(() => r, LENGTH_LEVER_GEOMETRY, 0);
-}
-
-const LENGTH_LEVER_ANGLE_29 = lengthLeverAngleFor(29);
-const LENGTH_LEVER_ANGLE_30 = lengthLeverAngleFor(30);
-
-/** 레버 각에서 롤러 중심의 자리(프로그램 휠 중심 기준 극좌표). */
-function lengthRollerAt(leverAngle: number): { r: number; phi: number } {
-  const G = LENGTH_LEVER_GEOMETRY;
-  const x = G.pivotDistance * Math.cos(G.pivotAngle) + G.armLength * Math.cos(leverAngle);
-  const y = G.pivotDistance * Math.sin(G.pivotAngle) + G.armLength * Math.sin(leverAngle);
-  return { r: Math.hypot(x, y), phi: Math.atan2(y, x) };
-}
-
-/** 트랙 칸 하나의 각(rad). */
-const TRACK_PITCH = TWO_PI / HEBREW_CYCLE_MONTHS;
-/** 휠 각도 0에서 칸 0이 시작하는 방위(rad). 그때 롤러가 칸 0의 TRACK_REST_ARC에 앉는다. */
-const PROGRAM_TRACK_PHASE = lengthRollerAt(LENGTH_LEVER_ANGLE_29).phi - TRACK_REST_ARC / PROGRAM_TRACK_RADIUS[29];
-
-/** 트랙 칸 slot의 외곽 꼭짓점(휠 좌표 [방위, 반지름]). 끝 점은 다음 칸의 첫 점과 같다. */
-function trackSlotOutline(slot: number): Array<[number, number]> {
-  const r = programTrackRadiusAt(slot);
-  const before = programTrackRadiusAt(slot - 1);
-  const after = programTrackRadiusAt(slot + 1);
-  const a0 = PROGRAM_TRACK_PHASE + slot * TRACK_PITCH;
-  const a1 = a0 + TRACK_PITCH;
-  const points: Array<[number, number]> = [[a0, Math.max(before, r)]];
-  if (before > r) points.push([a0 + TRACK_FALL_RUN / r, r]);
-  if (after > r) points.push([a1 - TRACK_RISE_RUN / r, r]);
-  points.push([a1, Math.max(after, r)]);
-  return points;
-}
-
-/** 휠이 progress칸 돌았을 때 레버 각 leverAngle인 롤러와 트랙 외곽 사이의 틈(mm). 파고들면 음수다. */
-export function lengthRollerGap(progress: number, leverAngle: number): number {
-  const { r, phi } = lengthRollerAt(leverAngle);
-  const at = phi + progress * TRACK_PITCH;
-  const slot = Math.floor((at - PROGRAM_TRACK_PHASE) / TRACK_PITCH);
-  const x = r * Math.cos(at);
-  const y = r * Math.sin(at);
-  let best = Infinity;
-  let inside = false;
-  for (let s = slot - 1; s <= slot + 1; s += 1) {
-    const points = trackSlotOutline(s);
-    for (let i = 0; i + 1 < points.length; i += 1) {
-      const [pa, pr] = points[i];
-      const [qa, qr] = points[i + 1];
-      const px = pr * Math.cos(pa);
-      const py = pr * Math.sin(pa);
-      const ex = qr * Math.cos(qa) - px;
-      const ey = qr * Math.sin(qa) - py;
-      const t = Math.min(1, Math.max(0, ((x - px) * ex + (y - py) * ey) / (ex * ex + ey * ey)));
-      best = Math.min(best, Math.hypot(x - px - t * ex, y - py - t * ey));
-      if (at >= pa && at < qa) inside = ex * (y - py) - ey * (x - px) > 0;
-    }
-  }
-  return (inside ? -best : best) - LENGTH_LEVER_GEOMETRY.rollerRadius;
-}
-
-/** 휠이 칸 사이를 도는 동안 스프링에 눌린 롤러가 트랙에 닿는 레버 각(rad). 두 쉼 각 사이에서 접점을 이분법으로 찾는다. */
-function lengthLeverContact(progress: number): number {
-  let low = LENGTH_LEVER_ANGLE_29;
-  let high = LENGTH_LEVER_ANGLE_30;
-  if (lengthRollerGap(progress, low) >= 0) return low;
-  for (let i = 0; i < 24; i += 1) {
-    const mid = (low + high) / 2;
-    if (lengthRollerGap(progress, mid) >= 0) high = mid;
-    else low = mid;
-  }
-  return high;
-}
-
-/** 레버 각도에서 이번 달 길이를 되읽는다. 두 자세 중 가까운 쪽을 고른다. */
-export function readMonthLength(leverAngle: number): 29 | 30 {
-  const d29 = Math.abs(leverAngle - LENGTH_LEVER_ANGLE_29);
-  const d30 = Math.abs(leverAngle - LENGTH_LEVER_ANGLE_30);
-  return lengthFromTrackRadius(
-    d29 <= d30 ? PROGRAM_TRACK_RADIUS[29] : PROGRAM_TRACK_RADIUS[30],
-  ) as 29 | 30;
-}
-
-// ────────────────────────────────────────────────────────────────────────────
-// 4. 노드 2종
-// ────────────────────────────────────────────────────────────────────────────
-
-/** 자정 점프 창(시간). P4 캘린더 스타와 같은 1분이다. */
-const JUMP_WINDOW_HOURS = 1 / 60;
-
-export interface MonthLengthLeverOptions {
-  id: string;
-  /** 프로그램 휠 노드 id. */
-  programId: string;
-  object?: THREE.Object3D;
-  channel?: OutputChannel;
-}
+/** 핑거의 누적 방위에서 그날 자정의 튕김 진행(0~1, 그 밖은 범위 밖의 값)을 읽는다. */
+export const hebFlickPhase = (fingerAngle: number, day: number): number => (fingerAngle - HEB_FLICK_START - TWO_PI * day) / FLICK;
 
 /**
- * 프로그램 휠 단차를 읽어 29일/30일 두 자세를 오가는 월 길이 전환 레버.
- * 235슬롯은 CamFollowerNode의 1024샘플 LUT로는 계단이 뭉개지므로(슬롯당 4.4샘플)
- * 멈춰 있을 때는 슬롯 인덱스로 자세를 정하고, 칸을 넘는 동안은 롤러와 트랙의 접점에서 각을 푼다.
+ * 자정의 튕김 동안 날짜 스타가 넘어가는 표(칸). 날짜 핑거가 마지막 한 칸을 밀고, 29일로 끝나는 달(advance 2)에는 레버가 놓아준 월말 폴이
+ * 그 앞에서 30일 칸을 먼저 넘긴다.
  */
-export class MonthLengthLeverNode implements MechanismNode {
-  readonly id: string;
-  readonly inputs: readonly string[];
-  readonly object?: THREE.Object3D;
-  readonly channel?: OutputChannel;
-  private readonly programId: string;
+export const hebDateTable = (advance: number, day = 31 - advance): readonly number[] => once(`date${advance}/${day}`, () => {
+  const jumper = HEB_JUMPER.date;
+  return pushStar({
+    jumper, spin: HEB_SPIN.date,
+    clear: (x, angle) => {
+      const hub = hebFingerAt(x) + HEB_PAWL_LEAD;
+      return clearOfTeeth(HEB_STAR.date, HEB_AXIS.date, direction(HEB_AXIS.date, HEB_AXIS.finger), angle, [
+        placed(hebDateFingerLoop(), hebFingerAt(x), HEB_AXIS.finger),
+      ]) && convexGap(
+        hebMonthEndAt(angle - jumper.seat - (day - 1) * hebDatePitch), hebBeakAt(hub, hebPawlFold(hub, advance > 1 ? LEVER_OPEN : LEVER_SHUT)),
+      ) > 0;
+    },
+  });
+});
+/** 날짜 스타가 30일 자리에서 1일로 넘어가는 동안 월 스타가 넘어가는 표. */
+export const hebMonthTable = (): readonly number[] => once('month', () => pushStar({
+  jumper: HEB_JUMPER.month, spin: HEB_SPIN.month,
+  clear: (x, angle) => clearOfTeeth(HEB_STAR.month, HEB_AXIS.month, direction(HEB_AXIS.month, HEB_AXIS.date), angle, [
+    placed(hebMonthFingerLoop(), HEB_MONTH_FINGER_ANGLE + (1 - x) * hebDatePitch, HEB_AXIS.date),
+  ]),
+}));
+/** 평년의 슈바트가 끝나는 자정, 아다르 1 칸(5)에 온 월 스타를 폴이 짝 축의 이를 밀어 한 칸 더 넘기는 표. 진행은 튕김의 진행이다. */
+export const hebSkipTable = (): readonly number[] => once('skip', () => {
+  const jumper = HEB_JUMPER.month;
+  return pushStar({
+    jumper, spin: HEB_SPIN.month,
+    clear: (x, angle) => {
+      const hub = hebFingerAt(x) + HEB_PAWL_LEAD;
+      return convexGap(adarAt(-(angle - jumper.seat + 5 * hebMonthPitch)), hebBeakAt(hub, hebPawlFold(hub, LEVER_OPEN))) > 0;
+    },
+  });
+});
+/** 짝 축이 한 칸 도는 동안 골든 넘버 축의 스타가 넘어가는 표. */
+export const hebYearTable = (key: keyof typeof HEB_YEAR_FINGER): readonly number[] => once(key, () => pushStar({
+  jumper: HEB_JUMPER[key], spin: HEB_SPIN[key],
+  clear: (x, angle) => clearOfTeeth(HEB_STAR[key], HEB_AXIS.golden, direction(HEB_AXIS.golden, HEB_AXIS.twin), angle, [
+    placed(hebYearFingerLoop(key), hebYearFingerAngle(key) - (HEB_YEAR_FINGER[key].step + x) * hebMonthPitch, HEB_AXIS.twin),
+  ]),
+}));
 
-  constructor(o: MonthLengthLeverOptions) {
-    this.id = o.id;
-    this.programId = o.programId;
-    this.inputs = [o.programId];
-    this.object = o.object;
-    this.channel = o.channel;
-  }
+/** 월 스타: 날짜 축의 핑거가 한 칸을 밀고, 평년의 슈바트 끝에는 핑거 축의 폴이 짝 축을 밀어 한 칸을 더 넘긴다. */
+class MonthStarNode implements MechanismNode {
+  readonly id = HEB_IDS.monthStar;
+  readonly inputs = [HEB_IDS.monthFinger, HEB_IDS.dayFinger, CAL_DAY_CLOCK.id];
+
+  constructor(readonly object: THREE.Object3D) {}
 
   evaluate(ctx: EvalContext): number {
-    const angle = requireInput(ctx, this.programId, this.id);
-    const progress = -angle / (TWO_PI / HEBREW_CYCLE_MONTHS);
-    const slot = Math.floor(progress + 1e-6);
-    const frac = progress - slot;
-    if (frac < 1e-6) return programTrackRadiusAt(slot) === PROGRAM_TRACK_RADIUS[29] ? LENGTH_LEVER_ANGLE_29 : LENGTH_LEVER_ANGLE_30;
-    return lengthLeverContact(progress);
+    const [date, finger, clock] = this.inputs.map((id) => requireInput(ctx, id, this.id));
+    const day = Math.floor(dayWheelDriveMs(clock, CAL_DAY_CLOCK) / MS_PER_DAY);
+    const from = STAR_COUNT.month(day);
+    const advance = STAR_COUNT.month(day + 1) - from;
+    let progress = from;
+    if (advance > 0) progress += readTable(hebMonthTable(), -date / hebDatePitch - (STAR_COUNT.date(day + 1) - 1));
+    if (advance > 1) progress += readTable(hebSkipTable(), hebFlickPhase(finger, day));
+    return progress * hebMonthPitch;
   }
-}
-
-export interface HebrewIndexOptions {
-  id: string;
-  /** 이 지시부를 미는 노드 id(위상 정렬 간선). */
-  driverId: string;
-  /** 하루 상태 → 정수 눈금. 스타와 달리 모듈로가 없어 누적값도 담을 수 있다. */
-  value: (state: HebrewDayState) => number;
-  stepAngle: number;
-  direction?: 1 | -1;
-  jumpWindowHours?: number;
-  object?: THREE.Object3D;
-  channel?: OutputChannel;
-}
-
-/**
- * 자정 창에서 다음 값으로 넘어가는 정수 눈금 지시부.
- * 연도 카운터(1씩 증가)와 욤 키푸르 카운트다운(1씩 감소, 로쉬 하샤나에 한 해치 플라이백)에 쓴다.
- * 이송량을 잇수로 나머지 연산하지 않는다는 점이 CalendarStarNode와 다르다.
- */
-export class HebrewIndexNode implements MechanismNode {
-  readonly id: string;
-  readonly inputs: readonly string[];
-  readonly object?: THREE.Object3D;
-  readonly channel?: OutputChannel;
-  readonly stepAngle: number;
-  private readonly valueOf: (state: HebrewDayState) => number;
-  private readonly direction: number;
-  private readonly window: number;
-
-  constructor(o: HebrewIndexOptions) {
-    this.id = o.id;
-    this.inputs = [o.driverId, HEB_DAY_CLOCK.id];
-    this.valueOf = o.value;
-    this.stepAngle = o.stepAngle;
-    this.direction = o.direction ?? -1;
-    this.window = o.jumpWindowHours ?? JUMP_WINDOW_HOURS;
-    this.object = o.object;
-    this.channel = o.channel;
-  }
-
-  /** 연속 눈금 위치. 자정 창 밖에서는 정확히 정수다. */
-  progressAt(driveMs: number): number {
-    const { day, dayFraction } = calendarPhaseAt(driveMs);
-    const cur = this.valueOf(hebrewDayStateOf(day.dayIndex));
-    const next = this.valueOf(hebrewDayStateOf(day.dayIndex + 1));
-    if (cur === next || this.window <= 0) return cur;
-    const hour = dayFraction * 24;
-    const start = 24 - this.window;
-    if (hour <= start) return cur;
-    return cur + (next - cur) * smoothStep((hour - start) / this.window);
-  }
-
-  evaluate(ctx: EvalContext): number {
-    const driveMs = dayWheelDriveMs(requireInput(ctx, HEB_DAY_CLOCK.id, this.id), HEB_DAY_CLOCK);
-    return this.direction * this.progressAt(driveMs) * this.stepAngle;
-  }
-}
-
-/** 눈금 지시부 각도에서 정수 값을 되읽는다. */
-export function readIndex(angle: number, stepAngle: number): number {
-  return Math.round(-angle / stepAngle);
 }
 
 // ────────────────────────────────────────────────────────────────────────────
-// 5. 지오메트리 헬퍼
+// 2. 물림의 위상 — 월 스타가 티슈레이에 앉은 자세에서 이웃한 이가 골에 들도록 휠을 돌려 끼운다
 // ────────────────────────────────────────────────────────────────────────────
 
-/**
- * 235슬롯 프로그램 휠 링.
- * 바깥 테는 슬롯마다 반지름이 다른 월 길이 트랙(29일 칸이 0.15mm 깊다),
- * 안쪽 테는 이송 핑거가 미는 235개 톱니다. 트랙 외곽은 레버의 접촉 계산과 같은 함수에서 나온다.
- */
-function programRingGeometry(thickness: number): THREE.BufferGeometry {
-  const n = HEBREW_CYCLE_MONTHS;
-  const pitch = TRACK_PITCH;
-  const shape = new THREE.Shape(
-    Array.from({ length: n }, (_, i) => trackSlotOutline(i).slice(0, -1)).flat()
-      .map(([a, r]) => new THREE.Vector2(r * Math.cos(a), r * Math.sin(a))),
-  );
-
-  const hole = new THREE.Path();
-  const tip = HEB_RADIUS.programTip;
-  const root = HEB_RADIUS.programRoot;
-  for (let i = n - 1; i >= 0; i -= 1) {
-    const aTip = PROGRAM_TRACK_PHASE + (i + 0.5) * pitch;
-    const aRoot = PROGRAM_TRACK_PHASE + i * pitch;
-    if (i === n - 1) hole.moveTo(tip * Math.cos(aTip), tip * Math.sin(aTip));
-    else hole.lineTo(tip * Math.cos(aTip), tip * Math.sin(aTip));
-    hole.lineTo(root * Math.cos(aRoot), root * Math.sin(aRoot));
-  }
-  hole.closePath();
-  shape.holes.push(hole);
-
-  return createFlatPartGeometry(shape, thickness);
-}
-
-/** 욤 키푸르 카운트다운 포인터. 피벗 눈(원점) + +X로 뻗은 살 + 부채꼴 눈금 테. */
-function rackSectorGeometry(
-  radius: number, spanRad: number, thickness: number, bore: number,
-): THREE.BufferGeometry {
-  const s = new THREE.Shape();
-  const half = spanRad / 2;
-  const inner = radius * 0.82;
-  const w = 0.35;
-  const eye = Math.asin(w / PIVOT_EYE_RADIUS);
-  const root = Math.asin(w / inner);
-  s.moveTo(PIVOT_EYE_RADIUS * Math.cos(eye), -w);
-  for (const [r, a0, a1] of [
-    [inner, -root, -half], [radius, -half, half], [inner, half, root], [PIVOT_EYE_RADIUS, eye, Math.PI * 2 - eye],
-  ]) {
-    s.lineTo(r * Math.cos(a0), r * Math.sin(a0));
-    arcLineTo(s, 0, 0, r, a0, a1);
-  }
-  s.closePath();
-  return createFlatPartGeometry(s, thickness, { bore });
-}
-
-function makeGear(teeth: number, thickness: number, mat: THREE.Material, bore = 0, tipRound?: number): THREE.Mesh {
-  return new THREE.Mesh(createGearGeometry({
-    module: HEB_MODULE, teeth, thickness, boreRadius: bore, spokes: 0, tipRound,
-  }), mat);
-}
-
-/** 점퍼·레버 팔의 반폭(mm). */
-const LEVER_HALF_WIDTH = 0.38;
-
-/** 점퍼 팔이 향하는 각(rad). 스타 점퍼는 스타 중심을, 프로그램 점퍼는 링 안쪽 이(바깥쪽)를 향한다. */
-const JUMPER_ANGLE = {
-  date: angleBetween(HEB_POS.dateJumper, P_DATE),
-  month: angleBetween(HEB_POS.monthJumper, P_MONTH),
-  golden: angleBetween(HEB_POS.goldenJumper, P_GOLDEN),
-  program: angleBetween(P_PROGRAM, HEB_POS.programJumper),
-} as const;
-
-/** 피벗 그룹 + 자식 레버. 회전은 그룹의 rotation.z로 준다. */
-function makeLever(
-  pos: THREE.Vector2, z: number, armLength: number, mat: THREE.Material, restAngle: number,
-): THREE.Group {
-  const pivot = new THREE.Group();
-  pivot.position.set(pos.x, pos.y, z);
-  const lever = new THREE.Mesh(jumperGeometry(armLength, HEB_THICKNESS, LEVER_HALF_WIDTH), mat);
-  lever.rotation.z = -Math.PI / 2;
-  pivot.add(lever);
-  pivot.rotation.z = restAngle;
-  return pivot;
-}
+const A = HEB_AXIS;
+const T = HEB_TEETH;
+const toTwin = direction(A.month, A.twin);
+const toIdler = direction(A.twin, A.golden);
+const toReduction = direction(A.golden, A.reduction);
+const toRing = direction(RING_CENTER, A.reduction);
+const MOUNT = (() => {
+  const twin = meshedAngle(0, T.month, T.twin, toTwin);
+  const idler = meshedAngle(twin, T.twin, T.idler, toIdler);
+  return { twin, idler, reduction: meshedAngle(idler, T.idler, T.reduction, toReduction) } as const;
+})();
+/** 핑거 축에 휠을 끼우는 각(rad). 자정 캠이 튕기기 시작할 때 날짜 핑거가 HEB_FLICK_START를 향하게 한다. */
+const FINGER_MOUNT = HEB_FLICK_START - TWO_PI - meshedAngle(0, T.finger, T.finger, direction(A.date, A.finger));
 
 // ────────────────────────────────────────────────────────────────────────────
-// 6. 부품 조립
+// 3. 부품 조립
 // ────────────────────────────────────────────────────────────────────────────
 
 /** 그래프 노드 id. */
 export const HEB_IDS = {
-  dayWheel: 'hebDayWheel',
-  transferPinion: 'hebTransferPinion',
   dayFinger: 'hebDayFinger',
+  monthEndPawl: 'hebMonthEndPawl',
+  monthEndBeak: 'hebMonthEndBeak',
   dateStar: 'hebDateStar',
   dateDisc: 'hebrewDisc',
   dateJumper: 'hebDateJumper',
   monthFinger: 'hebMonthFinger',
   monthStar: 'hebMonthStar',
   monthJumper: 'hebMonthJumper',
-  programFinger: 'hebProgramFinger',
+  twinWheel: 'hebTwinWheel',
+  ringIdler: 'hebRingIdler',
+  ringPinion: 'hebRingPinion',
   programWheel: 'hebProgramWheel',
-  programJumper: 'hebProgramJumper',
   lengthLever: 'hebMonthLengthLever',
-  goldenFinger: 'hebGoldenFinger',
   goldenStar: 'hebGoldenStar',
   goldenJumper: 'hebGoldenJumper',
-  yearFinger: 'hebYearFinger',
   yearCounter: 'hebYearCounter',
-  yomKippurCam: 'hebYomKippurCam',
-  yomKippurLever: 'hebYomKippurLever',
-  yomKippurRack: 'hebYomKippurRack',
-  leapCam: 'hebLeapCam',
+  kippurStar: 'hebYomKippurCam',
+  kippurJumper: 'hebYomKippurJumper',
+  kippurLever: 'hebYomKippurLever',
+  kippurPinion: 'hebYomKippurPinion',
   leapLever: 'hebLeapLever',
 } as const;
-
-/** 윤년 레버의 팔 옆선(팔 축을 따라간 거리 x, 옆으로 떨어진 거리 y). 캠은 +y 쪽이라, 롤러 뒤의 높은 칸을 비켜 −y로 휜다. */
-const LEAP_LEVER_SHAPE = {
-  eye: 0.7,
-  outer: [[0.606, -0.35], [1.7, -0.35], [2.2, -0.5], [2.7, -0.45], [3.1, -0.2], [3.55, -0.15]],
-  inner: [[3.55, 0.12], [2.95, 0.12], [2.6, -0.15], [2, -0.02], [1.3, 0.2], [0.671, 0.2]],
-} as const;
-/** 윤년 레버의 부채꼴 잇수(한 바퀴 기준)와 양옆으로 남긴 각(도). */
-const LEAP_SECTOR = { teeth: 72, halfDeg: 14 } as const;
-
-/** 윤년 레버: 캠을 읽는 팔, 한 층 위에서 바늘 관을 돌리는 부채꼴, 판까지 닿는 슬리브가 한 몸이다. 원점은 팔의 두께 가운데다. */
-function leapLeverGeometry(): THREE.BufferGeometry {
-  const { eye, outer, inner } = LEAP_LEVER_SHAPE;
-  const plate = (points: ReadonlyArray<readonly [number, number]>): THREE.BufferGeometry => {
-    const s = new THREE.Shape();
-    points.forEach(([x, y], i) => (i === 0 ? s.moveTo(x, y) : s.lineTo(x, y)));
-    const [first, last] = [points[0], points[points.length - 1]];
-    arcLineTo(s, 0, 0, eye, Math.atan2(last[1], last[0]), TWO_PI + Math.atan2(first[1], first[0]));
-    s.closePath();
-    return createFlatPartGeometry(s, HAND_WHEEL_THICKNESS, { bore: STUD_BORE });
-  };
-  const teeth = toothOutline({ module: HAND_MODULE, teeth: LEAP_SECTOR.teeth, thickness: 1, flankSamples: 3 });
-  const half = Math.round((teeth.length * LEAP_SECTOR.halfDeg) / 360);
-  const rim = Array.from({ length: 2 * half + 1 }, (_, i): [number, number] => {
-    const p = teeth[(i - half + teeth.length) % teeth.length];
-    return [p.x, p.y];
-  });
-  const side = (sign: 1 | -1): [number, number] => [eye * Math.cos(1.2), sign * eye * Math.sin(1.2)];
-  return mergeSolids([
-    plate([...outer, ...inner]), plate([side(-1), ...rim, side(1)]).translate(0, 0, LEAP_SECTOR_Z - LEAP_CAM_Z),
-    tube(STUD_BORE, SLEEVE_RADIUS, FRONT_PLATE_OUTER_Z + 0.02 - LEAP_CAM_Z, LEAP_SECTOR_Z - LEAP_CAM_Z),
-  ]);
-}
 
 export interface HebrewCalendarHandle {
   group: THREE.Group;
   parts: PartEntry[];
-  transferPinion: THREE.Group;
-  dayWheel: THREE.Mesh;
-  dayFinger: THREE.Mesh;
-  dateStar: THREE.Group;
-  dateJumper: THREE.Group;
-  monthFinger: THREE.Mesh;
-  monthStar: THREE.Mesh;
-  monthJumper: THREE.Group;
-  programFinger: THREE.Mesh;
-  programWheel: THREE.Mesh;
-  programJumper: THREE.Group;
-  lengthLever: THREE.Group;
-  goldenFinger: THREE.Mesh;
-  goldenStar: THREE.Mesh;
-  goldenJumper: THREE.Group;
-  yearFinger: THREE.Mesh;
-  yearCounter: THREE.Mesh;
-  leapCam: THREE.Mesh;
-  leapLever: THREE.Group;
-  leapSpring: THREE.Mesh;
-  yomKippurCam: THREE.Mesh;
-  yomKippurLever: THREE.Group;
-  yomKippurRack: THREE.Group;
-  /** 점퍼 4세트를 누르는 판스프링. */
-  jumperSprings: Record<keyof typeof JUMPER_ANGLE, THREE.Mesh>;
-  /** 회전 아버(전달 피니언·24시간 휠·날짜/월/골든넘버 스타·연도 카운터)와 보석, 프로그램 링 안내 롤러, 점퍼·레버의 피벗 기둥과 나사. */
+  /** 그래프 노드가 돌리는 부품들(노드 id → 메시). */
+  objects: Readonly<Record<string, THREE.Object3D>>;
+  /** 점퍼와 레버를 누르는 판스프링. */
+  springs: Readonly<Record<HebStar | 'lengthLever' | 'kippurLever' | 'leapLever', THREE.Mesh>>;
   hardware: HardwareSpec[];
 }
+
+const LAP = 0.03;
+const HALF = HEB_THICKNESS / 2;
+/** 핸드 웍스의 첫 휠(z 17.1)까지 싣는 골든 넘버 아버와 욤 키푸르 스터드의 끝 z(mm). */
+const GOLDEN_ARBOR_TOP_Z = 17.26;
+const KIPPUR_STUD_TOP_Z = 17.35;
+/** 히브리 날짜 아버의 끝 z(mm). 다이얼 밑에서 히브리 캘린더 휠을 싣는다. */
+const DATE_ARBOR_TOP_Z = 17.46;
+/** 골든 넘버 아버를 감싼 관의 바깥 반지름과, 그 관에서 도는 욤 키푸르 스타의 관의 안팎 반지름(mm). */
+const GOLDEN_TUBE = 0.6;
+const KIPPUR_TUBE = { inner: GOLDEN_TUBE + SLEEVE_GAP, outer: 0.85 } as const;
+/** 윤년 레버의 부채꼴 층 z(두께 가운데). 12시 오른쪽 바늘 관의 12날과 같은 층이다. */
+const LEAP_SECTOR_Z = midZ(16.8, 1);
+/** 프로그램 링의 바깥 테 반지름과, 안쪽 이의 이끝 높이(모듈 배수)·여유(mm). */
+const RING_OUTER = 24.6;
+const RING_TOOTH = { addendum: 0.8, play: 0.02 } as const;
+/** 링을 바깥에서 붙드는 안내 롤러 셋의 방위(도, 링 중심 기준)와 치수(mm). 플랜지가 링을 위아래에서 받친다. */
+const RING_GUIDE_DEG = [30, 170, 265] as const;
+const RING_GUIDE = { roller: 1.0, gap: 0.03, flange: 1.45, stud: 0.35 } as const;
 
 /** 히브리력 기구 부품을 만들어 배치한다. 그래프 배선은 registerHebrewCalendar가 맡는다. */
 export function buildHebrewCalendar(mats: WatchMaterials): HebrewCalendarHandle {
   const group = new THREE.Group();
   const parts: PartEntry[] = [];
-  const P = HEB_POS;
-  const S = HEB_SLICE;
-  const F = HEB_FINGER;
-  const R = HEB_RADIUS;
-  // 아버에 끼우는 휠·스타·캠·핑거의 보어. 날짜 축은 표시 휠 아버(assembly.ts)와 하나로 합쳐지므로 그 굵기를 따른다.
-  const bore = arborBore({ r: 1.0 });
+  const objects: Record<string, THREE.Object3D> = {};
+  const L = HEB_LAYER;
+  const bore = arborBore();
+  // 날짜 축은 표시 휠 아버(assembly.ts)와 하나로 합쳐지므로 그 굵기를 따른다.
   const dateBore = arborBore({ r: DISPLAY_JEWEL_RADIUS });
+  const goldenBore = arborBore({ r: GOLDEN_ARBOR });
 
   const add = (
-    id: string, object: THREE.Object3D, nameKo: string, description: string,
-    ex: [number, number, number],
+    id: string, object: THREE.Object3D, [x, y]: Pt, z: number, nameKo: string, description: string, ex: [number, number, number],
   ): void => {
+    object.position.set(x, y, z);
+    group.add(object);
+    objects[id] = object;
     parts.push({ id, object, nameKo, description, explodeOffset: new THREE.Vector3(...ex), groupId: 'C' });
   };
-
-  /** 점퍼 팔 옆에 붙는 판스프링을 만들어 넣는다. */
-  const springFor = (pivot: THREE.Vector2, z: number, armAngle: number, armLength: number): THREE.Mesh => {
-    const spring = makeJumperSpring(pivot, z, armAngle, armLength, LEVER_HALF_WIDTH, HEB_THICKNESS, mats.springSteel);
-    group.add(spring);
+  const mesh = (geometry: THREE.BufferGeometry, mat: THREE.Material): THREE.Mesh => new THREE.Mesh(geometry, mat);
+  /** 층 layer에 놓인 판. 부품의 원점은 층 origin이다. */
+  const plate = (loops: readonly Loop[], hole: number, layer: number, origin: number, thickness: number = HEB_THICKNESS): THREE.BufferGeometry => (
+    createFlatPartGeometry(unionShape(loops), thickness, { bore: hole }).translate(0, 0, layer - origin));
+  const gear = (teeth: number, hole: number, layer: number, origin: number, mount = 0, module: number = HEB_MODULE): THREE.BufferGeometry => createGearGeometry({
+    module, teeth, thickness: HEB_THICKNESS, boreRadius: hole, spokes: teeth >= 30 ? 4 : 0, boss: false,
+  }).clone().rotateZ(mount).translate(0, 0, layer - origin);
+  const star = (key: HebStar, hole: number): THREE.BufferGeometry => {
+    const { teeth, tip, root } = HEB_STAR[key];
+    return starWheelGeometry(teeth, tip, root, HEB_THICKNESS, hole).rotateZ(HEB_JUMPER[key].seat);
+  };
+  const roller = (radius: number, arm: number, thickness: number): THREE.Object3D => {
+    const ruby = mesh(new THREE.CylinderGeometry(radius, radius, thickness, 12).rotateX(Math.PI / 2), mats.ruby);
+    ruby.position.set(arm, 0, 0);
+    return ruby;
+  };
+  const blade = (id: string, spec: SideSpring, z: number, nameKo: string, description: string, ex: [number, number, number], thickness: number = HEB_THICKNESS): THREE.Mesh => {
+    const spring = sideBlade(spec, mats.springSteel, thickness);
+    spring.userData.leverGain = spec.gain;
+    add(id, spring, spec.root, z, nameKo, description, ex);
     return spring;
   };
+  const jumper = (key: HebStar, id: string, nameKo: string, starKo: string, ex: [number, number, number]): THREE.Mesh => {
+    const z = L[HEB_STAR_LAYER[key]];
+    add(id, mesh(plate(jumperLoops(HEB_JUMPER[key]), PIVOT_HOLE_RADIUS, z, z), mats.leverSteel), HEB_JUMPER[key].pivot, z, `${nameKo} 점퍼`,
+      `${starKo}의 톱니 골에 눌려 있는 점퍼다. 미는 쪽이 이끝을 넘기면 나머지를 끌어당겨 어중간하게 서지 않게 한다.`, ex);
+    return blade(`${id}Spring`, jumperSpring(HEB_JUMPER[key], ...HEB_JUMPER_SPRING[key]), z, `${nameKo} 점퍼 스프링`,
+      `${nameKo} 점퍼를 톱니 골로 눌러 붙이는 판스프링이다.`, [ex[0] + 2, ex[1] - 2, ex[2]]);
+  };
 
-  // ── 전달 피니언 + 24시간 휠 ─────────────────────────────────────────────
-  const transferPinion = new THREE.Group();
-  transferPinion.add(
-    makeGear(HEB_TEETH.transferPinion, HEB_THICKNESS, mats.pinion, bore),
-  );
-  transferPinion.position.set(P.transferPinion.x, P.transferPinion.y, S.s2);
-  group.add(transferPinion);
-  add('hebTransferPinion', transferPinion, '히브리 전달 피니언',
-    '퍼페추얼 캘린더 전달 아버를 히브리력 층까지 연장해 얹은 10날 피니언이다. 32날 히브리 24시간 휠을 정확히 하루 1회전으로 내린다.',
-    [8, 2, 12]);
+  // ── 핑거 축: 날짜 핑거와 월말 폴 ─────────────────────────────────────────
+  add('hebDayFinger', mesh(mergeSolids([
+    plate([discLoop([0, 0], 0.95), hebDateFingerLoop()], bore, L.d2, L.d2),
+    gear(T.finger, bore, CAL_LAYER.l2, L.d2, -FINGER_MOUNT, HEB_FINGER_MODULE),
+  ]), mats.leverSteel), A.finger, L.d2, '히브리 날짜 핑거',
+  '자정 캠과 1:1로 물려 함께 튕기는 축의 이송 핑거다. 자정에 100°를 돌며 30치 히브리 날짜 스타를 한 칸 민다. 히브리력은 일몰에 날짜가 바뀌지만 실물 시계 관행대로 자정에 넘긴다.',
+  [14, 2, 16]);
+  const beak = mesh(springPawl(HEB_PAWL, [hebBeakLoop(), hebPinArmLoop()], L.d4 + RING_THICKNESS / 2 - L.d3, HEB_THICKNESS), mats.springSteel);
+  beak.position.set(HEB_PAWL.root[0], HEB_PAWL.root[1], 0);
+  objects[HEB_IDS.monthEndBeak] = beak;
+  const pawl = new THREE.Group();
+  pawl.add(mesh(plate(hebPawlLoops(), bore, L.d3, L.d3), mats.leverSteel), beak);
+  add('hebMonthEndPawl', pawl, A.finger, L.d3, '히브리 월말 폴',
+    '날짜 핑거보다 26° 앞서 도는 탄성 폴이다. 월 길이 레버의 벽이 핀을 누르면 접힌 채 지나가고, 벽이 물러난 밤에는 펴져서 29일 달의 30일 칸을, 평년에는 아다르 1 칸까지 밀어 넘긴다.',
+    [16, 3, 21]);
 
-  const dayWheel = makeGear(HEB_TEETH.dayWheel, HEB_THICKNESS, mats.wheel, bore, WHEEL_TIP_ROUND);
-  dayWheel.position.set(P.dayWheel.x, P.dayWheel.y, S.s2);
-  group.add(dayWheel);
-  add('hebDayWheel', dayWheel, '히브리 24시간 휠',
-    '하루에 정확히 한 바퀴 도는 휠이다. 히브리력은 일몰에 날짜가 바뀌지만 실물 시계 관행대로 자정에 이송한다.',
-    [10, -4, 14]);
+  // ── 날짜 스타와 월 핑거 ─────────────────────────────────────────────────
+  add('hebDateStar', mesh(mergeSolids([
+    star('date', dateBore),
+    slabGeometry(loopShape(discLoop([0, 0], 1.4)), HALF - LAP, L.d3 - HALF + LAP - L.d2, { bore: dateBore }),
+    plate([rimLoop(HEB_MONTH_END_TOOTH.base + 0.05), hebMonthEndLoop()], dateBore, L.d3, L.d2).rotateZ(HEB_MONTH_END_ANGLE),
+  ]), mats.steelWheel), A.date, L.d2, '30치 히브리 날짜 스타',
+  '히브리 캘린더 휠과 동축인 30날 스타다. 위에 겹친 원판의 이 하나가 29일에 월말 폴 앞에 와서, 29일 달에는 30일 칸을 건너뛰고 1일로 간다.',
+  [20, 8, 30]);
+  add('hebMonthFinger', mesh(plate([discLoop([0, 0], 1.4), hebMonthFingerLoop()], dateBore, L.d1, L.d1).rotateZ(HEB_MONTH_FINGER_ANGLE), mats.leverSteel),
+    A.date, L.d1, '히브리 월 이송 핑거', '히브리 날짜 스타의 아버에 붙은 긴 핑거다. 날짜가 30일 자리에서 1일로 넘어가는 밤에 월 스타를 한 칸 민다.', [18, 6, 22]);
 
-  const dayFinger = new THREE.Mesh(
-    fingerGeometry(1.0, F.day, 0.8, HEB_THICKNESS, bore), mats.leverSteel,
-  );
-  dayFinger.position.set(P.dayWheel.x, P.dayWheel.y, S.s3);
-  group.add(dayFinger);
-  add('hebDayFinger', dayFinger, '히브리 일 이송 핑거',
-    '히브리 24시간 휠에 박힌 이송 핑거다. 자정 직전에 30치 히브리 날짜 스타를 밀어 한 칸(월말에는 두 칸) 넘긴다.',
-    [11, -5, 16]);
+  // ── 월 스타와 짝 휠 ─────────────────────────────────────────────────────
+  add('hebMonthStar', mesh(mergeSolids([
+    star('month', bore), slabGeometry(loopShape(discLoop([0, 0], 1.2)), HALF - LAP, L.d2 - HALF + LAP - L.d1, { bore }), gear(T.month, bore, L.d2, L.d1),
+  ]), mats.steelWheel), A.month, L.d1, '13칸 히브리 월 스타',
+  '티슈레이부터 엘룰까지 13칸을 가진 월 스타다. 위에 붙은 20날 휠이 짝 휠을 돌려 해마다의 이송과 프로그램 링까지 끌고 간다.', [12, -4, 22]);
+  add('hebTwinWheel', mesh(mergeSolids([
+    gear(T.twin, bore, L.d2, L.d2, MOUNT.twin),
+    plate([discLoop([0, 0], 0.95), hebYearFingerLoop('kippur')], bore, L.a3, L.d2).rotateZ(hebYearFingerAngle('kippur')),
+    plate([discLoop([0, 0], 0.95), hebYearFingerLoop('golden')], bore, L.a4, L.d2).rotateZ(hebYearFingerAngle('golden')),
+    tube(bore, 0.8, L.a3 - L.d2, L.d3 - L.d2),
+    plate([rimLoop(ADAR_TOOTH.base + 0.05), adarLoop()], bore, L.d3, L.d2).rotateZ(ADAR_ANGLE),
+  ]), mats.steelWheel), A.twin, L.d2, '히브리 짝 휠',
+  '월 스타와 1:1로 물려 거꾸로 도는 휠이다. 한 해에 한 바퀴 돌며 밑의 핑거 둘이 골든 넘버와 욤 키푸르 스타를 한 번씩 밀고, 위의 이 하나는 평년의 아다르 1 칸을 폴에 내준다.',
+  [16, -6, 20]);
 
-  // ── 30치 날짜 스타 (hebrewWheel 표시 디스크와 동축) ───────────────────
-  const dateStar = new THREE.Group();
-  dateStar.add(new THREE.Mesh(
-    starWheelGeometry(HEB_TEETH.dateStar, R.dateStarTip, R.dateStarRoot, HEB_THICKNESS, dateBore),
-    mats.steelWheel,
-  ));
-  dateStar.position.set(P.dateStar.x, P.dateStar.y, S.s3);
-  group.add(dateStar);
-  add('hebDateStar', dateStar, '30치 히브리 날짜 스타',
-    '히브리 캘린더 휠과 동축인 30날 스타다. 29일 달에는 월말에 두 칸을 한 번에 넘어가 30일 자리를 건너뛴다. 긴 아버가 앞 플레이트를 지나 표시 디스크까지 내려간다.',
-    [20, 8, 30]);
-
-  const dateArm = P.dateJumper.distanceTo(P.dateStar) - R.dateStarTip;
-  const dateJumper = makeLever(P.dateJumper, S.s3, dateArm, mats.leverSteel, JUMPER_ANGLE.date);
-  group.add(dateJumper);
-  add('hebDateJumper', dateJumper, '히브리 날짜 점퍼',
-    '히브리 날짜 스타를 톱니 골에 고정하는 점퍼다.', [22, 14, 26]);
-  const dateSpring = springFor(P.dateJumper, S.s3, JUMPER_ANGLE.date, dateArm);
-  add('hebDateJumperSpring', dateSpring, '히브리 날짜 점퍼 스프링',
-    '히브리 날짜 점퍼를 톱니 골로 눌러 붙이는 판스프링이다.', [24, 16, 26]);
-
-  // ── 13스텝 월 휠 ───────────────────────────────────────────────────────
-  const monthFinger = new THREE.Mesh(
-    fingerGeometry(1.0, F.month, 0.8, HEB_THICKNESS, dateBore), mats.leverSteel,
-  );
-  monthFinger.position.set(P.dateStar.x, P.dateStar.y, S.s1);
-  group.add(monthFinger);
-  add('hebMonthFinger', monthFinger, '히브리 월 이송 핑거',
-    '히브리 날짜 스타 아버에 붙은 핑거다. 날짜가 1일로 넘어가는 밤에 월 휠을 민다.', [18, 6, 22]);
-
-  const monthStar = new THREE.Mesh(
-    starWheelGeometry(HEB_TEETH.monthStar, R.monthStarTip, R.monthStarRoot, HEB_THICKNESS, bore),
-    mats.steelWheel,
-  );
-  monthStar.position.set(P.monthStar.x, P.monthStar.y, S.s1);
-  group.add(monthStar);
-  add('hebMonthStar', monthStar, '13스텝 히브리 월 휠',
-    '티슈레이부터 엘룰까지 13칸을 가진 월 휠이다. 평년에는 아다르 1 칸을 두 칸 이송으로 건너뛰고, 윤년에는 한 칸씩 지나 아다르 1·2를 모두 표시한다.',
-    [24, 12, 22]);
-
-  const monthArm = P.monthJumper.distanceTo(P.monthStar) - R.monthStarTip;
-  const monthJumper = makeLever(P.monthJumper, S.s1, monthArm, mats.leverSteel, JUMPER_ANGLE.month);
-  group.add(monthJumper);
-  add('hebMonthJumper', monthJumper, '히브리 월 점퍼',
-    '히브리 월 휠을 톱니 골에 고정하는 점퍼다.', [20, 18, 20]);
-  const monthSpring = springFor(P.monthJumper, S.s1, JUMPER_ANGLE.month, monthArm);
-  add('hebMonthJumperSpring', monthSpring, '히브리 월 점퍼 스프링',
-    '히브리 월 점퍼를 눌러 붙이는 판스프링이다.', [18, 20, 20]);
-
-  // ── 235슬롯 메토닉 프로그램 휠 ─────────────────────────────────────────
-  const programFinger = new THREE.Mesh(
-    fingerGeometry(1.2, F.program, 1.0, HEB_THICKNESS, dateBore), mats.leverSteel,
-  );
-  programFinger.position.set(P.dateStar.x, P.dateStar.y, S.s4);
-  group.add(programFinger);
-  add('hebProgramFinger', programFinger, '프로그램 휠 이송 핑거',
-    '히브리 날짜 스타 아버에 붙은 긴 핑거다. 삭망월이 바뀔 때마다 메토닉 프로그램 휠을 한 칸 민다.',
-    [16, 4, 24]);
-
-  const programWheel = new THREE.Mesh(programRingGeometry(HEB_THICKNESS), mats.wheel);
-  programWheel.position.set(P.programWheel.x, P.programWheel.y, S.s4);
-  group.add(programWheel);
-  add('hebProgramWheel', programWheel, '235슬롯 메토닉 프로그램 휠',
-    '19년 메토닉 주기의 삭망월 235개를 한 칸씩 새긴 대형 링이다. 안쪽 235날은 이송 핑거가 밀고, 바깥 테의 반지름 단차가 그 달의 길이(29일 칸이 0.15mm 깊다)를 담는다. 19년에 한 바퀴 돌며 창(5777~5795년)을 벗어나면 실물처럼 재조정이 필요하다.',
+  // ── 19년 프로그램 링 ────────────────────────────────────────────────────
+  add('hebRingIdler', mesh(mergeSolids([
+    gear(T.idler, goldenBore, L.d2, L.d2, MOUNT.idler), tube(goldenBore, 0.8, L.a4 + HALF + 0.02 - L.d2, 0),
+  ]), mats.wheel), A.golden, L.d2, '히브리 링 이륜',
+  '골든 넘버 아버 위에서 따로 도는 40날 이륜이다. 짝 휠의 회전을 링 감속 휠로 넘긴다.', [22, -12, 20]);
+  add('hebRingPinion', mesh(mergeSolids([
+    gear(T.reduction, bore, L.d2, L.d2, MOUNT.reduction), tube(bore, 0.8, 0, L.d5 - L.d2),
+    createGearGeometry({
+      module: HAND_MODULE, teeth: T.ringPinion, thickness: RING_THICKNESS, boreRadius: bore, boss: false,
+    }).clone().rotateZ(toRing).translate(0, 0, L.d5 - L.d2),
+  ]), mats.pinion), A.reduction, L.d2, '히브리 링 감속 휠',
+  '30날 휠과 21날 피니언이 한 몸인 감속 축이다. 피니언이 프로그램 링의 안쪽 266날을 돌려, 월 스타가 19바퀴 도는 동안 링이 한 바퀴 돈다.', [26, -16, 22]);
+  add('hebProgramWheel', mesh(programRingGeometry(), mats.wheel), RING_CENTER, L.d5, '히브리 프로그램 링',
+    '19년을 해마다 13칸, 모두 247칸으로 나눈 큰 링이다. 월 스타와 기어로 늘 물려 달마다 한 칸 돈다. 아래층 안쪽 테의 홈은 29일 달과 평년에 없는 아다르 1을, 바깥 테의 둔덕은 13달짜리 윤년을 새긴다. 창(5777~5795년)을 벗어나면 실물처럼 재조정이 필요하다.',
     [0, 0, 26]);
+  const lengthLever = new THREE.Group();
+  lengthLever.add(mesh(mergeSolids([
+    plate(lengthLeverLoops(), STUD_BORE, L.d4, L.d4, RING_THICKNESS), tube(STUD_BORE, SLEEVE_RADIUS, FRONT_PLATE_OUTER_Z + 0.02 - L.d4, 0),
+  ]), mats.leverSteel), roller(LENGTH_ROLLER.radius, LENGTH_ROLLER.arm, RING_THICKNESS));
+  add('hebMonthLengthLever', lengthLever, LENGTH_LEVER_PIVOT, L.d4, '월 길이 레버',
+    '프로그램 링의 안쪽 트랙을 루비 롤러로 읽는 레버다. 30일 달에는 반대쪽 끝의 둥근 벽이 월말 폴을 접어 두고, 홈을 만나면 벽이 물러나 폴을 놓아준다.', [26, -6, 24]);
 
-  const programArm = R.programTip - P.programJumper.distanceTo(P.programWheel);
-  const programJumper = makeLever(P.programJumper, S.s4, programArm, mats.leverSteel, JUMPER_ANGLE.program);
-  group.add(programJumper);
-  add('hebProgramJumper', programJumper, '프로그램 휠 점퍼',
-    '프로그램 휠 안쪽 톱니를 눌러 슬롯이 어중간하게 서지 않게 하는 점퍼다.', [-14, -6, 24]);
-  const programSpring = springFor(P.programJumper, S.s4, JUMPER_ANGLE.program, programArm);
-  add('hebProgramJumperSpring', programSpring, '프로그램 휠 점퍼 스프링',
-    '프로그램 휠 점퍼를 눌러 붙이는 판스프링이다.', [-16, -8, 24]);
+  // ── 골든 넘버와 연도 카운터 ─────────────────────────────────────────────
+  add('hebGoldenStar', mesh(mergeSolids([
+    star('golden', goldenBore), tube(goldenBore, GOLDEN_TUBE, L.a1 - L.a4, 0), gear(T.golden, goldenBore, L.a1, L.a4, 0, HAND_MODULE),
+  ]), mats.steelWheel), A.golden, L.a4, '19칸 골든 넘버 스타',
+  '메토닉 19년 주기 안의 위치를 세는 19날 스타다. 로쉬 하샤나(티슈레이 1일)마다 짝 휠의 핑거가 한 칸 민다. 밑의 38날 휠은 연도 카운터를, 아버 끝의 휠은 3시 골든 넘버 바늘을 돌린다.',
+  [28, 8, 18]);
+  add('hebYearCounter', mesh(gear(
+    T.year, STUD_BORE, L.a1, L.a1, meshedAngle(0, T.golden, T.year, direction(A.golden, A.year)), HAND_MODULE,
+  ), mats.calendarDisc), A.year, L.a1, '히브리 연도 카운터',
+  '골든 넘버 축의 38날 휠에 물려 로쉬 하샤나마다 36°씩 도는 20날 휠이다. 다이얼의 5786년 같은 숫자 표시는 이 카운터의 누적 회전에서 나온다.', [30, -12, 16]);
 
-  const lengthLever = makeLever(
-    P.lengthLever, S.s4, LENGTH_LEVER_GEOMETRY.armLength, mats.leverSteel, 0,
-  );
-  const lengthRoller = new THREE.Mesh(
-    new THREE.CylinderGeometry(
-      LENGTH_LEVER_GEOMETRY.rollerRadius, LENGTH_LEVER_GEOMETRY.rollerRadius, HEB_THICKNESS, 12,
-    ),
-    mats.ruby,
-  );
-  lengthRoller.rotation.x = Math.PI / 2;
-  lengthRoller.position.set(LENGTH_LEVER_GEOMETRY.armLength, 0, 0);
-  lengthLever.add(lengthRoller);
-  group.add(lengthLever);
-  add('hebMonthLengthLever', lengthLever, '월 길이 전환 레버',
-    '프로그램 휠 바깥 테의 단차를 루비 롤러로 읽어 그 달이 29일인지 30일인지 정하는 레버다. 29일 칸에서는 날짜 스타를 두 칸 밀어 30일 자리를 건너뛰게 한다.',
-    [8, -24, 22]);
+  // ── 욤 키푸르의 날짜 ────────────────────────────────────────────────────
+  add('hebYomKippurCam', mesh(mergeSolids([
+    star('kippur', KIPPUR_TUBE.inner), tube(KIPPUR_TUBE.inner, KIPPUR_TUBE.outer, L.a1 + HALF + 0.02 - L.a3, L.a4 - HALF - 0.02 - L.a3),
+    camGeometry(kippurCamOutline(), HEB_THICKNESS, KIPPUR_TUBE.inner, 480).translate(0, 0, L.a2 - L.a3),
+  ]), mats.polishedSteel), A.golden, L.a3, '욤 키푸르 캠',
+  '골든 넘버 축을 감싼 관에서 따로 도는 19칸 스타와 캠이다. 해마다 헤슈반 1일에 한 칸 넘어가 다음 욤 키푸르가 9월·10월 며칠인지를 반지름으로 내놓는다. 히브리력 조정일(dechiyot) 편차도 이 반지름에 새겨져 있다.',
+  [24, 2, 16]);
+  const kippurLever = new THREE.Group();
+  kippurLever.add(mesh(mergeSolids([
+    plate(kippurLeverLoops(), STUD_BORE, L.a2, L.a2), tube(STUD_BORE, SLEEVE_RADIUS, FRONT_PLATE_OUTER_Z + 0.02 - L.a2, 0),
+  ]), mats.leverSteel), roller(KIPPUR_FOLLOWER.rollerRadius, KIPPUR_FOLLOWER.armLength, HEB_THICKNESS));
+  add('hebYomKippurLever', kippurLever, KIPPUR_LEVER_PIVOT, L.a2, '욤 키푸르 레버',
+    '욤 키푸르 캠의 높낮이를 루비 롤러로 읽는 레버다. 반대쪽 부채꼴 이가 피니언을 돌려 6시 바늘을 그해의 날짜로 보낸다.', [16, -18, 14]);
+  add('hebYomKippurPinion', mesh(mergeSolids([
+    gear(KIPPUR_SECTOR.pinion, STUD_BORE, L.a2, L.a2, 0, HAND_MODULE), tube(STUD_BORE, SLEEVE_RADIUS - 0.03, FRONT_PLATE_OUTER_Z + 0.02 - L.a2, HALF),
+  ]), mats.pinion), KIPPUR_PINION, L.a2, '욤 키푸르 피니언',
+  '욤 키푸르 레버의 부채꼴에 물린 10날 피니언이다. 슬리브로 이어진 휠이 6시 바늘로 가는 기어 열을 돌린다.', [10, -20, 14]);
 
-  // ── 19스텝 골든 넘버 휠 ────────────────────────────────────────────────
-  const goldenFinger = new THREE.Mesh(
-    fingerGeometry(1.0, F.golden, 0.8, HEB_THICKNESS, bore), mats.leverSteel,
-  );
-  goldenFinger.position.set(P.monthStar.x, P.monthStar.y, S.s2);
-  group.add(goldenFinger);
-  add('hebGoldenFinger', goldenFinger, '골든 넘버 이송 핑거',
-    '히브리 월 휠 아버에 붙어 로쉬 하샤나(티슈레이 1일)마다 골든 넘버 휠을 한 칸 미는 핑거다.',
-    [22, 14, 18]);
-
-  const goldenStar = new THREE.Mesh(
-    starWheelGeometry(HEB_TEETH.goldenStar, R.goldenStarTip, R.goldenStarRoot, HEB_THICKNESS, bore),
-    mats.steelWheel,
-  );
-  goldenStar.position.set(P.goldenStar.x, P.goldenStar.y, S.s2);
-  group.add(goldenStar);
-  add('hebGoldenStar', goldenStar, '19스텝 골든 넘버 휠',
-    '메토닉 19년 주기 안의 위치를 표시하는 19날 휠이다. 3·6·8·11·14·17·19번째 해가 13개월 윤년이라 이 휠 자체가 윤년 표시를 겸한다.',
-    [28, 8, 18]);
-
-  const goldenArm = P.goldenJumper.distanceTo(P.goldenStar) - R.goldenStarTip;
-  const goldenJumper = makeLever(P.goldenJumper, S.s2, goldenArm, mats.leverSteel, JUMPER_ANGLE.golden);
-  group.add(goldenJumper);
-  add('hebGoldenJumper', goldenJumper, '골든 넘버 점퍼',
-    '골든 넘버 휠을 톱니 골에 고정하는 점퍼다.', [32, 6, 18]);
-  const goldenSpring = springFor(P.goldenJumper, S.s2, JUMPER_ANGLE.golden, goldenArm);
-  add('hebGoldenJumperSpring', goldenSpring, '골든 넘버 점퍼 스프링',
-    '골든 넘버 점퍼를 톱니 골로 눌러 붙이는 판스프링이다.', [34, 8, 18]);
-
-  // ── 연도 이송 + 연도 카운터 ────────────────────────────────────────────
-  const yearFinger = new THREE.Mesh(
-    fingerGeometry(1.0, F.year, 0.8, HEB_THICKNESS, bore), mats.leverSteel,
-  );
-  yearFinger.position.set(P.goldenStar.x, P.goldenStar.y, S.s3);
-  group.add(yearFinger);
-  add('hebYearFinger', yearFinger, '히브리 연도 이송 핑거',
-    '골든 넘버 휠 아버에 붙어 로쉬 하샤나마다 연도 카운터를 한 칸 올리는 핑거다.', [28, 4, 20]);
-
-  const yearCounter = new THREE.Mesh(
-    starWheelGeometry(
-      HEB_TEETH.yearCounter, R.yearCounterTip, R.yearCounterRoot, HEB_THICKNESS, bore,
-    ),
-    mats.calendarDisc,
-  );
-  yearCounter.position.set(P.yearCounter.x, P.yearCounter.y, S.s3);
-  group.add(yearCounter);
-  add('hebYearCounter', yearCounter, '히브리 연도 카운터',
-    '로쉬 하샤나마다 한 칸씩 올라가는 연도 카운터 휠이다. 다이얼의 5786년 같은 숫자 표시는 이 카운터의 누적 회전에서 나온다.',
-    [30, -2, 20]);
-
-  // ── 욤 키푸르 연간 캠 + 포인터 ─────────────────────────────────────────
-  const yomKippurCam = new THREE.Mesh(
-    camGeometry(followerEnvelopeProfile(yomKippurCamProfile, YOM_KIPPUR_FOLLOWER), HEB_THICKNESS, bore, 480), mats.polishedSteel,
-  );
-  yomKippurCam.position.set(P.goldenStar.x, P.goldenStar.y, S.s0);
-  group.add(yomKippurCam);
-  add('hebYomKippurCam', yomKippurCam, '욤 키푸르 연간 캠',
-    '골든 넘버 휠과 동축인 19슬롯 캠이다. 그 해의 길이(353~385일)를 반지름에 새겨 히브리력 조정일(dechiyot) 편차를 흡수한다.',
-    [26, 2, 16]);
-
-  const yomKippurLever = makeLever(
-    P.yomKippurFollower, S.s0, YOM_KIPPUR_FOLLOWER.armLength, mats.leverSteel, 0,
-  );
-  const ykRoller = new THREE.Mesh(
-    new THREE.CylinderGeometry(
-      YOM_KIPPUR_FOLLOWER.rollerRadius, YOM_KIPPUR_FOLLOWER.rollerRadius, HEB_THICKNESS, 12,
-    ),
-    mats.ruby,
-  );
-  ykRoller.rotation.x = Math.PI / 2;
-  ykRoller.position.set(YOM_KIPPUR_FOLLOWER.armLength, 0, 0);
-  yomKippurLever.add(ykRoller);
-  group.add(yomKippurLever);
-  add('hebYomKippurLever', yomKippurLever, '욤 키푸르 캠 레버',
-    '연간 캠의 연 길이를 읽어 욤 키푸르 포인터에 그 해의 기준값을 전달하는 레버다.', [24, -4, 16]);
-
-  const yomKippurRack = new THREE.Group();
-  yomKippurRack.add(new THREE.Mesh(rackSectorGeometry(4.0, 2.1, HEB_THICKNESS, bore), mats.leverSteel));
-  yomKippurRack.position.set(P.yomKippurRack.x, P.yomKippurRack.y, S.s0);
-  group.add(yomKippurRack);
-  add('hebYomKippurRack', yomKippurRack, '욤 키푸르 카운트다운 포인터',
-    '연간 캠(그 해의 길이)과 날짜 스타(그 달의 진행)를 합쳐 다음 욤 키푸르(티슈레이 10일)까지 남은 일수를 가리키는 역행 포인터다. 욤 키푸르 다음날 한 해치만큼 되날아간다.',
-    [14, -18, 16]);
-
-  // ── 윤년 캠 + 레버: 골든 넘버에서 12달·13달을 읽어 바늘을 돌린다 ─────────
-  const leapCam = new THREE.Mesh(
-    camGeometry(followerEnvelopeProfile(leapYearCamProfile, LEAP_FOLLOWER), HAND_WHEEL_THICKNESS, SLEEVE_RADIUS + 0.005, 570), mats.polishedSteel,
-  );
-  leapCam.position.set(P.goldenStar.x, P.goldenStar.y, LEAP_CAM_Z);
-  group.add(leapCam);
-  add('hebLeapCam', leapCam, '히브리 윤년 캠',
-    '골든 넘버 휠의 축에서 3시 바늘로 올라가는 슬리브에 박힌 19칸 캠이다. 13달짜리 윤년 일곱 칸(3·6·8·11·14·17·19)이 낮게 깎여 있다.',
-    [22, 4, 24]);
+  // ── 12달·13달 ───────────────────────────────────────────────────────────
   const leapLever = new THREE.Group();
-  leapLever.position.set(P.leapLever.x, P.leapLever.y, LEAP_CAM_Z);
-  leapLever.rotation.z = LEAP_LEVER_ANGLES.common;
-  const leapRoller = new THREE.Mesh(
-    new THREE.CylinderGeometry(LEAP_FOLLOWER.rollerRadius, LEAP_FOLLOWER.rollerRadius, HAND_WHEEL_THICKNESS, 12), mats.ruby,
-  );
-  leapRoller.rotation.x = Math.PI / 2;
-  leapRoller.position.set(LEAP_FOLLOWER.armLength, 0, 0);
-  leapLever.add(new THREE.Mesh(leapLeverGeometry(), mats.leverSteel), leapRoller);
-  group.add(leapLever);
-  add('hebLeapLever', leapLever, '히브리 윤년 레버',
-    '루비 롤러로 윤년 캠의 높낮이를 읽는 레버다. 한 몸으로 붙은 부채꼴 이가 바늘 관을 6배로 돌려 12와 13을 가리키게 한다.',
-    [24, 10, 26]);
-  const leapSpring = new THREE.Mesh(bladeGeometry(LEAP_SPRING.length, BLADE_WIDTH, HAND_WHEEL_THICKNESS), mats.springSteel);
-  leapSpring.position.set(LEAP_SPRING.x, LEAP_SPRING.y, LEAP_CAM_Z);
-  leapSpring.rotation.z = LEAP_SPRING.angle;
-  group.add(leapSpring);
-  add('hebLeapLeverSpring', leapSpring, '히브리 윤년 레버 리턴 스프링',
-    '윤년 레버의 롤러를 캠에 붙여 두는 가는 판스프링이다. 윤년 칸이 오면 레버를 낮은 자리로 밀어 내린다.',
-    [20, 14, 26]);
+  leapLever.add(mesh(mergeSolids([
+    plate(leapLeverLoops(), STUD_BORE, L.d4, L.d4, RING_THICKNESS),
+    plate(leapSectorLoops(), STUD_BORE, LEAP_SECTOR_Z, L.d4, HAND_WHEEL_THICKNESS),
+    tube(STUD_BORE, SLEEVE_RADIUS, FRONT_PLATE_OUTER_Z + 0.02 - L.d4, LEAP_SECTOR_Z - L.d4),
+  ]), mats.leverSteel), roller(LEAP_FOLLOWER.rollerRadius, LEAP_FOLLOWER.armLength, RING_THICKNESS));
+  leapLever.rotation.z = LEAP_LEVER_ANGLE.common;
+  add('hebLeapLever', leapLever, LEAP_LEVER_PIVOT, L.d4, '히브리 윤년 레버',
+    '루비 롤러로 프로그램 링의 바깥 테를 읽는 레버다. 한 몸으로 붙은 부채꼴 이가 바늘 관을 6배로 돌려 12와 13을 가리키게 한다.', [24, 10, 26]);
 
+  const springs = {
+    date: jumper('date', 'hebDateJumper', '히브리 날짜', '히브리 날짜 스타', [22, 14, 26]),
+    month: jumper('month', 'hebMonthJumper', '히브리 월', '히브리 월 스타', [6, -10, 22]),
+    golden: jumper('golden', 'hebGoldenJumper', '골든 넘버', '골든 넘버 스타', [32, -8, 18]),
+    kippur: jumper('kippur', 'hebYomKippurJumper', '욤 키푸르', '욤 키푸르 스타', [14, -12, 17]),
+    lengthLever: blade('hebMonthLengthLeverSpring', lengthLeverSpring(), L.d4, '월 길이 레버 스프링',
+      '월 길이 레버의 팔을 밀어 롤러를 프로그램 링에 붙이는 판스프링이다. 홈을 만나면 이 힘이 벽을 물린다.', [28, -2, 24], RING_THICKNESS),
+    kippurLever: blade('hebYomKippurLeverSpring', kippurLeverSpring(), L.a2, '욤 키푸르 레버 스프링',
+      '욤 키푸르 레버의 팔을 떠받쳐 롤러를 캠에 붙이는 판스프링이다.', [18, -20, 14]),
+    leapLever: blade('hebLeapLeverSpring', leapLeverSpring(), L.d4, '히브리 윤년 레버 스프링',
+      '윤년 레버의 롤러를 프로그램 링에 붙여 두는 판스프링이다.', [26, 14, 26], RING_THICKNESS),
+  };
+
+  const levers = { hebMonthLengthLever: vec(LENGTH_LEVER_PIVOT) };
   const hardware: HardwareSpec[] = [
-    // 24시간·월·골든 넘버·연도 축과 욤 키푸르 포인터 축은 앞 플레이트 바깥 면에 박힌 스터드이고, 끝의 와셔가 빠지지 않게 막는다.
-    // 골든 넘버·욤 키푸르 스터드는 다이얼 밑까지 뻗어 바늘로 가는 첫 휠(핸드 웍스)도 함께 싣는다.
-    ...studAxles(
-      { hebDayWheel: P.dayWheel, hebYearCounter: P.yearCounter }, FRONT_PLATE_OUTER_Z, HEB_DIAL_PIVOT_Z, DIAL_STUD_RADIUS, false,
-    ),
-    ...stopWashers({ hebDayWheel: P.dayWheel, hebYearCounter: P.yearCounter }, S.s3 + HEB_THICKNESS / 2 + 0.01),
-    ...studAxles({ hebMonthStar: P.monthStar }, FRONT_PLATE_OUTER_Z, HEB_MONTH_ARBOR_TOP_Z, DIAL_STUD_RADIUS, false),
-    ...stopWashers({ hebMonthStar: P.monthStar }, S.s2 + HEB_THICKNESS / 2 + 0.01),
-    ...studAxles(
-      { hebGoldenStar: P.goldenStar, hebYomKippurRack: P.yomKippurRack }, FRONT_PLATE_OUTER_Z, HAND_STUD_TOP_Z, DIAL_STUD_RADIUS, false,
-    ),
-    {
-      kind: 'washer', owner: 'hebYomKippurRack', x: P.yomKippurRack.x, y: P.yomKippurRack.y, z: FRONT_PLATE_OUTER_Z + 0.005,
-      rInner: DIAL_STUD_RADIUS, rOuter: DIAL_STUD_RADIUS + 0.18, thickness: S.s0 - HEB_THICKNESS / 2 - 0.02 - FRONT_PLATE_OUTER_Z,
-    },
-    // 윤년 레버의 스터드와, 부채꼴 위를 막는 와셔, 리턴 스프링의 핀.
-    ...studAxles({ hebLeapLever: P.leapLever }, FRONT_PLATE_OUTER_Z, LEAP_SECTOR_Z + HAND_WHEEL_THICKNESS / 2 + 0.11, DIAL_STUD_RADIUS, false),
-    ...stopWashers({ hebLeapLever: P.leapLever }, LEAP_SECTOR_Z + HAND_WHEEL_THICKNESS / 2 + 0.01),
-    ...springPins(parts, ['hebLeapLeverSpring'], HAND_WHEEL_THICKNESS / 2, FRONT_PLATE_OUTER_Z),
-    // 전달·날짜 축은 배럴 브릿지에서 플레이트를 지나 올라온 아버(calendarTransferWheel·hebrewWheel)와 하나로 합쳐지고,
-    // 다이얼 밑 끝에 바늘로 가는 휠(전달 축은 시침·세계시, 날짜 축은 히브리 캘린더 휠)을 싣는다.
-    ...([['hebTransferPinion', P.transferPinion, 17.26], ['hebDateStar', P.dateStar, 17.46]] as const).map(([owner, p, zTop]): HardwareSpec => ({
-      kind: 'arbor', owner, x: p.x, y: p.y, zTop, zBottom: FRONT_PLATE_OUTER_Z, r: 1.0, top: 'plain',
+    // 핑거 축은 배럴 브릿지의 보석에서 앞 플레이트의 베어링 구멍을 지나 폴까지 올라간다.
+    ...arborJewels({ hebDayFinger: vec(A.finger) }, L.d3 + HALF + 0.02, CAL_ARBOR_BOTTOM_Z)
+      .map((s) => ({ ...s, top: 'plain' as const, bottom: { mount: 'barrelBridge' } })),
+    // 날짜 축은 배럴 브릿지에서 플레이트를 지나 올라온 아버(hebrewWheel)와 하나로 합쳐지고, 다이얼 밑 끝에 히브리 캘린더 휠을 싣는다.
+    { kind: 'arbor', owner: 'hebDateStar', x: A.date[0], y: A.date[1], zTop: DATE_ARBOR_TOP_Z, zBottom: FRONT_PLATE_OUTER_Z, r: 1.0, top: 'plain' },
+    // 월·짝·감속 축은 앞 플레이트의 보석과 구멍이, 골든 넘버 축은 구멍이 잡는다. 골든 넘버 아버는 다이얼 밑까지 뻗어 바늘로 가는 휠을 싣는다.
+    ...overhungArbors({ hebMonthStar: vec(A.month) }, 'frontPlate', FRONT_PLATE_INNER_Z, L.d2 + HALF + 0.02, 1.0),
+    ...overhungArbors({ hebTwinWheel: vec(A.twin) }, 'frontPlate', FRONT_PLATE_INNER_Z, L.d3 + HALF, 1.0),
+    ...overhungArbors({ hebRingPinion: vec(A.reduction) }, 'frontPlate', FRONT_PLATE_INNER_Z, L.d5 + RING_THICKNESS / 2 + 0.02, 1.0),
+    ...['hebGoldenStar', 'handGoldenTrain'].map((owner): HardwareSpec => ({
+      kind: 'arbor', owner, ...vec(A.golden), zTop: GOLDEN_ARBOR_TOP_Z, zBottom: FRONT_PLATE_INNER_Z + 0.1, r: GOLDEN_ARBOR, top: 'plain', bottom: 'plain',
     })),
+    ...stopWashers({ hebRingIdler: vec(A.golden) }, L.d2 + HALF + 0.01, goldenBore - ARBOR_FIT_CLEARANCE),
+    // 연도 카운터는 짧은 스터드에서 돌고, 바로 위의 욤 키푸르 캠이 덮어 빠지지 않는다.
+    ...studAxles({ hebYearCounter: vec(A.year) }, FRONT_PLATE_OUTER_Z, L.a1 + HALF + 0.03, DIAL_STUD_RADIUS, false),
+    // 레버 셋은 슬리브로 스터드를 감싸고 돌고, 끝의 와셔가 빠지지 않게 막는다. 욤 키푸르 피니언의 스터드는 바늘로 가는 첫 휠도 함께 싣는다.
+    ...studAxles(levers, FRONT_PLATE_OUTER_Z, L.d4 + RING_THICKNESS / 2 + 0.11, DIAL_STUD_RADIUS, false),
+    ...stopWashers(levers, L.d4 + RING_THICKNESS / 2 + 0.01),
+    ...studAxles({ hebYomKippurLever: vec(KIPPUR_LEVER_PIVOT) }, FRONT_PLATE_OUTER_Z, L.a2 + HALF + 0.11, DIAL_STUD_RADIUS, false),
+    ...stopWashers({ hebYomKippurLever: vec(KIPPUR_LEVER_PIVOT) }, L.a2 + HALF + 0.01),
+    ...studAxles({ hebYomKippurPinion: vec(KIPPUR_PINION) }, FRONT_PLATE_OUTER_Z, KIPPUR_STUD_TOP_Z, DIAL_STUD_RADIUS, false),
+    ...studAxles({ hebLeapLever: vec(LEAP_LEVER_PIVOT) }, FRONT_PLATE_OUTER_Z, LEAP_SECTOR_Z + HAND_WHEEL_THICKNESS / 2 + 0.11, DIAL_STUD_RADIUS, false),
+    ...stopWashers({ hebLeapLever: vec(LEAP_LEVER_PIVOT) }, LEAP_SECTOR_Z + HAND_WHEEL_THICKNESS / 2 + 0.01),
+    // 점퍼 넷은 앞 플레이트에 세운 피벗 기둥에 나사로 걸고, 스프링 고정단의 핀도 같은 판에 박는다.
+    ...studScrews(parts, ['hebDateJumper', 'hebMonthJumper', 'hebGoldenJumper', 'hebYomKippurJumper'], HALF, FRONT_PLATE_OUTER_Z),
+    ...springPins(
+      parts, ['hebDateJumperSpring', 'hebMonthJumperSpring', 'hebGoldenJumperSpring', 'hebYomKippurJumperSpring', 'hebYomKippurLeverSpring'],
+      HALF, FRONT_PLATE_OUTER_Z,
+    ),
+    ...springPins(parts, ['hebMonthLengthLeverSpring', 'hebLeapLeverSpring'], RING_THICKNESS / 2, FRONT_PLATE_OUTER_Z),
     // 프로그램 링: 플레이트에 세운 스터드 셋에 안내 롤러와, 링을 위아래에서 붙드는 플랜지를 끼운다.
-    ...PROGRAM_GUIDE_DEG.flatMap((deg): HardwareSpec[] => {
-      const G = PROGRAM_GUIDE;
-      const { x, y } = step(P.programWheel, deg, R.programTip - G.roller - G.gap);
-      const ringBottom = S.s4 - HEB_THICKNESS / 2;
+    ...RING_GUIDE_DEG.flatMap((deg): HardwareSpec[] => {
+      const G = RING_GUIDE;
+      const [x, y] = polar(RING_OUTER + G.roller + G.gap, (deg * Math.PI) / 180, RING_CENTER);
+      const bottom = L.d4 - RING_THICKNESS / 2;
       const at = { owner: 'hebProgramWheel', x, y, rInner: G.stud + 0.02 };
       return [
-        { kind: 'stud', owner: 'hebProgramWheel', x, y, z: FRONT_PLATE_OUTER_Z, r: G.stud, height: ringBottom + HEB_THICKNESS + 0.12 - FRONT_PLATE_OUTER_Z },
-        { kind: 'washer', ...at, z: ringBottom - 0.1, rOuter: G.flange, thickness: 0.085 },
-        { kind: 'washer', ...at, z: ringBottom, rOuter: G.roller, thickness: HEB_THICKNESS },
-        { kind: 'washer', ...at, z: ringBottom + HEB_THICKNESS + 0.015, rOuter: G.flange, thickness: 0.085 },
-      ];
-    }),
-    // 점퍼 3세트(날짜·월·골든넘버) + 욤키푸르 레버: 앞 플레이트에 세운 피벗 기둥에 나사로 건다.
-    ...studScrews(
-      parts, ['hebDateJumper', 'hebMonthJumper', 'hebGoldenJumper', 'hebYomKippurLever'],
-      HEB_THICKNESS / 2, FRONT_PLATE_OUTER_Z,
-    ),
-    ...springPins(
-      parts, ['hebDateJumperSpring', 'hebMonthJumperSpring', 'hebGoldenJumperSpring', 'hebProgramJumperSpring'],
-      HEB_THICKNESS / 2, FRONT_PLATE_OUTER_Z,
-    ),
-    // s4의 프로그램 점퍼·월 길이 레버는 나사 머리(0.24)가 핸드 웍스 휠 층에 닿아, 앞 플레이트 바깥 면에 세운 스터드에 걸고 와셔로 막는다.
-    ...(['hebProgramJumper', 'hebMonthLengthLever'] as const).flatMap((owner): HardwareSpec[] => {
-      const p = owner === 'hebProgramJumper' ? P.programJumper : P.lengthLever;
-      const top = S.s4 + HEB_THICKNESS / 2 + 0.01;
-      const r = SCREW_SIZES.pivot.shankRadius;
-      return [
-        { kind: 'stud', owner, x: p.x, y: p.y, z: FRONT_PLATE_OUTER_Z, r, height: top + 0.1 - FRONT_PLATE_OUTER_Z },
-        ...stopWashers({ [owner]: p }, top, r),
+        { kind: 'stud', owner: 'hebProgramWheel', x, y, z: FRONT_PLATE_OUTER_Z, r: G.stud, height: bottom + 2 * RING_THICKNESS + 0.12 - FRONT_PLATE_OUTER_Z },
+        { kind: 'washer', ...at, z: bottom - 0.1, rOuter: G.flange, thickness: 0.085 },
+        { kind: 'washer', ...at, z: bottom, rOuter: G.roller, thickness: 2 * RING_THICKNESS },
+        { kind: 'washer', ...at, z: bottom + 2 * RING_THICKNESS + 0.015, rOuter: G.flange, thickness: 0.085 },
       ];
     }),
   ];
 
-  return {
-    group, parts,
-    transferPinion, dayWheel, dayFinger,
-    dateStar, dateJumper,
-    monthFinger, monthStar, monthJumper,
-    programFinger, programWheel, programJumper, lengthLever,
-    goldenFinger, goldenStar, goldenJumper,
-    yearFinger, yearCounter,
-    leapCam, leapLever, leapSpring,
-    yomKippurCam, yomKippurLever, yomKippurRack,
-    jumperSprings: { date: dateSpring, month: monthSpring, golden: goldenSpring, program: programSpring },
-    hardware,
-  };
+  return { group, parts, objects, springs, hardware };
+}
+
+const vec = ([x, y]: Pt): { x: number; y: number } => ({ x, y });
+
+/** 프로그램 링: 아래층에 두 트랙이, 위층에 감속 축이 돌리는 안쪽 이와 안내 롤러가 닿는 둥근 바깥 테가 있다. 원점은 위층의 가운데다. */
+function programRingGeometry(): THREE.BufferGeometry {
+  const half = RING_THICKNESS / 2;
+  const rim = detailSteps(240, 120);
+  const toothed = loopShape(Array.from({ length: rim }, (_, i) => polar(RING_OUTER, (i / rim) * TWO_PI)));
+  const c = Math.cos(toRing);
+  const s = Math.sin(toRing);
+  toothed.holes.push(new THREE.Path(
+    internalToothOutline(HAND_MODULE, T.ring, RING_TOOTH.addendum, RING_TOOTH.play).map(({ x, y }) => new THREE.Vector2(x * c - y * s, x * s + y * c)),
+  ));
+  const outline = leapTrackOutline();
+  // 해가 바뀌는 칸에서만 촘촘히 나눈다.
+  const phis = Array.from({ length: RING_SLOTS }, (_, k) => {
+    const n = Math.abs(((k + 3) % 13) - 3) <= 6 ? 6 : 1;
+    return Array.from({ length: n }, (__, i) => (k + i / n) * ringPitch);
+  }).flat();
+  const tracks = loopShape(phis.map((phi) => polar(outline(phi), phi)));
+  tracks.holes.push(new THREE.Path(Array.from({ length: RING_SLOTS }, (_, k) => ringSlotOutline(k).slice(0, -1)).flat()
+    .map(([a, r]) => new THREE.Vector2(r * Math.cos(a), r * Math.sin(a)))));
+  return mergeSolids([slabGeometry(toothed, -half, half, { chamfer: 0 }), slabGeometry(tracks, -3 * half, -half + LAP, { chamfer: 0 })]);
 }
 
 // ────────────────────────────────────────────────────────────────────────────
-// 7. 그래프 배선
+// 4. 그래프 배선
 // ────────────────────────────────────────────────────────────────────────────
 
-/** 기존 히브리 표시 디스크. 날짜 스타와 동축으로 묶는다. */
+/** 기존 히브리 표시 휠. 날짜 스타와 동축으로 묶는다. */
 export interface HebrewDiscs {
   hebrewWheel: THREE.Object3D;
 }
 
-/** 24시간 휠 위상. 자정(하루 진행도 0)에 일 이송 핑거가 날짜 스타를 향한다. */
-const DAY_WHEEL_PHASE = angleBetween(P_DAY, P_DATE);
-/** 히브리력의 하루 휠. */
-const HEB_DAY_CLOCK: DayWheelClock = { id: HEB_IDS.dayWheel, zero: DAY_WHEEL_PHASE };
-/** 캘린더 전달 아버에 전달 피니언을 끼우는 각(rad). 자정에 일 이송 핑거가 날짜 스타를 향하게 한다. */
-const TRANSFER_PINION_MOUNT = drivingAngle(
-  DAY_WHEEL_PHASE, HEB_TEETH.transferPinion, HEB_TEETH.dayWheel, angleBetween(P_TRANSFER, P_DAY),
-) - CAL_TRANSFER_ZERO;
-
-/** 연도 카운터 한 칸의 각도(rad). 10치 휠이라 36°다. */
-export const YEAR_STEP_ANGLE = TWO_PI / HEB_TEETH.yearCounter;
-/** 욤 키푸르 포인터 눈금 폭(rad). 부채꼴 120°를 최대 연 길이만큼 나눈다. */
-export const YOM_KIPPUR_STEP_ANGLE = ((120 * Math.PI) / 180) / YOM_KIPPUR_STEPS;
+/** 연도 카운터 한 칸의 각도(rad). */
+export const YEAR_STEP_ANGLE = (TWO_PI / HEBREW_CYCLE_YEARS) * (HEB_TEETH.golden / HEB_TEETH.year);
 
 /**
- * 히브리력 기구를 그래프에 배선한다.
- * 시간 기준은 퍼페추얼 캘린더와 같은 "캘린더 구동 밀리초"(오너 도시 벽시계)라
- * 같은 그래프에 얹을 수 있고, 자정 경계도 하나로 맞는다.
+ * 히브리력 기구를 그래프에 배선한다. 퍼페추얼 캘린더의 자정 캠이 핑거 축을 튕기면, 스타들은 핑거와 폴이 이를 미는 만큼 넘어가고 링까지 기어로
+ * 따라 돈다. 지난 날수는 같은 24시간 휠이 센다.
  */
-export function registerHebrewCalendar(
-  graph: MechanismGraph, handle: HebrewCalendarHandle, discs: HebrewDiscs,
-): void {
+export function registerHebrewCalendar(graph: MechanismGraph, handle: HebrewCalendarHandle, discs: HebrewDiscs): void {
   const ids = HEB_IDS;
+  const O = handle.objects;
+  const coaxial = (id: string, driverId: string, object: THREE.Object3D, keying = 0): void => {
+    graph.add(new GearNode({ id, driverId, driverTeeth: 1, teeth: 1, coaxial: true, keying, object }));
+  };
+  /** 물린 휠. 위상은 형상을 돌려 끼워 맞췄으므로 각은 잇수 비만큼 거꾸로 돈다. */
+  const geared = (id: string, driverId: string, driverTeeth: number, teeth: number, theta: number): void => {
+    graph.add(new GearNode({ id, driverId, driverTeeth, teeth, theta, keying: -meshedAngle(0, driverTeeth, teeth, theta), object: O[id] }));
+  };
+  const follow = (id: string, inputs: string[], solve: (...inputs: number[]) => number): void => {
+    graph.add(new SolvedLeverNode(id, inputs, O[id], solve));
+  };
+  const spring = (leverId: string, leverRest: number, object: THREE.Mesh): void => {
+    graph.add(new LeverSpringNode({ id: `${leverId}Spring`, leverId, leverRest, object, gain: object.userData.leverGain }));
+  };
+  const dayAt = (angle: number): number => Math.floor(dayWheelDriveMs(angle, CAL_DAY_CLOCK) / MS_PER_DAY);
+  const starNode = (
+    key: Exclude<HebStar, 'month'>, driverId: string, phase: (driverAngle: number, day: number) => number, table: (day: number, advance: number) => readonly number[],
+  ): void => {
+    const id = ids[`${key}Star`];
+    graph.add(new IndexStarNode({
+      id, driverId, clockId: CAL_DAY_CLOCK.id, dayAt, star: HEB_STAR[key], spin: HEB_SPIN[key], count: STAR_COUNT[key], phase, table, object: O[id],
+    }));
+  };
+  const jumper = (key: HebStar): void => {
+    const id = ids[`${key}Jumper`];
+    graph.add(new StarJumperNode(id, ids[`${key}Star`], HEB_JUMPER[key], O[id]));
+    spring(id, 0, handle.springs[key]);
+  };
 
-  // 전달 피니언은 캘린더 전달 휠과 한 아버라 아워 휠이 돌린 만큼 돌고, 하루 휠을 하루에 한 바퀴 돌린다.
+  // ── 핑거 축과 날짜 스타 ─────────────────────────────────────────────────
   graph.add(new GearNode({
-    id: ids.transferPinion,
-    driverId: CAL_IDS.transfer,
-    driverTeeth: HEB_TEETH.transferPinion,
-    teeth: HEB_TEETH.transferPinion,
-    coaxial: true,
-    keying: TRANSFER_PINION_MOUNT,
-    object: handle.transferPinion,
+    id: ids.dayFinger, driverId: CAL_IDS.midnightCam, driverTeeth: T.finger, teeth: T.finger, theta: direction(A.date, A.finger), keying: FINGER_MOUNT,
+    object: O[ids.dayFinger],
   }));
-  graph.add(new GearNode({
-    id: ids.dayWheel,
-    driverId: ids.transferPinion,
-    driverTeeth: HEB_TEETH.transferPinion,
-    teeth: HEB_TEETH.dayWheel,
-    theta: angleBetween(P_TRANSFER, P_DAY),
-    object: handle.dayWheel,
-  }));
-  graph.add(new GearNode({
-    id: ids.dayFinger,
-    driverId: ids.dayWheel,
-    driverTeeth: HEB_TEETH.dayWheel,
-    teeth: HEB_TEETH.dayWheel,
-    coaxial: true,
-    object: handle.dayFinger,
-  }));
+  starNode('date', ids.dayFinger, hebFlickPhase, (_, advance) => (advance === 1 ? hebDateTable(1, 15) : hebDateTable(advance)));
+  jumper('date');
+  coaxial(ids.dateDisc, ids.dateStar, discs.hebrewWheel);
+  coaxial(ids.monthFinger, ids.dateStar, O[ids.monthFinger]);
 
-  // ── 날짜 스타: 월 길이 전환 레버가 정한 만큼 월말에 넘어간다 ──────────────
-  graph.add(new CalendarStarNode({
-    id: ids.dateStar,
-    driverId: ids.dayFinger,
-    clock: HEB_DAY_CLOCK,
-    teeth: HEB_TEETH.dateStar,
-    step: (d) => fromDay(d).day - 1,
-    object: handle.dateStar,
-  }));
-  graph.add(new GearNode({
-    id: ids.dateDisc,
-    driverId: ids.dateStar,
-    driverTeeth: HEB_TEETH.dateStar,
-    teeth: HEB_TEETH.dateStar,
-    coaxial: true,
-    object: discs.hebrewWheel,
-  }));
-  graph.add(new JumperLeverNode({
-    id: ids.dateJumper,
-    starId: ids.dateStar,
-    teeth: HEB_TEETH.dateStar,
-    lift: 0.22,
-    base: JUMPER_ANGLE.date,
-    direction: -1,
-    object: handle.dateJumper,
-  }));
+  // ── 월 스타에서 프로그램 링까지 ─────────────────────────────────────────
+  graph.add(new MonthStarNode(O[ids.monthStar]));
+  jumper('month');
+  geared(ids.twinWheel, ids.monthStar, T.month, T.twin, toTwin);
+  geared(ids.ringIdler, ids.twinWheel, T.twin, T.idler, toIdler);
+  geared(ids.ringPinion, ids.ringIdler, T.idler, T.reduction, toReduction);
+  follow(ids.programWheel, [ids.ringPinion], (pinion) => (pinion * T.ringPinion) / T.ring);
+  follow(ids.lengthLever, [ids.programWheel], (ring) => lengthLeverAt(-ring / ringPitch));
+  spring(ids.lengthLever, LEVER_OPEN, handle.springs.lengthLever);
+  follow(ids.leapLever, [ids.programWheel], leapLeverAt);
+  spring(ids.leapLever, LEAP_LEVER_ANGLE.common, handle.springs.leapLever);
+  coaxial(ids.monthEndPawl, ids.dayFinger, O[ids.monthEndPawl], HEB_PAWL_LEAD);
+  follow(ids.monthEndBeak, [ids.monthEndPawl, ids.lengthLever], hebPawlFold);
 
-  // ── 월 휠 ───────────────────────────────────────────────────────────────
+  // ── 해마다 한 칸: 골든 넘버와 욤 키푸르 ─────────────────────────────────
+  const twinPhase = (angle: number, day: number): number => -angle / hebMonthPitch - STAR_COUNT.month(day);
+  starNode('golden', ids.twinWheel, twinPhase, () => hebYearTable('golden'));
+  jumper('golden');
+  geared(ids.yearCounter, ids.goldenStar, T.golden, T.year, direction(A.golden, A.year));
+  starNode('kippur', ids.twinWheel, twinPhase, () => hebYearTable('kippur'));
+  jumper('kippur');
+  follow(ids.kippurLever, [ids.kippurStar], (cam) => followerAngle(kippurCamProfile, KIPPUR_FOLLOWER, cam));
+  spring(ids.kippurLever, KIPPUR_LEVER_REST, handle.springs.kippurLever);
   graph.add(new GearNode({
-    id: ids.monthFinger,
-    driverId: ids.dateStar,
-    driverTeeth: HEB_TEETH.dateStar,
-    teeth: HEB_TEETH.dateStar,
-    coaxial: true,
-    object: handle.monthFinger,
+    id: ids.kippurPinion, driverId: ids.kippurLever, driverTeeth: KIPPUR_SECTOR.teeth, teeth: KIPPUR_SECTOR.pinion,
+    theta: direction(KIPPUR_LEVER_PIVOT, KIPPUR_PINION), object: O[ids.kippurPinion],
   }));
-  graph.add(new CalendarStarNode({
-    id: ids.monthStar,
-    driverId: ids.monthFinger,
-    clock: HEB_DAY_CLOCK,
-    teeth: HEB_TEETH.monthStar,
-    step: (d) => fromDay(d).monthStep,
-    object: handle.monthStar,
-  }));
-  graph.add(new JumperLeverNode({
-    id: ids.monthJumper,
-    starId: ids.monthStar,
-    teeth: HEB_TEETH.monthStar,
-    lift: 0.24,
-    base: JUMPER_ANGLE.month,
-    object: handle.monthJumper,
-  }));
-
-  // ── 프로그램 휠 + 월 길이 전환 레버 ─────────────────────────────────────
-  graph.add(new GearNode({
-    id: ids.programFinger,
-    driverId: ids.dateStar,
-    driverTeeth: HEB_TEETH.dateStar,
-    teeth: HEB_TEETH.dateStar,
-    coaxial: true,
-    object: handle.programFinger,
-  }));
-  graph.add(new CalendarStarNode({
-    id: ids.programWheel,
-    driverId: ids.programFinger,
-    clock: HEB_DAY_CLOCK,
-    teeth: HEB_TEETH.programWheel,
-    step: (d) => fromDay(d).slot,
-    object: handle.programWheel,
-  }));
-  graph.add(new JumperLeverNode({
-    id: ids.programJumper,
-    starId: ids.programWheel,
-    teeth: HEB_TEETH.programWheel,
-    lift: 0.05,
-    base: JUMPER_ANGLE.program,
-    object: handle.programJumper,
-  }));
-  graph.add(new MonthLengthLeverNode({
-    id: ids.lengthLever,
-    programId: ids.programWheel,
-    object: handle.lengthLever,
-  }));
-
-  // ── 골든 넘버 휠 ────────────────────────────────────────────────────────
-  graph.add(new GearNode({
-    id: ids.goldenFinger,
-    driverId: ids.monthStar,
-    driverTeeth: HEB_TEETH.monthStar,
-    teeth: HEB_TEETH.monthStar,
-    coaxial: true,
-    object: handle.goldenFinger,
-  }));
-  graph.add(new CalendarStarNode({
-    id: ids.goldenStar,
-    driverId: ids.goldenFinger,
-    clock: HEB_DAY_CLOCK,
-    teeth: HEB_TEETH.goldenStar,
-    step: (d) => fromDay(d).goldenNumber - 1,
-    object: handle.goldenStar,
-  }));
-  graph.add(new JumperLeverNode({
-    id: ids.goldenJumper,
-    starId: ids.goldenStar,
-    teeth: HEB_TEETH.goldenStar,
-    lift: 0.2,
-    base: JUMPER_ANGLE.golden,
-    object: handle.goldenJumper,
-  }));
-
-  // ── 연도 카운터 ─────────────────────────────────────────────────────────
-  graph.add(new GearNode({
-    id: ids.yearFinger,
-    driverId: ids.goldenStar,
-    driverTeeth: HEB_TEETH.goldenStar,
-    teeth: HEB_TEETH.goldenStar,
-    coaxial: true,
-    object: handle.yearFinger,
-  }));
-  graph.add(new HebrewIndexNode({
-    id: ids.yearCounter,
-    driverId: ids.yearFinger,
-    value: (s) => s.yearsSinceStart,
-    stepAngle: YEAR_STEP_ANGLE,
-    object: handle.yearCounter,
-  }));
-
-  // ── 욤 키푸르 연간 캠 + 포인터 ──────────────────────────────────────────
-  graph.add(new GearNode({
-    id: ids.yomKippurCam,
-    driverId: ids.goldenStar,
-    driverTeeth: HEB_TEETH.goldenStar,
-    teeth: HEB_TEETH.goldenStar,
-    coaxial: true,
-    object: handle.yomKippurCam,
-  }));
-  graph.add(new CamFollowerNode({
-    id: ids.yomKippurLever,
-    driverId: ids.yomKippurCam,
-    profile: yomKippurCamProfile,
-    geometry: YOM_KIPPUR_FOLLOWER,
-    object: handle.yomKippurLever,
-  }));
-  graph.add(new HebrewIndexNode({
-    id: ids.yomKippurRack,
-    driverId: ids.yomKippurLever,
-    value: (s) => s.daysToYomKippur,
-    stepAngle: YOM_KIPPUR_STEP_ANGLE,
-    object: handle.yomKippurRack,
-  }));
-  // ── 윤년 캠·레버: 바늘은 핸드 웍스가 레버에서 이어 간다 ──────────────────
-  graph.add(new GearNode({
-    id: ids.leapCam, driverId: ids.goldenStar, driverTeeth: HEB_TEETH.goldenStar, teeth: HEB_TEETH.goldenStar, coaxial: true, object: handle.leapCam,
-  }));
-  graph.add(new CamFollowerNode({
-    id: ids.leapLever, driverId: ids.leapCam, profile: leapYearCamProfile, geometry: LEAP_FOLLOWER, object: handle.leapLever,
-  }));
-  graph.add(new LeverSpringNode({
-    id: 'hebLeapLeverSpring', leverId: ids.leapLever, leverRest: (LEAP_LEVER_ANGLES.common + LEAP_LEVER_ANGLES.leap) / 2,
-    object: handle.leapSpring, gain: LEAP_SPRING.gain,
-  }));
-  registerHebrewSprings(graph, handle);
 }
 
-/** 점퍼 판스프링 노드 4개를 붙인다. */
-function registerHebrewSprings(graph: MechanismGraph, handle: HebrewCalendarHandle): void {
-  for (const [id, leverId, key] of [
-    ['hebDateJumperSpring', HEB_IDS.dateJumper, 'date'],
-    ['hebMonthJumperSpring', HEB_IDS.monthJumper, 'month'],
-    ['hebGoldenJumperSpring', HEB_IDS.goldenJumper, 'golden'],
-    ['hebProgramJumperSpring', HEB_IDS.programJumper, 'program'],
-  ] as const) {
-    const object = handle.jumperSprings[key];
-    graph.add(new LeverSpringNode({ id, leverId, leverRest: JUMPER_ANGLE[key], object, gain: object.userData.leverGain }));
-  }
-}
-
-/** 히브리력만 시험대에 올린 그래프(쇼케이스·테스트용). 전달 아버를 캘린더 구동 밀리초로 직접 돌린다. */
-export function buildHebrewCalendarGraph(
-  handle: HebrewCalendarHandle, discs: HebrewDiscs,
-): MechanismGraph {
-  const graph = new MechanismGraph().add(new SourceNode({
-    id: CAL_IDS.transfer,
-    turnsPerHour: rational(HEB_TEETH.dayWheel, HEB_TEETH.transferPinion * 24),
-    phase: CAL_TRANSFER_ZERO,
-  }));
+/** 히브리력만 시험대에 올린 그래프(쇼케이스·테스트용). 구동 시간은 캘린더 구동 밀리초(로컬 벽시계)다. */
+export function buildHebrewCalendarGraph(handle: HebrewCalendarHandle, discs: HebrewDiscs): MechanismGraph {
+  const graph = new MechanismGraph()
+    .add(new SourceNode({ id: CAL_DAY_CLOCK.id, turnsPerHour: rational(-1, 24), phase: CAL_DAY_CLOCK.zero }))
+    .add(new MidnightCamNode(new THREE.Group()));
   registerHebrewCalendar(graph, handle, discs);
   return graph;
 }
 
 // ────────────────────────────────────────────────────────────────────────────
-// 8. 다이얼이 읽는 기구 출력
+// 5. 다이얼이 읽는 기구 출력
 // ────────────────────────────────────────────────────────────────────────────
 
 /** 기구 각도에서만 유도한 히브리력 표시값. */
 export interface HebrewReadout {
   /** 1~30. 날짜 스타 각도. */
   day: number;
-  /** 0~12. 월 휠 각도. */
+  /** 0~12. 월 스타 각도. */
   monthStep: number;
   monthName: string;
   monthNameKo: string;
   /** 연도 카운터 누적 회전. */
   year: number;
-  /** 1~19. 골든 넘버 휠 각도. */
+  /** 1~19. 골든 넘버 스타 각도. */
   goldenNumber: number;
-  /** 골든 넘버 휠이 윤년 칸에 있는지. */
+  /** 윤년 레버가 13달 자세에 있는지. */
   isLeapYear: boolean;
   monthsInYear: 12 | 13;
-  /** 29/30. 월 길이 전환 레버 각도. */
+  /** 29/30. 월 길이 레버 각도. */
   monthLength: 29 | 30;
-  /** 다음 욤 키푸르까지 남은 일수. 욤 키푸르 포인터 각도. */
-  daysToYomKippur: number;
-  /** 프로그램 휠 슬롯(0~234). */
+  /** 욤 키푸르의 날짜(9월 1일이 1, 10월 1일이 31). 욤 키푸르 레버 각도. */
+  kippurDay: number;
+  /** 프로그램 링의 칸(0~246). */
   programSlot: number;
   /**
-   * 19년 프로그램 휠 창을 벗어났는지. 기구는 이를 알 수 없으므로(모듈로로 계속 읽는다)
+   * 19년 프로그램 링의 창을 벗어났는지. 기구는 이를 알 수 없으므로(모듈로로 계속 읽는다)
    * 구동 시각의 일련번호에서 판정해 넘긴다 — P4의 연도 창과 같은 예외다.
    */
   outOfWindow: boolean;
 }
 
-const LEAP_GOLDEN_SET = new Set(LEAP_GOLDEN_NUMBERS);
-
-/**
- * 그래프 출력(스타·레버 각도)에서 다이얼 표시값을 되읽는다.
- * hebrewInfo를 거치지 않는다 — 전부 프로그램 휠이 만든 각도에서 나온다.
- */
+/** 그래프 출력(스타·레버 각도)에서 다이얼 표시값을 되읽는다. hebrewInfo를 거치지 않는다. */
 export function readHebrew(out: ReadonlyMap<string, number>, driveDayIndex: number): HebrewReadout {
   const angle = (id: string): number => {
     const v = out.get(id);
     if (v === undefined) throw new Error(`hebrewCalendar: 그래프 출력에 '${id}'가 없다`);
     return v;
   };
-  const dayStep = readStarStep(angle(HEB_IDS.dateStar), HEB_TEETH.dateStar);
-  const monthStep = readStarStep(angle(HEB_IDS.monthStar), HEB_TEETH.monthStar);
-  const goldenStep = readStarStep(angle(HEB_IDS.goldenStar), HEB_TEETH.goldenStar);
-  const programSlot = readStarStep(angle(HEB_IDS.programWheel), HEB_TEETH.programWheel);
-  const goldenNumber = goldenStep + 1;
-  const isLeapYear = LEAP_GOLDEN_SET.has(goldenNumber);
+  const step = (key: HebStar): number => readStarStep(-HEB_SPIN[key] * angle(HEB_IDS[`${key}Star`]), HEB_STAR[key].teeth);
+  const nearer = (id: string, a: number, b: number): boolean => Math.abs(angle(id) - a) < Math.abs(angle(id) - b);
+  const monthStep = step('month');
+  const isLeapYear = nearer(HEB_IDS.leapLever, LEAP_LEVER_ANGLE.leap, LEAP_LEVER_ANGLE.common);
   const monthName = monthNameAt(monthStep, isLeapYear);
   return {
-    day: dayStep + 1,
+    day: step('date') + 1,
     monthStep,
     monthName,
     monthNameKo: MONTH_NAME_KO[monthName] ?? monthName,
-    year: HEBREW_WINDOW_START_YEAR + readIndex(angle(HEB_IDS.yearCounter), YEAR_STEP_ANGLE),
-    goldenNumber,
+    year: HEBREW_WINDOW_START_YEAR + Math.round(-angle(HEB_IDS.yearCounter) / YEAR_STEP_ANGLE),
+    goldenNumber: step('golden') + 1,
     isLeapYear,
     monthsInYear: isLeapYear ? 13 : 12,
-    monthLength: readMonthLength(angle(HEB_IDS.lengthLever)),
-    daysToYomKippur: readIndex(angle(HEB_IDS.yomKippurRack), YOM_KIPPUR_STEP_ANGLE),
-    programSlot,
+    monthLength: nearer(HEB_IDS.lengthLever, LEVER_OPEN, LEVER_SHUT) ? 29 : 30,
+    kippurDay: kippurDayFromLever(angle(HEB_IDS.kippurLever)),
+    programSlot: readStarStep(angle(HEB_IDS.programWheel), RING_SLOTS),
     outOfWindow: driveDayIndex < HEBREW_WINDOW_START_DAY || driveDayIndex > HEBREW_WINDOW_END_DAY,
   };
 }
@@ -1524,7 +616,7 @@ export function initialHebrewReadout(): HebrewReadout {
     isLeapYear: false,
     monthsInYear: 12,
     monthLength: 30,
-    daysToYomKippur: 9,
+    kippurDay: YOM_KIPPUR_DAYS[0],
     programSlot: 0,
     outOfWindow: false,
   };

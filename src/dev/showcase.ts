@@ -36,9 +36,7 @@ import {
   buildAstroWorks, registerAstroWorks, astroDriveMs, readAstro, ASTRO_ANCHOR_MS,
 } from '../movement/modules/astro';
 import { buildEquationWorks, registerEquationWorks, readEquation } from '../movement/modules/equation';
-import {
-  buildHebrewCalendar, buildHebrewCalendarGraph, HEBREW_WINDOW_START_DAY,
-} from '../movement/modules/hebrewCalendar';
+import { buildHebrewCalendar, buildHebrewCalendarGraph } from '../movement/modules/hebrewCalendar';
 import { benchQuarterArbor, buildRepeater, registerRepeater, readRepeaterSnails, repeaterRun } from '../movement/modules/repeater';
 import { buildRepeaterTrigger, registerRepeaterTrigger } from '../movement/modules/repeaterTrigger';
 import { buildSonnerie, registerSonnerie, sonnerieRun, strikeGraphState } from '../movement/modules/sonnerie';
@@ -266,6 +264,14 @@ function buildKeylessShowcase(handle: SceneHandle): void {
   handle.controls.update();
 }
 
+/** 하루를 2초에 흘리고 자정의 튕김 0.3초를 3초로 늘린 시각(ms). 쇼케이스가 흐른 초에서 얻는다. */
+function slowedMidnights(elapsed: number): number {
+  const DAY_MS = 86400000;
+  const day = Math.floor(elapsed / 5);
+  const t = elapsed - day * 5;
+  return day * DAY_MS + (t < 2 ? (t / 2) * (DAY_MS - FLICK_MS) : DAY_MS - FLICK_MS * (1 - (t - 2) / 3));
+}
+
 /**
  * ?showcase=calendar — 퍼페추얼 캘린더 기구만 근접 배치로 보여주는 검증 씬.
  * 좌표는 실제 조립과 같은 값을 그대로 쓰고, 하루를 2초에 흘린 뒤 자정의 튕김 0.3초를 3초로 늘려
@@ -290,15 +296,11 @@ function buildCalendarShowcase(handle: SceneHandle): void {
 
   const graph = buildPerpetualCalendarGraph(calendar, { dayWheel, monthWheel });
 
-  // 2024-02-27 00:00부터 5초에 하루씩. 윤년 2월과 월말의 여러 칸 이송이 차례로 지나간다.
+  // 2024-02-27 00:00부터. 윤년 2월과 월말의 여러 칸 이송이 차례로 지나간다.
   const startMs = calendarDriveMs(2024, 2, 27, 0, 0, 0);
-  const DAY_MS = 86400000;
   handle.onFrame((dt, elapsed) => {
     void dt;
-    const day = Math.floor(elapsed / 5);
-    const t = elapsed - day * 5;
-    const inDay = t < 2 ? (t / 2) * (DAY_MS - FLICK_MS) : DAY_MS - FLICK_MS * (1 - (t - 2) / 3);
-    graph.evaluate(startMs + day * DAY_MS + inDay);
+    graph.evaluate(startMs + slowedMidnights(elapsed));
   });
 
   handle.camera.position.set(-2, 2, 96);
@@ -391,8 +393,7 @@ function buildAstroShowcase(handle: SceneHandle): void {
 
 /**
  * ?showcase=hebrew — 히브리력 기구 근접 씬.
- * 좌표는 실제 조립과 같고, 창 시작(1 티슈레이 5777)부터 하루를 0.25초로 흘려
- * 29일/30일 달의 월말 이송 차이와 월·골든 넘버 이송, 대형 프로그램 휠 회전을 보여준다.
+ * 좌표는 실제 조립과 같고, 5786년 엘룰 28일부터 하루를 5초로 흘려 월말 폴과 해마다의 이송, 프로그램 링의 걸음을 차례로 보여준다.
  */
 function buildHebrewShowcase(handle: SceneHandle): void {
   const { scene } = handle;
@@ -401,21 +402,17 @@ function buildHebrewShowcase(handle: SceneHandle): void {
   const hebrew = buildHebrewCalendar(mats);
   scene.add(hebrew.group);
 
-  // 표시 디스크는 실제 조립(assembly.ts)과 같은 잇수·모듈·좌표로 세운다.
-  const hebrewWheel = new THREE.Mesh(
-    createGearGeometry({ module: 1.0, teeth: 15, thickness: 1.2, boreRadius: 1.1, spokes: 5 }),
-    mats.wheel,
-  );
-  hebrewWheel.position.set(15, 6, 11);
+  // 표시 휠은 실제 조립(assembly.ts)과 같은 잇수와 자리로 세운다.
+  const hebrewWheel = new THREE.Mesh(handWheelGeometry(53, arborBore({ r: DISPLAY_JEWEL_RADIUS })), mats.wheel);
+  hebrewWheel.position.set(CAL_POS.twentyFourHour.x, CAL_POS.twentyFourHour.y, 17.37);
   scene.add(hebrewWheel);
 
   const graph = buildHebrewCalendarGraph(hebrew, { hebrewWheel });
 
-  const DAY_MS = 86400000;
-  const startMs = HEBREW_WINDOW_START_DAY * DAY_MS;
+  const startMs = calendarDriveMs(2026, 9, 10, 0, 0, 0);
   handle.onFrame((dt, elapsed) => {
     void dt;
-    graph.evaluate(startMs + (elapsed / 0.25) * DAY_MS);
+    graph.evaluate(startMs + slowedMidnights(elapsed));
   });
 
   handle.camera.position.set(7, -6, 118);

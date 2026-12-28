@@ -67,7 +67,7 @@ describe('단일 동력', () => {
     for (const id of [
       'tourbillonPinion', 'barrelWheelB', CENTER_ARBOR_ID, MOTION_WORKS_IDS.hourWheel,
       CAL_IDS.transfer, CAL_IDS.dateStar, CAL_IDS.februaryCam, CAL_IDS.weekStar,
-      HEB_IDS.dateStar, HEB_IDS.programWheel, HEB_IDS.yomKippurRack,
+      HEB_IDS.dateStar, HEB_IDS.programWheel, HEB_IDS.kippurPinion, HEB_IDS.leapLever,
       ASTRO_IDS.siderealDay, ASTRO_IDS.annual, ASTRO_IDS.sunriseFollower, SON_IDS.nightCam,
     ]) expect([...rootsOf(id)], id).toEqual(['barrelWheelA']);
   });

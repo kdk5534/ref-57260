@@ -9,7 +9,7 @@ import { Chronograph } from '../src/core/chronograph';
 import { gregorianInfo, isLeapYear, daysInMonth } from '../src/core/gregorian';
 import {
   buildPerpetualCalendar, buildPerpetualCalendarGraph, calendarDriveMs, calendarPhaseAt,
-  dayStateOf, mechanicalDayIndex, readCalendar, readStarStep, jumperLift, dateTable, dayTable, monthTable, weekTable,
+  dayStateOf, mechanicalDayIndex, readCalendar, readStarStep, dateTable, dayTable, monthTable, weekTable,
   CAL_IDS, CAL_TEETH, CAL_POS, CAL_MODULE, CAL_LOWER_MODULE, CYCLE_DAYS, DATE_LEVER_STEP, DATE_SNAIL_Z,
   type CalendarReadout,
 } from '../src/movement/modules/perpetualCalendar';
@@ -209,12 +209,6 @@ describe('자정의 튕김', () => {
       expect(table.at(-1)).toBeCloseTo(1, 9);
       for (let i = 1; i < table.length; i += 1) expect(table[i]).toBeGreaterThanOrEqual(table[i - 1] - 1e-9);
     }
-  });
-
-  it('점퍼 젖힘은 톱니 골에서 0이고 중간에서 최대다', () => {
-    expect(jumperLift(3, 0.22)).toBeCloseTo(0, 12);
-    expect(jumperLift(3.5, 0.22)).toBeCloseTo(0.22, 12);
-    expect(jumperLift(4, 0.22)).toBeCloseTo(0, 12);
   });
 });
 

@@ -255,7 +255,7 @@ export class MovementKinematics {
 
   /**
    * 히브리력 기구가 만든 표시값(날짜·월·연도·골든 넘버·욤 키푸르).
-   * 전부 235슬롯 메토닉 프로그램 휠이 정한 각도에서 되읽은 값이라 hebrewInfo를 거치지 않는다.
+   * 전부 스타와 19년 프로그램 링을 읽는 레버의 각도에서 되읽은 값이라 hebrewInfo를 거치지 않는다.
    */
   get hebrewReadout(): HebrewReadout {
     return this.hebrewValues;

@@ -487,7 +487,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   midnightCam: {
     name: 'Midnight cam',
-    description: 'A cam the 24-hour wheel turns once a day. Through the day it lifts the roller by 1.8 mm and stores energy in the spring; at midnight the roller passes the crest, the cam leaps through 100° at once, and the wheel on the same pipe turns the finger arbor.',
+    description: 'A cam the 24-hour wheel turns once a day. Through the day it lifts the roller by 1.8 mm and stores energy in the spring; at midnight the roller passes the crest, the cam leaps through 100° at once, and the wheels on the same pipe turn the finger arbors of the Gregorian and Hebrew calendars.',
   },
   midnightLever: {
     name: 'Midnight lever',
@@ -615,113 +615,113 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
 
   // ── src/movement/modules/hebrewCalendar.ts ────────────────────────────
-  hebTransferPinion: {
-    name: 'Hebrew transfer pinion',
-    description: "A 10-tooth pinion extending the perpetual calendar's transfer arbor up into the Hebrew calendar layer. It brings the 32-tooth Hebrew 24-hour wheel to exactly one revolution per day.",
-  },
-  hebDayWheel: {
-    name: 'Hebrew 24-hour wheel',
-    description: "A wheel that turns exactly once per day. The Hebrew calendar's date changes at sunset, but as is conventional for real watches, this advances at midnight.",
-  },
   hebDayFinger: {
-    name: 'Hebrew day advance finger',
-    description: "An advance finger set into the Hebrew 24-hour wheel. Just before midnight it pushes the 30-tooth Hebrew date star forward one step (two at month's end).",
+    name: 'Hebrew date finger',
+    description: 'An advance finger on an arbor geared 1:1 to the midnight cam, so the two leap together. Turning 100° at midnight, it pushes the 30-tooth Hebrew date star one step. The Hebrew day begins at sunset, but as is conventional for real watches, this advances at midnight.',
+  },
+  hebMonthEndPawl: {
+    name: 'Hebrew month-end pawl',
+    description: 'A spring pawl turning 26° ahead of the date finger. While the wall of the month-length lever presses its pin it passes folded; on nights when the wall has drawn back it opens and pushes the star past the 30th at the end of a 29-day month and, in a common year, past the Adar I position.',
   },
   hebDateStar: {
     name: '30-tooth Hebrew date star',
-    description: "A 30-tooth star coaxial with the Hebrew calendar wheel. In a 29-day month it jumps two steps at once at month's end, skipping the 30th position. A long arbor runs through the front plate down to the display disc.",
+    description: 'A 30-tooth star coaxial with the Hebrew calendar wheel. The single tooth of the plate on top of it comes in front of the month-end pawl on the 29th, so a 29-day month skips the 30th and goes straight to the 1st.',
+  },
+  hebMonthFinger: {
+    name: 'Hebrew month finger',
+    description: 'A long finger fixed to the arbor of the Hebrew date star. On the night the date goes from the 30th position to the 1st, it pushes the month star one step.',
+  },
+  hebMonthStar: {
+    name: '13-step Hebrew month star',
+    description: 'A month star with 13 positions from Tishrei to Elul. The 20-tooth wheel on top of it turns the twin wheel and through it the yearly advances and the program ring.',
+  },
+  hebTwinWheel: {
+    name: 'Hebrew twin wheel',
+    description: 'A wheel geared 1:1 to the month star and turning the opposite way, once a year. Two fingers beneath it each push one star a year, the golden number and the Yom Kippur star, and the single tooth on top offers the Adar I position of a common year to the pawl.',
+  },
+  hebRingIdler: {
+    name: 'Hebrew ring idler',
+    description: 'A 40-tooth idler turning freely on the golden number arbor. It passes the rotation of the twin wheel on to the ring reduction wheel.',
+  },
+  hebRingPinion: {
+    name: 'Hebrew ring reduction wheel',
+    description: 'A 30-tooth wheel and a 21-tooth pinion in one piece. The pinion drives the 266 inner teeth of the program ring, so the ring turns once while the month star turns 19 times.',
+  },
+  hebProgramWheel: {
+    name: 'Hebrew program ring',
+    description: 'A large ring divided into 247 positions, 13 for each of 19 years. Always in gear with the month star, it turns one position a month. The notches on its inner rim mark the 29-day months and the Adar I that a common year lacks; the raised stretches of its outer rim mark the 13-month leap years. Outside its window (years 5777-5795) it needs to be reset, just like the real mechanism.',
+  },
+  hebMonthLengthLever: {
+    name: 'Month-length lever',
+    description: 'A lever that reads the inner track of the program ring with a ruby roller. In a 30-day month the curved wall at its other end keeps the month-end pawl folded; at a notch the wall draws back and lets the pawl go.',
+  },
+  hebMonthLengthLeverSpring: {
+    name: 'Month-length lever spring',
+    description: 'A leaf spring that pushes the arm of the month-length lever to hold the roller against the program ring. At a notch it is this force that draws the wall back.',
+  },
+  hebGoldenStar: {
+    name: '19-step golden number star',
+    description: "A 19-tooth star that counts the position within the 19-year Metonic cycle. A finger on the twin wheel pushes it one step at every Rosh Hashanah (1 Tishrei). The 38-tooth wheel beneath it turns the year counter, and the wheel at the end of its arbor turns the golden number hand at 3 o'clock.",
+  },
+  hebYearCounter: {
+    name: 'Hebrew year counter',
+    description: "A 20-tooth wheel geared to the 38-tooth wheel on the golden number arbor, turning 36° at every Rosh Hashanah. The dial's numeral display, such as year 5786, comes from this counter's accumulated rotation.",
+  },
+  hebYomKippurCam: {
+    name: 'Yom Kippur cam',
+    description: "A 19-step star and cam turning on a pipe around the golden number arbor. It moves one step on 1 Heshvan each year, and its radius gives the day in September or October on which the next Yom Kippur falls. The variation from the Hebrew calendar's postponement rules (dechiyot) is cut into this radius.",
+  },
+  hebYomKippurLever: {
+    name: 'Yom Kippur lever',
+    description: "A lever that reads the height of the Yom Kippur cam with a ruby roller. The toothed sector at its other end turns a pinion that sends the 6 o'clock hand to that year's date.",
+  },
+  hebYomKippurLeverSpring: {
+    name: 'Yom Kippur lever spring',
+    description: 'A leaf spring that supports the arm of the Yom Kippur lever and holds its roller against the cam.',
+  },
+  hebYomKippurPinion: {
+    name: 'Yom Kippur pinion',
+    description: "A 10-tooth pinion meshing with the sector of the Yom Kippur lever. The wheel joined to it by a sleeve drives the gear train to the 6 o'clock hand.",
+  },
+  hebLeapLever: {
+    name: 'Hebrew leap-year lever',
+    description: 'A lever that reads the outer rim of the program ring with a ruby roller. The toothed sector in one piece with it turns the hand pipe six times as far, to 12 or 13.',
+  },
+  hebLeapLeverSpring: {
+    name: 'Hebrew leap-year lever spring',
+    description: 'A leaf spring that holds the roller of the leap-year lever against the program ring.',
   },
   hebDateJumper: {
     name: 'Hebrew date jumper',
-    description: 'A jumper that locks the Hebrew date star into its tooth valleys.',
+    description: 'A jumper pressed into the tooth valleys of the Hebrew date star. Once the push has carried a tooth past the peak, it pulls the star the rest of the way so that it never stops in between.',
   },
   hebDateJumperSpring: {
     name: 'Hebrew date jumper spring',
     description: 'A leaf spring that presses the Hebrew date jumper into the tooth valleys.',
   },
-  hebMonthFinger: {
-    name: 'Hebrew month advance finger',
-    description: "A finger attached to the Hebrew date star's arbor. It advances the month wheel on the night the date rolls over to the 1st.",
-  },
-  hebMonthStar: {
-    name: '13-step Hebrew month wheel',
-    description: 'A month wheel with 13 positions from Tishrei to Elul. In a common year it skips the Adar I position with a two-step advance; in a leap year it passes one step at a time, displaying both Adar I and Adar II.',
-  },
   hebMonthJumper: {
     name: 'Hebrew month jumper',
-    description: 'A jumper that locks the Hebrew month wheel into its tooth valleys.',
+    description: 'A jumper pressed into the tooth valleys of the Hebrew month star. Once the push has carried a tooth past the peak, it pulls the star the rest of the way so that it never stops in between.',
   },
   hebMonthJumperSpring: {
     name: 'Hebrew month jumper spring',
-    description: 'A leaf spring that presses the Hebrew month jumper into place.',
-  },
-  hebProgramFinger: {
-    name: 'Program wheel advance finger',
-    description: "A long finger attached to the Hebrew date star's arbor. It advances the Metonic program wheel one step every time the lunar month changes.",
-  },
-  hebProgramWheel: {
-    name: '235-slot Metonic program wheel',
-    description: "A large ring with one step engraved for each of the 235 lunar months of the 19-year Metonic cycle. The advance finger pushes on the inner 235 teeth, while a radial step on the outer rim encodes that month's length (29-day slots are 0.15 mm deeper). It turns once every 19 years, and, just like the real mechanism, needs to be reset once it runs outside its window (years 5777-5795).",
-  },
-  hebProgramJumper: {
-    name: 'Program wheel jumper',
-    description: "A jumper that presses into the program wheel's inner teeth, keeping the slot from stopping halfway.",
-  },
-  hebProgramJumperSpring: {
-    name: 'Program wheel jumper spring',
-    description: 'A leaf spring that presses the program wheel jumper into place.',
-  },
-  hebMonthLengthLever: {
-    name: 'Month-length switch lever',
-    description: "A lever that reads the step on the program wheel's outer rim with a ruby roller to decide whether that month has 29 or 30 days. On a 29-day step it pushes the date star two steps, skipping the 30th position.",
-  },
-  hebGoldenFinger: {
-    name: 'Golden number advance finger',
-    description: "A finger attached to the Hebrew month wheel's arbor that advances the golden number wheel one step at each Rosh Hashanah (1 Tishrei).",
-  },
-  hebGoldenStar: {
-    name: '19-step golden number wheel',
-    description: 'A 19-tooth wheel showing the position within the 19-year Metonic cycle. Since years 3, 6, 8, 11, 14, 17, and 19 are 13-month leap years, this wheel doubles as the leap-year indicator.',
+    description: 'A leaf spring that presses the Hebrew month jumper into the tooth valleys.',
   },
   hebGoldenJumper: {
     name: 'Golden number jumper',
-    description: 'A jumper that locks the golden number wheel into its tooth valleys.',
+    description: 'A jumper pressed into the tooth valleys of the golden number star. Once the push has carried a tooth past the peak, it pulls the star the rest of the way so that it never stops in between.',
   },
   hebGoldenJumperSpring: {
     name: 'Golden number jumper spring',
     description: 'A leaf spring that presses the golden number jumper into the tooth valleys.',
   },
-  hebYearFinger: {
-    name: 'Hebrew year advance finger',
-    description: "A finger attached to the golden number wheel's arbor that advances the year counter one step at every Rosh Hashanah.",
+  hebYomKippurJumper: {
+    name: 'Yom Kippur jumper',
+    description: 'A jumper pressed into the tooth valleys of the Yom Kippur star. Once the push has carried a tooth past the peak, it pulls the star the rest of the way so that it never stops in between.',
   },
-  hebYearCounter: {
-    name: 'Hebrew year counter',
-    description: "A year counter wheel that steps up once at every Rosh Hashanah. The dial's numeral display, such as year 5786, comes from this counter's accumulated rotation.",
-  },
-  hebLeapCam: {
-    name: 'Hebrew leap-year cam',
-    description: "A 19-step cam on the sleeve that rises from the golden number wheel to the 3 o'clock hand. The seven steps of the 13-month leap years (3, 6, 8, 11, 14, 17, 19) are cut low.",
-  },
-  hebLeapLever: {
-    name: 'Hebrew leap-year lever',
-    description: 'A lever that reads the leap-year cam with a ruby roller. The toothed sector in one piece with it turns the hand pipe six times as far, to 12 or 13.',
-  },
-  hebLeapLeverSpring: {
-    name: 'Hebrew leap-year lever return spring',
-    description: "A thin blade spring that keeps the leap-year lever's roller on the cam. When a leap year comes round, it pushes the lever down to the low step.",
-  },
-  hebYomKippurCam: {
-    name: 'Yom Kippur annual cam',
-    description: "A 19-slot cam coaxial with the golden number wheel. It encodes that year's length (353-385 days) in its radius, absorbing the variation from the Hebrew calendar's postponement rules (dechiyot).",
-  },
-  hebYomKippurLever: {
-    name: 'Yom Kippur cam lever',
-    description: "A lever that reads the annual cam's year length and passes that year's reference value to the Yom Kippur pointer.",
-  },
-  hebYomKippurRack: {
-    name: 'Yom Kippur countdown pointer',
-    description: "A retrograde pointer that combines the annual cam (that year's length) and the date star (progress through the month) to show the days remaining to the next Yom Kippur (10 Tishrei). It flies back a full year's worth the day after Yom Kippur.",
+  hebYomKippurJumperSpring: {
+    name: 'Yom Kippur jumper spring',
+    description: 'A leaf spring that presses the Yom Kippur jumper into the tooth valleys.',
   },
 
   // ── src/movement/modules/chronograph.ts ───────────────────────────────
@@ -991,7 +991,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   // ── src/movement/modules/handWorks.ts ─────────────────────────────────
   handCock: {
     name: "3 o'clock hand cock",
-    description: "A small cock spanning the Hebrew 24-hour wheel. The fixed pin on which the two hand pipes of the 3 o'clock sub-dial turn stands on it.",
+    description: "A small cock spanning the Hebrew month star and twin wheel. The fixed pin on which the two hand pipes of the 3 o'clock sub-dial turn stands on it.",
   },
   handHourTrain: {
     name: 'Hour hand train',
@@ -1015,7 +1015,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   handGoldenTrain: {
     name: 'Golden number train',
-    description: "A gear train that passes the angle of the golden number star, which turns once in 19 years, 1:1 to the inner pipe of the 3 o'clock sub-dial. Its last two idlers turn separately on the upper part of the chronograph hour train's studs.",
+    description: "A pair of wheels meshing 1:1 directly from the end of the arbor of the golden number star, which turns once in 19 years, to the inner pipe of the 3 o'clock sub-dial.",
   },
   handHebrewDateTrain: {
     name: 'Hebrew date train',
@@ -1023,7 +1023,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   handYomKippurTrain: {
     name: 'Yom Kippur train',
-    description: "A gear train that passes the angle of the Yom Kippur countdown pointer 1:1 to the retrograde hand at 6 o'clock.",
+    description: "A gear train that carries the angle of the pinion turned by the Yom Kippur lever to the retrograde hand at 6 o'clock. It multiplies the lever's angle by seven, spreading one day over 2.5°.",
   },
   handChronoHourTransfer: {
     name: 'Chronograph hour train (back)',
@@ -1143,7 +1143,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   handMonthsInYearTrain: {
     name: 'Hebrew 12/13-month train',
-    description: 'A hand pipe meshing with the toothed sector of the lever that reads the leap-year cam, multiplying its angle by six. It points to 12 or 13, the number of months in the current year.',
+    description: "A hand pipe meshing with the toothed sector of the leap-year lever, which reads the outer rim of the Hebrew program ring, multiplying its angle by six. At the upper right of 12 o'clock it points to 12 or 13, the number of months in the current year.",
   },
   handMinutePost: {
     name: 'Minute hand post',
@@ -1689,7 +1689,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   frontMonthsInYearHand: {
     name: 'Hebrew 12/13-month hand',
-    description: "Points to the inner 12/13 scale of the 9 o'clock sub-dial; 13 marks a leap year. Reads monthsInYear and isLeapYear from the Hebrew calendar works.",
+    description: "Points to 12 or 13 (leap year), the number of months in the current year, on the fan at the upper right of 12 o'clock. The lever that reads the outer rim of the Hebrew program ring turns this hand.",
   },
   frontChronoMinuteHand: {
     name: 'Chronograph 60-minute hand',
@@ -1697,7 +1697,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   frontYomKippurHand: {
     name: 'Yom Kippur retrograde hand',
-    description: "Runs along the fan (0 to 390 days) in the lower part of the 6 o'clock sub-dial. Reads the days left until Yom Kippur (hebrew.daysToYomKippur).",
+    description: "Points to the date of the next Yom Kippur on the fan from 10 September to 20 October in the lower part of the 6 o'clock sub-dial. The lever that reads the Yom Kippur cam turns it (hebrew.kippurDay), and it moves to the following year's date on 1 Heshvan.",
   },
   frontHebrewDateHand: {
     name: 'Hebrew date hand',

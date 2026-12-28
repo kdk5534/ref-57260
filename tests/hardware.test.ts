@@ -655,7 +655,8 @@ describe('무브먼트의 하드웨어 배치', () => {
     // Q9d③: 야간 캠이 소네리 앞 브릿지를 떠나 앞 플레이트의 스터드에서 돌아 76이다.
     // Q9e: 크로노 구동 휠이 고정 스터드에서 돌고, 클러치 휠의 축이 캐리어의 스터드가 되어 74다.
     // Q9f: 해머의 세로 아버와 타격 트레인의 축이 뒤 플레이트와 브릿지의 보석에 서서 83이고, 알람 릴리즈 레버와 드럼의 긴 아버가 더해져 85, 알람 세팅 디스크가 빠져 84, 48개월 캠의 축이 빠져 82다.
-    expect(seated.length).toBe(82);
+    // 히브리력의 핑거·월·짝·감속 축이 앞 플레이트와 배럴 브릿지의 보석에 서서 86이다.
+    expect(seated.length).toBe(86);
     for (const item of seated) {
       const c = instancePosition(item);
       const r = item.diameter / 2;

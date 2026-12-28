@@ -50,8 +50,8 @@ const FOLD_LIMIT = 0.5;
 export const pawlHubLoops = (): Pt[][] => pawlArmLoops(PAWL.root, PAWL.heel, 2.6);
 /** 폴 날의 둥근 뿌리 반지름과, 그것을 무는 집게의 안·바깥 반지름(mm). 집게는 날이 접히는 쪽으로 벌어져 있다. */
 export const PAWL_ROOT = { radius: 0.2, inner: 0.21, outer: 0.48, open: [0.35, 0.52] } as const;
-/** 뿌리 root에서 부리 heel로 뻗은 날을 무는 팔과, 날의 바깥쪽에 나란히 선 받침. */
-export function pawlArmLoops(root: Pt, heel: Pt, stop: number): Pt[][] {
+/** 뿌리 root에서 부리 heel로 뻗은 날을 무는 폭 arm의 팔과, 날의 바깥쪽에 나란히 선 받침. 팔은 반지름 hub의 눈에서 뻗는다. */
+export function pawlArmLoops(root: Pt, heel: Pt, stop: number, hub = 0.95, arm = 0.5): Pt[][] {
   const { inner, outer, open } = PAWL_ROOT;
   const along = direction(root, heel);
   const side = Math.cos(along - Math.PI / 2) > 0 ? -1 : 1;
@@ -60,7 +60,7 @@ export function pawlArmLoops(root: Pt, heel: Pt, stop: number): Pt[][] {
   const foot = polar(0.52, direction(root, [0, 0]), root);
   const seat = polar(0.265, along + (side * Math.PI) / 2, polar(0.35, along, root));
   return [
-    discLoop([0, 0], 0.95), capsuleLoop([0, 0], foot, 0.5), capsuleLoop(seat, polar(stop, along, seat), 0.4),
+    discLoop([0, 0], hub), capsuleLoop([0, 0], foot, arm), capsuleLoop(seat, polar(stop, along, seat), 0.4),
     [...arc.map((a) => polar(outer, a, root)), ...arc.reverse().map((a) => polar(inner, a, root))],
   ];
 }

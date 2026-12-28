@@ -16,10 +16,13 @@ import { ALARM_SETTING_IDS, ALARM_SETTING_POS, ALARM_SETTING_SLOTS, ALARM_SETTIN
 import { ASTRO_BRIDGE_FACE_Z, ASTRO_IDS, ASTRO_JEWEL_RADIUS, ASTRO_POS } from './astro';
 import { CHRONO_IDS, CHRONO_POS } from './chronograph';
 import { EQUATION_IDS } from './equation';
-import { HEB_IDS, HEB_POS } from './hebrewCalendar';
+import { HEB_IDS } from './hebrewCalendar';
+import { GOLDEN_ARBOR, GOLDEN_HAND_TEETH, HEB_AXIS } from './hebrewLayout';
+import { KIPPUR_PINION, KIPPUR_PINION_TOP_Z, LEAP_LEVER_PIVOT, LEAP_SECTOR } from './hebrewYears';
 import { MOTION_WORKS_IDS } from './motionWorks';
 import { CAL_THICKNESS } from './calendarLayout';
 import { CAL_IDS, CAL_POS, DATE_SNAIL_Z } from './perpetualCalendar';
+import type { Pt } from './planarContact';
 import { PR_IDS, RESERVE_SETS } from './powerReserve';
 import { SELECTOR_IDS } from './selectorLayout';
 import { SON_JEWEL_RADIUS, SON_POS } from './sonnerie';
@@ -98,6 +101,7 @@ interface Train {
 }
 
 const axle = (x: number, y: number, seat: Seat, ...wheels: Wheel[]): Axle => ({ x, y, seat, wheels });
+const at = ([x, y]: Pt): { x: number; y: number } => ({ x, y });
 const onShaft = (key: string): string => `handShaft:${key}`;
 
 /** 달리는 도중 손으로 미끄러뜨린 각이 들어 있는 ctx.state 키. 관과 끝 휠 사이의 마찰 결합이 이만큼 어긋난다. */
@@ -118,7 +122,7 @@ export const HAND_SHAFTS = {
   alarmSetting: { x: 2, y: 20, foot: 'barrelBridge' }, alarmReserve: { x: 19.7413, y: -19.4016, foot: 'alarmTrainBridge' }, alarmOn: { x: 20.9868, y: -23.6831, foot: 'alarmTrainBridge' },
 } as const satisfies Record<string, HandShaft>;
 /**
- * 4번 휠에서 초침을 끌어내는 6날 피니언의 축. 축이 한 달에 한 번 도는 월 이송 핑거(가운데에서 9.35)의 밖에 서야 하고, 피니언은
+ * 4번 휠에서 초침을 끌어내는 6날 피니언의 축. 축이 한 달에 한 번 도는 월 이송 핑거(가운데에서 9.42)의 밖에 서야 하고, 피니언은
  * 투르비용 고정 휠의 비스듬한 이를 비켜 4번 휠 두께의 앞쪽 절반만 문다.
  */
 export const SECONDS_ARBOR = { x: -1.7723, y: -9.8361, teeth: 6, module: 0.85, z: 4.73, thickness: 0.44 } as const;
@@ -224,15 +228,10 @@ export const TRAINS: readonly Train[] = [
   },
   {
     id: 'handGoldenTrain', nameKo: '골든 넘버 전달 열', groupId: 'C', explode: [16, 6, 25],
-    description: '19년에 한 바퀴 도는 골든 넘버 스타의 각을 3시 서브다이얼의 안쪽 관으로 1:1로 옮기는 기어 열이다. 뒤쪽 아이들러 둘은 크로노 시 열의 스터드 위쪽에서 따로 돈다.',
+    description: '19년에 한 바퀴 도는 골든 넘버 스타의 아버 끝에서 3시 서브다이얼의 안쪽 관으로 1:1로 바로 물리는 휠 한 쌍이다.',
     runs: [{
-      key: 'golden', driver: HEB_IDS.goldenStar, from: { x: 19.25, y: 18.53, wheel: [28, 17.1], bore: STUD_BORE, sleeveFrom: 16.3 },
-      idlers: [
-        { ...axle(23.3252, 15.7026, 'front', [34, 17.1]), bare: true },
-        { ...axle(28.7973, 9.3295, 'front', [71, 17.1]), shared: 'upper' },
-        { ...axle(27.2339, -1.3567, 'front', [64, 17.1]), shared: 'upper' },
-      ],
-      to: { x: 20, y: 0, wheel: [28, 17.1] }, pipe: 'goldenNumber',
+      key: 'golden', driver: HEB_IDS.goldenStar, from: { ...at(HEB_AXIS.golden), wheel: [GOLDEN_HAND_TEETH, 17.1], bore: arborBore({ r: GOLDEN_ARBOR }) },
+      idlers: [], to: { x: 20, y: 0, wheel: [GOLDEN_HAND_TEETH, 17.1] }, pipe: 'goldenNumber',
     }],
   },
   {
@@ -250,11 +249,10 @@ export const TRAINS: readonly Train[] = [
   },
   {
     id: 'handYomKippurTrain', nameKo: '욤 키푸르 전달 열', groupId: 'C', explode: [10, -16, 25],
-    description: '욤 키푸르 카운트다운 포인터의 각을 6시 역행 바늘까지 1:1로 옮기는 기어 열이다.',
+    description: '욤 키푸르 레버가 돌린 피니언의 각을 6시 역행 바늘까지 나르는 기어 열이다. 레버의 각을 일곱 배로 키워 하루를 2.5°로 벌린다.',
     runs: [{
-      key: 'yomKippur', driver: HEB_IDS.yomKippurRack, from: { x: 17, y: -12, wheel: [28, 17.1], bore: STUD_BORE, sleeveFrom: 15.66 },
+      key: 'yomKippur', driver: HEB_IDS.kippurPinion, from: { ...at(KIPPUR_PINION), wheel: [32, 17.1], bore: STUD_BORE, sleeveFrom: KIPPUR_PINION_TOP_Z + 0.01 },
       idlers: [
-        axle(13.0128, -14.6725, 'front', [32, 17.1]),
         axle(8.8119, -15.981, 'front', [23, 17.1]),
         axle(5.11, -19.0365, 'front', [37, 17.1]),
       ],
@@ -280,8 +278,8 @@ export const TRAINS: readonly Train[] = [
       key: 'chronoHourFront', driver: onShaft('chronoHourRear'), from: { ...HAND_SHAFTS.chronoHour, wheel: [21, 16.9], bore: PLATE_ARBOR_BORE },
       idlers: [
         axle(27.5924, 17.9658, 'front', [45, 16.9]),
-        { ...axle(28.7973, 9.3295, 'front', [64, 16.9]), shared: 'lower' },
-        { ...axle(27.2339, -1.3567, 'front', [71, 16.9]), bare: true, shared: 'lower' },
+        axle(28.7973, 9.3295, 'front', [64, 16.9]),
+        { ...axle(27.2339, -1.3567, 'front', [71, 16.9]), bare: true },
       ],
       to: { x: 20, y: 0, wheel: [21, 16.9] }, pipe: 'chronoHour',
     }],
@@ -675,10 +673,10 @@ export const TRAINS: readonly Train[] = [
   },
   {
     id: 'handMonthsInYearTrain', nameKo: '히브리 12/13개월 전달 열', groupId: 'C', explode: [14, 10, 28],
-    description: '윤년 캠을 읽는 레버의 부채꼴 이에 물려 레버의 각을 6배로 키우는 바늘 관이다. 12시 오른쪽 위에서 올해가 12달인지 13달인지 가리킨다.',
+    description: '히브리 프로그램 링의 바깥 테를 읽는 윤년 레버의 부채꼴 이에 물려 레버의 각을 6배로 키우는 바늘 관이다. 12시 오른쪽 위에서 올해가 12달인지 13달인지 가리킨다.',
     runs: [{
-      key: 'monthsInYear', driver: HEB_IDS.leapLever, from: { ...HEB_POS.leapLever, wheel: [72, 16.8] },
-      idlers: [], to: { x: 16.5, y: 23, wheel: [12, 16.8] }, pipe: 'monthsInYear',
+      key: 'monthsInYear', driver: HEB_IDS.leapLever, from: { ...at(LEAP_LEVER_PIVOT), wheel: [LEAP_SECTOR.teeth, 16.8] },
+      idlers: [], to: { x: 16.5, y: 23, wheel: [LEAP_SECTOR.pinion, 16.8] }, pipe: 'monthsInYear',
     }],
   },
 ];
