@@ -4,7 +4,7 @@ import { WatchMaterials } from '../../scene/materials';
 import { createGearGeometry } from '../../geometry/involuteGear';
 import {
   createFlatPartGeometry, arcLineTo, camGeometry, defaultChamfer, PIVOT_EYE_RADIUS, PIVOT_HOLE_RADIUS,
-  SPRING_FOOT_RADIUS, SPRING_PIN_HOLE,
+  BLADE_WIDTH, SPRING_FOOT_RADIUS, SPRING_PIN_HOLE,
 } from '../../geometry/flatPart';
 import { ARBOR_FIT_CLEARANCE } from '../../geometry/hardware';
 import { bridgeFaceOffset } from '../../geometry/parts';
@@ -557,21 +557,24 @@ export function rackGeometry(armLength: number, thickness: number): THREE.Buffer
  * 블레이드 끝이 가늘어 모따기는 폭에 맞춰 줄인다.
  */
 function returnSpringGeometry(
-  length: number, width: number, thickness: number, foot = false,
+  length: number, thickness: number, foot = false,
 ): THREE.BufferGeometry {
+  const width = BLADE_WIDTH;
   const s = new THREE.Shape();
   const eye = foot ? PIVOT_EYE_RADIUS : SPRING_FOOT_RADIUS;
   const a = Math.asin(width / 2 / eye);
   const x0 = eye * Math.cos(a);
   s.moveTo(x0, -width / 2);
-  s.quadraticCurveTo(length * 0.5, -width * 1.7, length, -width * 0.3);
+  s.quadraticCurveTo(length * 0.5, -RETURN_SPRING.bow - width / 2, length, -width * 0.3);
   s.lineTo(length, width * 0.3);
-  s.quadraticCurveTo(length * 0.5, -width * 0.7, x0, width / 2);
+  s.quadraticCurveTo(length * 0.5, -RETURN_SPRING.bow + width / 2, x0, width / 2);
   arcLineTo(s, 0, 0, eye, a, Math.PI * 2 - a);
   s.closePath();
-  return createFlatPartGeometry(s, thickness, {
+  const geometry = createFlatPartGeometry(s, thickness, {
     bore: foot ? PIVOT_HOLE_RADIUS : SPRING_PIN_HOLE, chamfer: Math.min(defaultChamfer(thickness), width * 0.1),
   });
+  geometry.userData.blade = { length, width, thickness };
+  return geometry;
 }
 
 /** 오너 도시의 일출·일몰 샘플로 연간 캠 형상을 만든다(외형은 롤러 포락선). */
@@ -584,9 +587,9 @@ function sunCamGeometry(samples: readonly number[], geom: FollowerGeometry): THR
 /**
  * 일출·일몰·시간방정식 리턴 스프링 자리(팔로워 기준틀, mm). 기준틀은 캠 기준 반지름(7.0)에서의 팔 방향(+x)이다.
  * 고정단은 팔 밑 캠 쪽에 있고, 블레이드가 피벗 밑을 지나 랙 꼬리를 밑에서 밀어 올린다 — 꼬리가 올라가면 롤러가 캠에 눌린다.
- * 캠 반지름 5.5~8.5(어느 도시든 이 안이다) 내내 꼬리와 0.03~0.07 떨어져 따라간다(Q8g 2D 탐색).
+ * 캠 반지름 5.5~8.5(어느 도시든 이 안이다) 내내 꼬리와 0.02~0.1 떨어져 따라간다(2D 탐색).
  */
-const RETURN_SPRING = { x: 0.6, y: -1.6, tipX: -2.3, tipY: -0.88, width: 0.5 } as const;
+const RETURN_SPRING = { x: 1.8, y: -1.4, tipX: -2.3, tipY: -0.76, bow: 0.1 } as const;
 
 /** 캠 기준 반지름에서의 팔로워 각(rad). 리턴 스프링을 이 자세에 맞춰 놓는다. */
 export function followerRestAngle(geom: FollowerGeometry): number {
@@ -600,7 +603,7 @@ export function makeReturnSpring(
   const R = RETURN_SPRING;
   const ref = followerRestAngle(geom);
   const spring = new THREE.Mesh(
-    returnSpringGeometry(Math.hypot(R.tipX - R.x, R.tipY - R.y), R.width, ASTRO_THICKNESS, foot), mat,
+    returnSpringGeometry(Math.hypot(R.tipX - R.x, R.tipY - R.y), ASTRO_THICKNESS, foot), mat,
   );
   const base = new THREE.Vector2(R.x, R.y).rotateAround(new THREE.Vector2(), ref).add(pivot);
   spring.position.set(base.x, base.y, z);

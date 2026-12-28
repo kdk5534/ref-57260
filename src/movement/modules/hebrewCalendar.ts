@@ -811,7 +811,7 @@ export function buildHebrewCalendar(mats: WatchMaterials): HebrewCalendarHandle 
 
   /** 점퍼 팔 옆에 붙는 판스프링을 만들어 넣는다. */
   const springFor = (pivot: THREE.Vector2, z: number, armAngle: number, armLength: number): THREE.Mesh => {
-    const spring = makeJumperSpring(pivot, z, armAngle, armLength, LEVER_HALF_WIDTH, 0.4, HEB_THICKNESS, mats.springSteel);
+    const spring = makeJumperSpring(pivot, z, armAngle, armLength, LEVER_HALF_WIDTH, HEB_THICKNESS, mats.springSteel);
     group.add(spring);
     return spring;
   };
@@ -1295,7 +1295,10 @@ function registerHebrewSprings(graph: MechanismGraph, handle: HebrewCalendarHand
     ['hebMonthJumperSpring', HEB_IDS.monthJumper, 'month'],
     ['hebGoldenJumperSpring', HEB_IDS.goldenJumper, 'golden'],
     ['hebProgramJumperSpring', HEB_IDS.programJumper, 'program'],
-  ] as const) graph.add(new LeverSpringNode({ id, leverId, leverRest: JUMPER_ANGLE[key], object: handle.jumperSprings[key] }));
+  ] as const) {
+    const object = handle.jumperSprings[key];
+    graph.add(new LeverSpringNode({ id, leverId, leverRest: JUMPER_ANGLE[key], object, gain: object.userData.leverGain }));
+  }
 }
 
 /** 히브리력만 시험대에 올린 그래프(쇼케이스·테스트용). 전달 아버를 캘린더 구동 밀리초로 직접 돌린다. */

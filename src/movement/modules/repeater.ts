@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { WatchMaterials } from '../../scene/materials';
 import { createGearGeometry } from '../../geometry/involuteGear';
 import {
-  createFlatPartGeometry, arcLineTo, starWheelGeometry, fingerGeometry, jumperGeometry, bladeGeometry,
+  createFlatPartGeometry, arcLineTo, starWheelGeometry, fingerGeometry, jumperGeometry, bladeGeometry, BLADE_WIDTH,
   PIVOT_HOLE_RADIUS,
 } from '../../geometry/flatPart';
 import {
@@ -954,7 +954,7 @@ export function buildRepeater(mats: WatchMaterials): RepeaterHandle {
   const jumperRest = angleBetween(jumperPos, REP_POS.hourSnail);
   const hourJumper = makeLever(jumperPos, S.s3, HOUR_JUMPER_DISTANCE - 2.9, mats.leverSteel, jumperRest).mount;
   // 판스프링은 피벗 눈 바깥(-76°)에서 뻗는다.
-  const hourJumperSpring = new THREE.Mesh(bladeGeometry(3.0, 0.5, th), mats.springSteel);
+  const hourJumperSpring = new THREE.Mesh(bladeGeometry(3.0, BLADE_WIDTH, th), mats.springSteel);
   hourJumperSpring.rotation.z = -76 * DEG - jumperRest;
   hourJumperSpring.position.set(1.2 * Math.cos(hourJumperSpring.rotation.z), 1.2 * Math.sin(hourJumperSpring.rotation.z), 0);
   hourJumper.add(hourJumperSpring);
@@ -1033,7 +1033,7 @@ export function buildRepeater(mats: WatchMaterials): RepeaterHandle {
     ['repeaterMinuteRackSpring', '분 랙 스프링', REP_POS.minuteRack, S.s6, 41, [24, -2, 24]],
   ];
   for (const [id, nameKo, pos, z, deg, ex] of springSpecs) {
-    const spring = new THREE.Mesh(bladeGeometry(3.2, 0.5, th), mats.springSteel);
+    const spring = new THREE.Mesh(bladeGeometry(3.2, BLADE_WIDTH, th), mats.springSteel);
     const root = polar(pos, 1.75, deg);
     spring.position.set(root.x, root.y, z);
     spring.rotation.z = deg * DEG;

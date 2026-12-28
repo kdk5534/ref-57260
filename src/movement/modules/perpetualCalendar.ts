@@ -4,7 +4,7 @@ import { WatchMaterials } from '../../scene/materials';
 import { createGearGeometry, WHEEL_TIP_ROUND } from '../../geometry/involuteGear';
 import { ARBOR_FIT_CLEARANCE } from '../../geometry/hardware';
 import {
-  starWheelGeometry, camGeometry, fingerGeometry, jumperGeometry, bladeGeometry, PIVOT_EYE_RADIUS,
+  starWheelGeometry, camGeometry, fingerGeometry, jumperGeometry, bladeGeometry, BLADE_WIDTH, PIVOT_EYE_RADIUS,
 } from '../../geometry/flatPart';
 import {
   MechanismGraph, GearNode, CamFollowerNode,
@@ -663,22 +663,28 @@ function makeLever(
 
 /** 점퍼·레버 팔의 반폭(mm). */
 const LEVER_HALF_WIDTH = 0.42;
+/** 점퍼 판스프링의 고정단에서 접점까지 길이(mm). */
+const JUMPER_SPRING_LENGTH = 3.4;
 
 /**
  * 점퍼 팔 옆에 나란히 놓이는 판스프링. 팔 방향을 +X로 볼 때 고정단은 피벗 눈 아래쪽(−Y)에, 끝은 팔 아랫변에 닿는다.
- * 블레이드는 팔 반대쪽으로 휘어 눈과 나사 머리를 비켜 간다. 고정단이 피벗 바로 옆이라 점퍼와 같은 각만큼 휜다.
+ * 블레이드는 팔 반대쪽으로 휘어 눈과 나사 머리를 비켜 간다. 고정단을 피벗 뒤로 물려 길이를 벌어야 점퍼가 끝까지 젖혀져도
+ * 판이 꺾이지 않는다. 점퍼가 1rad 젖혀질 때 판이 고정단에서 도는 각을 userData.leverGain에 남긴다.
  */
 export function makeJumperSpring(
   pivot: THREE.Vector2, z: number, armAngle: number, armLength: number, halfWidth: number,
-  width: number, thickness: number, mat: THREE.Material,
+  thickness: number, mat: THREE.Material,
 ): THREE.Mesh {
+  const width = BLADE_WIDTH;
   // jumperGeometry의 팔은 눈에서 끝(armLength − 0.5)까지 반폭이 0.8배로 가늘어진다.
   const armEnd = armLength - 0.5;
   const contact = PIVOT_EYE_RADIUS + (armEnd - PIVOT_EYE_RADIUS) * 0.6;
   const flank = halfWidth * (1 - 0.2 * contact / armEnd);
-  const base = new THREE.Vector2(0, -(PIVOT_EYE_RADIUS + width / 2 + 0.25));
   const tip = new THREE.Vector2(contact, -(flank + width * 0.3 + 0.05));
-  const mesh = new THREE.Mesh(bladeGeometry(base.distanceTo(tip), width, thickness), mat);
+  const baseY = -(PIVOT_EYE_RADIUS + width / 2 + 0.25);
+  const base = new THREE.Vector2(contact - Math.sqrt(JUMPER_SPRING_LENGTH ** 2 - (tip.y - baseY) ** 2), baseY);
+  const mesh = new THREE.Mesh(bladeGeometry(JUMPER_SPRING_LENGTH, width, thickness), mat);
+  mesh.userData.leverGain = contact / (contact - base.x);
   const at = base.clone().rotateAround(new THREE.Vector2(), armAngle).add(pivot);
   mesh.position.set(at.x, at.y, z);
   mesh.rotation.z = armAngle + Math.atan2(tip.y - base.y, tip.x - base.x);
@@ -708,7 +714,7 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
   /** 스타 중심을 향한 점퍼의 판스프링을 만들어 넣는다. */
   const springFor = (pivot: THREE.Vector2, z: number, star: THREE.Vector2, starTip: number): THREE.Mesh => {
     const spring = makeJumperSpring(
-      pivot, z, angleBetween(pivot, star), pivot.distanceTo(star) - starTip, LEVER_HALF_WIDTH, 0.5, CAL_THICKNESS, mats.springSteel,
+      pivot, z, angleBetween(pivot, star), pivot.distanceTo(star) - starTip, LEVER_HALF_WIDTH, CAL_THICKNESS, mats.springSteel,
     );
     group.add(spring);
     return spring;
@@ -1177,7 +1183,7 @@ function registerJumperSprings(graph: MechanismGraph, handle: PerpetualCalendarH
     ['calDayJumperSpring', ids.dayJumper, -Math.PI / 2, handle.jumperSprings.day],
     ['calMonthJumperSpring', ids.monthJumper, Math.PI / 2, handle.jumperSprings.month],
     ['calWeekJumperSpring', ids.weekJumper, WEEK_JUMPER_ANGLE, handle.jumperSprings.week],
-  ] as const) graph.add(new LeverSpringNode({ id, leverId, leverRest, object }));
+  ] as const) graph.add(new LeverSpringNode({ id, leverId, leverRest, object, gain: object.userData.leverGain }));
 }
 
 /** 퍼페추얼 캘린더만 시험대에 올린 그래프. 구동 시간은 캘린더 구동 밀리초(로컬 벽시계)다. */

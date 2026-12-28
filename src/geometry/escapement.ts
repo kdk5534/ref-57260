@@ -109,14 +109,14 @@ export const ESCAPEMENT_LEVELS = {
 } as const;
 
 const BALANCE_RADIUS = 2.6;
-const HAIRSPRING = {
+export const HAIRSPRING = {
   /** 구면의 반지름과 중심 높이. */
   radius: 1.3, centerZ: 0.95,
   /** 안쪽 끝(콜릿)·바깥 끝(스터드)이 축에서 떨어진 거리. */
   colletRadius: 0.32, studRadius: 0.62,
   turns: 7.5,
-  /** 리본 단면: 구면 법선 방향 두께 × 구면을 따라 잰 폭. */
-  thickness: 0.04, width: 0.11,
+  /** 리본 단면: 구면 법선 방향 두께 × 구면을 따라 잰 폭. 두께는 밸런스의 관성과 함께 진동수(2.5Hz)를 정한다. */
+  thickness: 0.012, width: 0.11,
   /** 스터드가 놓이는 방위. */
   studAzimuth: 200 * DEG,
 } as const;

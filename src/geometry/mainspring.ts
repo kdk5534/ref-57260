@@ -48,7 +48,7 @@ export class MainspringGeometry {
   readonly fullTurns: number;
   /** 만충에서 벽에 다 붙을 때까지 풀 수 있는 바퀴 수. params.turns가 이보다 작아야 한다. */
   readonly availableTurns: number;
-  private readonly params: Required<MainspringParams>;
+  readonly params: Readonly<Required<MainspringParams>>;
   private readonly sampleCount: number;
   private windLevel = 1;
 

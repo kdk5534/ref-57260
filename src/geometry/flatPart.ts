@@ -477,22 +477,28 @@ export function jumperGeometry(armLength: number, thickness: number, halfWidth: 
 export const SPRING_PIN_RADIUS = 0.15;
 export const SPRING_PIN_HOLE = SPRING_PIN_RADIUS + 0.02;
 export const SPRING_FOOT_RADIUS = 0.36;
+/** 점퍼·랙을 누르는 판스프링의 폭(휘는 방향 두께, mm). 레버가 끝까지 젖혀져도 변형률이 1%를 넘지 않는 굵기다. */
+export const BLADE_WIDTH = 0.08;
+/** 판스프링 가운데가 옆으로 휘어 나온 정도를 정하는 조절점의 거리(mm). 피벗 눈과 나사 머리를 비켜 간다. */
+const BLADE_BOW = 0.5;
 
 /**
  * 점퍼·클릭을 눌러 붙이는 판스프링 블레이드. 원점이 고정단이고(핀이 지나는 둥근 발) +X로 휘어 뻗는다.
- * 끝이 가늘어 모따기를 폭에 맞춰 줄인다.
+ * 끝이 가늘어 모따기를 폭에 맞춰 줄인다. userData.blade에 치수를 남긴다(스프링 힘 계산용).
  */
 export function bladeGeometry(length: number, width: number, thickness: number): THREE.BufferGeometry {
   const s = new THREE.Shape();
   const a = Math.asin(width / 2 / SPRING_FOOT_RADIUS);
   const root = SPRING_FOOT_RADIUS * Math.cos(a);
   s.moveTo(root, -width / 2);
-  s.quadraticCurveTo(length * 0.5, -width * 1.6, length, -width * 0.3);
+  s.quadraticCurveTo(length * 0.5, -BLADE_BOW - width / 2, length, -width * 0.3);
   s.lineTo(length, width * 0.3);
-  s.quadraticCurveTo(length * 0.5, -width * 0.6, root, width / 2);
+  s.quadraticCurveTo(length * 0.5, -BLADE_BOW + width / 2, root, width / 2);
   arcLineTo(s, 0, 0, SPRING_FOOT_RADIUS, a, Math.PI * 2 - a);
   s.closePath();
-  return createFlatPartGeometry(s, thickness, { bore: SPRING_PIN_HOLE, chamfer: Math.min(defaultChamfer(thickness), width * 0.1) });
+  const geometry = createFlatPartGeometry(s, thickness, { bore: SPRING_PIN_HOLE, chamfer: Math.min(defaultChamfer(thickness), width * 0.1) });
+  geometry.userData.blade = { length, width, thickness };
+  return geometry;
 }
 
 /** 뾰족한 이끝과 골이 번갈아 나오는 스타 휠. 잇수만큼 골이 있어 점퍼가 자리를 잡는다. 골 i는 i × 2π/teeth에 있다. */

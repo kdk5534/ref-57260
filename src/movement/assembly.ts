@@ -220,11 +220,12 @@ const ALARM_BARREL_Z = -7.15;
 
 /**
  * 배럴마다의 태엽. turns는 만충에서 소진까지 도는 바퀴 수로, 지속 시간과 기어비가 정한다(core/timeEngine.ts).
- * 판 두께는 그만큼 돌고도 바퀴가 남는 가장 두꺼운 값이다.
+ * 판 두께는 토크가 정한다(세제곱에 비례한다). 무브먼트는 밸런스 진폭이 만충에서 넘치지 않고 소진 직전에도 200°쯤 남는 값,
+ * 타격·알람은 판이 탄성 한계 안에서 휘면서 해머를 끝까지 들 수 있는 값이다(tests/energyBudget.test.ts).
  */
-const MOVEMENT_SPRING = { stripThickness: 0.1, turns: MOVEMENT_BARREL_TURNS, output: 'drum' } as const;
-const STRIKING_SPRING = { stripThickness: 0.18, turns: STRIKING_BARREL_TURNS, output: 'arbor' } as const;
-const ALARM_SPRING = { stripThickness: 0.15, turns: ALARM_BARREL_TURNS, output: 'arbor' } as const;
+const MOVEMENT_SPRING = { stripThickness: 0.075, turns: MOVEMENT_BARREL_TURNS, output: 'drum' } as const;
+const STRIKING_SPRING = { stripThickness: 0.1, turns: STRIKING_BARREL_TURNS, output: 'arbor' } as const;
+const ALARM_SPRING = { stripThickness: 0.075, turns: ALARM_BARREL_TURNS, output: 'arbor' } as const;
 
 /**
  * 투르비용 뒤 코크의 외곽(시계 방향): 가운데 보석 보스와 양 끝 나사 발을 가는 막대로 이은 꼴. 뒤 개구부를

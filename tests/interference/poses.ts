@@ -6,7 +6,7 @@ import { applyFrontHands, applyBackHands } from '../../src/dials/dialBindings';
 import { StrikingEngine, AlarmEngine, type GongIndex } from '../../src/core/striking';
 
 /** 자세 하나의 입력. now는 엔진에 맞출 시각이다. */
-type PoseInput = Omit<
+export type PoseInput = Omit<
   KinematicsInput, 'trainMs' | 'setMs' | 'chronograph' | 'elapsedSeconds' | 'dtSeconds' | 'displayTimeZone'
 > & { now: Date };
 
@@ -62,7 +62,7 @@ export class PoseRig {
 
 /** 기준 입력: 2026-12-14 12:17:42.25 KST, 태엽 0.8·0.6·0.5, 크라운 감기 위치, 그랑 소네리, 알람 꺼짐. */
 export const REFERENCE_TIME = new Date('2026-12-14T03:17:42.250Z');
-const BASE: PoseInput = {
+export const BASE: PoseInput = {
   now: REFERENCE_TIME, running: true, movementWind: 0.8, strikingWind: 0.6, alarmWind: 0.5, wound: { movement: 0, striking: 0, alarm: 0 },
   crownPosition: 'winding', sonnerieMode: 'grande', alarmHour: 7, alarmMinute: 0, alarmEnabled: false,
 };
