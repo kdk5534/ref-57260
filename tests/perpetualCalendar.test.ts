@@ -463,7 +463,7 @@ describe('배치·조립', () => {
       elapsedSeconds: 1,
       dtSeconds: 0.016,
       displayTimeZone: 'UTC', secondTimeZone: 'UTC',
-      crownPosition: 'winding', sonnerieMode: 'grande',
+      crownPosition: 'winding', sonnerieMode: 'grande', nightSilence: true,
       alarmHour: 7, alarmMinute: 0, alarmEnabled: false,
     });
     const r = kinematics.calendarReadout;

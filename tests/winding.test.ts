@@ -29,7 +29,7 @@ function makeRig() {
       trainMs: engine.trainMs, setMs: engine.setMs, running: engine.isRunning, movementWind: engine.movementReserve,
       strikingWind: engine.strikingReserve, alarmWind: engine.alarmReserve, wound: engine.wound, chronograph: app.chrono,
       elapsedSeconds: elapsed, dtSeconds: 0.05, displayTimeZone: app.ownerCity.timeZone, secondTimeZone: app.secondCity.timeZone, crownPosition: engine.crownPosition,
-      sonnerieMode: app.striking.config.mode, alarmHour: app.alarm.hour, alarmMinute: app.alarm.minute, alarmEnabled: app.alarm.enabled,
+      sonnerieMode: app.striking.config.mode, nightSilence: app.striking.config.nightSilence, alarmHour: app.alarm.hour, alarmMinute: app.alarm.minute, alarmEnabled: app.alarm.enabled,
     });
   };
   step(0);

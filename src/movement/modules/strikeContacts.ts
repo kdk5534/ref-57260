@@ -237,9 +237,9 @@ export function hammerSwing(gong: GongIndex, touch: number, drive: StrikeDrive):
   let lift = gong === 0 ? 0 : drumLift(gong, drive.turned.drum);
   for (const c of HAMMER_CAMS) if (c.gong === gong) lift = Math.max(lift, camLift(c, fraction(drive.turned[c.section])));
   if (lift > 0) return lift;
-  for (const s of strikeTimes(drive.fallen, drive.quarter)) {
+  for (const s of strikeTimes(drive.fallen, drive.quarter, drive.headStart)) {
     if (s.gong !== gong) continue;
-    const t = drive.running - s.seconds;
+    const t = drive.struck - s.seconds;
     if (t < 0 || t > HAMMER_FALL + HAMMER_BOUNCE) continue;
     if (t < HAMMER_FALL) return HAMMER_LIFT + (-touch - HAMMER_LIFT) * (t / HAMMER_FALL) ** 2;
     return -touch * (1 - (t - HAMMER_FALL) / HAMMER_BOUNCE);

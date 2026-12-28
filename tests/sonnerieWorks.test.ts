@@ -14,7 +14,7 @@ import {
   governorLevel, FLY_RATIO, GOVERNOR_FOLD, GOVERNOR_SWEEP_RADIUS,
   nightSilenceAt, readNightSilence, readSonnerieMode, readSharedHourRackSteps,
   SON_IDS, SON_POS, SON_SLICE, SON_Z, SON_THICKNESS, SON_TEETH, SON_MODULE, FLY_MODULE,
-  SONNERIE_MODE_ANGLES, SONNERIE_MODE_CAM_ANGLES, QUARTER_TRIP_ARM, RACK_HOOK_ARM, MODE_CAM_RADIUS, MODE_LEVER_ARM,
+  SONNERIE_MODE_ANGLES, SONNERIE_MODE_CAM_ANGLES, RACK_HOOK_ARM, MODE_CAM_RADIUS, MODE_LEVER_ARM,
   NIGHT_FOLLOWER, NIGHT_LEVER_WIDTH, NIGHT_MODULE,
 } from '../src/movement/modules/sonnerie';
 import {
@@ -284,7 +284,6 @@ describe('배치·조립', () => {
     ['flyWheel', discPoints(SON_POS.fly, (SON_TEETH.flyWheel * FLY_MODULE) / 2 + 0.2), SON_Z.fly],
     ['governor', discPoints(SON_POS.governor, GOVERNOR_SWEEP_RADIUS), SON_Z.governor],
     ['modeCam', discPoints(SON_POS.modeCam, MODE_CAM_RADIUS), SON_Z.mode],
-    ['quarterTrip', leverPoints(SON_POS.quarterTrip, REP_POS.quarterArbor, QUARTER_TRIP_ARM), SON_SLICE.s7],
     ['rackHook', leverPoints(SON_POS.rackHook, REP_POS.hourRack, RACK_HOOK_ARM), SON_SLICE.s7],
     ['modeLever', leverPoints(SON_POS.modeLever, SON_POS.modeCam, MODE_LEVER_ARM), SON_Z.mode],
   ];
@@ -352,21 +351,21 @@ describe('배치·조립', () => {
     );
   });
 
-  it('부품 14개가 그룹 G로 등록되고 조립에 합류한다', () => {
-    expect(sonnerie.parts).toHaveLength(14);
+  it('부품 13개가 그룹 G로 등록되고 조립에 합류한다', () => {
+    expect(sonnerie.parts).toHaveLength(13);
     for (const p of sonnerie.parts) expect(p.groupId).toBe('G');
     const movement = createMovement(mats);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
     for (const id of ['sonneriePinDrum', 'sonnerieGovernor', 'sonnerieModeLever', 'sonnerieModeCam', 'sonnerieNightCam',
-      'sonnerieNightLever', 'sonnerieQuarterTrip', 'sonnerieRackHook']) {
+      'sonnerieNightLever', 'sonnerieRackHook']) {
       expect(ids.has(id), id).toBe(true);
     }
   });
 
   it('발동 전에는 기구 전체가 쉰다', () => {
     const out = evalAt(9, 0);
-    for (const id of [SON_IDS.barrelWheel, SON_IDS.quarterTrip, SON_IDS.rackHook, STRIKE_IDS.drum, STRIKE_IDS.hour]) {
+    for (const id of [SON_IDS.barrelWheel, SON_IDS.rackHook, STRIKE_IDS.drum, STRIKE_IDS.hour]) {
       expect(Math.abs(out.get(id)!), id).toBe(0);
     }
     expect(readSharedHourRackSteps(out)).toBe(0);

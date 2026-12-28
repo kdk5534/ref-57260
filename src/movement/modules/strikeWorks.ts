@@ -21,6 +21,7 @@ import {
   CROSSING, crossingPositions, DRUM_PINS, DRUM_SECONDS, PLANET_MODULE, PLANET_TEETH, STRIKE_IDS, STRIKE_MODULE, STRIKE_POS, STRIKE_TEETH,
   type StrikeSection,
 } from './strikePlan';
+import { LOCK_Z } from './strikeLocks';
 import { palletAngle } from './strikeRacks';
 
 const TWO_PI = Math.PI * 2;
@@ -278,10 +279,10 @@ export function buildStrikeWorks(mats: WatchMaterials): StrikeWorksHandle {
     ...overhungArbors(
       { strikeInputWheel: vec(STRIKE_POS.input) }, 'repeaterPlate', BRIDGE_FACES.repeaterPlate[1], CROSSING_Z - HALF - 0.05, SON_JEWEL_RADIUS,
     ),
-    // 드럼의 아버는 뒤 플레이트의 보석에서 리피터 플레이트의 구멍까지 간다. 위쪽 칼라가 태양 휠과 캐리어를 눌러 둔다.
+    // 드럼의 아버는 뒤 플레이트의 보석에서 리피터 플레이트의 구멍을 지나 멈춤 원판까지 올라간다. 위쪽 칼라가 태양 휠과 캐리어를 눌러 둔다.
     {
       kind: 'arbor', owner: 'sonneriePinDrum', ...vec(STRIKE_POS.drum), r: SON_JEWEL_RADIUS,
-      zBottom: jewelSeatZ(BACK_PLATE_INNER_Z, 1, SON_JEWEL_RADIUS), bottom: { mount: 'backPlate' }, zTop: BRIDGE_FACES.repeaterPlate[1] + 0.1, top: 'plain',
+      zBottom: jewelSeatZ(BACK_PLATE_INNER_Z, 1, SON_JEWEL_RADIUS), bottom: { mount: 'backPlate' }, zTop: LOCK_Z.disc + REP_THICKNESS / 2 + 0.02, top: 'plain',
     },
     collar('strikeDrumSun', STRIKE_POS.drum, L[3] + HALF + 0.02, false, top - L[3] - HALF - 0.04),
     ...studAxles({ strikeTransferC: vec(STRIKE_POS.transfer) }, top, L[5] - HALF - 0.02, PRESS_BORE - SLEEVE_GAP),

@@ -10,12 +10,18 @@ const GEARS = /^(strike(Transfer|Input|\w+Carrier|\w+Ring|DrumSun)|prStriking|ha
 /** 발동한 타격이 끝날 때까지 시각을 now에 세워 두고 트레인만 흘리며 걸음마다 감사한다. */
 class Bench {
   readonly sweep = new Sweep(['G']);
-  private readonly input;
+  private input;
 
   constructor(now: string) {
     this.input = { ...BASE, now: new Date(now) };
     this.sweep.rig.settle(this.input);
     this.sweep.look('준비', true);
+  }
+
+  /** 시각을 옮기고 seconds초 동안 앵커와 드럼이 자리 잡게 둔다. */
+  moveTo(now: number, seconds: number): void {
+    this.input = { ...BASE, now: new Date(now) };
+    this.sweep.rig.settle(this.input, Math.ceil(seconds / 0.05), 0.05);
   }
 
   run(label: string, seconds: number, dt: number): void {
@@ -33,7 +39,7 @@ describe('타격 기구가 도는 내내 부딪히는 부품이 없다', () => {
   it('12시 59분을 치는 리피터(가장 긴 운행)', () => {
     const b = new Bench('2026-12-14T03:59:20Z');
     expect(b.kinematics.triggerRepeater()).toBe(true);
-    b.run('리피터', 21, 0.047);
+    b.run('리피터', 23, 0.047);
     expect(b.sweep.collisions()).toEqual([]);
   }, 300_000);
 
@@ -41,11 +47,14 @@ describe('타격 기구가 도는 내내 부딪히는 부품이 없다', () => {
     ['1쿼터', 1, '2026-12-14T05:15:00Z'], ['2쿼터', 2, '2026-12-14T05:30:00Z'], ['3쿼터', 3, '2026-12-14T05:45:00Z'], ['정시', 4, '2026-12-14T06:00:00Z'],
   ] as const)('그랑 소네리 %s', (label, quarter, at) => {
     const now = new Date(at);
-    const b = new Bench(at);
+    // 드럼은 30초 전에 이미 안쪽 턱까지 나서 있다. 캠은 탈진기의 박자를 따라 0.2초까지 늦게 쿼터에 닿는다.
+    const b = new Bench(new Date(now.getTime() - 30_000).toISOString());
     b.kinematics.mountStrikingDrum(quarter);
-    b.sweep.rig.settle({ ...BASE, now }, 1, 0.05);
+    b.moveTo(now.getTime() - 30_000, 1);
+    b.sweep.look('대기', true);
+    b.moveTo(now.getTime() + 300, 0.05);
     expect(b.kinematics.triggerSonnerie(new StrikingEngine().update(new Date(now.getTime() - 1000), now, 'Asia/Seoul'))).toBe(true);
-    b.run(label, quarter * 3.3 + 3.6, 0.047);
+    b.run(label, quarter * 3.2 + 4.8, 0.047);
     expect(b.sweep.collisions()).toEqual([]);
   }, 300_000);
 });

@@ -1,7 +1,7 @@
 // 지오메트리 라이브러리 검증용 부품 쇼케이스 씬 (?showcase 로 진입)
 import * as THREE from 'three';
 import { SceneHandle } from '../scene/scene';
-import { createMaterials } from '../scene/materials';
+import { createMaterials, type WatchMaterials } from '../scene/materials';
 import { createGearGeometry, gearInfo } from '../geometry/involuteGear';
 import { createBarrel } from '../geometry/mainspring';
 import { createTourbillon } from '../geometry/tourbillon';
@@ -39,6 +39,7 @@ import {
 import { buildRepeater, registerRepeater, readRepeaterSnails, repeaterRun } from '../movement/modules/repeater';
 import { buildSonnerie, registerSonnerie, sonnerieRun, strikeGraphState } from '../movement/modules/sonnerie';
 import { buildStrikeWorks, registerStrikeWorks } from '../movement/modules/strikeWorks';
+import { anchorReleases, buildStrikeLocks, readAnchor, registerStrikeLocks } from '../movement/modules/strikeLocks';
 import { BARREL_RATE, StrikeTrainDriver } from '../movement/modules/strikePlan';
 import {
   buildAlarm, registerAlarm, AlarmSettingDriver, AlarmMechanismDriver,
@@ -414,7 +415,8 @@ function buildHebrewShowcase(handle: SceneHandle): void {
 
 /** 모션 웍스·리피터·소네리·타격 트레인을 실제 조립과 같은 좌표에 올린 그래프와, 배럴이 푼 각으로 도는 구동기. */
 function strikingBench(scene: THREE.Scene): {
-  graph: MechanismGraph; driver: StrikeTrainDriver; state: (dt: number, elapsed: number) => Record<string, unknown>;
+  mats: WatchMaterials; graph: MechanismGraph; driver: StrikeTrainDriver;
+  state: (dt: number, elapsed: number) => Record<string, unknown>;
 } {
   const mats = createMaterials();
   const motion = buildMotionWorks(mats);
@@ -430,7 +432,7 @@ function strikingBench(scene: THREE.Scene): {
   const driver = new StrikeTrainDriver();
   let released = 0;
   return {
-    graph, driver,
+    mats, graph, driver,
     state: (dt, elapsed) => {
       released += driver.demand(dt, elapsed) * BARREL_RATE;
       return strikeGraphState(driver.sample(released, elapsed), 'grande');
@@ -462,29 +464,34 @@ function buildRepeaterShowcase(handle: SceneHandle): void {
 
 /**
  * 그랑 소네리 기구 근접 씬(?showcase=sonnerie).
- * 앞 타종이 끝날 때마다 다음 쿼터를 발동해 드럼 회전 → 시 축의 시각 타종과 랙 회수를 차례로 보여준다.
+ * 쿼터 1분 전에 앵커가 들려 드럼이 나서고, 쿼터가 되면 풀려 드럼 회전 → 시 축의 시각 타종과 랙 회수를 차례로 보여준다.
  */
 function buildSonnerieShowcase(handle: SceneHandle): void {
-  const { graph, driver, state } = strikingBench(handle.scene);
+  const { mats, graph, driver, state } = strikingBench(handle.scene);
+  const locks = buildStrikeLocks(mats);
+  handle.scene.add(locks.group);
+  registerStrikeLocks(graph, locks);
   const engine = new StrikingEngine();
   driver.mountDrum(4);
 
   // 09:00부터 15분씩 앞으로 밀며 그랑 소네리 시퀀스를 만들어 먹인다.
   let step = 0;
-  let nextTrigger = 0.5;
+  let nextTrigger = 1;
   handle.onFrame((dt, elapsed) => {
-    const minutes = 9 * 60 + step * 15;
-    const h = Math.floor(minutes / 60) % 24;
-    const m = minutes % 60;
     if (driver.busy) nextTrigger = elapsed + 1;
-    if (elapsed >= nextTrigger) {
-      const at = Date.UTC(2026, 0, 1, h, m);
+    else if (elapsed >= nextTrigger) {
+      const at = Date.UTC(2026, 0, 1, 9, step * 15);
       const plan = sonnerieRun(engine.update(new Date(at - 1000), new Date(at + 1000), 'UTC'));
       if (plan) driver.trigger(plan.run, plan.quarter, elapsed);
       step += 1;
       nextTrigger = elapsed + 1;
     }
-    graph.evaluate(wallClockDriveMs(h, m, 0), state(dt, elapsed));
+    // 치는 동안에는 그 쿼터의 1초 뒤, 쉬는 동안에는 다음 쿼터의 1분 전에 시계를 세워 둔다.
+    const seconds = (9 * 60 + step * 15) * 60 + (driver.busy ? 1 - 15 * 60 : -60);
+    const out = graph.evaluate(
+      wallClockDriveMs(Math.floor(seconds / 3600) % 24, Math.floor(seconds / 60) % 60, seconds % 60), state(dt, elapsed),
+    );
+    driver.anchor(anchorReleases(readAnchor(out), driver.waitingQuarter));
   });
 
   handle.camera.position.set(0, -14, 95);

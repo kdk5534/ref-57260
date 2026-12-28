@@ -17,13 +17,13 @@ export interface StrikeEvent {
 }
 
 /** 멜로디 음 간격. */
-const NOTE_INTERVAL_MS = 680;
+const NOTE_INTERVAL_MS = 655;
 /** 4음 한 세트가 끝난 뒤의 추가 여백. */
-const SET_PAUSE_MS = 480;
+const SET_PAUSE_MS = 580;
 /** 시각 타종 간격. */
-const HOUR_INTERVAL_MS = 1100;
-/** 멜로디의 마지막 음에서 시각 타종의 첫 타까지. 드럼이 0.11초를 더 돌고 잠긴 뒤 시 축이 첫 해머를 놓는 자리까지 돈다. */
-const MELODY_TO_HOUR_GAP_MS = 825;
+const HOUR_INTERVAL_MS = 1200;
+/** 멜로디의 마지막 음에서 시각 타종의 첫 타까지. 드럼이 0.235초를 더 돌고 잠긴 뒤 시 축이 첫 해머를 놓는 자리까지 돈다. */
+const MELODY_TO_HOUR_GAP_MS = 1015;
 
 const QUARTER_MS = 900000;
 

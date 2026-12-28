@@ -39,12 +39,20 @@ function polar(from: THREE.Vector2, distance: number, deg: number): THREE.Vector
 // 1. 소네리 시퀀스 → 타격 트레인의 운행 (타격 수의 단일 출처는 core/striking.ts)
 // ────────────────────────────────────────────────────────────────────────────
 
-/** 드럼은 그 쿼터의 멜로디만큼, 시 축은 시각 타종 수만큼 도는 운행. 시퀀스가 비어 있으면(침묵·야간 무음) null이다. */
-export function sonnerieRun(sequences: readonly StrikeSequence[]): { run: StrikeCounts; quarter: QuarterIndex } | null {
+/**
+ * 드럼은 멜로디 한 벌만큼, 시 축은 시각 타종 수만큼 도는 운행. 시퀀스가 비어 있으면(침묵·야간 무음) null이다.
+ * 드럼은 시각이 아니라 자기 차례(waiting)를 친다. 4쿼터 차례의 드럼은 정시에만 풀리고, 쁘띠에서는 4쿼터 뒤에만 시를 친다.
+ */
+export function sonnerieRun(
+  sequences: readonly StrikeSequence[], waiting?: QuarterIndex,
+): { run: StrikeCounts; quarter: QuarterIndex } | null {
   const melody = sequences.find((s) => s.kind !== 'hour');
   if (!melody) return null;
-  const quarter = (melody.events.length / 4) as QuarterIndex;
-  const hour = sequences.find((s) => s.kind === 'hour')?.events.length ?? 0;
+  const now = (melody.events.length / 4) as QuarterIndex;
+  const quarter = waiting ?? now;
+  if (quarter === 4 && now !== 4) return null;
+  const strikes = sequences.find((s) => s.kind === 'hour')?.events.length ?? 0;
+  const hour = melody.kind === 'petite' && quarter !== 4 ? 0 : strikes;
   return { run: { drum: drumSecondsFor(quarter), hour, quarter: 0, minute: 0 }, quarter };
 }
 
@@ -252,8 +260,6 @@ const P_FLY = polar(P_FLY_DRIVE, ((SON_TEETH.flyDriveWheel + SON_TEETH.flyPinion
 const P_GOVERNOR = polar(P_FLY, ((SON_TEETH.flyWheel + SON_TEETH.governorPinion) * FLY_MODULE) / 2 + LEAF_PLAY, -20);
 
 /** 쿼터 트립 레버 피벗과 팔 길이. 서프라이즈 피스 스윕(6.9)과 쿼터 랙이 쓸고 가는 자리 밖에서 쿼터 아버를 짚는다. */
-const P_QUARTER_TRIP = new THREE.Vector2(18.7, -10.5);
-export const QUARTER_TRIP_ARM = 3.0;
 /** 소네리 랙 훅 피벗과 팔 길이. 랙 셋이 쓸고 가는 자리 사이에 선다. */
 const P_RACK_HOOK = new THREE.Vector2(12.9, -19.9);
 export const RACK_HOOK_ARM = 2.0;
@@ -308,7 +314,6 @@ export const SON_POS = {
   flyDrive: P_FLY_DRIVE,
   fly: P_FLY,
   governor: P_GOVERNOR,
-  quarterTrip: P_QUARTER_TRIP,
   rackHook: P_RACK_HOOK,
   modeLever: P_MODE_LEVER,
   modeCam: P_MODE_CAM,
@@ -364,7 +369,6 @@ export const SON_IDS = {
   governor: 'sonGovernor',
   governorWeightA: 'sonGovernorWeightA',
   governorWeightB: 'sonGovernorWeightB',
-  quarterTrip: 'sonQuarterTrip',
   rackHook: 'sonRackHook',
   modeLever: 'sonModeLever',
   modeCam: 'sonModeCam',
@@ -384,7 +388,6 @@ export interface SonnerieHandle {
   /** 거버너 전체(스핀 그룹). 자식으로 웨이트 팔 2개를 품는다. */
   governor: THREE.Group;
   governorWeights: [THREE.Group, THREE.Group];
-  quarterTrip: THREE.Group;
   rackHook: THREE.Group;
   modeLever: THREE.Group;
   modeCam: THREE.Mesh;
@@ -483,14 +486,6 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     [-4, -20, 28]);
 
   // ── 소네리 랙 트립 계열 ──────────────────────────────────────────────────
-  const quarterTrip = makePivot(P_QUARTER_TRIP, S.s7, angleBetween(P_QUARTER_TRIP, REP_POS.quarterArbor));
-  const quarterTripArm = new THREE.Mesh(leverArmGeometry(QUARTER_TRIP_ARM, 0.8, th), mats.leverSteel);
-  quarterTrip.driven.add(quarterTripArm);
-  group.add(quarterTrip.mount);
-  add('sonnerieQuarterTrip', quarterTrip.mount, '쿼터 트립 레버',
-    '쿼터 아버가 15분마다 밀어 올리는 소네리 전용 트립 레버다. 여기서 타격 트레인이 풀려 핀 드럼과 거버너가 돌기 시작한다.',
-    [8, -6, 26]);
-
   const rackHook = makePivot(P_RACK_HOOK, S.s7, angleBetween(P_RACK_HOOK, REP_POS.hourRack));
   const rackHookArm = new THREE.Mesh(leverArmGeometry(RACK_HOOK_ARM, 0.7, th), mats.leverSteel);
   rackHook.driven.add(rackHookArm);
@@ -597,8 +592,8 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
       zBottom: jewelSeatZ(BRIDGE_FACES.sonnerieLeverBridge[1], 1, SON_JEWEL_RADIUS), bottom: { mount: 'sonnerieLeverBridge' },
       zTop: jewelSeatZ(BRIDGE_FACES.sonnerieTopBridge[0], -1, SON_JEWEL_RADIUS), top: { mount: 'sonnerieTopBridge' },
     },
-    // 쿼터 트립·랙 훅은 리피터 플레이트 위에, 모드 레버는 소네리 앞 브릿지 밑에, 야간 레버와 그 스프링은 앞 플레이트 밑에 스터드로 건다.
-    ...studScrews(parts, ['sonnerieQuarterTrip', 'sonnerieRackHook'], th / 2, BRIDGE_FACES.repeaterPlate[1]),
+    // 랙 훅은 리피터 플레이트 위에, 모드 레버는 소네리 앞 브릿지 밑에, 야간 레버와 그 스프링은 앞 플레이트 밑에 스터드로 건다.
+    ...studScrews(parts, ['sonnerieRackHook'], th / 2, BRIDGE_FACES.repeaterPlate[1]),
     ...studScrews(parts, ['sonnerieModeLever'], th / 2, BRIDGE_FACES.sonnerieTopBridge[0]),
     ...studScrews(parts, ['sonnerieNightLever'], th / 2, FRONT_PLATE_INNER_Z),
     ...springPins(parts, ['sonnerieNightLeverSpring'], th / 2, FRONT_PLATE_INNER_Z),
@@ -608,7 +603,6 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     group, parts,
     barrelWheel, intermediate, flyDrive, flyIntermediate,
     governor, governorWeights,
-    quarterTrip: quarterTrip.driven,
     rackHook: rackHook.driven,
     modeLever: modeLever.driven,
     modeCam,
@@ -663,9 +657,6 @@ export function registerSonnerie(graph: MechanismGraph, handle: SonnerieHandle):
   graph.add(new GovernorWeightNode({ id: ids.governorWeightA, sign: 1, object: handle.governorWeights[0] }));
   graph.add(new GovernorWeightNode({ id: ids.governorWeightB, sign: -1, object: handle.governorWeights[1] }));
 
-  graph.add(new SonnerieLeverNode({
-    id: ids.quarterTrip, travel: 0.22, holdSeconds: 0.25, object: handle.quarterTrip,
-  }));
   graph.add(new SonnerieLeverNode({
     id: ids.rackHook, travel: -0.18, holdSeconds: 0.25, object: handle.rackHook,
   }));

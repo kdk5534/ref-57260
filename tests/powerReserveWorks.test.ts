@@ -121,7 +121,7 @@ describe('실제 조립 — PR 표시가 timeEngine 리저브 비율과 같다(�
       dtSeconds: dt,
       displayTimeZone: 'Asia/Seoul', secondTimeZone: 'America/New_York',
       crownPosition: engine.crownPosition,
-      sonnerieMode: 'grande',
+      sonnerieMode: 'grande', nightSilence: true,
       alarmHour: 7,
       alarmMinute: 0,
       alarmEnabled: true,

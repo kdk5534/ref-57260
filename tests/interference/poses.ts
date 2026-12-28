@@ -65,7 +65,7 @@ export class PoseRig {
 export const REFERENCE_TIME = new Date('2026-12-14T03:17:42.250Z');
 export const BASE: PoseInput = {
   now: REFERENCE_TIME, running: true, movementWind: 0.8, strikingWind: 0.6, alarmWind: 0.5, wound: { movement: 0, striking: 0, alarm: 0 },
-  crownPosition: 'winding', sonnerieMode: 'grande', alarmHour: 7, alarmMinute: 0, alarmEnabled: false,
+  crownPosition: 'winding', sonnerieMode: 'grande', nightSilence: true, alarmHour: 7, alarmMinute: 0, alarmEnabled: false,
 };
 const at = (base: Date, seconds: number): Date => new Date(base.getTime() + seconds * 1000);
 

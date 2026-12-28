@@ -159,6 +159,7 @@ if (location.search.includes('showcase')) {
       secondTimeZone: appState.secondCity.timeZone,
       crownPosition: engine.crownPosition,
       sonnerieMode: appState.striking.config.mode,
+      nightSilence: appState.striking.config.nightSilence,
       alarmHour: appState.alarm.hour,
       alarmMinute: appState.alarm.minute,
       alarmEnabled: appState.alarm.enabled,

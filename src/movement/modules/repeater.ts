@@ -205,8 +205,8 @@ export const REP_SLICE = {
 export const REP_THICKNESS = 0.18;
 /** 리피터 층 회전 아버의 보석 반지름(mm). */
 export const REP_JEWEL_RADIUS = 0.8;
-/** 회전 아버의 위 끝 z. 맨 위 슬라이스 바로 위다. 아래 끝은 리피터 플레이트 안에서 두 군데로 잡힌다. */
-const REP_ARBOR_TOP_Z = REP_SLICE.s8 + REP_THICKNESS / 2 + 0.2;
+/** 쿼터 아버의 위 끝 z. 쿼터 릴리즈 캠(strikeLocks.ts, 두께 중심 12.72)의 윗면 바로 위다. 아래 끝은 리피터 플레이트 안에서 두 군데로 잡힌다. */
+const REP_ARBOR_TOP_Z = 12.85;
 /** 시 스네일 축의 위 끝 z. 야간 침묵 피니언(두께 중심 12.3)의 윗면 바로 위다. */
 const HOUR_SNAIL_ARBOR_TOP_Z = 12.43;
 export const REP_ARBOR_BORE = arborBore({ r: REP_JEWEL_RADIUS });

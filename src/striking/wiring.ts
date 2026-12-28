@@ -8,6 +8,7 @@ import { zonedParts } from '../core/timezone';
 
 /** 이 배속을 초과하면 오디오 재생을 생략한다. */
 const HIGH_SPEED_THRESHOLD = 60;
+const QUARTER_MS = 15 * 60 * 1000;
 /** 해머가 떨어지기 이만큼 전에 소리를 예약한다(초). 프레임 간격이 들쭉날쭉해도 박자가 흔들리지 않는다. */
 const STRIKE_HORIZON = 0.1;
 
@@ -54,6 +55,8 @@ export class StrikingWiring {
     if (sequences.length === 0) return;
     if (this.app.engine.strikingReserve <= 0) return;
 
+    // 쿼터를 여럿 건너뛰었으면 그동안의 멜로디를 울리지 않은 채 드럼만 돌려 세운다.
+    if (Math.floor(curr.getTime() / QUARTER_MS) - Math.floor(prev.getTime() / QUARTER_MS) > 1) this.kinematics.skipStrikes(sequences);
     this.kinematics.triggerSonnerie(sequences);
   }
 

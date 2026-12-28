@@ -20,10 +20,10 @@ export const MOVEMENT_BARREL_TURNS = MOVEMENT_MAX_HOURS * (10 / 26);
 export const STRIKING_BARREL_TURNS = STRIKING_MAX_HOURS * (10 / 32);
 export const ALARM_BARREL_TURNS = ALARM_MAX_HOURS * (10 / 22) * (13 / 16);
 /**
- * 가득 감긴 타격 배럴이 타격 트레인을 돌리는 시간(초). 배럴 한 바퀴에 트레인이 198초 돈다(잇수는 strikePlan.ts). 그랑 소네리 한
- * 시간분(멜로디 열 벌 33초 + 시각 타종 평균 26타 28.6초)으로 나누면 30시간이다.
+ * 가득 감긴 타격 배럴이 타격 트레인을 돌리는 시간(초). 배럴 한 바퀴에 트레인이 216초 돈다(잇수는 strikePlan.ts). 그랑 소네리 한
+ * 시간분(멜로디 열 벌 36초 + 시각 타종 평균 26타 31.2초)으로 나누면 30시간이다.
  */
-export const STRIKING_RUN_SECONDS = STRIKING_BARREL_TURNS * 198;
+export const STRIKING_RUN_SECONDS = STRIKING_BARREL_TURNS * 216;
 /** 배럴 래칫의 톱니 수. 감기를 멈추면 클릭이 걸리는 톱니까지 되돌아온다. */
 export const RATCHET_TEETH = 24;
 

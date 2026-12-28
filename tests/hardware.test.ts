@@ -706,7 +706,7 @@ describe('무브먼트의 하드웨어 배치', () => {
     const screws = hardware.items.filter((i) => i.screwSize === 'pivot');
     expect(screws.length).toBeGreaterThan(30);
     const dims = SCREW_SIZES.pivot;
-    const capBores = new Map<string, number>(['chronoDrivingWheel', 'crownWheel', 'intermediateWindingWheel', 'strikingWindingWheel2', 'settingIdler', 'crownPositionCam', 'sonnerieNightCam', 'strikeTransferA', 'strikeTransferB', 'strikeTransferC']
+    const capBores = new Map<string, number>(['chronoDrivingWheel', 'crownWheel', 'intermediateWindingWheel', 'strikingWindingWheel2', 'settingIdler', 'crownPositionCam', 'sonnerieNightCam', 'strikeTransferA', 'strikeTransferB', 'strikeTransferC', 'sonnerieQuarterTrip']
       .map((id) => [id, (movement.parts.find((p) => p.id === id)!.object as THREE.Mesh).geometry.userData.boreRadius as number]));
     // Q9d②: 날짜 레버는 여러 메시를 묶은 부품이라 몸통에서 보어를 읽는다.
     capBores.set('dateLever', (movement.perpetualCalendar.dateLever.children[0] as THREE.Mesh).geometry.userData.boreRadius as number);

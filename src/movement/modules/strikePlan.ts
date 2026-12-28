@@ -66,15 +66,21 @@ export const HAMMER_POS: readonly Pt[] = [
 // ────────────────────────────────────────────────────────────────────────────
 
 /** 드럼이 한 바퀴 도는 시간(초). */
-export const DRUM_SECONDS = 33;
+export const DRUM_SECONDS = 36;
 /**
- * 드럼이 풀린 뒤 첫 음까지(초). 멈춰 선 드럼의 핀이 아직 어느 해머의 꼬리에도 닿지 않아야 리피터가 같은 해머를 쓸 수 있다.
- * 마지막 음 뒤로는 해머가 튀어 돌아올 만큼(0.11초)만 더 돌고 잠긴다.
+ * 멈춤 핀이 앵커에 걸리는 원의 반지름과, 앵커가 들려 바깥 턱을 벗어난 핀이 안쪽 턱에 걸릴 때까지 가는 거리(mm).
+ * 그동안 드럼은 멜로디 앞의 빈자리를 DRUM_WARNING초만큼 먼저 돌아 쿼터를 기다린다.
  */
-export const DRUM_LEAD = 1.3;
+export const DRUM_STOP = { radius: 3.8, warning: 0.34 } as const;
+export const DRUM_WARNING = (DRUM_STOP.warning / (TWO_PI * DRUM_STOP.radius)) * DRUM_SECONDS;
+/**
+ * 바깥 턱에 걸려 선 드럼이 풀린 뒤 첫 음까지(초). 안쪽 턱에서 기다리는 드럼의 핀도 아직 어느 해머의 꼬리에도 닿지 않아야 리피터가
+ * 같은 해머를 쓸 수 있다. 마지막 음 뒤로는 0.235초를 더 돌고 잠긴다.
+ */
+export const DRUM_LEAD = 2;
 /** 멜로디 네 음 한 벌에 드럼이 도는 시간과, 쿼터마다 앞뒤로 더 도는 시간(ms). 열 벌과 네 쉼이 한 바퀴다. */
 const SET_MS = 3200;
-const QUARTER_REST_MS = 250;
+const QUARTER_REST_MS = 1000;
 
 const CARRIER = (PLANET_TEETH.sun + PLANET_TEETH.ring) / PLANET_TEETH.sun;
 const CARRIER_TO_RING = (PLANET_TEETH.sun + PLANET_TEETH.ring) / PLANET_TEETH.ring;
@@ -112,6 +118,8 @@ export const STEP_GATHER: Readonly<Record<StrikeSection, number>> = {
 
 /** 발동하고 트레인이 돌기까지(초). 리피터는 랙이 스네일에 다 떨어진 뒤에 푼다. */
 export const REPEATER_LEAD = 0.2;
+/** 쿼터가 되고 드럼이 풀리기까지(초). 캠은 탈진기의 한 박자(0.2초)씩 걸어 오므로 앵커가 그만큼까지 늦게 떨어진다. */
+export const SONNERIE_LEAD = 0.2;
 
 // ────────────────────────────────────────────────────────────────────────────
 // 3. 드럼 — 멜로디의 단일 출처는 core/striking.ts
@@ -157,9 +165,9 @@ export function strikeProgress(run: StrikeCounts, seconds: number): StrikeCounts
 
 export interface TimedStrike { seconds: number; gong: GongIndex }
 
-/** 운행 한 번에 해머가 떨어지는 때(트레인이 돈 초). quarter는 드럼이 치는 멜로디다. */
-export function strikeTimes(run: StrikeCounts, quarter: QuarterIndex | null): TimedStrike[] {
-  const base = quarter === null ? 0 : drumSecondsBefore(quarter);
+/** 운행 한 번에 해머가 떨어지는 때(트레인이 돈 초). quarter는 드럼이 치는 멜로디, warned는 드럼이 그 안에서 미리 돌아 둔 시간이다. */
+export function strikeTimes(run: StrikeCounts, quarter: QuarterIndex | null, warned = 0): TimedStrike[] {
+  const base = quarter === null ? 0 : drumSecondsBefore(quarter) + warned;
   const out: TimedStrike[] = quarter === null ? [] : DRUM_PINS.filter((p) => p.quarter === quarter)
     .map((p) => ({ seconds: p.seconds - base, gong: p.gong }));
   let start = run.drum;
@@ -181,11 +189,14 @@ export interface StrikeDrive {
   gathered: StrikeCounts;
   /** 발동 뒤 흐른 시간(초). 발동한 적이 없으면 Infinity다. */
   sinceTrigger: number;
-  /** 트레인이 풀린 뒤로 돈 시간과 남은 시간(초). 멈춰 있으면 남은 시간이 0이다. */
+  /** 트레인이 서 있다가 움직인 뒤로 돈 시간과 남은 시간(초). 멈춰 있으면 남은 시간이 0이다. */
   running: number;
   remaining: number;
-  /** 드럼이 치는 멜로디. 리피터로 발동했으면 null이다. */
+  /** 이번 발동의 운행이 나아간 시간(초). 드럼이 안쪽 턱까지 미리 나서는 동안은 세지 않는다. */
+  struck: number;
+  /** 드럼이 치는 멜로디와, 드럼이 그 안에서 미리 돌아 둔 시간(초). 리피터로 발동했으면 null과 0이다. */
   quarter: QuarterIndex | null;
+  headStart: number;
   /** 발동부터 다 돌기까지 걸리는 시간(초). */
   duration: number;
   /** 배럴에서 힘을 내는 축이 처음부터 돈 각(rad, 앞에서 볼 때 반시계 +). */
@@ -202,15 +213,21 @@ const sum = (a: StrikeCounts, b: StrikeCounts): StrikeCounts => ({
 
 /**
  * 타격 기구 구동기. 발동하면 랙이 떨어진 만큼의 운행을 걸고, 배럴이 풀린 만큼만 축을 돌린다. 태엽이 떨어지면 그 자리에 서고
- * 다시 감으면 이어서 돈다.
+ * 다시 감으면 이어서 돈다. 앵커가 들리면 드럼이 안쪽 턱까지 미리 나서는 몫이 운행에 끼어든다. 드럼이 풀린 동안 뒤 축들은 선다.
  */
 export class StrikeTrainDriver {
   /** 지금 운행을 걸 때까지 쌓인 걸음. */
   private home: StrikeCounts = NONE;
   private run: StrikeCounts = NONE;
   private quarter: QuarterIndex | null = null;
-  /** 지금 운행에서 트레인이 돈 시간(초). */
+  /** 지금 운행을 건 뒤로 트레인이 돈 시간(초). 미리 나선 몫까지 센다. */
   private done = 0;
+  /** 미리 나서는 몫이 끼어든 자리와 길이(초). */
+  private stepAt = 0;
+  private step = 0;
+  /** 지금 운행을 걸 때까지 드럼이 다음 멜로디 안으로 미리 나서 둔 시간과, 지금 치는 멜로디가 시작할 때의 그 값(초). */
+  private warned = 0;
+  private headStart = 0;
   private triggeredAt = Number.NEGATIVE_INFINITY;
   private lead = 0;
   /** 드럼이 다음에 칠 쿼터. */
@@ -224,9 +241,18 @@ export class StrikeTrainDriver {
   get waitingQuarter(): QuarterIndex { return this.waiting; }
 
   /** 걸어 둔 운행 가운데 아직 돌지 않은 시간(초). */
-  get remaining(): number { return runSeconds(this.run) - this.done; }
+  get remaining(): number { return runSeconds(this.run) + this.step - this.done; }
 
-  get busy(): boolean { return this.remaining > EPSILON; }
+  /** 지금까지 미리 나선 몫과, 그것을 뺀 운행의 진행(초). */
+  private get stepped(): number { return Math.min(this.step, Math.max(0, this.done - this.stepAt)); }
+
+  private get struck(): number { return this.done - this.stepped; }
+
+  /** 멜로디나 거둠이 아직 남아 있는지. 드럼이 미리 나서는 것만으로는 리피터를 막지 않는다. */
+  get busy(): boolean { return runSeconds(this.run) - this.struck > EPSILON; }
+
+  /** 드럼이 안쪽 턱까지 나서 있어, 앵커가 내려와 있고 침묵 레버가 놓으면 바로 도는지. */
+  get drumReady(): boolean { return !this.busy && this.warned + this.stepped > DRUM_WARNING - EPSILON; }
 
   /** 시계를 처음 조립할 때 드럼을 다음 쿼터 앞에 맞춰 끼운다. */
   mountDrum(quarter: QuarterIndex): void {
@@ -234,35 +260,71 @@ export class StrikeTrainDriver {
     this.home = { ...NONE, drum: drumSecondsBefore(quarter) };
   }
 
-  /** 드럼이 quarter를 칠 차례가 될 때까지 돌려 보낼 시간(초). 침묵이나 시각 조정으로 건너뛴 쿼터가 있을 때만 생긴다. */
-  private catchUp(quarter: QuarterIndex): number {
-    const turn = DRUM_SECONDS * 1000;
-    return ((drumMsBefore(quarter) - drumMsBefore(this.waiting) + turn) % turn) / 1000;
+  /** 다 돈 운행을 쌓아 두고 비운다. */
+  private commit(): void {
+    this.home = sum(this.home, { ...this.run, drum: this.run.drum + this.stepped });
+    this.warned += this.stepped;
+    this.step -= this.stepped;
+    this.stepAt = 0;
+    this.run = NONE;
+    this.done = 0;
   }
 
-  /** 운행 하나를 건다. 앞 운행이 아직 돌고 있으면 잠금이 풀리지 않아 false다. */
+  /**
+   * 시각을 크게 돌려 쿼터를 여럿 건너뛰었을 때, 그동안 울렸을 멜로디만큼 드럼과 배럴을 돌려 quarter 앞에 세운다.
+   * 한 쿼터씩 흐르는 동안에는 부르지 않는다. 어긋난 드럼은 정시의 높은 단에서 저절로 맞는다.
+   */
+  skipTo(quarter: QuarterIndex): void {
+    if (quarter === this.waiting) return;
+    this.finish();
+    this.commit();
+    const turn = DRUM_SECONDS * 1000;
+    const missed = ((drumMsBefore(quarter) - drumMsBefore(this.waiting) + turn) % turn) / 1000 - this.warned;
+    this.warned = 0;
+    this.home = { ...this.home, drum: this.home.drum + missed };
+    this.owed += missed;
+    this.waiting = quarter;
+  }
+
+  /**
+   * 바깥 턱이 핀을 놓았는지를 받는다. 놓인 드럼은 안쪽 턱까지 DRUM_WARNING초를 돌아 쿼터를 기다린다. 다 가기 전에 앵커가
+   * 내려오면(태엽이 떨어져 있었을 때) 드럼은 간 자리에 다시 걸린다.
+   */
+  anchor(released: boolean): void {
+    if (!released) this.step = this.stepped;
+    else if (this.step === 0 && this.warned < DRUM_WARNING - EPSILON) {
+      this.stepAt = Math.max(this.done, this.run.drum);
+      this.step = DRUM_WARNING - this.warned;
+    }
+  }
+
+  /**
+   * 운행 하나를 건다. quarter가 있으면 드럼이 그 멜로디를 치고, 앵커 앞에서 미리 나서 둔 만큼은 덜 돈다. 앞 운행이 아직 돌고 있으면
+   * 잠금이 풀리지 않아 false다.
+   */
   trigger(run: StrikeCounts, quarter: QuarterIndex | null, elapsedSeconds: number): boolean {
     if (this.busy || runSeconds(run) <= 0) return false;
-    this.home = sum(this.home, this.run);
-    if (quarter !== null) {
-      const missed = this.catchUp(quarter);
-      this.home = { ...this.home, drum: this.home.drum + missed };
-      this.owed += missed;
-      this.waiting = ((quarter % 4) + 1) as QuarterIndex;
-    }
-    this.run = run;
+    this.commit();
     this.quarter = quarter;
-    this.done = 0;
+    this.headStart = 0;
     this.announced = 0;
     this.triggeredAt = elapsedSeconds;
-    this.lead = quarter === null ? REPEATER_LEAD : 0;
+    this.lead = quarter === null ? REPEATER_LEAD : SONNERIE_LEAD;
+    this.run = run;
+    if (quarter !== null) {
+      this.headStart = this.warned;
+      this.run = { ...run, drum: run.drum - this.warned };
+      this.warned = 0;
+      this.step = 0;
+      this.waiting = ((quarter % 4) + 1) as QuarterIndex;
+    }
     return true;
   }
 
   /** 돌고 있는 운행을 끝까지 돈 것으로 친다. 빨리 감은 시간이 다음 쿼터에 먼저 닿았을 때 쓴다. */
   finish(): void {
     this.owed += this.remaining;
-    this.done = runSeconds(this.run);
+    this.done += this.remaining;
   }
 
   /** 렌더 시간 dt초 동안 트레인이 돌 시간(초). 엔진이 이만큼 태엽을 푼다. */
@@ -272,11 +334,11 @@ export class StrikeTrainDriver {
 
   /** 앞으로 horizon초 안에 떨어질 해머를 한 번씩만 알려 준다. 태엽이 available초치밖에 없으면 그 뒤의 타격은 울리지 않는다. */
   takeStrikes(horizon: number, available: number): TimedStrike[] {
-    const strikes = strikeTimes(this.run, this.quarter);
+    const strikes = strikeTimes(this.run, this.quarter, this.headStart);
     const out: TimedStrike[] = [];
     while (this.announced < strikes.length) {
       const { seconds, gong } = strikes[this.announced];
-      const wait = seconds - this.done;
+      const wait = seconds + (seconds > this.stepAt ? this.step : 0) - this.done;
       if (wait > Math.min(horizon, available - this.owed)) break;
       out.push({ seconds: Math.max(0, wait), gong });
       this.announced += 1;
@@ -290,15 +352,16 @@ export class StrikeTrainDriver {
     this.released = releasedAngle;
     const paid = Math.min(this.owed, turned);
     this.owed -= paid;
-    this.done = Math.min(runSeconds(this.run), this.done + turned - paid);
+    this.done += Math.min(this.remaining, turned - paid);
     // 배럴의 각에서 되읽은 시간이 소수점 끝에서 모자라 마지막 이를 덜 넘기지 않게 한다.
-    if (this.remaining < EPSILON) this.done = runSeconds(this.run);
-    const gathered = strikeProgress(this.run, this.done);
-    const total = sum(this.home, gathered);
+    if (this.remaining < EPSILON) this.done += this.remaining;
+    const gathered = strikeProgress(this.run, this.struck);
+    const total = sum(this.home, { ...gathered, drum: gathered.drum + this.stepped });
     return {
       turned: total, fallen: this.run, gathered,
       sinceTrigger: elapsedSeconds - this.triggeredAt,
-      running: this.done, remaining: this.remaining, quarter: this.quarter,
+      running: this.step > 0 && this.stepAt >= runSeconds(this.run) ? this.done - this.stepAt : this.done,
+      remaining: this.remaining, struck: this.struck, quarter: this.quarter, headStart: this.headStart,
       duration: this.lead + runSeconds(this.run),
       barrelAngle: runSeconds(total) * BARREL_RATE,
     };

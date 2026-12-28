@@ -8,13 +8,16 @@ import {
 } from '../src/core/timeEngine';
 import { HAMMER_SPRING } from '../src/movement/modules/hammers';
 import { HAMMER_FALL, HAMMER_LIFT } from '../src/movement/modules/strikeContacts';
-import { BARREL_RATE, HAMMER_POS, STEP_SECONDS, STEP_STRIKES } from '../src/movement/modules/strikePlan';
+import { anchorAngle, LOCK_IDS, LOCK_POST } from '../src/movement/modules/strikeLocks';
+import { distance } from '../src/movement/modules/planarContact';
+import { QUARTER_ARBOR_PHASE } from '../src/movement/modules/repeater';
+import { BARREL_RATE, DRUM_SECONDS, DRUM_STOP, HAMMER_POS, STRIKE_POS, STEP_SECONDS, STEP_STRIKES } from '../src/movement/modules/strikePlan';
 import { KEYLESS_TEETH as T } from '../src/movement/modules/keyless';
 import { BEAT_HZ } from '../src/geometry/escapement';
 import { BASE, PoseRig, REFERENCE_TIME } from './interference/poses';
 import { densities, frictionLoad, reducedInertia } from './energy/bodies';
 import {
-  ASSUMED as A, balanceFrequency, bladeEnergy, bladeStrain, settledAmplitude, springTorque, yieldTorque, type Blade,
+  ASSUMED as A, balanceFrequency, bladeEnergy, bladeStrain, settledAmplitude, springTorque, bladeTorque, yieldTorque, type Blade,
 } from './energy/budget';
 
 const TWO_PI = Math.PI * 2;
@@ -93,6 +96,30 @@ describe('태엽', () => {
   });
 });
 
+/** 쿼터 릴리즈 앵커: 릴리즈 캠이 스프링과, 드럼이 턱을 누르는 마찰을 이기며 든다. */
+const anchor = (() => {
+  const blade = movement.strikeLocks.anchorSpring.geometry.userData.blade as Blade;
+  const spring = rig.kinematics.graph.node(`${LOCK_IDS.anchor}Spring`) as unknown as { gain: number };
+  /** 앵커가 lever만큼 들렸을 때 스프링이 앵커를 끌어내리는 토크(N·mm). */
+  const pull = (lever: number): number => bladeTorque(blade, A.preload - spring.gain * lever) * spring.gain;
+  const drum = (springTorque(movement.strikingBarrel.mainspring, 1) * A.coil * BARREL_RATE * DRUM_SECONDS) / TWO_PI;
+  /** 가득 감긴 타격 태엽이 핀을 턱에 누를 때의 마찰 토크(N·mm). 미는 힘 자체는 피벗을 지난다. */
+  const drag = (drum / DRUM_STOP.radius)
+    * (A.polished * Math.sqrt(distance(LOCK_POST, STRIKE_POS.drum) ** 2 - DRUM_STOP.radius ** 2) + A.friction * A.pivotRadius);
+  // 한 시간 동안 캠이 하는 일(mJ)과 가장 무거운 순간의 토크(N·mm).
+  let [work, peak] = [0, 0];
+  const steps = 3600;
+  const at = (i: number): number => anchorAngle(QUARTER_ARBOR_PHASE + (TWO_PI * (i + 0.5)) / steps);
+  for (let i = 0; i < steps; i += 1) {
+    const lifted = Math.max(0, at(i) - at(i + 1)) * (pull(at(i + 1)) + drag);
+    work += lifted;
+    peak = Math.max(peak, lifted / (TWO_PI / steps));
+  }
+  return { pull, drag, work, peak };
+})();
+/** 쿼터 아버는 배럴이 한 바퀴 도는 동안 도는 시간만큼 돈다. */
+const HOURS_PER_BARREL = MOVEMENT_MAX_HOURS / MOVEMENT_BARREL_TURNS;
+
 describe('밸런스', () => {
   it('헤어스프링과 밸런스가 2.5Hz로 떤다', () => {
     expect(balanceFrequency(balanceInertia)).toBeCloseTo(BEAT_HZ, 1);
@@ -104,6 +131,12 @@ describe('밸런스', () => {
 
   it('60시간 끝에서 크로노그래프까지 돌고 있어도 케이지 셋을 박자마다 출발시키며 180° 넘게 떤다', () => {
     expect(amplitude(0, timing, A.qLow)).toBeGreaterThan(180);
+  });
+
+  it('정시 직전 릴리즈 앵커를 가장 무겁게 들 때도 180° 넘게 떨고, 앵커가 쓰는 힘은 태엽이 내는 힘의 5% 아래다', () => {
+    const load = (anchor.peak * HOURS_PER_BARREL) / A.mesh ** 2;
+    expect(amplitude(0, { ...timing, friction: timing.friction + load }, A.qLow)).toBeGreaterThan(180);
+    expect(anchor.work / A.mesh ** 2).toBeLessThan(((barrelTorque(0) * TWO_PI) / HOURS_PER_BARREL) * 0.05);
   });
 });
 
@@ -188,11 +221,16 @@ describe('타종과 알람', () => {
     });
   });
 
+  it('앵커 스프링은 드럼이 안쪽 턱을 누르는 마찰을 이기고 앵커를 끝까지 끌어내린다', () => {
+    // 안쪽 턱이 핀을 벗어나는 자리(내려온 자세에서 0.01rad 앞)에서 가장 약하다.
+    expect(anchor.pull(-0.01)).toBeGreaterThan(anchor.drag * 1.3);
+  });
+
   it('타격 태엽이 거의 풀렸을 때도 시·쿼터·분 걸음과 멜로디 음마다 해머를 끝까지 들고, 남는 힘을 거버너가 쓴다', () => {
     const power = springTorque(movement.strikingBarrel.mainspring, 0) * A.coil * BARREL_RATE; // mJ/s
     // 배럴에서 그 축까지의 물림 수. 차동은 태양과 링 두 번으로 센다.
     const cases = [
-      ['멜로디', 7, 0.68, Math.max(...hammers.slice(1).map((h) => h.lift))],
+      ['멜로디', 7, 0.655, Math.max(...hammers.slice(1).map((h) => h.lift))],
       ...(['hour', 'quarter', 'minute'] as const).map((s) => [
         s, { hour: 10, quarter: 14, minute: 15 }[s], STEP_SECONDS[s], STEP_STRIKES[s].reduce((sum, { gong }) => sum + hammers[gong].lift, 0),
       ] as const),

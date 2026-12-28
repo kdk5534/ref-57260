@@ -4,8 +4,8 @@ import { createMaterials } from '../src/scene/materials';
 import { pathLoops } from '../src/geometry/outlineUnion';
 import { StrikingEngine, type SonnerieMode } from '../src/core/striking';
 import {
-  BARREL_RATE, DRUM_PINS, DRUM_SECONDS, drumSecondsBefore, drumSecondsFor, HAMMER_POS, PALLET_ARMS, PLANET_TEETH, QUARTERS,
-  REPEATER_LEAD, runSeconds, STEP_SECONDS, STRIKE_MODULE, STRIKE_POS, STRIKE_TEETH, strikeTimes, StrikeTrainDriver,
+  BARREL_RATE, DRUM_PINS, DRUM_SECONDS, DRUM_WARNING, drumSecondsBefore, drumSecondsFor, HAMMER_POS, PALLET_ARMS, PLANET_TEETH, QUARTERS,
+  REPEATER_LEAD, runSeconds, SONNERIE_LEAD, STEP_SECONDS, STRIKE_MODULE, STRIKE_POS, STRIKE_TEETH, strikeTimes, StrikeTrainDriver,
   type StrikeCounts, type StrikeDrive,
 } from '../src/movement/modules/strikePlan';
 import {
@@ -80,11 +80,11 @@ describe('차동 셋을 지나는 회전', () => {
     // 멜로디와 시각 타종이 도는 동안에는 분 축이 꼼짝하지 않는다.
     const { run, quarter } = sonnerieRun(oracle(3, 15))!;
     expect(driver.trigger(run, quarter, 0)).toBe(true);
-    play(driver, runSeconds(run) + 0.1, 0.09, (drive) => { check(drive); expect(drive.turned.minute).toBe(0); });
+    play(driver, SONNERIE_LEAD + runSeconds(run) + 0.1, 0.09, (drive) => { check(drive); expect(drive.turned.minute).toBe(0); });
     let steps = 0;
     for (const [hour, q, minute] of [[12, 3, 14], [1, 0, 0], [5, 2, 7], [3, 0, 11]]) {
       expect(driver.trigger(repeaterRun({ hour, quarter: q, minute }), null, clocks.get(driver)!.t)).toBe(true);
-      play(driver, REPEATER_LEAD + 21, 0.11, check);
+      play(driver, REPEATER_LEAD + 24, 0.11, check);
       steps += minute;
       expect(works.cams.minute.rotation.z / ((PALLET_TURN.minute * TWO_PI) / PALLET_ARMS.minute)).toBeCloseTo(steps, 6);
     }
@@ -97,7 +97,7 @@ describe('차동 셋을 지나는 회전', () => {
       const { run, quarter } = sonnerieRun(oracle(9, (q % 4) * 15))!;
       expect(quarter).toBe(q);
       driver.trigger(run, quarter, clocks.get(driver)?.t ?? 0);
-      play(driver, runSeconds(run) + 0.2, 0.1, evaluate);
+      play(driver, SONNERIE_LEAD + runSeconds(run) + 0.1, 0.1, evaluate);
       const next = q === 4 ? DRUM_SECONDS : drumSecondsBefore((q + 1) as 2 | 3 | 4);
       expect(works.drum.rotation.z).toBeCloseTo((-TWO_PI * next) / DRUM_SECONDS, 6);
     }
@@ -116,13 +116,62 @@ describe('차동 셋을 지나는 회전', () => {
     }
   });
 
-  it('건너뛴 쿼터가 있으면 드럼이 그만큼 더 돌아 제 쿼터를 치고, 도는 동안에는 새로 발동하지 않는다', () => {
+  it('쿼터를 여럿 건너뛰면 드럼이 그만큼 더 돌아 다음 쿼터 앞에 서고, 도는 동안에는 새로 발동하지 않는다', () => {
     const driver = newDriver();
-    const { run, quarter } = sonnerieRun(oracle(7, 45))!;
-    driver.trigger(run, quarter, 0);
-    expect(driver.waitingQuarter).toBe(4);
+    driver.skipTo(3);
     expect(driver.demand(0, 0)).toBeCloseTo(drumSecondsBefore(3), 9);
+    const { run, quarter } = sonnerieRun(oracle(7, 45), driver.waitingQuarter)!;
+    expect(driver.trigger(run, quarter, 0)).toBe(true);
+    expect(driver.waitingQuarter).toBe(4);
     expect(driver.trigger(repeaterRun({ hour: 1, quarter: 0, minute: 0 }), null, 0)).toBe(false);
+  });
+
+  it('앵커가 들리면 드럼만 미리 나서고, 그만큼 멜로디가 덜 돌아도 음은 같은 자리에서 울린다', () => {
+    const driver = newDriver();
+    const { run, quarter } = sonnerieRun(oracle(9, 15))!;
+    driver.anchor(true);
+    let last = driver.sample(0, 0);
+    play(driver, 1, 0.05, (drive) => { last = drive; });
+    expect(last.turned).toEqual({ drum: expect.closeTo(DRUM_WARNING, 9), hour: 0, quarter: 0, minute: 0 });
+    expect(driver.drumReady).toBe(true);
+    driver.anchor(false);
+    expect(driver.trigger(run, quarter, 1)).toBe(true);
+    const heard = driver.takeStrikes(Infinity, Infinity);
+    strikeTimes(run, quarter).forEach((s, i) => expect(heard[i].seconds).toBeCloseTo(s.seconds - DRUM_WARNING, 9));
+    play(driver, 40, 0.1, (drive) => { last = drive; });
+    expect(last.turned).toEqual({ drum: expect.closeTo(run.drum, 9), hour: run.hour, quarter: 0, minute: 0 });
+  });
+
+  it('리피터가 도는 중에 앵커가 들리면 드럼이 먼저 나서는 동안 뒤 축들이 섰다가 이어서 돈다', () => {
+    const run = repeaterRun({ hour: 2, quarter: 1, minute: 0 });
+    const plain = newDriver();
+    plain.trigger(run, null, 0);
+    const times = plain.takeStrikes(Infinity, Infinity).map((s) => s.seconds);
+    const driver = newDriver();
+    driver.trigger(run, null, 0);
+    play(driver, REPEATER_LEAD + 1, 0.1, () => undefined);
+    expect(driver.takeStrikes(0, Infinity)).toHaveLength(1);
+    driver.anchor(true);
+    driver.takeStrikes(Infinity, Infinity).forEach((s, i) => {
+      expect(s.seconds + 1).toBeCloseTo(times[i + 1] + DRUM_WARNING, 6);
+    });
+    let last = driver.sample(0, 0);
+    play(driver, 12, 0.1, (drive) => { last = drive; });
+    expect(last.gathered).toEqual(run);
+    expect(last.turned.drum).toBeCloseTo(DRUM_WARNING, 9);
+  });
+
+  it('어긋난 드럼은 자기 차례를 치고, 4쿼터 차례에서 정시를 기다렸다가 제자리로 온다', () => {
+    const driver = newDriver();
+    const played: Array<number | null> = [];
+    // 2시 15분에 시계를 맞춰 드럼은 1쿼터 앞에 있는데 바늘은 2시 30분으로 간다.
+    for (const [h, m] of [[2, 30], [2, 45], [3, 0], [3, 15], [3, 30], [3, 45], [4, 0], [4, 15]]) {
+      const plan = sonnerieRun(oracle(h, m, 'petite'), driver.waitingQuarter);
+      if (plan) driver.trigger(plan.run, plan.quarter, 0);
+      driver.finish();
+      played.push(plan && plan.quarter * 100 + plan.run.hour);
+    }
+    expect(played).toEqual([100, 200, 300, null, null, null, 404, 100]);
   });
 
   it('태엽이 떨어지면 그 자리에 섰다가 다시 감으면 이어서 돈다', () => {

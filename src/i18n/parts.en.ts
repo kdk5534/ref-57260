@@ -1303,9 +1303,21 @@ export const PARTS_EN: Record<string, PartTranslation> = {
     name: 'Centrifugal governor',
     description: 'A centrifugal governor that holds the striking rate steady. As striking begins and speed builds, two weights fly outward under centrifugal force, and air resistance regulates the speed.',
   },
+  strikeDrumLock: {
+    name: 'Drum locking disc',
+    description: 'A disc fixed to the top of the pin drum arbor. After each melody one of its four pins comes to rest against the anchor and stops the drum. Only the pin ahead of the fourth quarter is long, so a drum that has slipped falls back into step on the hour.',
+  },
+  strikeReleaseCam: {
+    name: 'Quarter release cam',
+    description: 'A four-step cam on the quarter arbor, turning once an hour. It lifts the anchor over fifteen minutes and drops it off a cliff exactly on the quarter. Only the step at the hour is tall.',
+  },
   sonnerieQuarterTrip: {
-    name: 'Quarter trip lever',
-    description: 'A sonnerie-only trip lever pushed by the quarter arbor every 15 minutes. This is where the striking train releases and the pin drum and governor begin to turn.',
+    name: 'Quarter release anchor',
+    description: 'While the cam lifts it, the outer pallet lets a pin go and the inner pallet catches it, holding the drum at the ready. On the quarter it drops, frees the pin and the melody begins. The push of the drum runs through the pivot, so the anchor never slips on its own.',
+  },
+  strikeAnchorSpring: {
+    name: 'Anchor spring',
+    description: 'A flat spring that keeps the anchor beak on the release cam and snaps the pallets down at each cliff.',
   },
   sonnerieRackHook: {
     name: 'Sonnerie rack hook',

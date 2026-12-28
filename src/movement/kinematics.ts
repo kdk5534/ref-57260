@@ -24,7 +24,8 @@ import {
 } from './modules/repeater';
 import { registerSonnerie, readNightSilence, sonnerieRun, strikeGraphState } from './modules/sonnerie';
 import { registerStrikeWorks } from './modules/strikeWorks';
-import { restingStrikeDrive, StrikeTrainDriver, type QuarterIndex, type TimedStrike } from './modules/strikePlan';
+import { anchorReleases, readAnchor, registerStrikeLocks } from './modules/strikeLocks';
+import { drumSecondsFor, restingStrikeDrive, StrikeTrainDriver, type QuarterIndex, type TimedStrike } from './modules/strikePlan';
 import { HAMMER_LIFT } from './modules/strikeContacts';
 import { ALARM_SWING_KEY, registerHammers } from './modules/hammers';
 import {
@@ -72,6 +73,8 @@ export interface KinematicsInput {
   crownPosition: CrownPosition;
   /** 소네리 모드. 모드 셀렉터 레버·모드 캠의 3위치를 결정한다. */
   sonnerieMode: SonnerieMode;
+  /** 야간 침묵 셀렉터가 켜져 있는지. 켜져 있으면 야간 캠이 높은 동안 드럼이 잠긴다. */
+  nightSilence: boolean;
   /** 알람 설정 시각(24시간제). 세팅 디스크 목표각과 릴리즈 위상 판정에 쓴다. */
   alarmHour: number;
   alarmMinute: number;
@@ -123,6 +126,8 @@ export class MovementKinematics {
   private readonly strikeDriver = new StrikeTrainDriver();
   private repeaterValues: RepeaterReading = { hour: 12, quarter: 0, minute: 0 };
   private sonnerieModeValue: SonnerieMode = 'grande';
+  /** 앞 프레임에 침묵이 드럼을 붙잡고 있었는지. */
+  private drumSilenced = false;
   private nightSilenceValue = false;
   private lastElapsed = 0;
   private calendarValues: CalendarReadout = initialCalendarReadout();
@@ -153,6 +158,7 @@ export class MovementKinematics {
     registerRepeater(this.graph, movement.repeater);
     registerSonnerie(this.graph, movement.sonnerie);
     registerStrikeWorks(this.graph, movement.strikeWorks);
+    registerStrikeLocks(this.graph, movement.strikeLocks);
     registerHammers(this.graph, movement.hammerWorks);
     registerPerpetualCalendar(this.graph, movement.perpetualCalendar, {
       dayWheel: movement.calendarWheels.dayWheel,
@@ -285,14 +291,20 @@ export class MovementKinematics {
   }
 
   /**
-   * 그랑/쁘띠 소네리 기구를 발동한다. 칠 쿼터와 시각 타종의 유무는 StrikingEngine.update()가 만든 시퀀스가 정하고, 드럼과
-   * 시 축은 배럴이 풀리는 만큼 그 차례대로 돈다. 앞의 타종이 남아 있으면 끝까지 돈 것으로 치고 이어서 건다.
+   * 그랑/쁘띠 소네리 기구를 발동한다. 쿼터가 된 것과 시각 타종의 수는 StrikingEngine.update()가 만든 시퀀스가 알리고, 드럼은
+   * 자기 차례의 멜로디를 친 뒤 배럴이 풀리는 만큼 시 축에 힘을 넘긴다. 앞의 타종이 남아 있으면 끝까지 돈 것으로 치고 이어서 건다.
    */
   triggerSonnerie(sequences: readonly StrikeSequence[], elapsedSeconds = this.lastElapsed): boolean {
-    const plan = sonnerieRun(sequences);
+    const plan = sonnerieRun(sequences, this.strikeDriver.waitingQuarter);
     if (!plan) return false;
     this.strikeDriver.finish();
     return this.strikeDriver.trigger(plan.run, plan.quarter, elapsedSeconds);
+  }
+
+  /** 쿼터를 여럿 건너뛰었을 때 그동안 울렸을 멜로디만큼 드럼을 돌려, 시퀀스가 치는 쿼터 앞에 세운다. */
+  skipStrikes(sequences: readonly StrikeSequence[]): void {
+    const plan = sonnerieRun(sequences);
+    if (plan) this.strikeDriver.skipTo(plan.quarter);
   }
 
   /** 핀 드럼을 다음에 칠 쿼터 앞에 맞춰 끼운다. 시계를 처음 맞출 때 한 번 부른다. */
@@ -353,7 +365,25 @@ export class MovementKinematics {
       ...chronoGraphState(this.chronoDriver.sample(input.chronograph, input.elapsedSeconds, (input.trainMs - releasedMs) / 1000)),
       ...this.auxState(input),
     });
+    this.lockDrum(input);
     this.movement.moonDisc.rotation.z = this.pipeAngles.moonDisc + this.handMounts.moonDisc;
+  }
+
+  /**
+   * 앵커가 드럼을 놓는지 읽어 구동기에 알린다. 침묵이면 드럼이 아예 나서지 않는다. 이미 나선 드럼을 침묵이 붙잡고 있었으면
+   * 풀리는 순간 앵커가 내려와 있는 한 밀린 멜로디를 바로 친다.
+   */
+  private lockDrum(input: KinematicsInput): void {
+    const driver = this.strikeDriver;
+    const silent = input.sonnerieMode === 'silence' || (input.nightSilence && this.nightSilenceValue);
+    const lifted = anchorReleases(readAnchor(this.out), driver.waitingQuarter);
+    driver.anchor(lifted && !silent);
+    if (this.drumSilenced && !silent && !lifted && driver.drumReady) {
+      const quarter = driver.waitingQuarter;
+      const hour = quarter === 4 || input.sonnerieMode === 'grande' ? this.repeaterValues.hour : 0;
+      driver.trigger({ drum: drumSecondsFor(quarter), hour, quarter: 0, minute: 0 }, quarter, input.elapsedSeconds);
+    }
+    this.drumSilenced = silent;
   }
 
   /** 트레인 시간 releasedMs에서 그래프를 평가하고 기구의 표시값과 바늘 관의 각을 되읽는다. */
