@@ -7,6 +7,7 @@ import {
   HardwareRegistry, resolveHardware, plateSeats, jewelSeatZ, CHATON_MIN_RADIUS, CHATON_SCREW_MIN_RADIUS,
   type HardwareItem, type ResolvedHardware,
 } from '../src/movement/hardware';
+import { CAL_IDS } from '../src/movement/modules/perpetualCalendar';
 import { arborJewels, pivotScrews, type HardwareSpec } from '../src/movement/modules/hardware';
 import { SCREW_SIZES, CHATON_PROPORTIONS, JEWEL_PROPORTIONS } from '../src/geometry/hardware';
 import { GroupSoloController } from '../src/interaction/groupSolo';
@@ -653,8 +654,8 @@ describe('무브먼트의 하드웨어 배치', () => {
     // 브릿지의 구멍을 지나 올라가 77이다.
     // Q9d③: 야간 캠이 소네리 앞 브릿지를 떠나 앞 플레이트의 스터드에서 돌아 76이다.
     // Q9e: 크로노 구동 휠이 고정 스터드에서 돌고, 클러치 휠의 축이 캐리어의 스터드가 되어 74다.
-    // Q9f: 해머의 세로 아버와 타격 트레인의 축이 뒤 플레이트와 브릿지의 보석에 서서 83이고, 알람 릴리즈 레버와 드럼의 긴 아버가 더해져 85, 알람 세팅 디스크가 빠져 84다.
-    expect(seated.length).toBe(84);
+    // Q9f: 해머의 세로 아버와 타격 트레인의 축이 뒤 플레이트와 브릿지의 보석에 서서 83이고, 알람 릴리즈 레버와 드럼의 긴 아버가 더해져 85, 알람 세팅 디스크가 빠져 84, 48개월 캠의 축이 빠져 82다.
+    expect(seated.length).toBe(82);
     for (const item of seated) {
       const c = instancePosition(item);
       const r = item.diameter / 2;
@@ -716,7 +717,7 @@ describe('무브먼트의 하드웨어 배치', () => {
         return [id, plate.geometry.userData.boreRadius as number];
       }));
     // Q9d②: 날짜 레버는 여러 메시를 묶은 부품이라 몸통에서 보어를 읽는다.
-    capBores.set('dateLever', (movement.perpetualCalendar.dateLever.children[0] as THREE.Mesh).geometry.userData.boreRadius as number);
+    capBores.set('dateLever', (movement.perpetualCalendar.objects[CAL_IDS.dateLever].children[0] as THREE.Mesh).geometry.userData.boreRadius as number);
     for (const item of screws) {
       const axis = instanceAxis(item);
       const surface = instancePosition(item);
@@ -756,9 +757,9 @@ describe('무브먼트의 하드웨어 배치', () => {
     // 아버에 끼우지 않는 고리. 보어가 다른 부품의 바깥을 돈다.
     const rings = new Map<string, string>([
       ['hourWheel', '캐논 피니언 이끝 바깥을 도는 아워 휠'],
-      ['dateSnail', '날짜 스타 밑면에 붙어 센터 튜브의 칼라 바깥을 도는 날짜 스네일(Q9d)'],
       ['dateStar', '센터 튜브 바깥을 도는 날짜 스타(Q8g)'],
       ['monthTransferFinger', '날짜 스타와 함께 센터 튜브 바깥을 도는 월 이송 핑거(Q8g)'],
+      ['monthEndTooth', '날짜 스타와 함께 센터 튜브 바깥을 도는 월말 이(Q9f)'],
       ['barrelWheelA', '드럼에 붙어 배럴 아버의 보스 바깥을 도는 배럴 휠(Q8h: 아버가 아래 받침까지 내려간다)'],
       ['barrelWheelB', '드럼에 붙어 배럴 아버의 보스 바깥을 도는 배럴 휠(Q8h)'],
       ['chronoSplitSnail', '메인 아버 둘레를 도는 스플릿 휠의 관에 끼운 스플릿 스네일(Q9e)'],

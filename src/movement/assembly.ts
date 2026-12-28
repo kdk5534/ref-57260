@@ -123,7 +123,7 @@ export interface MovementHandle {
   train: TrainGear[];
   /** 모션 웍스(캐논 피니언 → 미닛 휠/피니언 → 아워 휠, 12:1). */
   motionWorks: MotionWorksHandle;
-  /** 퍼페추얼 캘린더 기구(24시간 휠·스타 4종·12개월 스네일·48개월 윤년 캠·그랑 르비에). */
+  /** 퍼페추얼 캘린더 기구(자정 캠·스타 4종·열두 달 캠과 2월 위성 캠·그랑 르비에·주차 폴). */
   perpetualCalendar: PerpetualCalendarHandle;
   /** 라트라팡트 크로노그래프 기구(수평 클러치·하트캠 3개·집게·아이솔레이터·역행 랙 2개). */
   chronoWorks: ChronographHandle;
@@ -944,7 +944,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   const dayWheel = new THREE.Mesh(handWheelGeometry(27, displayBore), mats.wheel);
   dayWheel.position.set(CAL_POS.dayStar.x, CAL_POS.dayStar.y, 10.3);
   const monthWheel = new THREE.Mesh(handWheelGeometry(18, displayBore), mats.wheel);
-  monthWheel.position.set(CAL_POS.monthStar.x, CAL_POS.monthStar.y, 10.9);
+  monthWheel.position.set(CAL_POS.monthStar.x, CAL_POS.monthStar.y, 10.7);
   const hebrewWheel = new THREE.Mesh(handWheelGeometry(53, displayBore), mats.wheel);
   hebrewWheel.position.set(HEB_POS.dateStar.x, HEB_POS.dateStar.y, 17.37);
   group.add(dayWheel, monthWheel, hebrewWheel);
@@ -952,7 +952,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   add('dayWheel', dayWheel, '요일 휠',
     '7치 요일 스타와 동축인 27날 휠이다. 날짜 핑거가 자정에 미는 하루 한 칸을 기어 열로 넘겨 뒷면 요일 바늘을 돌린다.', [-6, 14, 32], 'B');
   add('monthWheel', monthWheel, '월 휠',
-    '12스텝 월 스타와 동축인 18날 휠이다. 뒷면 월 바늘로 가는 기어 열을 돌리고, 같은 아버에 12개월 스네일 캠과 48개월 캠 이송 핑거가 붙어 있다.', [-20, 8, 32], 'B');
+    '12스텝 월 스타와 동축인 18날 휠이다. 뒷면 월 바늘로 가는 기어 열을 돌리고, 같은 아버에 열두 달 캠이 붙어 있다.', [-20, 8, 32], 'B');
   add('hebrewWheel', hebrewWheel, '히브리 캘린더 휠',
     '히브리 날짜 스타의 아버 끝에 박혀 유대력 월 길이(29/30일)에 맞춰 도는 53날 휠이다. 6시 히브리 날짜 바늘로 가는 기어 열을 돌린다.', [20, 8, 32], 'C');
   // 표시 휠 아버: 아래 끝은 배럴 브릿지 윗면에 박힌다. 같은 축의 스타(요일·월은 퍼페추얼 캘린더, 히브리 휠은 앞 플레이트를
@@ -1137,6 +1137,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   group.add(perpetualCalendar.group);
   parts.push(...perpetualCalendar.parts);
   hardware.add(...perpetualCalendar.hardware);
+  hardware.localSet(perpetualCalendar.satellitePost.parent).add(...perpetualCalendar.satellitePost.specs);
 
   // ── 8-e. 라트라팡트 크로노그래프 기구 (트레인 브릿지와 뒤 플레이트 사이 z -11.5~-13.2 층) ──
   const chronoWorks = buildChronographWorks(mats);

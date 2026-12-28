@@ -145,7 +145,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   monthWheel: {
     name: 'Month wheel',
-    description: 'An 18-tooth wheel coaxial with the 12-step month star. It drives the gear train to the month hand on the back, and the same arbor carries the 12-month snail cam and the 48-month cam advance finger.',
+    description: 'An 18-tooth wheel coaxial with the 12-step month star. It drives the gear train to the month hand on the back, and the same arbor carries the twelve-month cam.',
   },
   hebrewWheel: {
     name: 'Hebrew calendar wheel',
@@ -483,19 +483,43 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   twentyFourHourWheel: {
     name: '24-hour wheel',
-    description: 'A wheel that turns exactly once per day. Reduced 2:1 from the hour wheel, it carries the date finger to the midnight position.',
+    description: 'A wheel that turns exactly once per day. Its upright pin pushes the midnight cam and keeps winding the spring all day; when the cam leaps ahead at midnight, the pin travels along the empty slot and meets the cam again before dawn.',
+  },
+  midnightCam: {
+    name: 'Midnight cam',
+    description: 'A cam the 24-hour wheel turns once a day. Through the day it lifts the roller by 1.8 mm and stores energy in the spring; at midnight the roller passes the crest, the cam leaps through 100° at once, and the wheel on the same pipe turns the finger arbor.',
+  },
+  midnightLever: {
+    name: 'Midnight lever',
+    description: 'A lever that presses the midnight cam with a ruby roller. It rises 18° over the day and drops at midnight, driving the cam forward.',
+  },
+  midnightSpring: {
+    name: 'Midnight spring',
+    description: 'A leaf spring that presses the midnight lever onto the cam. The mainspring bends it little by little all day, and at midnight it gives everything back in 0.3 seconds, enough to advance the date, day, month and week together.',
   },
   dateFinger: {
     name: 'Date finger',
-    description: 'An advance finger riveted to the 24-hour wheel. Just before midnight it pushes the date star and the day star at once, advancing each by one step.',
+    description: 'An advance finger on an arbor geared 1:1 to the midnight cam. Turning 100° at midnight, it pushes the day star first and then the date star, one step each.',
+  },
+  monthEndPawl: {
+    name: 'Month-end pawl',
+    description: 'A springy pawl on the date finger\'s arbor, 45° ahead of the finger. While the wall of the shield presses its pin it passes folded; on the last day of the month it clears the wall, opens, and pushes the date star through the days that are left.',
+  },
+  monthEndShield: {
+    name: 'Month-end shield',
+    description: 'A plate turning around the finger arbor, carrying a curved wall that presses the pin of the month-end pawl. The grande bascule sets it according to the length of the month, so the point where the wall lets go of the pawl moves between the 28th and the 31st.',
   },
   dateStar: {
     name: '31-tooth date star',
-    description: "A 31-tooth star wheel that carries the date snail. It advances one step each midnight, and at month's end the grande bascule pushes it several steps at once.",
+    description: 'A 31-tooth star wheel that carries the date snail. It turns on the center tube, free of the center arbor. The finger pushes it one step each midnight, and at the end of the month the pawl first pushes it through the remaining days.',
+  },
+  monthEndTooth: {
+    name: 'Month-end tooth',
+    description: 'A disc turning with the date star, with a single tooth. From the 28th it comes within reach of the month-end pawl, and when the pawl opens it is pushed up to the last step before the 1st.',
   },
   dateSnail: {
     name: 'Date snail cam',
-    description: 'A 31-step snail cam fixed to the underside of the date star. It rises one step a day and drops from the 31st to the 1st at once, which sends the retrograde date hand back at the end of the month.',
+    description: 'A 31-step snail cam fixed to the underside of the date star. It rises one step a day and drops from the 31st to the 1st at once, which sends the retrograde date hand back at the end of the month. The ring below it is high only from the 5th to the 27th and holds the week shield lever aside.',
   },
   dateLever: {
     name: 'Date lever',
@@ -507,7 +531,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   dateJumper: {
     name: 'Date jumper',
-    description: "A jumper seated in the date star's tooth valleys. It snaps into place the instant the star advances, so the date never stops halfway.",
+    description: "A jumper seated in the date star's tooth valleys. Once the finger has carried a tooth past its tip, the jumper pulls the star through the other half step, so the date never stops halfway.",
   },
   dateJumperSpring: {
     name: 'Date jumper spring',
@@ -515,7 +539,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   dayStar: {
     name: '7-tooth day star',
-    description: 'A 7-tooth star coaxial with the day wheel. The date finger advances it one step at the same midnight as the date.',
+    description: 'A 7-tooth star coaxial with the day wheel. The date finger pushes it one step at the same midnight, just before the date.',
   },
   dayJumper: {
     name: 'Day jumper',
@@ -527,11 +551,11 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   monthTransferFinger: {
     name: 'Month advance finger',
-    description: "A long finger attached to the date star's arbor. When the date completes its 31-step circuit and rolls over to the 1st, it advances the month wheel one step.",
+    description: 'A long finger that turns on the center tube with the date star. When the date completes its 31-step circuit and rolls over to the 1st, it advances the month star one step.',
   },
   monthStar: {
     name: '12-step month wheel',
-    description: 'A 12-tooth star coaxial with the month display wheel. It turns once a year, carrying the 12-month snail cam and the 48-month cam advance finger along with it.',
+    description: 'A 12-tooth star coaxial with the month display wheel. It turns once a year, carrying the twelve-month cam with it.',
   },
   monthJumper: {
     name: 'Month jumper',
@@ -541,17 +565,45 @@ export const PARTS_EN: Record<string, PartTranslation> = {
     name: 'Month jumper spring',
     description: 'A leaf spring that presses the month jumper into place.',
   },
+  monthSnail: {
+    name: '12-month snail cam',
+    description: 'A stepped cam coaxial with the month wheel. The longer the month, the higher the step; the February step is a round pocket where the February satellite cam sits and sets the height instead. The grande bascule reads this height to set the month-end advance.',
+  },
+  februaryCam: {
+    name: 'February satellite cam',
+    description: 'A small cam sitting in the February step of the twelve-month cam and rolling around a fixed sun wheel. It turns three quarters of a turn each year, showing its four sides in rotation; in the year its one high side faces outward, February has 29 days. Being a purely mechanical 4-year cycle, just like the real thing, it gets years divisible by 4 that are not leap years wrong -- such as 2100 -- displaying 2100-02-29.',
+  },
+  februarySunWheel: {
+    name: 'February sun wheel',
+    description: 'A 15-tooth wheel fixed to the front plate with two pins. As the month wheel turns, the 20-tooth wheel of the February satellite cam rolls around it and gains three quarters of a turn a year.',
+  },
+  grandeBascule: {
+    name: 'Grande bascule',
+    description: 'A large lever that reads the height of the twelve-month cam with a ruby roller. Its other end sits in the slot of the month-end shield and sets the shield according to the length of the month. It is this lever that makes March 1 follow February 28.',
+  },
+  basculeSpring: {
+    name: 'Grande bascule spring',
+    description: 'A leaf spring that holds up the arm of the grande bascule and keeps its roller on the twelve-month cam.',
+  },
   weekAdvanceFinger: {
     name: 'Week number advance finger',
     description: "A finger attached to the day star's arbor that advances the week-number wheel one step every Monday midnight.",
   },
+  weekPawl: {
+    name: 'Week pawl',
+    description: 'A springy pawl turning 10° behind the week advance finger. When a year ends after 52 weeks, the finger has moved the wheel to 53 and the pawl pushes it one more step to week 1. On Mondays before the turn of the year the shield lever keeps it folded, so week 53 stays.',
+  },
   weekStar: {
     name: '53-tooth ISO week wheel',
-    description: 'A 53-tooth wheel displaying the ISO 8601 week number. It can hold a 53-week year, and in a 52-week year a correction finger pushes it one extra step at year end to reset it to W01.',
+    description: 'A 53-tooth wheel displaying the ISO 8601 week number. The single tooth on the disc above it meets the week pawl at step 53, so in a year of 52 weeks the wheel moves one step further, to W01.',
   },
-  weekCorrectionFinger: {
-    name: 'Week number correction finger',
-    description: "A once-a-year correction finger attached to the month wheel's arbor. It resets the week wheel to W01 at the midnight the ISO week-year changes.",
+  weekLever: {
+    name: 'Week shield lever',
+    description: 'A lever that reads the ring under the date snail with its nose. From the 5th to the 27th the ring is high and the lever moves its curved wall toward the day arbor, folding the week pawl as it passes; around the end of the month it draws back and lets the pawl work.',
+  },
+  weekLeverSpring: {
+    name: 'Week shield lever spring',
+    description: 'A leaf spring that lifts the tail of the week shield lever and keeps its nose on the date ring.',
   },
   weekJumper: {
     name: 'Week number jumper',
@@ -560,30 +612,6 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   weekJumperSpring: {
     name: 'Week number jumper spring',
     description: 'A leaf spring that presses the week number jumper into place.',
-  },
-  monthSnail: {
-    name: '12-month snail cam',
-    description: 'A stepped cam coaxial with the month wheel. 31-day months sit shallow, 30-day months deeper, and the February step is deepest of all. The grande bascule reads this depth to set the month-end advance amount.',
-  },
-  grandeBascule: {
-    name: 'Grande bascule',
-    description: "A large lever that reads the snail cam's depth with a ruby roller and pushes the date star several steps at once at month's end. It is this lever's job that makes March 1 follow February 28.",
-  },
-  leapCamFinger: {
-    name: 'Leap year cam advance finger',
-    description: "A finger attached to the month wheel's arbor that advances the 48-month cam one step every month.",
-  },
-  leapStar: {
-    name: '48-month cam star',
-    description: 'A 48-tooth star that turns once every four years. It advances one step each month, carrying the leap-year cam disc with it.',
-  },
-  leapCam: {
-    name: '48-month leap year cam',
-    description: "A four-year, 48-step cam. Only one of the four February steps is shallow, giving that year's February 29 days. Being a purely mechanical 4-year-cycle cam, just like the real thing, it gets years divisible by 4 that are not leap years wrong -- such as 2100 -- displaying 2100-02-29.",
-  },
-  leapCamLever: {
-    name: 'Leap year lever',
-    description: "A lever that reads the depth of the 48-month cam's February step and tells the grande bascule whether that February has 28 or 29 days.",
   },
 
   // ── src/movement/modules/hebrewCalendar.ts ────────────────────────────

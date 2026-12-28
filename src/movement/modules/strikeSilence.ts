@@ -45,7 +45,7 @@ export const COUPLING: SideSpring = (() => {
   const root = onArm(6.3, -0.1);
   const tip = onArm(CARRY.spring, -HORN.width / 2 - width * 0.3 - 0.01);
   const length = distance(root, tip);
-  return { root, angle: direction(root, tip), length, width, gain: -CARRY.spring / length };
+  return { root, angle: direction(root, tip), length, width, flip: true, gain: -CARRY.spring / length };
 })();
 /** 야간 레버의 롤러를 캠에 붙이는 스프링. 앞 플레이트에 박혀 팔의 왼쪽을 민다. */
 const RETURN = sideSpring(POST, ARM, 0.6, 4.6, [1.2, -33.4], 0.2, NIGHT_TRAVEL);

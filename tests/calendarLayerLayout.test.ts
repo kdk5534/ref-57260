@@ -8,7 +8,7 @@ import {
   hebrewDayStateOf, lengthLeverAngleFor, lengthRollerGap, programTrackRadiusAt, HEBREW_CYCLE_MONTHS, HEB_POS, HEB_TEETH, HEB_MODULE,
   PROGRAM_TRACK_RADIUS, MonthLengthLeverNode,
 } from '../src/movement/modules/hebrewCalendar';
-import { CAL_POS } from '../src/movement/modules/perpetualCalendar';
+import { CAL_IDS, CAL_POS } from '../src/movement/modules/perpetualCalendar';
 import { collectSolids, updateSolids, auditSolids, type Penetration } from './interference/audit';
 import { PoseRig, POSES } from './interference/poses';
 import { runAudit } from './interference/run';
@@ -112,7 +112,7 @@ describe('24시간 휠 물림', () => {
       .filter((s) => /^(calendarTransferWheel|twentyFourHourWheel|hebTransferPinion|hebDayWheel|hourWheel)$/.test(partIdOf(s.id)));
     // [부품, 24시간 휠이 1만큼 돌 때의 회전]. 전달 아버는 하루 3.2회전, 아워 휠은 2회전이다.
     const moving: Array<[THREE.Object3D, number]> = [
-      [c.twentyFourHourWheel, -1], [h.dayWheel, -1], [c.transferWheel, 3.2], [h.transferPinion, 3.2], [movement.motionWorks.hourWheel, -2],
+      [c.objects[CAL_IDS.twentyFourHour], -1], [h.dayWheel, -1], [c.objects[CAL_IDS.transfer], 3.2], [h.transferPinion, 3.2], [movement.motionWorks.hourWheel, -2],
     ];
     const start = moving.map(([o]) => o.rotation.z);
     const found: string[] = [];

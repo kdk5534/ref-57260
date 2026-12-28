@@ -18,7 +18,8 @@ import { CHRONO_IDS, CHRONO_POS } from './chronograph';
 import { EQUATION_IDS } from './equation';
 import { HEB_IDS, HEB_POS } from './hebrewCalendar';
 import { MOTION_WORKS_IDS } from './motionWorks';
-import { CAL_IDS, CAL_POS, CAL_THICKNESS, DATE_SNAIL_Z } from './perpetualCalendar';
+import { CAL_THICKNESS } from './calendarLayout';
+import { CAL_IDS, CAL_POS, DATE_SNAIL_Z } from './perpetualCalendar';
 import { PR_IDS, RESERVE_SETS } from './powerReserve';
 import { SELECTOR_IDS } from './selectorLayout';
 import { SON_JEWEL_RADIUS, SON_POS } from './sonnerie';
@@ -433,13 +434,12 @@ export const TRAINS: readonly Train[] = [
     id: 'handMonthTransfer', nameKo: '월 전달 열(앞)', groupId: 'B', explode: [-14, 2, 21],
     description: '앞면 캘린더 층의 월 휠에서 가장자리 관통축까지 가는 기어 열이다.',
     runs: [{
-      key: 'monthInner', driver: CAL_IDS.monthStar, from: { x: -13.04, y: 5.22, wheel: [18, 10.8] },
+      key: 'monthInner', driver: CAL_IDS.monthStar, from: { x: CAL_POS.monthStar.x, y: CAL_POS.monthStar.y, wheel: [18, 10.6] },
       idlers: [
-        axle(-18.5582, 5.0805, 'frontInner', [51, 10.8]),
-        axle(-24.6567, 3.1392, 'frontInner', [29, 10.8]),
-        axle(-29.9305, 2.8829, 'frontInner', [37, 10.8]),
+        axle(-20.1279, 6.5114, 'frontInner', [72, 10.6]),
+        axle(-29.2072, 3.9267, 'frontInner', [46, 10.6]),
       ],
-      to: { ...HAND_SHAFTS.month, wheel: [18, 10.8] },
+      to: { ...HAND_SHAFTS.month, wheel: [18, 10.6] },
     }],
   },
   {
@@ -458,13 +458,12 @@ export const TRAINS: readonly Train[] = [
     id: 'handWeekTransfer', nameKo: 'ISO 주 전달 열(앞)', groupId: 'B', explode: [-14, 10, 22],
     description: '앞면 캘린더 층의 53치 주차 스타 아버에서 가장자리 관통축까지 가는 기어 열이다.',
     runs: [{
-      key: 'weekInner', driver: CAL_IDS.weekStar, from: { x: -9, y: 12, wheel: [23, 11.3], bore: PLATE_ARBOR_BORE },
+      key: 'weekInner', driver: CAL_IDS.weekStar, from: { x: -9, y: 12, wheel: [26, 11.3], bore: PLATE_ARBOR_BORE },
       idlers: [
-        axle(-15.3145, 12.2638, 'frontInner', [56, 11.3]),
-        axle(-22.413, 12.8167, 'frontInner', [33, 11.3]),
-        axle(-27.901, 11.7024, 'frontInner', [37, 11.3]),
+        axle(-15.9796, 11.0800, 'frontInner', [62, 11.3]),
+        axle(-25.7529, 12.2237, 'frontInner', [61, 11.3]),
       ],
-      to: { ...HAND_SHAFTS.week, wheel: [23, 11.3] },
+      to: { ...HAND_SHAFTS.week, wheel: [26, 11.3] },
     }],
   },
   {

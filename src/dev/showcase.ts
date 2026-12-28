@@ -24,8 +24,11 @@ import {
 } from '../movement/modules/motionWorks';
 import { buildKeylessWorks, ClickSpec } from '../movement/modules/keyless';
 import {
-  buildPerpetualCalendar, buildPerpetualCalendarGraph, calendarDriveMs,
+  buildPerpetualCalendar, buildPerpetualCalendarGraph, calendarDriveMs, CAL_POS,
 } from '../movement/modules/perpetualCalendar';
+import { FLICK_MS } from '../movement/modules/midnightWorks';
+import { arborBore, DISPLAY_JEWEL_RADIUS } from '../movement/modules/hardware';
+import { handWheelGeometry } from '../geometry/handWheel';
 import {
   buildChronographWorks, buildChronographGraph, ChronoMechanismDriver, chronoGraphState,
 } from '../movement/modules/chronograph';
@@ -265,8 +268,8 @@ function buildKeylessShowcase(handle: SceneHandle): void {
 
 /**
  * ?showcase=calendar — 퍼페추얼 캘린더 기구만 근접 배치로 보여주는 검증 씬.
- * 좌표는 실제 조립과 같은 값을 그대로 쓰고, 시간만 3초에 하루씩 흘려 자정 점프와
- * 2024-02-29 → 03-01의 그랑 르비에 다중 이송을 눈으로 확인할 수 있게 했다.
+ * 좌표는 실제 조립과 같은 값을 그대로 쓰고, 하루를 2초에 흘린 뒤 자정의 튕김 0.3초를 3초로 늘려
+ * 2024-02-29 → 03-01에 월말 폴과 핑거가 차례로 미는 모습을 눈으로 확인할 수 있게 했다.
  */
 function buildCalendarShowcase(handle: SceneHandle): void {
   const { scene } = handle;
@@ -275,28 +278,27 @@ function buildCalendarShowcase(handle: SceneHandle): void {
   const calendar = buildPerpetualCalendar(mats);
   scene.add(calendar.group);
 
-  // 동축 표시 디스크 2개는 실제 조립(assembly.ts)과 같은 잇수·모듈·좌표로 세운다.
-  const makeDisc = (
-    teeth: number, module: number, x: number, y: number,
-  ): THREE.Mesh => {
-    const mesh = new THREE.Mesh(
-      createGearGeometry({ module, teeth, thickness: 1.2, boreRadius: 1.1, spokes: 3 }), mats.wheel,
-    );
-    mesh.position.set(x, y, 11);
+  // 동축 표시 휠 2개는 실제 조립(assembly.ts)과 같은 잇수와 자리로 세운다.
+  const makeWheel = (teeth: number, at: THREE.Vector2, z: number): THREE.Mesh => {
+    const mesh = new THREE.Mesh(handWheelGeometry(teeth, arborBore({ r: DISPLAY_JEWEL_RADIUS })), mats.wheel);
+    mesh.position.set(at.x, at.y, z);
     scene.add(mesh);
     return mesh;
   };
-  const dayWheel = makeDisc(14, 1.0, 0, 10);
-  const monthWheel = makeDisc(12, 1.1, -15, 6);
+  const dayWheel = makeWheel(27, CAL_POS.dayStar, 10.3);
+  const monthWheel = makeWheel(18, CAL_POS.monthStar, 10.7);
 
   const graph = buildPerpetualCalendarGraph(calendar, { dayWheel, monthWheel });
 
-  // 2024-02-27 00:00부터 3초에 하루씩. 윤년 2월과 월말 다중 이송이 차례로 지나간다.
+  // 2024-02-27 00:00부터 5초에 하루씩. 윤년 2월과 월말의 여러 칸 이송이 차례로 지나간다.
   const startMs = calendarDriveMs(2024, 2, 27, 0, 0, 0);
   const DAY_MS = 86400000;
   handle.onFrame((dt, elapsed) => {
     void dt;
-    graph.evaluate(startMs + (elapsed / 3) * DAY_MS);
+    const day = Math.floor(elapsed / 5);
+    const t = elapsed - day * 5;
+    const inDay = t < 2 ? (t / 2) * (DAY_MS - FLICK_MS) : DAY_MS - FLICK_MS * (1 - (t - 2) / 3);
+    graph.evaluate(startMs + day * DAY_MS + inDay);
   });
 
   handle.camera.position.set(-2, 2, 96);

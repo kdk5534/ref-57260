@@ -248,7 +248,8 @@ describe('침묵 레버와 선택 링', () => {
 
 describe('판스프링', () => {
   /** 하룻밤(자정 앞뒤)과 한 해를 훑으며 판스프링마다 휜 각을 적는다. */
-  const blades = movement.parts.flatMap((p) => {
+  // 핑거 축과 요일 축을 따라 도는 폴의 날은 월드 각이 휜 각이 아니라서 calendarForces.test.ts가 따로 본다.
+  const blades = movement.parts.filter((p) => !/^(monthEnd|week)Pawl$/.test(p.id)).flatMap((p) => {
     const found: Array<{ id: string; mesh: THREE.Object3D; blade: Blade; angles: number[] }> = [];
     p.object.traverse((o) => {
       const blade = (o as THREE.Mesh).geometry?.userData.blade as Blade | undefined;

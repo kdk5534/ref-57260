@@ -2,6 +2,8 @@
 import { createMaterials } from '../../src/scene/materials';
 import { createMovement } from '../../src/movement/assembly';
 import { auditSolids, collectSolids, updateSolids, type GroupId, type Penetration, type Solid } from './audit';
+import { BEAT_LEAD_KEY } from '../../src/movement/modules/midnightWorks';
+import type { MechanismGraph } from '../../src/movement/graph';
 import { MotionLog, classify } from './rules';
 import { PoseRig } from './poses';
 
@@ -12,6 +14,9 @@ const COVERED_BY_POSES = /ainspring|^barrel[AB]\b|^(striking|alarm)Barrel\b/;
 export class Sweep {
   readonly rig: PoseRig;
   private readonly movement = createMovement(createMaterials());
+  private readonly evaluate: MechanismGraph['evaluate'];
+  /** 마지막으로 그래프에 들어간 설정. */
+  private state: Record<string, unknown> = {};
   private readonly solids: Solid[];
   private readonly keys = new Map<Solid, string>();
   private readonly motion = new MotionLog();
@@ -20,10 +25,18 @@ export class Sweep {
   /** groups에 든 기능 그룹의 부품이 움직인 쌍만 본다. 케이스는 'case'를 넣을 때만 함께 본다. */
   constructor(private readonly groups: readonly GroupId[]) {
     this.rig = new PoseRig(this.movement);
+    const { graph } = this.rig.kinematics;
+    this.evaluate = graph.evaluate.bind(graph);
+    graph.evaluate = (ms, state = {}) => { this.state = state; return this.evaluate(ms, state); };
     const cage = new Set<unknown>();
     this.movement.tourbillon.group.traverse((o) => { cage.add(o); });
     this.solids = collectSolids(this.movement)
       .filter((s) => !cage.has(s.meta.mesh) && !COVERED_BY_POSES.test(s.id) && (groups.includes('case') || s.meta.group !== 'case'));
+  }
+
+  /** 지금 설정 그대로, 트레인 시간만 박자로 나누지 않은 ms(UTC)로 옮긴다. 박자보다 빨리 움직이는 기구를 잘게 볼 때 쓴다. */
+  at(ms: number): void {
+    this.evaluate(ms, { ...this.state, [BEAT_LEAD_KEY]: 0 });
   }
 
   /** 지금 자세를 감사한다. record면 함께 도는 부품을 가려낼 기록에도 남기고, later에 맞는 부품의 움직임은 다음 감사로 미룬다. */

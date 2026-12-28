@@ -18,6 +18,7 @@ import {
   registerAstroWorks, setAstroOwnerCity, readAstro, initialAstroReadout,
   siderealMount, ASTRO_ANCHOR_MS, ASTRO_SETTING_KEY, AstroReadout,
 } from './modules/astro';
+import { BEAT_LEAD_KEY } from './modules/midnightWorks';
 import { registerEquationWorks, readEquation } from './modules/equation';
 import {
   registerRepeater, readRepeaterSnails, repeaterArmed, repeaterRun, RepeaterReading,
@@ -392,6 +393,7 @@ export class MovementKinematics {
       ...this.moveAlarm(input),
       ...chronoGraphState(this.chronoDriver.sample(input.chronograph, input.elapsedSeconds, (input.trainMs - releasedMs) / 1000)),
       ...this.auxState(input),
+      [BEAT_LEAD_KEY]: input.trainMs - releasedMs,
     });
     this.lockDrum(input);
     this.alarmHold = { lifted: readAlarmLifted(this.out), enabled: input.alarmEnabled && !this.alarmSettingDriver.busy };

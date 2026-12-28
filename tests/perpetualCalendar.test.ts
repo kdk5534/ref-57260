@@ -1,4 +1,4 @@
-// 퍼페추얼 캘린더 기구(캠 테이블·스타 점프·그랑 르비에·ISO 주차) 검증
+// 퍼페추얼 캘린더 기구(달 길이를 정하는 두 캠·자정 튕김·그랑 르비에·ISO 주차) 검증
 
 import { describe, it, expect } from 'vitest';
 import { createMaterials } from '../src/scene/materials';
@@ -9,13 +9,18 @@ import { Chronograph } from '../src/core/chronograph';
 import { gregorianInfo, isLeapYear, daysInMonth } from '../src/core/gregorian';
 import {
   buildPerpetualCalendar, buildPerpetualCalendarGraph, calendarDriveMs, calendarPhaseAt,
-  dayStateOf, mechanicalDayIndex, monthLengthFromCams, monthSnailProfile, leapCamProfile,
-  monthSnailRadiusAt, leapCamRadiusAt, readCalendar, readStarStep, jumperLift,
-  CalendarStarNode, CAL_IDS, CAL_TEETH, CAL_POS, CAL_RADIUS, CAL_MODULE, CAL_LOWER_MODULE, CAL_SLICE,
-  CYCLE_DAYS, JUMP_WINDOW_HOURS, MONTH_SNAIL_LENGTHS, LEAP_CAM_FEBRUARY,
-  BASCULE_GEOMETRY, LEAP_LEVER_GEOMETRY, DATE_LEVER_STEP, followerAngle,
+  dayStateOf, mechanicalDayIndex, readCalendar, readStarStep, jumperLift, dateTable, dayTable, monthTable, weekTable,
+  CAL_IDS, CAL_TEETH, CAL_POS, CAL_MODULE, CAL_LOWER_MODULE, CYCLE_DAYS, DATE_LEVER_STEP, DATE_SNAIL_Z,
   type CalendarReadout,
 } from '../src/movement/modules/perpetualCalendar';
+import { CAL_LAYER, CAL_STAR, CAL_THICKNESS, DATE_FINGER, MONTH_FINGER } from '../src/movement/modules/calendarLayout';
+import { BEAT_LEAD_KEY, FLICK_MS } from '../src/movement/modules/midnightWorks';
+import {
+  FEBRUARY_FACES, MONTH_CAM_LENGTHS, MONTH_CAM_RADIUS, SATELLITE, SATELLITE_AZIMUTH, basculeAngleAt, basculeAngleFor, monthLengthFromCams,
+  satelliteAngleAt, satelliteProfile, type MonthLength,
+} from '../src/movement/modules/monthEnd';
+import { WEEK_LEVER_HIGH, WEEK_LEVER_LOW } from '../src/movement/modules/weekWorks';
+import { BARREL_BRIDGE_FACE_Z, FRONT_PLATE_INNER_Z } from '../src/movement/modules/hardware';
 import { BLADE_WIDTH } from '../src/geometry/flatPart';
 import * as THREE from 'three';
 
@@ -34,71 +39,34 @@ function makeRig(): (driveMs: number) => CalendarReadout {
     readCalendar(graph.evaluate(driveMs), calendarPhaseAt(driveMs).day.year);
 }
 
-describe('캠 프로파일 데이터', () => {
-  it('12개월 스네일 칸이 30/31일과 2월 최심 칸을 준다', () => {
-    expect(MONTH_SNAIL_LENGTHS).toEqual([31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]);
-    // 반지름이 깊을수록 짧은 달이다.
-    expect(monthSnailRadiusAt(1)).toBeLessThan(monthSnailRadiusAt(3));
-    expect(monthSnailRadiusAt(3)).toBeLessThan(monthSnailRadiusAt(0));
+describe('달의 길이를 정하는 두 캠', () => {
+  const monthPitch = TWO_PI / 12;
+
+  it('열두 달 캠은 긴 달일수록 높고, 2월 위성 캠은 네 면 가운데 하나만 높다', () => {
+    expect(MONTH_CAM_LENGTHS).toEqual([31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]);
+    expect(FEBRUARY_FACES).toEqual([28, 28, 28, 29]);
+    const radii = ([28, 29, 30, 31] as const).map((n) => MONTH_CAM_RADIUS[n]);
+    for (let i = 1; i < 4; i += 1) expect(radii[i]).toBeGreaterThan(radii[i - 1] + 0.3);
   });
 
-  it('48개월 캠은 4년에 한 번만 2월 칸이 얕다', () => {
-    expect(LEAP_CAM_FEBRUARY).toEqual([28, 28, 28, 29]);
-    const febRadii = [0, 1, 2, 3].map((p) => leapCamRadiusAt(p * 12 + 1));
-    expect(febRadii[0]).toBe(febRadii[1]);
-    expect(febRadii[1]).toBe(febRadii[2]);
-    expect(febRadii[3]).toBeGreaterThan(febRadii[0]);
-    // 2월이 아닌 칸은 전부 같은 기본 반지름이다.
-    const base = leapCamRadiusAt(0);
-    for (let s = 0; s < 48; s += 1) {
-      if (s % 12 !== 1) expect(leapCamRadiusAt(s)).toBe(base);
-    }
-  });
-
-  it('두 캠이 48칸 전부의 월 길이를 정확히 준다', () => {
+  it('두 캠이 4년 48칸 전부의 월 길이를 정확히 주고, 르비에가 그 길이에 맞는 각에 선다', () => {
     let total = 0;
     for (let s = 0; s < 48; s += 1) {
-      const month = (s % 12) + 1;
       const cyclePos = Math.floor(s / 12);
       // 주기 위치 3이 연도 %4 === 0(윤년 칸)이다.
-      const year = 2020 + cyclePos + 1;
-      const len = monthLengthFromCams(s % 12, s);
-      expect(len).toBe(daysInMonth(year, month));
+      const len = monthLengthFromCams(s % 12, cyclePos);
+      expect(len).toBe(daysInMonth(2020 + cyclePos + 1, (s % 12) + 1));
+      expect(basculeAngleAt(s * monthPitch), `칸 ${s}`).toBeCloseTo(basculeAngleFor(len), 9);
       total += len;
     }
     expect(total).toBe(CYCLE_DAYS);
   });
 
-  it('캠 프로파일 함수가 팔로워 접촉 방향에서 해당 칸 반지름을 준다', () => {
-    // 캠 각도 = -(2π/steps)·step 일 때 팔로워는 그 칸을 읽는다.
-    for (let s = 0; s < 12; s += 1) {
-      const camAngle = -(TWO_PI / 12) * s;
-      expect(monthSnailProfile(BASCULE_GEOMETRY.pivotAngle - camAngle)).toBe(monthSnailRadiusAt(s));
+  it('2월마다 위성 캠이 그 해의 면을 르비에의 롤러 쪽으로 내놓는다', () => {
+    for (let year = 0; year < 8; year += 1) {
+      const outward = SATELLITE_AZIMUTH - satelliteAngleAt((year * 12 + 1) * monthPitch);
+      expect(SATELLITE.orbit + satelliteProfile(outward), `${year}년째`).toBeCloseTo(MONTH_CAM_RADIUS[FEBRUARY_FACES[year % 4]], 9);
     }
-    for (let s = 0; s < 48; s += 1) {
-      const camAngle = -(TWO_PI / 48) * s;
-      expect(leapCamProfile(LEAP_LEVER_GEOMETRY.pivotAngle - camAngle)).toBe(leapCamRadiusAt(s));
-    }
-  });
-
-  it('그랑 르비에는 짧은 달일수록 캠 깊이만큼 더 안으로 들어간다', () => {
-    const angleFor = (step: number): number =>
-      followerAngle(monthSnailProfile, BASCULE_GEOMETRY, -(TWO_PI / 12) * step);
-    // 캠이 깊을수록(짧은 달) 롤러가 안쪽으로 내려가 레버 각도가 작아진다: 2월 < 4월(30일) < 1월(31일).
-    expect(angleFor(1)).toBeLessThan(angleFor(3));
-    expect(angleFor(3)).toBeLessThan(angleFor(0));
-  });
-
-  it('윤년 레버는 2월 칸에서만 움직인다', () => {
-    const angleFor = (step: number): number =>
-      followerAngle(leapCamProfile, LEAP_LEVER_GEOMETRY, -(TWO_PI / 48) * step);
-    const base = angleFor(0);
-    expect(angleFor(1)).not.toBeCloseTo(base, 6);
-    expect(angleFor(37)).not.toBeCloseTo(base, 6);
-    // 윤년 칸(주기 위치 3의 2월)은 평년 2월 칸보다 얕아 레버가 덜 내려간다.
-    expect(angleFor(37)).toBeGreaterThan(angleFor(1));
-    expect(angleFor(37)).toBeLessThan(base);
-    expect(angleFor(12)).toBeCloseTo(base, 12);
   });
 });
 
@@ -170,58 +138,77 @@ describe('윤년 경계', () => {
     expect(next.leapCycleYear).toBe(1);
   });
 
-  it('그랑 르비에가 월말에 여러 칸을 한 번에 넘긴다', () => {
-    const star = new CalendarStarNode({
-      id: 'test', driverId: 'x', teeth: CAL_TEETH.dateStar, step: (d) => d.day - 1,
-    });
-    const advanceOn = (y: number, m: number, d: number): number =>
-      star.advanceAt(dayStateOf(mechanicalDayIndex(y, m, d)));
-    expect(advanceOn(2024, 1, 15)).toBe(1);   // 달 중간
-    expect(advanceOn(2024, 1, 31)).toBe(1);   // 31일 달 → 1칸
-    expect(advanceOn(2024, 4, 30)).toBe(2);   // 30일 달 → 2칸
-    expect(advanceOn(2024, 2, 29)).toBe(3);   // 29일 2월 → 3칸
-    expect(advanceOn(2023, 2, 28)).toBe(4);   // 28일 2월 → 4칸
+  it('월말의 폴과 핑거가 남은 날수만큼 날짜 스타를 넘긴다', () => {
+    const moved = (length: MonthLength, day: number): number => dateTable(day === length ? 32 - length : 1, length, day).at(-1)!;
+    for (const length of [28, 29, 30, 31] as const) {
+      // 월말 이가 폴이 닿는 자리에 들어온 뒤에도, 마지막 날이 아니면 가림판이 폴을 접어 한 칸만 넘어간다.
+      for (let day = 26; day <= length; day += 1) {
+        expect(moved(length, day), `${length}일 달 ${day}일`).toBeCloseTo(day === length ? 32 - length : 1, 6);
+      }
+    }
   });
 });
 
-describe('자정 점프 위상', () => {
+describe('자정의 튕김', () => {
   const readAt = makeRig();
+  const handle = buildPerpetualCalendar(mats);
+  const graph = buildPerpetualCalendarGraph(handle, { dayWheel: new THREE.Object3D(), monthWheel: new THREE.Object3D() });
+  /** 그날 밤 튕김의 진행 x(0~1)에서 스타가 넘어간 칸수. */
+  const steps = (y: number, m: number, d: number, x: number): Record<'date' | 'day' | 'month' | 'week', number> => {
+    const midnight = calendarDriveMs(y, m, d, 0, 0, 0) + 86400000;
+    const read = (ms: number): number[] => (['date', 'day', 'month', 'week'] as const)
+      .map((k) => (Math.abs(graph.evaluate(ms).get(CAL_IDS[`${k}Star`])!) * CAL_STAR[k].teeth) / TWO_PI);
+    const before = read(midnight - FLICK_MS - 1);
+    const [date, day, month, week] = read(midnight - FLICK_MS * (1 - x)).map((v, i) => v - before[i]);
+    return { date, day, month, week };
+  };
 
-  it('23:59 이전에는 그날 날짜를 유지하고 00:0x에는 다음 날짜다', () => {
-    const base = { y: 2026, m: 7, d: 28 };
-    expect(readAt(calendarDriveMs(base.y, base.m, base.d, 12, 0, 0)).day).toBe(28);
-    expect(readAt(calendarDriveMs(base.y, base.m, base.d, 23, 58, 59)).day).toBe(28);
-    expect(readAt(calendarDriveMs(base.y, base.m, base.d, 23, 59, 0)).day).toBe(28);
-    expect(readAt(calendarDriveMs(base.y, base.m, base.d + 1, 0, 0, 30)).day).toBe(29);
-    expect(readAt(calendarDriveMs(base.y, base.m, base.d + 1, 0, 5, 0)).day).toBe(29);
+  it('자정 0.3초 전까지 그날 날짜를 유지하고 자정부터 다음 날짜다', () => {
+    const midnight = calendarDriveMs(2026, 7, 29, 0, 0, 0);
+    expect(readAt(midnight - 12 * 3600000).day).toBe(28);
+    expect(readAt(midnight - FLICK_MS - 1).day).toBe(28);
+    expect(readAt(midnight).day).toBe(29);
+    expect(readAt(midnight + 5 * 60000).day).toBe(29);
   });
 
-  it('점프 창 안에서 스타 각도가 단조 증가한다', () => {
-    const star = new CalendarStarNode({
-      id: 'test', driverId: 'x', teeth: CAL_TEETH.dateStar, step: (d) => d.day - 1,
-    });
-    const startMs = calendarDriveMs(2026, 7, 28, 23, 59, 0);
-    let prev = star.progressAt(startMs);
-    expect(prev).toBe(27);
-    const windowMs = JUMP_WINDOW_HOURS * 3600000;
+  it('트레인이 박자에 붙들려 있는 동안에도 자정 캠은 지나간 시간만큼 더 돈다', () => {
+    const ms = calendarDriveMs(2026, 7, 29, 0, 0, 0) - 200;
+    const cam = (at: number, lead: number): number => graph.evaluate(at, { [BEAT_LEAD_KEY]: lead }).get(CAL_IDS.midnightCam)!;
+    expect(cam(ms, 80)).toBeCloseTo(cam(ms + 80, 0), 6);
+    expect(cam(ms + 150, 90)).toBeCloseTo(cam(ms + 200, 0), 6);
+  });
+
+  it('요일이 먼저, 날짜가 나중에 넘어가고 끝에서는 정확히 한 칸이다', () => {
+    let last = steps(2026, 7, 28, 0);
     for (let i = 1; i <= 60; i += 1) {
-      const p = star.progressAt(startMs + (windowMs * i) / 60);
-      expect(p).toBeGreaterThanOrEqual(prev);
-      prev = p;
+      const now = steps(2026, 7, 28, i / 60);
+      expect(now.date).toBeGreaterThanOrEqual(last.date - 1e-9);
+      expect(now.day).toBeGreaterThanOrEqual(last.day - 1e-9);
+      expect(now.day).toBeGreaterThanOrEqual(now.date - 1e-9);
+      last = now;
     }
-    // 자정에 정확히 다음 칸이다.
-    expect(prev).toBeCloseTo(28, 9);
+    expect(last.date).toBeCloseTo(1, 6);
+    expect(last.day).toBeCloseTo(1, 6);
+    // 달도 주도 바뀌지 않는 밤이라 월·주 스타는 서 있다.
+    expect(last.month).toBe(0);
+    expect(last.week).toBe(0);
   });
 
-  it('점프하지 않는 스타는 창 안에서도 정지한다', () => {
-    // 월 휠은 달이 바뀌지 않는 날 밤에는 advance가 0이다.
-    const star = new CalendarStarNode({
-      id: 'test', driverId: 'x', teeth: CAL_TEETH.monthStar, step: (d) => d.month - 1,
+  it('월 스타는 31일 자리에서 1일로 넘어가는 마지막 한 칸이 민다', () => {
+    const half = steps(2027, 2, 28, 0.6);
+    expect(half.date).toBeGreaterThan(0.5);
+    expect(half.month).toBe(0);
+    expect(steps(2027, 2, 28, 1)).toEqual({
+      date: expect.closeTo(4, 6), day: expect.closeTo(1, 6), month: expect.closeTo(1, 6), week: expect.closeTo(1, 6),
     });
-    const ms = calendarDriveMs(2026, 7, 15, 23, 59, 30);
-    expect(star.progressAt(ms)).toBe(6);
-    expect(star.advanceAt(dayStateOf(mechanicalDayIndex(2026, 7, 15)))).toBe(0);
-    expect(star.advanceAt(dayStateOf(mechanicalDayIndex(2026, 7, 31)))).toBe(1);
+  });
+
+  it('핑거와 점퍼만으로 요일·월 스타가 정확히 한 칸씩 넘어간다', () => {
+    for (const table of [dayTable(), monthTable()]) {
+      expect(table[0]).toBe(0);
+      expect(table.at(-1)).toBeCloseTo(1, 9);
+      for (let i = 1; i < table.length; i += 1) expect(table[i]).toBeGreaterThanOrEqual(table[i - 1] - 1e-9);
+    }
   });
 
   it('점퍼 젖힘은 톱니 골에서 0이고 중간에서 최대다', () => {
@@ -249,32 +236,25 @@ describe('ISO 8601 주차 휠', () => {
     expect(noon(2027, 1, 4).isoWeek).toBe(1);
   });
 
-  it('주차 휠은 월요일에만 넘어간다', () => {
-    const star = new CalendarStarNode({
-      id: 'test', driverId: 'x', teeth: CAL_TEETH.weekStar, step: (d) => d.isoWeek - 1,
-    });
-    const monday = mechanicalDayIndex(2026, 7, 27); // 월요일
-    expect(dayStateOf(monday).isoDow).toBe(1);
-    for (let i = 0; i < 7; i += 1) {
-      const d = dayStateOf(monday + i);
-      // i=6(일요일)에 다음날이 월요일이라 그때만 1칸 이송한다.
-      expect(star.advanceAt(d)).toBe(i === 6 ? 1 : 0);
+  it('핑거는 한 칸을 밀고, 52주에서 온 휠은 가림 레버가 놓아준 폴이 한 칸을 더 민다', () => {
+    // 고리가 높은 5~27일의 월요일과, 고리가 낮아 폴이 나오는 월말·월초의 월요일.
+    for (const lever of [WEEK_LEVER_HIGH, WEEK_LEVER_LOW]) {
+      for (const week of [1, 4, 26, 51, 53]) expect(weekTable(week, lever).at(-1), `${week}주`).toBeCloseTo(1, 6);
     }
+    expect(weekTable(52, WEEK_LEVER_LOW).at(-1)).toBeCloseTo(2, 6);
+    expect(weekTable(52, WEEK_LEVER_HIGH).at(-1)).toBeCloseTo(1, 6);
   });
 
-  it('52주 해 연말에는 보정 핑거가 한 칸을 더 민다', () => {
-    const star = new CalendarStarNode({
-      id: 'test', driverId: 'x', teeth: CAL_TEETH.weekStar, step: (d) => d.isoWeek - 1,
-    });
-    // 2025는 52주 해다. W52 → W01은 53치 휠에서 2칸 이송이다.
-    const sunday = mechanicalDayIndex(2025, 12, 28);
-    expect(dayStateOf(sunday).isoWeek).toBe(52);
-    expect(dayStateOf(sunday).isoDow).toBe(7);
-    expect(star.advanceAt(dayStateOf(sunday))).toBe(2);
-    // 2026은 53주 해라 W53 → W01이 1칸이다.
-    const sunday2 = mechanicalDayIndex(2027, 1, 3);
-    expect(dayStateOf(sunday2).isoWeek).toBe(53);
-    expect(star.advanceAt(dayStateOf(sunday2))).toBe(1);
+  it('53주가 있는 해와 없는 해의 마지막 월요일이 가림 레버의 두 자세에 나뉜다', () => {
+    // 다음 월요일이 53주(12월 28일 이후)인지 1주(12월 29일 이후)인지는 떠나는 일요일의 날짜로 갈린다.
+    for (let year = 2000; year < 2100; year += 1) {
+      for (let day = 20; day <= 31; day += 1) {
+        const sunday = dayStateOf(mechanicalDayIndex(year, 12, day));
+        if (sunday.isoDow !== 7 || sunday.isoWeek !== 52) continue;
+        const next = dayStateOf(sunday.dayIndex + 1);
+        expect(next.isoWeek === 53, `${year}-12-${day}`).toBe(day <= 27);
+      }
+    }
   });
 });
 
@@ -290,9 +270,9 @@ describe('2100년 — 4년 주기 기계 캠의 정직한 한계', () => {
     expect(daysInMonth(2100, 2)).toBe(28);
   });
 
-  it('한계는 48개월 캠 데이터에서 나온다 (2100은 주기 위치 4)', () => {
+  it('한계는 2월 위성 캠의 4년 주기에서 나온다 (2100은 주기 위치 4)', () => {
     expect(dayStateOf(mechanicalDayIndex(2100, 2, 1)).leapCycleYear).toBe(4);
-    expect(monthLengthFromCams(1, 3 * 12 + 1)).toBe(29);
+    expect(monthLengthFromCams(1, 3)).toBe(29);
   });
 });
 
@@ -300,8 +280,8 @@ describe('날짜 레버', () => {
   const handle = buildPerpetualCalendar(mats);
   const graph = buildPerpetualCalendarGraph(handle, { dayWheel: new THREE.Object3D(), monthWheel: new THREE.Object3D() });
   handle.group.updateMatrixWorld(true);
-  /** 메시 위의 점(월드 xy): 삼각형 모서리마다 꼭짓점과 사이 점 셋. */
-  const surface = (mesh: THREE.Mesh): THREE.Vector2[] => {
+  /** 메시에서 높이 above보다 위에 있는 점(월드 xy): 삼각형 모서리마다 꼭짓점과 사이 점 셋. */
+  const surface = (mesh: THREE.Mesh, above = -Infinity): THREE.Vector2[] => {
     const pos = mesh.geometry.getAttribute('position');
     const index = mesh.geometry.index;
     const at = (k: number): THREE.Vector3 =>
@@ -309,6 +289,7 @@ describe('날짜 레버', () => {
     const pts: THREE.Vector2[] = [];
     for (let k = 0; k < (index ?? pos).count; k += 3) {
       const tri = [at(k), at(k + 1), at(k + 2)];
+      if (tri.every((p) => p.z < above)) continue;
       tri.forEach((a, i) => {
         for (const f of [0, 0.25, 0.5, 0.75]) {
           const p = a.clone().lerp(tri[(i + 1) % 3], f);
@@ -320,7 +301,7 @@ describe('날짜 레버', () => {
   };
   const day = 86400000;
   const start = calendarDriveMs(2026, 1, 1, 12, 0, 0);
-  const [body] = handle.dateLever.children as THREE.Mesh[];
+  const [body] = handle.objects[CAL_IDS.dateLever].children as THREE.Mesh[];
 
   it('1일에서 31일까지 하루 1.2°씩 돌고, 월말에 1일로 되돌아간다', () => {
     const at = (d: number): number => graph.evaluate(start + d * day).get(CAL_IDS.dateLever)!;
@@ -330,7 +311,7 @@ describe('날짜 레버', () => {
   });
 
   it('팔은 어느 날에도 스네일에 닿지 않고, 스프링은 꼬리에 붙어 따라간다', () => {
-    const spring = handle.dateLeverSpring;
+    const spring = handle.springs.dateLever;
     spring.geometry.computeBoundingBox();
     const bladeLength = spring.geometry.boundingBox!.max.x;
     let arm = Infinity;
@@ -340,9 +321,9 @@ describe('날짜 레버', () => {
       graph.evaluate(start + d * day);
       handle.group.updateMatrixWorld(true);
       const lever = surface(body);
-      // 스네일의 1°마다 가장 바깥 반지름.
+      // 스네일의 1°마다 가장 바깥 반지름. 주차 가림 레버가 읽는 밑면의 고리는 레버보다 낮아 빼고 본다.
       const rim = new Array<number>(360).fill(0);
-      for (const q of surface(handle.dateSnail)) rim[bin(q)] = Math.max(rim[bin(q)], q.length());
+      for (const q of surface(handle.objects[CAL_IDS.dateSnail] as THREE.Mesh, DATE_SNAIL_Z - CAL_THICKNESS / 2 + 0.01)) rim[bin(q)] = Math.max(rim[bin(q)], q.length());
       for (const p of lever) arm = Math.min(arm, p.length() - rim[bin(p)]);
       const blade = new THREE.Line3(spring.position.clone().setZ(0), spring.localToWorld(new THREE.Vector3(bladeLength, 0, 0)).setZ(0));
       const pivot = new THREE.Vector2(CAL_POS.dateLever.x, CAL_POS.dateLever.y);
@@ -362,14 +343,13 @@ describe('날짜 레버', () => {
 describe('배치·조립', () => {
   const movement = createMovement(mats);
 
-  it('신규 부품 27개가 전부 그룹 B로 등록된다', () => {
-    expect(movement.perpetualCalendar.parts).toHaveLength(27);
+  it('부품 34개가 전부 그룹 B로 등록된다', () => {
+    expect(movement.perpetualCalendar.parts).toHaveLength(34);
     for (const p of movement.perpetualCalendar.parts) expect(p.groupId).toBe('B');
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
-    for (const id of ['twentyFourHourWheel', 'dateFinger', 'dateStar', 'dateJumper',
-      'dayStar', 'monthStar', 'monthSnail', 'grandeBascule', 'leapStar', 'leapCam',
-      'leapCamLever', 'weekStar', 'weekAdvanceFinger', 'weekCorrectionFinger']) {
+    for (const id of ['twentyFourHourWheel', 'midnightCam', 'dateFinger', 'dateStar', 'monthEndTooth', 'monthEndPawl', 'monthEndShield',
+      'dayStar', 'monthStar', 'monthSnail', 'februaryCam', 'grandeBascule', 'weekStar', 'weekPawl', 'weekLever']) {
       expect(ids.has(id)).toBe(true);
     }
   });
@@ -384,54 +364,36 @@ describe('배치·조립', () => {
     expect(ratio).toBeCloseTo(0.5, 12);
   });
 
-  it('핑거 도달 반지름 + 스타 이끝 반지름 = 축간거리다', () => {
+  it('핑거 끝이 스타의 이끝 원 안으로 들어가 이를 실제로 문다', () => {
     const P = CAL_POS;
-    const R = CAL_RADIUS;
-    expect(P.twentyFourHour.length()).toBeCloseTo(R.dateFinger + R.dateStarTip, 3);
-    expect(P.twentyFourHour.distanceTo(P.dayStar)).toBeCloseTo(R.dateFinger + R.dayStarTip, 3);
-    expect(P.dateStar.distanceTo(P.monthStar)).toBeCloseTo(R.monthFinger + R.monthStarTip, 2);
-    expect(P.dayStar.distanceTo(P.weekStar)).toBeCloseTo(R.weekFinger + R.weekStarTip, 2);
-    expect(P.monthStar.distanceTo(P.weekStar)).toBeCloseTo(R.yearFinger + R.weekStarTip, 2);
-    expect(P.monthStar.distanceTo(P.leapStar)).toBeCloseTo(R.leapFinger + R.leapStarTip, 2);
+    const depth = (reach: number, tip: number, span: number): number => reach + tip - span;
+    expect(depth(DATE_FINGER, CAL_STAR.date.tip, P.dateFinger.length())).toBeGreaterThan(0.1);
+    expect(depth(DATE_FINGER, CAL_STAR.day.tip, P.dateFinger.distanceTo(P.dayStar))).toBeGreaterThan(0.1);
+    expect(depth(MONTH_FINGER.reach, CAL_STAR.month.tip, P.monthStar.length())).toBeGreaterThan(0.1);
+    expect(SATELLITE.orbit).toBeCloseTo((SATELLITE.module * (SATELLITE.sun + SATELLITE.teeth)) / 2, 12);
   });
 
-  it('캘린더 층이 앞 플레이트와 기존 디스크 사이에 들어간다', () => {
-    const zs = Object.values(CAL_SLICE);
-    // 월·히브리 표시 휠 윗면 10.93(z 10.78, 두께 0.3)과 앞 플레이트 아랫면 13.2 사이(Q8g).
-    expect(Math.min(...zs) - 0.11).toBeGreaterThan(10.93);
-    expect(Math.max(...zs) + 0.11).toBeLessThan(13.2);
-    // 앞 플레이트의 필러와 관통축이 서는 가장자리(반지름 21 밖)를 넘지 않는다.
-    const snailMax = Math.max(...Array.from({ length: 12 }, (_, i) => monthSnailRadiusAt(i)));
-    const leapMax = Math.max(...Array.from({ length: 48 }, (_, i) => leapCamRadiusAt(i)));
-    const outermost = Math.max(
-      CAL_POS.dateStar.length() + CAL_RADIUS.dateStarTip,
-      CAL_POS.monthStar.length() + snailMax,
-      CAL_POS.leapStar.length() + leapMax,
-      CAL_POS.monthStar.length() + CAL_RADIUS.monthStarTip,
-      CAL_POS.weekStar.length() + CAL_RADIUS.weekStarTip,
-      CAL_POS.leapStar.length() + CAL_RADIUS.leapStarTip,
-      CAL_POS.dateStar.length() + CAL_RADIUS.monthFinger,
-    );
-    expect(outermost).toBeLessThan(21);
+  it('캘린더 층이 배럴 브릿지와 앞 플레이트 사이에 겹치지 않고 들어간다', () => {
+    const zs = Object.values(CAL_LAYER).sort((a, b) => a - b);
+    expect(zs[0] - CAL_THICKNESS / 2).toBeGreaterThan(BARREL_BRIDGE_FACE_Z);
+    expect(zs.at(-1)! + CAL_THICKNESS / 2).toBeLessThan(FRONT_PLATE_INNER_Z);
+    for (let i = 1; i < zs.length; i += 1) expect(zs[i] - zs[i - 1]).toBeGreaterThan(CAL_THICKNESS + 0.015);
   });
 
-  it('그래프 노드 29개가 각 부품 오브젝트에 회전을 기록한다', () => {
+  it('그래프 노드가 각 부품 오브젝트에 회전을 기록한다', () => {
     const handle = buildPerpetualCalendar(mats);
     const discs = {
       dayWheel: new THREE.Object3D(),
       monthWheel: new THREE.Object3D(),
     };
     const graph = buildPerpetualCalendarGraph(handle, discs);
-    // CAL_IDS 24개와 점퍼 판스프링 4개(Q8g), 날짜 레버 스프링 1개, 시험대 아워 휠 1개.
-    expect(graph.size).toBe(Object.keys(CAL_IDS).length + 6);
+    // 부품 노드에 판스프링 8개와 시험대 아워 휠 1개를 더한다.
+    expect(graph.size).toBe(Object.keys(CAL_IDS).length + Object.keys(handle.springs).length + 1);
     const out = graph.evaluate(calendarDriveMs(2026, 7, 28, 9, 30, 0));
     for (const id of Object.values(CAL_IDS)) expect(out.has(id)).toBe(true);
-    expect(handle.dateStar.rotation.z).toBe(out.get(CAL_IDS.dateStar));
-    expect(handle.dateSnail.rotation.z).toBe(out.get(CAL_IDS.dateStar));
-    expect(handle.dateLever.rotation.z).toBe(out.get(CAL_IDS.dateLever));
-    expect(handle.monthSnail.rotation.z).toBe(out.get(CAL_IDS.monthStar));
-    expect(handle.grandeBascule.rotation.z).toBe(out.get(CAL_IDS.bascule));
-    expect(handle.leapLever.rotation.z).toBe(out.get(CAL_IDS.leapLever));
+    for (const [id, object] of Object.entries(handle.objects)) expect(object.rotation.z, id).toBe(out.get(id));
+    expect(out.get(CAL_IDS.dateSnail)).toBe(out.get(CAL_IDS.dateStar));
+    expect(out.get(CAL_IDS.monthSnail)).toBe(out.get(CAL_IDS.monthStar));
     // 24시간 휠은 하루 1회전이라 정오에 반 바퀴다.
     // evaluate는 내부 버퍼를 돌려주므로 값을 즉시 꺼내 둔다.
     const noon = graph.evaluate(calendarDriveMs(2026, 7, 28, 12, 0, 0)).get(CAL_IDS.twentyFourHour) ?? 0;
@@ -472,10 +434,9 @@ describe('배치·조립', () => {
     expect(r.day).toBe(29);
     expect(r.daysInMonth).toBe(29);
     const w = movement.calendarWheels;
-    expect(movement.perpetualCalendar.dateSnail.rotation.z).toBeCloseTo(-TWO_PI * (28 / 31), 9);
-    expect(w.dayWheel.rotation.z).toBeCloseTo(
-      -TWO_PI * ((r.dayOfWeek - 1) / 7), 9,
-    );
-    expect(w.monthWheel.rotation.z).toBeCloseTo(-TWO_PI * (1 / 12), 9);
+    const turned = (angle: number, share: number): number => Math.abs(Math.sin((angle - TWO_PI * share) / 2));
+    expect(turned(movement.perpetualCalendar.objects[CAL_IDS.dateSnail].rotation.z, -28 / 31)).toBeLessThan(1e-6);
+    expect(turned(w.dayWheel.rotation.z, -(r.dayOfWeek - 1) / 7)).toBeLessThan(1e-6);
+    expect(turned(w.monthWheel.rotation.z, 1 / 12)).toBeLessThan(1e-6);
   });
 });
