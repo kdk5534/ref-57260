@@ -20,7 +20,7 @@ import { createHand } from '../geometry/hands';
 import { createMoonDisc } from '../geometry/dialParts';
 import { DIAL_Z, MOON_DISC } from '../dials/dialLayout';
 import {
-  buildMotionWorks, buildMotionWorksGraph, benchCenterArbor, benchHourWheel, wallClockDriveMs,
+  buildMotionWorks, buildMotionWorksGraph, benchCenterArbor, wallClockDriveMs,
 } from '../movement/modules/motionWorks';
 import { buildKeylessWorks, ClickSpec } from '../movement/modules/keyless';
 import {
@@ -36,7 +36,7 @@ import { buildEquationWorks, registerEquationWorks, readEquation } from '../move
 import {
   buildHebrewCalendar, buildHebrewCalendarGraph, HEBREW_WINDOW_START_DAY,
 } from '../movement/modules/hebrewCalendar';
-import { buildRepeater, registerRepeater, readRepeaterSnails, repeaterRun } from '../movement/modules/repeater';
+import { benchQuarterArbor, buildRepeater, registerRepeater, readRepeaterSnails, repeaterRun } from '../movement/modules/repeater';
 import { buildRepeaterTrigger, registerRepeaterTrigger } from '../movement/modules/repeaterTrigger';
 import { buildSonnerie, registerSonnerie, sonnerieRun, strikeGraphState } from '../movement/modules/sonnerie';
 import { buildStrikeWorks, registerStrikeWorks } from '../movement/modules/strikeWorks';
@@ -46,9 +46,10 @@ import { buildStrikeSelectors, registerStrikeSelectors } from '../movement/modul
 import { buildStrikeSilence, registerStrikeSilence } from '../movement/modules/strikeSilence';
 import { anchorReleases, buildStrikeLocks, readAnchor, registerStrikeLocks } from '../movement/modules/strikeLocks';
 import { BARREL_RATE, StrikeTrainDriver } from '../movement/modules/strikePlan';
-import { buildAlarm, registerAlarm, AlarmSettingDriver } from '../movement/modules/alarm';
+import { buildAlarm, registerAlarm } from '../movement/modules/alarm';
 import { ALARM_BARREL_RATE, alarmGraphState, AlarmTrainDriver } from '../movement/modules/alarmPlan';
 import { alarmSoundAngle, buildAlarmDrum, registerAlarmDrum } from '../movement/modules/alarmDrum';
+import { ALARM_HOURS_KEY, buildAlarmSetting, registerAlarmSetting } from '../movement/modules/alarmSetting';
 import { buildAlarmRelease, readAlarmLifted, registerAlarmRelease } from '../movement/modules/alarmRelease';
 import {
   buildPowerReserve, registerPowerReserve, type BarrelAngles,
@@ -249,6 +250,7 @@ function buildKeylessShowcase(handle: SceneHandle): void {
       movementWound: elapsed * 1.2,
       strikingWound: 0,
       alarmWound: 0,
+      alarmSetting: 0,
       minuteWheelAngle: motion.minuteWheel.rotation.z,
       mode,
       ratchetAngles: [elapsed * 1.2, elapsed * 1.2],
@@ -525,16 +527,17 @@ function buildAlarmShowcase(handle: SceneHandle): void {
   const powerReserve = buildPowerReserve(mats, dummyTourbillon);
   const release = buildAlarmRelease(mats);
   const drum = buildAlarmDrum(mats);
-  scene.add(alarm.group, release.group, drum.group, powerReserve.group);
+  const setting = buildAlarmSetting(mats);
+  scene.add(alarm.group, release.group, drum.group, setting.group, powerReserve.group);
 
-  const graph = new MechanismGraph().add(benchHourWheel());
-  registerAlarm(graph, alarm, release.cam);
+  const graph = new MechanismGraph().add(benchQuarterArbor());
+  registerAlarm(graph, alarm);
+  registerAlarmSetting(graph, setting);
   registerAlarmRelease(graph, release);
   registerAlarmDrum(graph, drum, release);
   graph.add({ id: 'barrelWheelB', inputs: [], evaluate: () => movementOut });
   registerPowerReserve(graph, powerReserve);
 
-  const settingDriver = new AlarmSettingDriver(9, 0);
   const alarmDriver = new AlarmTrainDriver();
   let hold = { lifted: true, enabled: true };
   // 배럴마다 감긴 바퀴와 풀린 바퀴를 따로 쌓는다.
@@ -563,8 +566,7 @@ function buildAlarmShowcase(handle: SceneHandle): void {
     if (ringing === 0) barrels.alarmWound = Math.min(barrels.alarmOut, barrels.alarmWound + dt * Math.PI);
 
     const out = graph.evaluate(wallClockDriveMs(Math.floor(simMinutes / 60), Math.floor(simMinutes % 60), (simMinutes * 60) % 60), {
-      alarmSet: { hour: 9, minute: 0 },
-      alarmSettingAngle: settingDriver.sample(dt, 9, 0),
+      [ALARM_HOURS_KEY]: 9,
       alarmEnabled: true,
       ...alarmGraphState(alarmDriver.sample(barrels.alarmOut, hold), alarmSoundAngle('plain')),
       crownPosition: 'winding',

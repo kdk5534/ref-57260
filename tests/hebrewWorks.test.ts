@@ -409,8 +409,9 @@ describe('배치와 조립', () => {
     // 야간 캠을 시 스네일 축에서 모는 피니언과 레버 스프링이 더해져 355다.
     // Q9e에서 크로노그래프를 28개에서 실제로 맞닿아 움직이는 42개로 다시 짜 369, Q9f에서 타격 트레인과
     // 해머·해머 스프링을 저마다 한 부품으로 더하고, 드럼 잠금을 더해 394, 랙 훅과 드럼 캠·트리거의 스프링 9개를 더해 403,
-    // 케이스의 셀렉터에서 침묵 레버와 모드 바늘까지 잇는 링·점퍼·레버를 더해 410, 알람 핀 드럼과 릴리즈 장치를 더해 421이다.
-    expect(movement.parts).toHaveLength(421);
+    // 케이스의 셀렉터에서 침묵 레버와 모드 바늘까지 잇는 링·점퍼·레버를 더해 410, 알람 핀 드럼과 릴리즈 장치를 더해 421,
+    // 시각과 설정의 차동과 크라운의 설정 관을 더하고 옛 세팅 디스크를 빼 430이다.
+    expect(movement.parts).toHaveLength(430);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
     expect(ids.has('hebProgramWheel')).toBe(true);

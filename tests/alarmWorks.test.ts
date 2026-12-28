@@ -1,14 +1,12 @@
-// 알람 기구(그룹 H)의 세팅 디스크 이징·릴리즈 시각·두 턱의 주고받기·드럼 구동기·거버너 증속비·배치를 검증하는 테스트.
+// 알람 기구(그룹 H)의 릴리즈 시각·두 턱의 주고받기·드럼 구동기·거버너 증속비·배치를 검증하는 테스트.
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { createMaterials } from '../src/scene/materials';
 import { createMovement } from '../src/movement/assembly';
 import { MechanismGraph } from '../src/movement/graph';
 import { AlarmEngine } from '../src/core/striking';
-import { benchHourWheel, wallClockDriveMs } from '../src/movement/modules/motionWorks';
 import {
-  buildAlarm, registerAlarm, readAlarmSettingAngle, alarmSettingAngle, AlarmSettingDriver, alarmGovernorLevel, ALARM_GOV_SPINUP,
-  ALARM_GOV_RATIO, ALARM_IDS, ALARM_POS, ALARM_CAM_RADIUS, ALARM_ONOFF_ANGLES,
+  buildAlarm, registerAlarm, alarmGovernorLevel, ALARM_GOV_SPINUP, ALARM_GOV_RATIO, ALARM_IDS, ALARM_POS, ALARM_ONOFF_ANGLES,
 } from '../src/movement/modules/alarm';
 import {
   ALARM_BARREL_RATE, ALARM_BARREL_SHAPE, ALARM_CONTACTS, ALARM_DRUM, ALARM_DRUM_IDS, ALARM_DRUM_SECONDS, ALARM_MODULE, ALARM_PINS, ALARM_STOP_SECONDS,
@@ -23,39 +21,8 @@ import { HAMMER_BOUNCE, HAMMER_FALL, HAMMER_LIFT, liftByPin } from '../src/movem
 
 const mats = createMaterials();
 const TWO_PI = Math.PI * 2;
-const cam = new THREE.Object3D();
-/** 알람이 07:00이고 드럼이 서 있는 상태. */
-const RESTING = { alarmSet: { hour: 7, minute: 0 }, alarmDrive: RESTING_ALARM, alarmSettingAngle: 0 };
-
-describe('알람 세팅 디스크', () => {
-  it('alarmSettingAngle이 12시간 스네일 각도(0~12h → 0~-2π)를 정확히 낸다', () => {
-    expect(alarmSettingAngle(0, 0)).toBeCloseTo(0, 12);
-    expect(alarmSettingAngle(6, 0)).toBeCloseTo(-Math.PI, 12);
-    expect(alarmSettingAngle(12, 0)).toBeCloseTo(0, 12);
-    expect(alarmSettingAngle(0, 30)).toBeCloseTo(-(0.5 / 12) * TWO_PI, 12);
-  });
-
-  it('이징 드라이버가 목표각을 향해 단조 수렴하고 충분한 시간 뒤엔 도달한다', () => {
-    const driver = new AlarmSettingDriver(7, 0);
-    const target = alarmSettingAngle(9, 30);
-    let last = driver.angle;
-    for (let i = 0; i < 200; i += 1) {
-      const a = driver.sample(0.05, 9, 30);
-      // 최단 경로 수렴이라 목표까지 거리(절대값)가 매 스텝 줄어들어야 한다.
-      expect(Math.abs(a - target)).toBeLessThanOrEqual(Math.abs(last - target) + 1e-9);
-      last = a;
-    }
-    expect(last).toBeCloseTo(target, 6);
-  });
-
-  it('자정 경계(23시→1시)에서도 최단 경로로 이징한다(먼 길로 돌지 않는다)', () => {
-    const driver = new AlarmSettingDriver(23, 50);
-    const a1 = driver.sample(0.01, 0, 10);
-    // 최단 경로면 한 스텝 이동량이 아주 작아야 한다(2π 가까이 튀지 않는다).
-    const before = alarmSettingAngle(23, 50);
-    expect(Math.abs(a1 - before)).toBeLessThan(0.1);
-  });
-});
+/** 알람 드럼이 서 있는 상태. */
+const RESTING = { alarmDrive: RESTING_ALARM };
 
 describe('릴리즈 레버', () => {
   const at = (hour: number): number => alarmLeverAngle(((hour - 7.25) / 24) * TWO_PI);
@@ -130,8 +97,8 @@ describe('알람 드럼', () => {
 
   it('배럴이 도는 만큼 이륜 열이 드럼을 시계 방향으로 돌린다', () => {
     const [alarm, drum, release] = [buildAlarm(mats), buildAlarmDrum(mats), buildAlarmRelease(mats)];
-    const graph = new MechanismGraph().add(benchHourWheel());
-    registerAlarm(graph, alarm, release.cam);
+    const graph = new MechanismGraph();
+    registerAlarm(graph, alarm);
     registerAlarmDrum(graph, drum, release);
     const turned = (seconds: number): Map<string, number> => new Map(graph.evaluate(0, {
       ...RESTING, alarmSoundKnob: 0, alarmDrive: { ...RESTING_ALARM, turned: seconds, seconds: seconds % ALARM_DRUM_SECONDS },
@@ -202,13 +169,13 @@ describe('AlarmTrainDriver', () => {
 describe('온/오프 레버 2위상', () => {
   it('알람 켜짐/꺼짐에 따라 레버가 두 각도 중 하나로 선다', () => {
     const handle = buildAlarm(mats);
-    const graph = new MechanismGraph().add(benchHourWheel());
-    registerAlarm(graph, handle, cam);
+    const graph = new MechanismGraph();
+    registerAlarm(graph, handle);
 
-    const outOn = new Map(graph.evaluate(wallClockDriveMs(12, 0, 0), {
+    const outOn = new Map(graph.evaluate(0, {
       ...RESTING, alarmEnabled: true,
     }));
-    const outOff = new Map(graph.evaluate(wallClockDriveMs(12, 0, 0), {
+    const outOff = new Map(graph.evaluate(0, {
       ...RESTING, alarmEnabled: false,
     }));
     expect(outOn.get(ALARM_IDS.onOff)).toBeCloseTo(ALARM_ONOFF_ANGLES.true, 12);
@@ -217,12 +184,12 @@ describe('온/오프 레버 2위상', () => {
 
   it('꺼짐 자세에서는 레버 옆면이 제동 드럼에 닿고, 켜면 떨어진다', () => {
     const handle = buildAlarm(mats);
-    const graph = new MechanismGraph().add(benchHourWheel());
-    registerAlarm(graph, handle, cam);
+    const graph = new MechanismGraph();
+    registerAlarm(graph, handle);
     const lever = handle.onOffLever.children[0] as THREE.Mesh;
     /** 드럼 표면(거버너 축에서 1.1)과 레버 사이의 틈. */
     const gap = (alarmEnabled: boolean): number => {
-      graph.evaluate(wallClockDriveMs(12, 0, 0), { ...RESTING, alarmEnabled });
+      graph.evaluate(0, { ...RESTING, alarmEnabled });
       handle.group.updateMatrixWorld(true);
       const pos = lever.geometry.getAttribute('position');
       const index = lever.geometry.index!;
@@ -240,20 +207,13 @@ describe('온/오프 레버 2위상', () => {
     expect(gap(false)).toBeLessThan(0.02);
     expect(gap(true)).toBeGreaterThan(0.5);
   });
-
-  it('readAlarmSettingAngle이 그래프 출력을 그대로 되읽는다', () => {
-    const handle = buildAlarm(mats);
-    const graph = new MechanismGraph().add(benchHourWheel());
-    registerAlarm(graph, handle, cam);
-    expect(readAlarmSettingAngle(graph.evaluate(wallClockDriveMs(7, 0, 0), { ...RESTING, alarmEnabled: true, alarmSettingAngle: 1.23 }))).toBeCloseTo(1.23, 12);
-  });
 });
 
 describe('알람 소형 거버너 증속비(sonnerie 패턴)', () => {
   it('배럴이 도는 만큼 거버너 피니언이 증속비만큼 돈다', () => {
     const handle = buildAlarm(mats);
-    const graph = new MechanismGraph().add(benchHourWheel());
-    registerAlarm(graph, handle, cam);
+    const graph = new MechanismGraph();
+    registerAlarm(graph, handle);
     const angle = (turned: number): number => graph.evaluate(0, { ...RESTING, alarmDrive: { ...RESTING_ALARM, turned } }).get(ALARM_IDS.governor)!;
     expect(Math.abs(angle(1) - angle(0))).toBeCloseTo(ALARM_BARREL_RATE * ALARM_GOV_RATIO, 6);
     expect(ALARM_GOV_RATIO).toBe(144);
@@ -290,7 +250,6 @@ describe('배치·조립', () => {
   const govTip = 0.9 + 1.3 + 0.5;
 
   const discs: Array<[string, THREE.Vector2, number]> = [
-    ['settingDisc', ALARM_POS.cam, ALARM_CAM_RADIUS],
     ['barrelWheel', ALARM_POS.barrel, barrelTip],
     ['int1', ALARM_POS.int1, int1Tip],
     ['int2', ALARM_POS.int2, int2Tip],
@@ -324,13 +283,13 @@ describe('배치·조립', () => {
     const movement = createMovement(mats);
     const ids = movement.parts.map((p) => p.id);
     for (const id of [
-      'alarmSettingDisc', 'alarmReleaseLever', 'alarmOnOffLever',
+      'alarmReleaseCam', 'alarmReleaseLever', 'alarmOnOffLever',
       'alarmBarrelWheel', 'alarmReduction1', 'alarmReduction2', 'alarmGovernor',
     ]) {
       expect(ids).toContain(id);
     }
-    const parts = [...movement.alarm.parts, ...movement.alarmRelease.parts, ...movement.alarmDrum.parts];
-    expect(parts).toHaveLength(18);
+    const parts = [movement.alarm, movement.alarmRelease, movement.alarmDrum, movement.alarmSetting].flatMap((m) => m.parts);
+    expect(parts).toHaveLength(26);
     for (const p of parts) expect(p.groupId).toBe('H');
   });
 });

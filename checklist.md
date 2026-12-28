@@ -267,7 +267,7 @@
   - [x] ②b 랙마다의 훅과 래칫, 드럼이 도는 동안 시 축 막기, 리피터 트리거와 올오어나씽(`strikeHooks.ts`·`repeaterTrigger.ts`, `tests/strikeHooks.test.ts`)
   - [x] ②c 케이스 셀렉터 → 선택 링 → 침묵 레버·쁘띠 훅·모드 바늘(`strikeSelectors.ts`·`strikeSilence.ts`, `tests/strikeSilence.test.ts`, `tests/motionSweepSelectors.test.ts`). 재발동 막기는 넣지 않기로 했다(이유는 context-notes)
   - [x] ③a 알람 배럴 → 이륜 넷 → 핀 드럼 → 해머. 릴리즈 캠·레버가 드럼을 놓고 붙잡고, 케이스의 N·C 셀렉터가 드럼을 올려 소리를 고른다(`alarmPlan.ts`·`alarmDrum.ts`·`alarmRelease.ts`, `tests/alarmWorks.test.ts`, `tests/motionSweepAlarm.test.ts`)
-  - [ ] ③b 릴리즈 캠을 시각과 알람 설정의 차동으로 돌리고, 알람 크라운으로 설정 시각을 맞춘다
+  - [x] ③b 릴리즈 캠을 시각과 알람 설정의 차동으로 돌리고, 알람 크라운을 거꾸로 돌려 설정 시각을 맞춘다(`alarmSetting.ts`·`crownClicks.ts`, `tests/alarmSetting.test.ts`)
   - [ ] ④ 핑거·점퍼·레버의 실제 접촉과 남은 받침
 - [x] Q9b 태엽 회전수·감는 길: 태엽 길이를 보존한 채 60·30·24시간분(23.08·9.375·8.86바퀴)을 돌고, 세 배럴 모두 크라운에서 기어로 감긴다(`tests/winding.test.ts`)
 - [x] Q9c 토크 수지: 부품 형상에서 관성과 토크를 적분해 밸런스 진동수·진폭, 태엽·판스프링의 탄성 한계, 달력·해머 에너지를 고정했다(`tests/energyBudget.test.ts`, 가정은 `tests/energy/budget.ts`의 `ASSUMED`)

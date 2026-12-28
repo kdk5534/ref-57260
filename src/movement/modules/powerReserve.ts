@@ -44,13 +44,13 @@ export interface BarrelAngles {
 /** 태양 피니언·유성·링 안쪽 이의 잇수. 링 30 : 태양 10이라 캐리어는 태양의 1/4과 링의 3/4을 더한 만큼 돈다. */
 export const PR_TEETH = { sun: 10, planet: 10, ring: 30 } as const;
 export const PLANET_COUNT = 4;
-const SUN_WEIGHT = PR_TEETH.sun / (PR_TEETH.sun + PR_TEETH.ring);
+export const SUN_WEIGHT = PR_TEETH.sun / (PR_TEETH.sun + PR_TEETH.ring);
 /** 캐리어 축에서 유성 핀까지(mm). */
 export const PR_PLANET_ORBIT = ((PR_TEETH.sun + PR_TEETH.planet) * HAND_MODULE) / 2;
 /** 링 안쪽 이의 이끝 높이(모듈 배수)와 유성 이에 두는 여유(mm). 이끝이 기초원보다 안으로 들어가면 유성의 이뿌리를 친다. */
 export const RING_INNER = { addendum: 0.85, play: 0.01 } as const;
 /** 유성 핀의 반지름(mm). */
-const PLANET_PIN_RADIUS = 0.15;
+export const PLANET_PIN_RADIUS = 0.15;
 /** 링 바닥의 구멍. 태양 휠과 태양 피니언 사이의 슬리브 위에서 돈다. */
 const RING_BORE = SLEEVE_RADIUS + 0.03;
 /** k번째 유성의 캐리어 위 방위(rad). 네 유성이 태양과 링에 함께 물리는 자리다. */
@@ -61,7 +61,7 @@ type SetKey = 'movement' | 'striking' | 'alarm';
 /** 배럴 축에 박힌 피니언. slot은 층의 아래 z다. */
 interface BarrelPinion extends Vec2Like { teeth: number; slot: number; bore: number; description: string }
 
-interface ReserveSet {
+export interface ReserveSet {
   id: string;
   nameKo: string;
   center: Vec2Like;
@@ -170,13 +170,13 @@ export class PlanetNode implements MechanismNode {
 // ────────────────────────────────────────────────────────────────────────────
 
 const HALF = HAND_WHEEL_THICKNESS / 2;
-const gear = (teeth: number, bore: number): THREE.BufferGeometry => createGearGeometry({
+export const plainGear = (teeth: number, bore: number): THREE.BufferGeometry => createGearGeometry({
   module: HAND_MODULE, teeth, thickness: HAND_WHEEL_THICKNESS, boreRadius: bore, flankSamples: 3, boss: false,
 });
 const lifted = (geometry: THREE.BufferGeometry, z: number): THREE.BufferGeometry => geometry.clone().translate(0, 0, z);
 
 /** 링: 안팎에 이를 깎은 테와, 태양 휠의 슬리브 위에서 도는 바닥이 한 몸인 컵. 원점은 이 층의 가운데다. */
-function ringGeometry({ slots, teeth }: ReserveSet): THREE.BufferGeometry {
+export function ringGeometry({ slots, teeth }: Pick<ReserveSet, 'slots' | 'teeth'>): THREE.BufferGeometry {
   const outer = { points: toothOutline({ module: HAND_MODULE, teeth: teeth.ring, thickness: 1, flankSamples: 3 }), chamfer: 0 };
   const inner = {
     points: internalToothOutline(HAND_MODULE, PR_TEETH.ring, RING_INNER.addendum, RING_INNER.play), chamfer: 0,
@@ -203,16 +203,16 @@ function carrierGeometry({ slots, teeth, face }: ReserveSet): THREE.BufferGeomet
       PR_PLANET_ORBIT * Math.cos(a), PR_PLANET_ORBIT * Math.sin(a),
     );
   }
-  const solids = [gear(teeth.carrier, STUD_BORE), pins.build()];
+  const solids = [plainGear(teeth.carrier, STUD_BORE), pins.build()];
   if (reach > 0) solids.push(tube(STUD_BORE, SLEEVE_RADIUS, face + 0.02 - midZ(slots.carrier, 1), 0));
   return mergeSolids(solids);
 }
 
 /** 태양: 큰 휠과 태양 피니언이 슬리브로 이어진 몸체. 판 쪽에 놓이면 슬리브가 판까지 닿는다. 원점은 휠의 가운데다. */
-function sunGeometry({ slots, teeth, face }: ReserveSet): THREE.BufferGeometry {
+export function sunGeometry({ slots, teeth, face }: Pick<ReserveSet, 'slots' | 'teeth' | 'face'>): THREE.BufferGeometry {
   const mesh = slots.mesh - slots.sun;
   return mergeSolids([
-    handWheelGeometry(teeth.sun, STUD_BORE), lifted(gear(PR_TEETH.sun, STUD_BORE), mesh),
+    handWheelGeometry(teeth.sun, STUD_BORE), lifted(plainGear(PR_TEETH.sun, STUD_BORE), mesh),
     tube(STUD_BORE, SLEEVE_RADIUS, mesh > 0 ? face + 0.02 - midZ(slots.sun, 1) : 0, mesh),
   ]);
 }
@@ -224,7 +224,7 @@ const OUTPUT_HUB = { seat: -0.9, top: -0.56, plug: 1.775, flange: 2.28 } as cons
 function pinionGeometry(key: SetKey, side: 'winding' | 'output'): THREE.BufferGeometry {
   const { [side]: p, face } = RESERVE_SETS[key];
   const z = midZ(p.slot, 1);
-  const wheel = gear(p.teeth, p.bore);
+  const wheel = plainGear(p.teeth, p.bore);
   if (key === 'movement' && side === 'output') {
     const root = HAND_MODULE * (p.teeth / 2 - 1.25);
     const { seat, top, plug, flange } = OUTPUT_HUB;
@@ -338,7 +338,7 @@ export function buildPowerReserve(mats: WatchMaterials, tourbillonGroup: THREE.G
     carrier.add(new THREE.Mesh(carrierGeometry(set), mats.steelWheel));
     const planets = Array.from({ length: PLANET_COUNT }, (_, k) => {
       const a = planetAzimuth(k);
-      const planet = new THREE.Mesh(gear(PR_TEETH.planet, PLANET_PIN_RADIUS + 0.02), mats.pinion);
+      const planet = new THREE.Mesh(plainGear(PR_TEETH.planet, PLANET_PIN_RADIUS + 0.02), mats.pinion);
       planet.position.set(PR_PLANET_ORBIT * Math.cos(a), PR_PLANET_ORBIT * Math.sin(a), slots.mesh - slots.carrier);
       carrier.add(planet);
       return planet;

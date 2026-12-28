@@ -11,7 +11,8 @@ import {
 } from '../../dials/dialLayout';
 import { MechanismGraph, GearNode, SlipNode } from '../graph';
 import type { PartEntry } from '../assembly';
-import { ALARM_IDS, ALARM_POS, ONOFF_TOP_Z, SETTING_DISC_ARBOR_RADIUS } from './alarm';
+import { ALARM_IDS, ALARM_POS, ONOFF_TOP_Z } from './alarm';
+import { ALARM_SETTING_IDS, ALARM_SETTING_POS, ALARM_SETTING_SLOTS, ALARM_SETTING_TEETH } from './alarmSetting';
 import { ASTRO_BRIDGE_FACE_Z, ASTRO_IDS, ASTRO_JEWEL_RADIUS, ASTRO_POS } from './astro';
 import { CHRONO_IDS, CHRONO_POS } from './chronograph';
 import { EQUATION_IDS } from './equation';
@@ -113,7 +114,7 @@ export const HAND_SHAFTS = {
   weekday: { x: 29.6, y: 18.3 }, date: { x: -18.6, y: -29.2 }, month: { x: -34.3, y: 3.4 }, week: { x: -32.7, y: 11.8 },
   chronoHour: { x: 26, y: 23 }, split: { x: -29.9084, y: 16.6503 }, chronoSeconds: { x: -22, y: 26.9 }, chronoMinute: { x: -9.6, y: 33.4 },
   movementReserve: { x: 20.9819, y: 24.2009, foot: 'chronoBridge' }, strikingReserve: { x: -20.6523, y: -21.569, foot: 'strikingBridge' },
-  alarmReserve: { x: 19.7413, y: -19.4016, foot: 'alarmTrainBridge' }, alarmOn: { x: 20.9868, y: -23.6831, foot: 'alarmTrainBridge' },
+  alarmSetting: { x: 2, y: 20, foot: 'barrelBridge' }, alarmReserve: { x: 19.7413, y: -19.4016, foot: 'alarmTrainBridge' }, alarmOn: { x: 20.9868, y: -23.6831, foot: 'alarmTrainBridge' },
 } as const satisfies Record<string, HandShaft>;
 /**
  * 4번 휠에서 초침을 끌어내는 6날 피니언의 축. 축이 한 달에 한 번 도는 월 이송 핑거(가운데에서 9.35)의 밖에 서야 하고, 피니언은
@@ -170,10 +171,22 @@ export const TRAINS: readonly Train[] = [
   },
   {
     id: 'handAlarmTrain', nameKo: '알람 설정 바늘 전달 열', groupId: 'H', explode: [2, 14, 27],
-    description: '알람 세팅 디스크의 각을 12시 알람 시 바늘로 1:1로 옮기고, 거기서 12배로 증속해 알람 분 바늘을 돌리는 기어 열이다. 두 바늘이 맞춘 시각을 그대로 읽어 준다.',
+    description: '알람 차동의 링이 돈 각을 관통축으로 다이얼까지 올려 12시 알람 시 바늘을 돌리고, 거기서 12배로 증속해 알람 분 바늘을 돌리는 기어 열이다. 크라운으로 맞춘 시각을 두 바늘이 그대로 읽어 준다.',
     runs: [
       {
-        key: 'alarmHour', driver: ALARM_IDS.settingDisc, from: { x: 2, y: 20, wheel: [30, 15.1], bore: arborBore({ arborRadius: SETTING_DISC_ARBOR_RADIUS }) },
+        key: 'alarmSetting', driver: ALARM_SETTING_IDS.ring,
+        from: { x: ALARM_SETTING_POS.cam[0], y: ALARM_SETTING_POS.cam[1], wheel: [ALARM_SETTING_TEETH.ring, ALARM_SETTING_SLOTS.ring] },
+        idlers: [
+          axle(22.1445, 1.5948, 'frontInner', [46, 12.2]),
+          axle(21.546, 8.2881, 'frontInner', [38, 12.2]),
+          axle(18.8583, 13.5628, 'frontInner', [36, 12.2]),
+          axle(15.7491, 17.8303, 'frontInner', [30, 12.2]),
+          axle(8.7843, 18.8565, 'frontInner', [58, 12.2]),
+        ],
+        to: { ...HAND_SHAFTS.alarmSetting, wheel: [28, 12.2] },
+      },
+      {
+        key: 'alarmHour', driver: onShaft('alarmSetting'), from: { ...HAND_SHAFTS.alarmSetting, wheel: [30, 15.1], bore: PLATE_ARBOR_BORE },
         idlers: [
           axle(-1.5195, 19.9434, 'front', [14, 15.1], [21, 15.4]),
         ],

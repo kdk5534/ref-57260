@@ -209,7 +209,7 @@ const NOSE_AZIMUTH = direction(TRIGGER_POST, TRIGGER_NOSE);
 const PUSH_PIN = { at: 2.3, radius: 0.15 } as const;
 /** 트리거 스프링은 랙 훅 셋을 단번에 들고, 슬라이드 스프링은 돌아오며 그 스프링까지 되감아야 해서 길고 굵다. */
 const SPRINGS = {
-  slide: sideSpring(SLIDE_POST, SLIDE_AZIMUTH, SLIDE_WIDTH, 4.5, [25.6, -11.6], 0.3, SLIDE_TRAVEL),
+  slide: sideSpring(SLIDE_POST, SLIDE_AZIMUTH, SLIDE_WIDTH, 4.5, [24.2, -11.6], 0.3, SLIDE_TRAVEL),
   trigger: sideSpring(TRIGGER_POST, NOSE_AZIMUTH, 2 * PUSH_PIN.radius, PUSH_PIN.at, [26.2, -22.0], 0.21, -TRIGGER_TRAVEL),
   hook: sideSpring(SLIDE_POST, TAIL.azimuth, TAIL.width, 2.0, [20.4, -17.6], BLADE_WIDTH, SLIDE_TRAVEL),
 } as const;

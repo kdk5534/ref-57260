@@ -1,4 +1,4 @@
-// 알람 드럼이 풀려 한 바퀴 울리고, 셀렉터가 드럼을 올리고 내리고, 캠이 레버를 다시 드는 내내 부딪히는 부품이 없는지 확인하는 작동 간섭 테스트
+// 알람 드럼이 풀려 한 바퀴 울리고, 셀렉터가 드럼을 올리고 내리고, 캠이 레버를 다시 들고, 크라운이 시각을 맞추고 태엽을 감는 내내 부딪히는 부품이 없는지 확인하는 작동 간섭 테스트
 import { describe, it, expect } from 'vitest';
 import { Sweep } from './interference/sweep';
 import type { GroupId } from './interference/audit';
@@ -60,6 +60,20 @@ describe('알람이 울리는 내내 부딪히는 부품이 없다', () => {
     for (let minutes = 5; minutes <= 160; minutes += 2.5) {
       b.input = { ...b.input, now: new Date(ALARM_AT + minutes * 60_000) };
       b.run(`${minutes}분 뒤`, 0.12, 0.04);
+    }
+    expect(b.sweep.collisions()).toEqual([]);
+  }, 300_000);
+
+  it('알람 크라운을 거꾸로 돌려 시각을 맞추고, 바로 돌려 태엽을 감는다', () => {
+    const b = new Bench('plain', ['A', 'H', 'I']);
+    // 캠의 벼랑이 부리 밑을 지나가도록 지금 시각 바로 뒤에서 앞으로 맞춘다.
+    b.input = { ...b.input, alarmHour: 6, alarmMinute: 10 };
+    b.run('맞춤', 0.7, 0.012);
+    b.run('맞춤 끝', 1.5, 0.1);
+    const { alarm } = b.input.wound;
+    for (let i = 1; i <= 24; i += 1) {
+      b.input = { ...b.input, wound: { ...b.input.wound, alarm: alarm + i * 0.006 } };
+      b.run(`감기 ${i}`, 0.02, 0.02);
     }
     expect(b.sweep.collisions()).toEqual([]);
   }, 300_000);

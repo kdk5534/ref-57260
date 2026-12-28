@@ -1,4 +1,4 @@
-// 알람 시각에 드럼을 놓아주는 장치(릴리즈 캠·릴리즈 레버·멈춤 원판)의 자리와 윤곽, 맞닿는 각을 풀고 조립하는 모듈(그룹 H)
+// 알람 시각에 드럼을 놓아주는 장치(릴리즈 레버·멈춤 원판)와 릴리즈 캠의 자리와 윤곽, 맞닿는 각을 풀고 조립하는 모듈(그룹 H)
 import * as THREE from 'three';
 import { WatchMaterials } from '../../scene/materials';
 import { createFlatPartGeometry, slabGeometry } from '../../geometry/flatPart';
@@ -10,7 +10,7 @@ import type { PartEntry } from '../assembly';
 import { jewelSeatZ } from '../hardware';
 import { ALARM_DRUM, ALARM_DRUM_IDS, ALARM_DRUM_SECONDS, ALARM_REST } from './alarmPlan';
 import { cliffCam } from './cliffCam';
-import { arborBore, springPins, studAxles, BRIDGE_FACES, FRONT_PLATE_INNER_Z, SLEEVE_GAP, type HardwareSpec } from './hardware';
+import { arborBore, springPins, BRIDGE_FACES, FRONT_PLATE_INNER_Z, type HardwareSpec } from './hardware';
 import { circleMeet, direction, distance, turnLoop, type Loop, type Pt } from './planarContact';
 import { LOCK_Z } from './strikeLocks';
 import { sideBlade, sideSpring } from './repeaterTrigger';
@@ -162,7 +162,6 @@ export const ALARM_LEVER_SPRING = sideSpring(
 // 5. 부품 조립
 // ────────────────────────────────────────────────────────────────────────────
 
-const CAM_POST_RADIUS = 0.4;
 /** 위 팔·캠의 층은 타격 앵커와 같다(앞 플레이트 바로 밑). */
 const UPPER_Z = LOCK_Z.anchor;
 const TOP_TH = REP_THICKNESS;
@@ -172,7 +171,6 @@ export const ALARM_DRUM_BORE = arborBore({ r: ALARM_DRUM_JEWEL_RADIUS });
 export interface AlarmReleaseHandle {
   group: THREE.Group;
   parts: PartEntry[];
-  cam: THREE.Object3D;
   lever: THREE.Object3D;
   spring: THREE.Mesh;
   /** 드럼 아버에 끼운 멈춤 원판. */
@@ -208,11 +206,6 @@ export function buildAlarmRelease(mats: WatchMaterials): AlarmReleaseHandle {
     return object;
   };
 
-  const cam = add('alarmReleaseCam', new THREE.Mesh(
-    createFlatPartGeometry(loopShape(alarmCamOutline()), TOP_TH, { bore: CAM_POST_RADIUS + SLEEVE_GAP, chamfer: 0.015 }), mats.polishedSteel,
-  ), ALARM_CAM, UPPER_Z, '알람 릴리즈 캠',
-  '24시간에 한 바퀴 도는 캠이다. 알람 시각에 벼랑이 릴리즈 레버의 부리 밑을 지나며 레버를 떨어뜨리고, 두 시간 반에 걸쳐 다시 들어 올린다.', [26, -4, 30]);
-
   const bore = arborBore({ r: RELEASE_JEWEL_RADIUS });
   const lever = new THREE.Group();
   const pallet = (which: AlarmPallet): THREE.BufferGeometry => (
@@ -239,11 +232,6 @@ export function buildAlarmRelease(mats: WatchMaterials): AlarmReleaseHandle {
 
   const vec = ([x, y]: Pt): { x: number; y: number } => ({ x, y });
   const hardware: HardwareSpec[] = [
-    ...studAxles({ alarmReleaseCam: vec(ALARM_CAM) }, FRONT_PLATE_INNER_Z, UPPER_Z - TOP_TH / 2 - 0.02, CAM_POST_RADIUS),
-    {
-      kind: 'washer', owner: 'alarmReleaseCam', ...vec(ALARM_CAM), z: UPPER_Z + TOP_TH / 2 + 0.02, rInner: CAM_POST_RADIUS, rOuter: 0.7,
-      thickness: FRONT_PLATE_INNER_Z - 0.005 - UPPER_Z - TOP_TH / 2 - 0.02,
-    },
     // 레버의 아버는 알람 트레인 브릿지의 구멍에서 앞 플레이트의 보석까지 무브먼트를 가로지른다.
     {
       kind: 'arbor', owner: 'alarmReleaseLever', ...vec(POST), r: RELEASE_JEWEL_RADIUS, zBottom: BRIDGE_FACES.alarmTrainBridge[0], bottom: 'plain',
@@ -251,7 +239,7 @@ export function buildAlarmRelease(mats: WatchMaterials): AlarmReleaseHandle {
     },
     ...springPins(parts, ['alarmReleaseSpring'], TOP_TH / 2, FRONT_PLATE_INNER_Z),
   ];
-  return { group, parts, cam, lever, spring, stop, hardware };
+  return { group, parts, lever, spring, stop, hardware };
 }
 
 /** 릴리즈 캠의 각을 읽어 레버와 스프링을 세운다. 멈춤 원판은 드럼과 함께 돈다(registerAlarmDrum). */

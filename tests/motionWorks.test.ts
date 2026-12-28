@@ -159,7 +159,7 @@ describe('키리스 웍스 클러치 슬라이드 상태 매핑', () => {
   it('세팅으로 당기면 0.15초 안에 슬라이드가 끝난다', () => {
     const keyless = buildKeylessWorks(mats, specs);
     expect(keyless.clutchProgress).toBe(0);
-    const step = { movementWound: 0, strikingWound: 0, alarmWound: 0, minuteWheelAngle: 0, ratchetAngles: [0], dtSeconds: 0.05 };
+    const step = { movementWound: 0, strikingWound: 0, alarmWound: 0, alarmSetting: 0, minuteWheelAngle: 0, ratchetAngles: [0], dtSeconds: 0.05 };
     keyless.update({ ...step, mode: 'setting' });
     expect(keyless.clutchProgress).toBeGreaterThan(0);
     expect(keyless.clutchProgress).toBeLessThan(1);
@@ -177,7 +177,7 @@ describe('키리스 웍스 클러치 슬라이드 상태 매핑', () => {
       if (!part) throw new Error(`부품 없음: ${id}`);
       return part.object.rotation.z;
     };
-    const base = { movementWound: 0, strikingWound: 0, alarmWound: 0, minuteWheelAngle: 0, ratchetAngles: [0], dtSeconds: 0.016 };
+    const base = { movementWound: 0, strikingWound: 0, alarmWound: 0, alarmSetting: 0, minuteWheelAngle: 0, ratchetAngles: [0], dtSeconds: 0.016 };
     keyless.update({ ...base, mode: 'winding' });
     const before = { A: find('ratchetWheelA'), B: find('ratchetWheel'), sw2: find('settingWheel2'), stem: keyless.stemAngle };
 
@@ -202,7 +202,7 @@ describe('키리스 웍스 클러치 슬라이드 상태 매핑', () => {
 
   it('크라운을 거꾸로 돌리면 전환 요크가 건너가 타격 배럴이 감기고, 크라운의 각은 튀지 않는다', () => {
     const keyless = buildKeylessWorks(mats, specs);
-    const base = { alarmWound: 0, minuteWheelAngle: 0, ratchetAngles: [0], dtSeconds: 0.01, mode: 'winding' as const };
+    const base = { alarmWound: 0, alarmSetting: 0, minuteWheelAngle: 0, ratchetAngles: [0], dtSeconds: 0.01, mode: 'winding' as const };
     const rocker = keyless.parts.find((p) => p.id === 'windingRocker')!.object;
     let [movementWound, strikingWound] = [0, 0];
     const step = (going: number, striking: number): number => {
@@ -235,7 +235,7 @@ describe('키리스 웍스 클러치 슬라이드 상태 매핑', () => {
 
   it('세팅 위치에서는 크라운 한 바퀴에 바늘이 36분 돈다', () => {
     const keyless = buildKeylessWorks(mats, specs);
-    const base = { movementWound: 0, strikingWound: 0, alarmWound: 0, ratchetAngles: [0], dtSeconds: 1, mode: 'setting' as const };
+    const base = { movementWound: 0, strikingWound: 0, alarmWound: 0, alarmSetting: 0, ratchetAngles: [0], dtSeconds: 1, mode: 'setting' as const };
     keyless.update({ ...base, minuteWheelAngle: 0 });
     const from = keyless.stemAngle;
     const minuteWheelTurns = (MINUTES_PER_CROWN_TURN / 60) * (MOTION_WORKS_TEETH.cannonPinion / MOTION_WORKS_TEETH.minuteWheel);
@@ -304,7 +304,7 @@ describe('조립 통합', () => {
 
   it('신규 부품 24개가 PartEntry로 등록된다', () => {
     expect(movement.motionWorks.parts).toHaveLength(4);
-    expect(movement.keyless.parts).toHaveLength(30);
+    expect(movement.keyless.parts).toHaveLength(31);
     // 총합은 단계마다 늘어난다: P2까지 64 + P4 캘린더 24 + P5 크로노 28 + P6 천문 25 + 이퀘이션 3 + P7 히브리력 23
     // + P8a 리피터 23 + P8b 소네리 19 + P9 알람 7 + P9 파워리저브 12 = 228. Q4a에서 나사·보석 세트 항목 2개가
     // 인스턴스 하드웨어 레지스트리로 옮겨 가 226이 됐다. Q5에서 투르비용 부품 7개(고정 크라운 휠, 중간·안쪽 케이지,
@@ -321,8 +321,9 @@ describe('조립 통합', () => {
     // 야간 캠을 시 스네일 축에서 모는 피니언과 레버 스프링이 더해져 355다.
     // Q9e에서 크로노그래프를 28개에서 실제로 맞닿아 움직이는 42개로 다시 짜 369, Q9f에서 타격 트레인과
     // 해머·해머 스프링을 저마다 한 부품으로 더하고, 드럼 잠금을 더해 394, 랙 훅과 드럼 캠·트리거의 스프링 9개를 더해 403,
-    // 케이스의 셀렉터에서 침묵 레버와 모드 바늘까지 잇는 링·점퍼·레버를 더해 410, 알람 핀 드럼과 릴리즈 장치를 더해 421이다.
-    expect(movement.parts).toHaveLength(421);
+    // 케이스의 셀렉터에서 침묵 레버와 모드 바늘까지 잇는 링·점퍼·레버를 더해 410, 알람 핀 드럼과 릴리즈 장치를 더해 421,
+    // 시각과 설정의 차동과 크라운의 설정 관을 더하고 옛 세팅 디스크를 빼 430이다.
+    expect(movement.parts).toHaveLength(430);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
     for (const id of ['cannonPinion', 'minuteWheel', 'minutePinion', 'hourWheel',

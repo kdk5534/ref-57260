@@ -9,8 +9,13 @@ import {
   ALARM_BARREL_RATE, ALARM_CONTACTS, ALARM_DRUM, ALARM_DRUM_SECONDS, ALARM_PINS, alarmHammerSwing, DRUM_TURNS_PER_BARREL, RESTING_ALARM,
 } from '../src/movement/modules/alarmPlan';
 import {
-  ALARM_LEVER_SPRING, ALARM_LEVER_TRAVEL, alarmPalletLoop, alarmStopPinOutline, ALARM_RELEASE_POST,
+  ALARM_LEVER_SPRING, ALARM_LEVER_TRAVEL, alarmLeverAngle, alarmPalletLoop, alarmStopPinOutline, ALARM_RELEASE_POST,
 } from '../src/movement/modules/alarmRelease';
+import { ALARM_BRAKE, ALARM_SETTING_TEETH } from '../src/movement/modules/alarmSetting';
+import {
+  CLICK_LENGTH, CLICK_TEETH, CLICK_THICKNESS, CLICK_TRAVEL, CLICK_WIDTH, RATCHET_BASE, RATCHET_RADIUS, type CrownClick,
+} from '../src/movement/modules/crownClicks';
+import { SUN_WEIGHT } from '../src/movement/modules/powerReserve';
 import { HAMMER_SPRING } from '../src/movement/modules/hammers';
 import { HAMMER_FALL, HAMMER_LIFT } from '../src/movement/modules/strikeContacts';
 import { anchorAngle, LOCK_IDS, LOCK_POST } from '../src/movement/modules/strikeLocks';
@@ -395,7 +400,45 @@ describe('알람 릴리즈 레버와 알람음 링', () => {
   it('캠이 두 시간 반에 걸쳐 레버를 드는 일은 그 사이 동력의 5% 아래다', () => {
     const work = bladeEnergy(blade, A.preload + gain * ALARM_LEVER_TRAVEL) - bladeEnergy(blade, A.preload) + drag * ALARM_LEVER_TRAVEL;
     const power = (barrelTorque(0) * TWO_PI * 2.16) / HOURS_PER_BARREL;
-    expect(work / (A.mesh ** 6 * A.sliding)).toBeLessThan(power * 0.05);
+    // 배럴에서 쿼터 아버까지 여섯, 거기서 태양 휠까지 이륜 셋의 물림 넷과 차동을 더 거친다.
+    expect(work / (A.mesh ** 11 * A.sliding)).toBeLessThan(power * 0.05);
+  });
+
+  /** 캠이 레버를 들며 받는 가장 큰 반력(N·mm). */
+  const camTorque = Math.max(...Array.from({ length: 400 }, (_, i) => {
+    const [a, b] = [i, i + 1].map((k) => alarmLeverAngle((k / 400) * 0.11 * TWO_PI));
+    return ((b - a) / ((0.11 * TWO_PI) / 400)) * (pull(a) + drag);
+  })) / A.sliding;
+
+  /** 다리 둘로 무는 집게가 관을 붙잡는 토크(N·mm). 붙잡는 쪽이라 마찰은 낮게 잡는다. */
+  const brakeHold = (() => {
+    const { reach, width, bottom, top, bend, drum } = ALARM_BRAKE;
+    const push = (3 * A.young * (((top - bottom) * width ** 3) / 12) * bend) / reach ** 3;
+    return 2 * push * drum * A.polished;
+  })();
+
+  it('마찰 집게는 캠의 반력에도, 태엽을 감을 때 톱니를 넘는 클릭에도 맞춰 둔 시각을 붙잡는다', () => {
+    const fromCam = (1 - SUN_WEIGHT) * camTorque * (ALARM_SETTING_TEETH.crown / ALARM_SETTING_TEETH.ring);
+    const click: Blade = { length: CLICK_LENGTH, width: CLICK_WIDTH.setting, thickness: CLICK_THICKNESS };
+    // 클릭이 가장 높은 톱니 끝을 밀며 넘을 때: 들리는 일과 마찰.
+    const lift = bladeTorque(click, A.preload + CLICK_TRAVEL);
+    const fromClick = lift * (CLICK_TRAVEL / (0.64 * (TWO_PI / CLICK_TEETH))) + (lift / CLICK_LENGTH) * RATCHET_RADIUS * A.friction;
+    expect(fromCam).toBeGreaterThan(0);
+    expect(brakeHold).toBeGreaterThan((fromCam + fromClick) * 1.2);
+    expect((1.5 * ALARM_BRAKE.width * ALARM_BRAKE.bend) / ALARM_BRAKE.reach ** 2).toBeLessThan(0.01);
+    expect(bladeStrain(click, A.preload + CLICK_TRAVEL)).toBeLessThan(0.01);
+  });
+
+  it('감는 클릭은 가득 감긴 알람 태엽을, 맞추는 클릭은 집게를 밀어도 접히지 않는다', () => {
+    const torque = (springTorque(movement.alarmBarrel.mainspring, 1) * T.alarmWindingWheelPinion) / T.alarmRatchetWheel / A.mesh;
+    const push = torque / RATCHET_BASE;
+    // 한쪽은 기둥에 박히고 한쪽은 골에 걸린 날의 좌굴 하중.
+    const buckling = (which: CrownClick): number => (
+      (2.05 * Math.PI ** 2 * A.young * ((CLICK_THICKNESS * CLICK_WIDTH[which] ** 3) / 12)) / CLICK_LENGTH ** 2);
+    expect(buckling('winding')).toBeGreaterThan(push * 3);
+    // 맞추는 클릭은 집게의 마찰과 캠의 반력을 함께 민다.
+    expect(buckling('setting')).toBeGreaterThan(((brakeHold * 2 + camTorque) / RATCHET_BASE) * 1.5);
+    expect(bladeStrain({ length: CLICK_LENGTH, width: CLICK_WIDTH.winding, thickness: CLICK_THICKNESS }, A.preload + CLICK_TRAVEL)).toBeLessThan(0.01);
   });
 
   it('누름 스프링은 드럼의 무게를 넉넉히 이기고, 두 판스프링 모두 변형률 1% 아래다', () => {

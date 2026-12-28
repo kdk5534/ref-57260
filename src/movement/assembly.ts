@@ -34,9 +34,10 @@ import { buildStrikeSilence, StrikeSilenceHandle } from './modules/strikeSilence
 import { buildHammers, HammersHandle } from './modules/hammers';
 import { HAMMER_POS, STRIKE_POS } from './modules/strikePlan';
 import { buildAlarmDrum, AlarmDrumHandle } from './modules/alarmDrum';
+import { buildAlarmSetting, AlarmSettingHandle, ALARM_PIPE_BORE } from './modules/alarmSetting';
 import { ALARM_DRUM } from './modules/alarmPlan';
 import { buildAlarmRelease, AlarmReleaseHandle, ALARM_DRUM_JEWEL_RADIUS, ALARM_RELEASE_POST, RELEASE_JEWEL_RADIUS } from './modules/alarmRelease';
-import { buildAlarm, AlarmHandle, ALARM_JEWEL_RADIUS as ALARM_TRAIN_JEWEL_RADIUS, ALARM_POS, SETTING_DISC_ARBOR_RADIUS } from './modules/alarm';
+import { buildAlarm, AlarmHandle, ALARM_JEWEL_RADIUS as ALARM_TRAIN_JEWEL_RADIUS, ALARM_POS } from './modules/alarm';
 import { buildPowerReserve, PowerReserveHandle } from './modules/powerReserve';
 import {
   buildHandWorks, HandWorksHandle, HAND_SHAFTS, MOON_DISC_BORE, SECONDS_ARBOR,
@@ -145,10 +146,12 @@ export interface MovementHandle {
   /** 케이스 셀렉터와 함께 도는 선택 링 둘과 모드 레버, 드럼을 붙잡는 침묵 레버. */
   strikeSelectors: StrikeSelectorsHandle;
   strikeSilence: StrikeSilenceHandle;
-  /** 알람 기구(세팅 디스크·릴리즈 레버·소형 해머 트레인·거버너·온오프 레버). */
+  /** 알람 기구(배럴에서 거버너까지의 트레인·온오프 레버). */
   alarm: AlarmHandle;
   alarmRelease: AlarmReleaseHandle;
   alarmDrum: AlarmDrumHandle;
+  /** 시각과 알람 설정의 차동, 크라운에서 차동까지의 이륜. */
+  alarmSetting: AlarmSettingHandle;
   /** 파워리저브 유성 차동 3세트 + 크라운 위치 캠 + 인카블록 2개. */
   powerReserve: PowerReserveHandle;
   /** 기구 축에서 바늘 관까지 가는 기어 열(핸드 웍스). */
@@ -341,7 +344,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   const frontCutouts = [
     // 12시·왼쪽 위 창은 막고 아래 창 셋은 줄였다(Q9d): 양쪽 면에 바늘로 가는 기어 열(핸드 웍스)의 스터드와 바늘 관의 핀이 선다.
     // 아래 양쪽 창은 8시·4시 쌍부채꼴의 바늘 핀과 관통축이 설 살을 남기려고 바깥으로 옮겨 좁혔다.
-    { x: -27.5, y: -12, r: 3 }, { x: 24.6, y: -13.6, r: 4.6 },
+    { x: -27.5, y: -12, r: 3 }, { x: 24.6, y: -13.6, r: 4.2 },
     { x: 0, y: -27, r: 5.8 },
     { x: 6, y: 2.5, r: 4 }, { x: 8.2, y: -8, r: 3.6 },
     { x: 0, y: 0, r: CENTER_TUBE.outer },
@@ -349,7 +352,6 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     // 앞 플레이트를 지나는 아버의 구멍은 틈 0.03으로 좁혀 위쪽 베어링으로 쓴다(Q8h).
     { x: CAL_POS.transfer.x, y: CAL_POS.transfer.y, r: ARBOR_BODY_RATIO + 0.03 },
     { x: HEB_POS.dateStar.x, y: HEB_POS.dateStar.y, r: DISPLAY_JEWEL_RADIUS * ARBOR_BODY_RATIO + 0.03 },
-    { x: ALARM_POS.cam.x, y: ALARM_POS.cam.y, r: SETTING_DISC_ARBOR_RADIUS + 0.03 },
     { x: ASTRO_POS.moonArbor.x, y: ASTRO_POS.moonArbor.y, r: ARBOR_BODY_RATIO + 0.03 },
     { x: SECONDS_ARBOR.x, y: SECONDS_ARBOR.y, r: ARBOR_BODY_RATIO + 0.03 },
     ...handShafts.map(shaftHole),
@@ -434,9 +436,9 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     {
       id: 'barrelBridge', nameKo: '배럴 브릿지',
       description: '트윈 배럴의 아버 상단을 눌러 잡는 브릿지다. 곡선 외곽과 앙글라주 베벨로 마감했다.',
-      // 윗면은 브릿지 위로 지나는 리피터 구동 휠·PR 차동·알람 세팅 디스크 밑이다(Q8f). 아랫면(7.92)은 래칫 나사 머리(7.74) 위다.
+      // 윗면은 브릿지 위로 지나는 리피터 구동 휠·PR 차동 밑이다(Q8f). 아랫면(7.92)은 래칫 나사 머리(7.74) 위다.
       z: BARREL_BRIDGE_FACE_Z - bridgeFaceOffset(1.2), thickness: 1.2, explode: [0, 8, 20], side: 1,
-      bores: [CENTER_ARBOR_BORE],
+      bores: [CENTER_ARBOR_BORE, shaftBore(HAND_SHAFTS.alarmSetting)],
       // 앞 플레이트 안쪽 면에서 내려온 필러 다섯에 밑면에서 나사로 매단다(Q8h). 캘린더 층(z 9.7~13)이 비는 자리만 골랐고,
       // 왼쪽은 문 아이들러·주차 스타가 자리를 다 차지해 귀 두 개를 바깥으로 뻗는다.
       // 왼쪽 아래 귀(−12.3, −2.6)~(−6, −3.4)는 윤년 축의 아래 보석이 박히는 자리다(Q8g).
@@ -643,6 +645,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
       bores: [
         shaftBore(SECONDS_ARBOR), shaftBore(HAND_SHAFTS.alarmReserve), shaftBore(HAND_SHAFTS.alarmOn),
         ...[STRIKE_POS.drum, STRIKE_POS.hour, STRIKE_POS.quarter, STRIKE_POS.minute].map(strikeBore), RELEASE_BORE,
+        [KEYLESS_POS.alarmWindingWheel.x, KEYLESS_POS.alarmWindingWheel.y, ALARM_PIPE_BORE],
       ],
       holes: [
         [P_FOURTH.x, P_FOURTH.y, 1.75], [P_TOURBILLON.x, P_TOURBILLON.y, 1.1], [-2.36, -20, 0.92], [2.36, -20, 0.92], [11.5, -15.8, 0.8],
@@ -1194,7 +1197,8 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   const alarm = buildAlarm(mats);
   const alarmRelease = buildAlarmRelease(mats);
   const alarmDrum = buildAlarmDrum(mats);
-  for (const m of [alarm, alarmRelease, alarmDrum]) {
+  const alarmSetting = buildAlarmSetting(mats);
+  for (const m of [alarm, alarmRelease, alarmDrum, alarmSetting]) {
     group.add(m.group);
     parts.push(...m.parts);
     hardware.add(...m.hardware);
@@ -1277,7 +1281,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     sonnerie,
     strikeWorks,
     strikeLocks, strikeHooks, repeaterTrigger, strikeSelectors, strikeSilence,
-    alarm, alarmRelease, alarmDrum,
+    alarm, alarmRelease, alarmDrum, alarmSetting,
     powerReserve,
     handWorks,
     keyless,

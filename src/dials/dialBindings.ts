@@ -77,7 +77,7 @@ export interface BackInputs {
   astro: AstroReadout;
 }
 
-/** 알람 세팅 디스크 각도 → 12시간 소수 시(이전 다이얼과 같은 식). */
+/** 알람 설정의 12시간 각도 → 12시간 소수 시(이전 다이얼과 같은 식). */
 export function alarmHours12(alarmSettingRad: number): number {
   return (((-alarmSettingRad / (2 * Math.PI)) * 12) % 12 + 12) % 12;
 }

@@ -192,8 +192,8 @@ export const FRONT_LAYOUT: DialLayout = {
   // 피벗마다 아래 → 위 순서. 마지막 바늘이 캡을 쓴다.
   hands: [
     { key: 'moonAge', display: 37, side: 'front', pivot: 'hour', style: 'arrow', length: 9.5, width: 0.55, tail: 1.6, material: 'polishedSteel', group: 'D', nameKo: '월령 바늘', description: '12시 서브다이얼 바깥 트랙(0~29.5일)을 가리킨다. 천문 기구의 문 전달 아버에서 이어진 기어 열이 29.5일에 한 바퀴 돌린다.' },
-    { key: 'alarmMinute', display: 25, side: 'front', pivot: 'hour', style: 'baton', length: 8.5, width: 0.45, tail: 1.4, material: 'polishedGold', group: 'H', nameKo: '알람 분 바늘', description: '알람 세팅 디스크(12h 스네일 캠) 각도에서 분을 되읽는다. 실물에는 없는 모델 전용 분해능 바늘이다.' },
-    { key: 'alarmHour', display: 24, side: 'front', pivot: 'hour', style: 'leaf', length: 5.0, width: 0.95, tail: 1.2, material: 'polishedGold', group: 'H', nameKo: '알람 시 바늘', description: '시침과 동축인 옐로 골드 알람 바늘. 알람 세팅 디스크 각도(alarmSettingRad)를 그대로 읽는다.' },
+    { key: 'alarmMinute', display: 25, side: 'front', pivot: 'hour', style: 'baton', length: 8.5, width: 0.45, tail: 1.4, material: 'polishedGold', group: 'H', nameKo: '알람 분 바늘', description: '크라운으로 맞춘 알람 시각의 분을 읽는다. 실물에는 없는 모델 전용 분해능 바늘이다.' },
+    { key: 'alarmHour', display: 24, side: 'front', pivot: 'hour', style: 'leaf', length: 5.0, width: 0.95, tail: 1.2, material: 'polishedGold', group: 'H', nameKo: '알람 시 바늘', description: '시침과 동축인 옐로 골드 알람 바늘. 크라운으로 맞춘 알람 시각(alarmSettingRad)을 그대로 읽는다.' },
     { key: 'hour', display: 1, side: 'front', pivot: 'hour', style: 'leaf', length: 6.4, width: 1.15, tail: 1.4, material: 'bluedSteel', group: 'A', nameKo: '시침', description: '12시 레귤레이터 시 서브다이얼의 열처리 블루 스틸 리프 시침. 모션 웍스 아워 휠 각도를 그대로 받는다.' },
 
     { key: 'chronoSeconds', display: 18, side: 'front', pivot: 'center', style: 'retrograde', length: 34.8, width: 0.5, tail: 6.0, material: 'bluedSteel', group: 'F', frameDeg: RETRO_SCALE.frameDeg, nameKo: '크로노 역행 초침', description: '왼쪽 세로 스케일(0~60초)을 달리는 역행 크로노 초침. 역행 랙 각도(chrono.secondRad)를 그대로 받고, 60초에서 플라이백한다.' },

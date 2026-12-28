@@ -1,26 +1,22 @@
-// 알람 세팅 디스크, 배럴에서 거버너까지의 트레인, 온오프 레버를 조립하는 알람 기구 모듈(그룹 H).
+// 알람 배럴에서 거버너까지의 트레인과 온오프 레버를 조립하는 알람 기구 모듈(그룹 H).
 import * as THREE from 'three';
 import { WatchMaterials } from '../../scene/materials';
 import { createGearGeometry } from '../../geometry/involuteGear';
-import { armGeometry, camGeometry, weightArmGeometry } from '../../geometry/flatPart';
+import { armGeometry, weightArmGeometry } from '../../geometry/flatPart';
 import { mergeSolids } from '../../geometry/cageParts';
 import { tube, SLEEVE_RADIUS, STUD_BORE } from '../../geometry/handWheel';
-import { ARBOR_BODY_RATIO } from '../../geometry/hardware';
 import {
-  MechanismGraph, GearNode, StateLeverNode, requireInput, smoothStep,
+  MechanismGraph, GearNode, StateLeverNode, smoothStep,
   type EvalContext, type MechanismNode,
 } from '../graph';
 import type { PartEntry } from '../assembly';
 import {
-  arborJewels, arborBore, overhungArbors, studAxles, ALARM_BRIDGE_FACE_Z, BRIDGE_FACES, DIAL_STUD_RADIUS, type HardwareSpec,
+  arborJewels, arborBore, studAxles, ALARM_BRIDGE_FACE_Z, BRIDGE_FACES, DIAL_STUD_RADIUS, type HardwareSpec,
 } from './hardware';
 import { jewelSeatZ } from '../hardware';
 import {
-  ALARM_BARREL_RATE, ALARM_DRIVE_KEY, ALARM_DRUM_IDS, ALARM_DRUM_TEETH, ALARM_MODULE, ALARM_TEETH, ALARM_TRAIN, type AlarmDrive,
+  ALARM_BARREL_RATE, ALARM_DRIVE_KEY, ALARM_DRUM_TEETH, ALARM_MODULE, ALARM_TEETH, ALARM_TRAIN, type AlarmDrive,
 } from './alarmPlan';
-import { MOTION_WORKS_IDS, hourOfDayFrom } from './motionWorks';
-
-const TWO_PI = Math.PI * 2;
 
 function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
@@ -31,90 +27,7 @@ function angleBetween(from: THREE.Vector2, to: THREE.Vector2): number {
 }
 
 // ────────────────────────────────────────────────────────────────────────────
-// 1. 알람 세팅 디스크 — 패널 알람 시각을 12h 스네일 캠 각도로 표현, 변경 시 이징 회전.
-// ────────────────────────────────────────────────────────────────────────────
-
-/** 세팅 디스크가 목표각까지 따라붙는 시정수(초). 지수 감쇠라 클수록 느리게 돈다. */
-export const ALARM_SET_EASE_SECONDS = 0.6;
-
-/** 알람 시:분 설정을 12시간 스네일 캠 각도(rad)로 매핑하는 순수 함수. */
-export function alarmSettingAngle(hour: number, minute: number): number {
-  const h12 = (((hour % 12) + 12) % 12) + minute / 60;
-  return -(h12 / 12) * TWO_PI;
-}
-
-/** [-π,π] 최단 각도 차. */
-function shortestDelta(from: number, to: number): number {
-  let d = (to - from) % TWO_PI;
-  if (d > Math.PI) d -= TWO_PI;
-  if (d < -Math.PI) d += TWO_PI;
-  return d;
-}
-
-/**
- * 세팅 디스크 이징 드라이버. 목표각(그 순간의 알람 설정)을 향해 최단 경로로 지수 감쇠 추적한다.
- * 그래프 노드는 이 드라이버가 매 프레임 샘플한 "이미 이징이 적용된" 각도만 순수하게 되읽는다.
- */
-export class AlarmSettingDriver {
-  private current: number;
-
-  constructor(hour: number, minute: number) {
-    this.current = alarmSettingAngle(hour, minute);
-  }
-
-  sample(dtSeconds: number, hour: number, minute: number): number {
-    const target = alarmSettingAngle(hour, minute);
-    const k = ALARM_SET_EASE_SECONDS > 0
-      ? 1 - Math.exp(-Math.max(dtSeconds, 0) / ALARM_SET_EASE_SECONDS)
-      : 1;
-    this.current += shortestDelta(this.current, target) * clamp01(k);
-    return this.current;
-  }
-
-  get angle(): number {
-    return this.current;
-  }
-}
-
-// ────────────────────────────────────────────────────────────────────────────
-// 2. 릴리즈 캠의 각 — 오너 도시 시각(아워 휠)과 알람 시각의 차이만큼 돌아 있다. 알람 시각에 0이다.
-// ────────────────────────────────────────────────────────────────────────────
-
-export interface AlarmSetState {
-  hour: number;
-  minute: number;
-}
-
-class AlarmCamNode implements MechanismNode {
-  readonly id = ALARM_DRUM_IDS.cam;
-  readonly inputs: readonly string[] = [MOTION_WORKS_IDS.hourWheel];
-
-  constructor(readonly object: THREE.Object3D) {}
-
-  evaluate(ctx: EvalContext): number {
-    const { hour, minute } = ctx.state.alarmSet as AlarmSetState;
-    return ((hourOfDayFrom(requireInput(ctx, MOTION_WORKS_IDS.hourWheel, this.id)) - hour - minute / 60) / 24) * TWO_PI;
-  }
-}
-
-/** ctx.state.alarmSettingAngle을 그대로 되읽는 값 노드(디스크는 드라이버가 이미 이징을 계산했다). */
-class AlarmSettingReadNode implements MechanismNode {
-  readonly id: string;
-  readonly inputs: readonly string[] = [];
-  readonly object?: THREE.Object3D;
-
-  constructor(o: { id: string; object?: THREE.Object3D }) {
-    this.id = o.id;
-    this.object = o.object;
-  }
-
-  evaluate(ctx: EvalContext): number {
-    return (ctx.state.alarmSettingAngle as number | undefined) ?? 0;
-  }
-}
-
-// ────────────────────────────────────────────────────────────────────────────
-// 3. 배럴에서 거버너까지의 트레인
+// 1. 배럴에서 거버너까지의 트레인
 // ────────────────────────────────────────────────────────────────────────────
 
 /** 거버너 회전이 붙고 잦아드는 시간(초). */
@@ -162,42 +75,23 @@ class AlarmGovernorWeightNode implements MechanismNode {
 }
 
 // ────────────────────────────────────────────────────────────────────────────
-// 4. 지오메트리
+// 2. 지오메트리
 // ────────────────────────────────────────────────────────────────────────────
 
 function makeGear(module: number, teeth: number, mat: THREE.Material, bore: number): THREE.Mesh {
   return new THREE.Mesh(createGearGeometry({ module, teeth, thickness: TH, boreRadius: bore }), mat);
 }
 
-/** 12스텝 스네일 캠(반지름만 변하는 장식 프로파일 — 릴리즈는 phase 비교로 판정하므로 이 지오메트리를 직접 읽지 않는다). */
-function snailCamGeometry(baseR: number, deepR: number, thickness: number, bore: number): THREE.BufferGeometry {
-  const steps = 12;
-  return camGeometry((a) => {
-    const step = Math.floor(((a / TWO_PI) * steps + 1e-9) % steps);
-    return deepR + ((baseR - deepR) * step) / (steps - 1);
-  }, thickness, bore, 96);
-}
-
 // ────────────────────────────────────────────────────────────────────────────
-// 5. 배치 — 세팅 디스크는 배럴 브릿지 윗면(12시 쪽), 트레인·거버너는 알람 브릿지 윗면.
+// 3. 배치 — 트레인·거버너는 알람 브릿지 윗면에 선다.
 //    트레인은 맞물리는 휠·피니언끼리 한 층을 쓰는 3층 + 거버너 웨이트 층이다(Q8f).
 // ────────────────────────────────────────────────────────────────────────────
 
 export const ALARM_Z = {
-  cam: 9.84,
   /** 대기어 + 1번 피니언, 1번 휠 + 2번 피니언, 2번 휠 + 거버너 피니언, 거버너 웨이트와 드럼으로 가는 이륜 열. */
   train1: -2.6, train2: -2.36, train3: -2.12, governor: -1.88,
 } as const;
 const TH = 0.16;
-
-const P_CAM = new THREE.Vector2(2, 20);
-/** 세팅 디스크 아버의 보석 반지름과, 디스크 바로 위에서 끝나는 위 끝 z(mm). 배럴 브릿지 안에서 두 군데로 잡힌다. */
-const SETTING_DISC_JEWEL_RADIUS = 0.54;
-/** 세팅 디스크 아버의 몸통 반지름. 앞 플레이트 구멍도 이 굵기에 맞춘다. */
-export const SETTING_DISC_ARBOR_RADIUS = SETTING_DISC_JEWEL_RADIUS * ARBOR_BODY_RATIO;
-/** 아버는 앞 플레이트를 지나 다이얼 밑까지 올라가 알람 바늘 열의 첫 휠(z 15.1)을 싣는다. */
-const SETTING_DISC_ARBOR_TOP_Z = 15.26;
-export const ALARM_CAM_RADIUS = 3.4;
 
 /** 트레인 아버의 보석 반지름(mm). */
 export const ALARM_JEWEL_RADIUS = 0.6;
@@ -231,21 +125,20 @@ const ONOFF_OFF_ANGLE = angleBetween(P_ONOFF, P_GOV)
 export const ALARM_ONOFF_ANGLES = { true: ONOFF_OFF_ANGLE - (Math.PI / 3) * (12 / 37), false: ONOFF_OFF_ANGLE } as const;
 
 export const ALARM_POS = {
-  cam: P_CAM, onOff: P_ONOFF,
+  onOff: P_ONOFF,
   barrel: P_BARREL, int1: P_INT1, int2: P_INT2, governor: P_GOV,
 } as const;
 
 export interface AlarmHandle {
   group: THREE.Group;
   parts: PartEntry[];
-  settingDisc: THREE.Mesh;
   onOffLever: THREE.Group;
   barrelWheel: THREE.Mesh;
   int1: THREE.Group;
   int2: THREE.Group;
   governor: THREE.Group;
   governorWeights: [THREE.Group, THREE.Group];
-  /** 회전 아버 5개(세팅 디스크·배럴 휠·중간 기어 2·거버너)와 보석, 온/오프 레버의 스터드. */
+  /** 회전 아버 4개(배럴 휠·중간 기어 2·거버너)와 보석, 온/오프 레버의 스터드. */
   hardware: HardwareSpec[];
 }
 
@@ -262,17 +155,6 @@ export function buildAlarm(mats: WatchMaterials): AlarmHandle {
 
   // 트레인 아버에 끼우는 휠·피니언의 보어.
   const bore = arborBore({ r: ALARM_JEWEL_RADIUS });
-
-  // ── 세팅 디스크(12h 스네일) ────────────────────────────────────────────
-  const settingDisc = new THREE.Mesh(
-    snailCamGeometry(ALARM_CAM_RADIUS, ALARM_CAM_RADIUS * 0.55, TH, arborBore({ r: SETTING_DISC_JEWEL_RADIUS })),
-    mats.polishedSteel,
-  );
-  settingDisc.position.set(P_CAM.x, P_CAM.y, ALARM_Z.cam);
-  group.add(settingDisc);
-  add('alarmSettingDisc', settingDisc, '알람 세팅 디스크',
-    '패널에서 정한 알람 시각을 12시간 스네일 캠 각도로 표현하는 원판이다. 설정을 바꾸면 이징으로 서서히 돈다.',
-    [-6, 8, 10]);
 
   // ── 온/오프 레버 ─────────────────────────────────────────────────────────
   const onOffLever = new THREE.Group();
@@ -351,15 +233,12 @@ export function buildAlarm(mats: WatchMaterials): AlarmHandle {
       .map((s): HardwareSpec => ({ ...s, top: 'plain', bottom: { mount: 'alarmBridge' } })),
     ...arborJewels({ alarmBarrelWheel: P_BARREL }, ALARM_ARBOR_Z.barrelTop, ALARM_ARBOR_Z.barrel, { r: ALARM_JEWEL_RADIUS })
       .map((s): HardwareSpec => ({ ...s, top: 'plain', bottom: false })),
-    ...overhungArbors(
-      { alarmSettingDisc: P_CAM }, 'barrelBridge', BRIDGE_FACES.barrelBridge[0], SETTING_DISC_ARBOR_TOP_Z, SETTING_DISC_JEWEL_RADIUS,
-    ).map((s): HardwareSpec => ({ ...s, top: 'plain' })),
     // 온/오프 레버의 스터드. 위쪽에는 바늘로 가는 첫 휠(핸드 웍스)이 슬리브로 이어져 돌고, 끝의 와셔도 그쪽에서 단다.
     ...studAxles({ alarmOnOffLever: P_ONOFF }, BRIDGE_FACES.alarmTrainBridge[1], ONOFF.studTop, DIAL_STUD_RADIUS, false),
   ];
 
   return {
-    group, parts, settingDisc,
+    group, parts,
     onOffLever,
     barrelWheel, int1, int2, governor, governorWeights,
     hardware,
@@ -367,11 +246,10 @@ export function buildAlarm(mats: WatchMaterials): AlarmHandle {
 }
 
 // ────────────────────────────────────────────────────────────────────────────
-// 6. 그래프 배선 + 되읽기
+// 4. 그래프 배선
 // ────────────────────────────────────────────────────────────────────────────
 
 export const ALARM_IDS = {
-  settingDisc: 'alarmSettingDiscA',
   onOff: 'alarmOnOffA',
   shaft: 'alarmShaftA',
   int1: 'alarmInt1A',
@@ -381,13 +259,11 @@ export const ALARM_IDS = {
   governorWeightB: 'alarmGovWeightB',
 } as const;
 
-/** 알람 기구를 그래프에 얹는다. 릴리즈 캠(releaseCam)은 모션 웍스의 아워 휠을 읽는다. */
-export function registerAlarm(graph: MechanismGraph, handle: AlarmHandle, releaseCam: THREE.Object3D): void {
+/** 알람 기구를 그래프에 얹는다. */
+export function registerAlarm(graph: MechanismGraph, handle: AlarmHandle): void {
   const ids = ALARM_IDS;
   const t = ALARM_TEETH;
 
-  graph.add(new AlarmSettingReadNode({ id: ids.settingDisc, object: handle.settingDisc }));
-  graph.add(new AlarmCamNode(releaseCam));
   graph.add(new StateLeverNode({
     id: ids.onOff, key: 'alarmEnabled', angles: ALARM_ONOFF_ANGLES, object: handle.onOffLever,
   }));
@@ -407,9 +283,4 @@ export function registerAlarm(graph: MechanismGraph, handle: AlarmHandle, releas
   }));
   graph.add(new AlarmGovernorWeightNode({ id: ids.governorWeightA, sign: 1, object: handle.governorWeights[0] }));
   graph.add(new AlarmGovernorWeightNode({ id: ids.governorWeightB, sign: -1, object: handle.governorWeights[1] }));
-}
-
-/** 세팅 디스크 각도에서 되읽은 알람 표시(시:분 근사, 검증/보조 표시용). */
-export function readAlarmSettingAngle(out: ReadonlyMap<string, number>): number {
-  return out.get(ALARM_IDS.settingDisc) ?? 0;
 }

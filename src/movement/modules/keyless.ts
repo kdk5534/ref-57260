@@ -11,6 +11,9 @@ import { ARBOR_BODY_RATIO, ARBOR_FIT_CLEARANCE, SCREW_SIZES } from '../../geomet
 import { meshedAngle } from '../graph';
 import type { PartEntry } from '../assembly';
 import {
+  clickFoot, clickGeometry, clickPostGeometry, CrownClickDriver, CLICK_Z, ratchetGeometry, type CrownClick,
+} from './crownClicks';
+import {
   arborBore, springPins, stopWashers, studAxles, studScrews, BRIDGE_FACES, DIAL_STUD_RADIUS, FRONT_PLATE_OUTER_Z, type HardwareSpec, type ScrewSpec,
 } from './hardware';
 import { MOTION_WORKS_TEETH, MOTION_WORKS_MODULE, MOTION_WORKS_MINUTE_ARBOR } from './motionWorks';
@@ -366,6 +369,8 @@ export interface KeylessInput {
   movementWound: number;
   strikingWound: number;
   alarmWound: number;
+  /** 알람 크라운이 돌려 놓은 설정 관의 각(rad). */
+  alarmSetting: number;
   /** 모션 웍스 미닛 휠의 각도(rad). 세팅 트레인은 늘 이 휠에 물려 함께 돈다. */
   minuteWheelAngle: number;
   mode: CrownMode;
@@ -384,7 +389,7 @@ export interface KeylessHandle {
    * 정해진다 — 크라운이 돈 만큼과 태엽이 감기거나 바늘이 돈 만큼이 늘 맞는다.
    */
   readonly stemAngle: number;
-  /** 알람 크라운의 자전각(rad). 알람 배럴의 감긴 각에서 정해진다. */
+  /** 알람 크라운의 자전각(rad). 알람 배럴의 감긴 각과 알람 설정 관의 각에서 정해진다. */
   readonly alarmStemAngle: number;
   /** ClickSpec 순서로, 클릭 부리가 톱니 골에 드는 래칫 각(rad). 감기 전 래칫이 서는 자리다. */
   readonly ratchetSeats: readonly number[];
@@ -393,6 +398,8 @@ export interface KeylessHandle {
    * 끌고 태엽은 감기지 않는다.
    */
   engage(barrel: 'movement' | 'striking'): boolean;
+  /** 알람 크라운을 거꾸로 돌리기 시작한다. 감기 휠을 step(rad)까지 돌려 클릭이 설정 관의 래칫에 걸리면 true. */
+  engageAlarmSetting(step: number): boolean;
   update(input: KeylessInput): void;
   /** 휠이 도는 스터드·아버, 요크·세팅 레버·클릭 4세트 피벗 고정 나사, 전환 요크의 멈춤 핀. */
   hardware: HardwareSpec[];
@@ -431,10 +438,12 @@ const STRIKING_FLANGE: RatchetFlange = { inner: 2.0, screw: 2.5, step: 3.0, oute
 const ALARM_FLANGE: RatchetFlange = { inner: 1.6, screw: 2.05, step: 2.5, outer: 2.75, spokes: 0 };
 const STRIKING_RATCHET_Z = STRIKING_WINDING_Z - (STRIKING_WINDING_THICKNESS - RATCHET_WHEEL_THICKNESS) / 2;
 /** 알람 감기 휠과 그 피니언의 평면(mm). 휠은 스템 위, 피니언은 알람 브릿지와 배럴 사이다. */
-const ALARM_WINDING_Z = 2.8;
+export const ALARM_WINDING_Z = 2.8;
 const ALARM_RATCHET_Z = -4.47;
 /** 알람 감기 휠 아버의 보석 반지름 자리 값(mm). 보석 없이 알람 브릿지 둘의 구멍에서 돈다. */
 export const ALARM_WINDING_ARBOR = 0.8;
+/** 감기 아버의 위 끝 z. 설정 관의 피니언(알람 차동의 링 층) 바로 위다. */
+const ALARM_ARBOR_TOP_Z = 12.5;
 /** 알람 감기 피니언이 물리는 자리(케이스 중심에서, mm)와, 밴드 구멍에 드는 관의 바깥 끝·바깥 반지름. */
 const ALARM_PINION = { radius: P_ALARM_WINDING.length() + 6.2, sleeveEnd: 40.2, sleeve: 0.97 } as const;
 /** 타격 감기 휠 1의 허브가 내려앉는 z(mm). 배럴 1 아버의 밑 보석 바로 위다. */
@@ -877,16 +886,29 @@ export function buildKeylessWorks(
     '알람 크라운의 스템에 끼워진 피니언이다. 크라운이 튀어나와도 스템이 속에서 미끄러질 뿐 물림은 그대로다.', [14, -8, 0], 'H');
 
   const alarmBore = arborBore({ r: ALARM_WINDING_ARBOR });
+  // 감기 휠은 아버에서 헛돌고, 위에 선 클릭 둘이 정방향이면 아버의 래칫을, 역방향이면 알람 설정 관의 래칫을 민다.
   const alarmWheel = new THREE.Group();
-  const alarmWheelUpper = makeGear(t.alarmWindingWheel, WINDING_WHEEL_THICKNESS, mats.ratchet, { spokes: 4, bore: alarmBore });
-  alarmWheelUpper.position.z = ALARM_WINDING_Z;
-  const alarmWheelLower = makeGear(t.alarmWindingWheelPinion, RATCHET_WHEEL_THICKNESS, mats.pinion, { bore: alarmBore });
-  alarmWheelLower.position.z = ALARM_RATCHET_Z;
-  alarmWheel.add(alarmWheelUpper, alarmWheelLower);
-  alarmWheel.position.set(P.alarmWindingWheel.x, P.alarmWindingWheel.y, 0);
+  const alarmWheelBody = makeGear(t.alarmWindingWheel, WINDING_WHEEL_THICKNESS, mats.ratchet, { spokes: 4, bore: alarmBore });
+  const alarmClickPosts = new THREE.Mesh(clickPostGeometry(WINDING_WHEEL_THICKNESS / 2), mats.pinion);
+  const alarmClick = (which: CrownClick): THREE.Mesh => {
+    const click = new THREE.Mesh(clickGeometry(which), mats.springSteel);
+    click.position.set(...clickFoot(which), CLICK_Z[which]);
+    return click;
+  };
+  const alarmClicks = { winding: alarmClick('winding'), setting: alarmClick('setting') };
+  alarmWheel.add(alarmWheelBody, alarmClickPosts, alarmClicks.winding, alarmClicks.setting);
+  alarmWheel.position.set(P.alarmWindingWheel.x, P.alarmWindingWheel.y, ALARM_WINDING_Z);
   group.add(alarmWheel);
   add('alarmWindingWheel', alarmWheel, '알람 감기 휠',
-    '스템 위에 누워 피니언과 직각으로 물리는 휠이다. 긴 아버가 알람 브릿지 둘을 지나 배럴 쪽 피니언을 돌린다.', [12, -12, 6], 'H');
+    '스템 위에 누워 피니언과 직각으로 물리는 휠이다. 테에 선 판스프링 클릭 둘이 크라운을 감는 쪽으로 돌리면 감기 아버를, 거꾸로 돌리면 알람 설정 관을 민다.', [12, -12, 6], 'H');
+  const alarmArbor = new THREE.Mesh(mergeSolids([
+    makeGear(t.alarmWindingWheelPinion, RATCHET_WHEEL_THICKNESS, mats.pinion, { bore: alarmBore }).geometry,
+    ratchetGeometry('winding', alarmBore).translate(0, 0, ALARM_WINDING_Z + CLICK_Z.winding - ALARM_RATCHET_Z),
+  ]), mats.pinion);
+  alarmArbor.position.set(P.alarmWindingWheel.x, P.alarmWindingWheel.y, ALARM_RATCHET_Z);
+  group.add(alarmArbor);
+  add('alarmWindingArbor', alarmArbor, '알람 감기 아버',
+    '위쪽 래칫을 감기 휠의 클릭이 밀면 알람 브릿지 둘을 지나 아래 끝의 피니언으로 배럴 쪽 휠을 돌리는 긴 아버다. 크라운을 거꾸로 돌려도 돌지 않는다.', [12, -12, 0], 'H');
 
   const alarmTop = ratchetTopWheel(t.alarmRatchetWheel, ALARM_FLANGE, ratchetTops.alarm - ALARM_RATCHET_Z);
   const alarmRatchet = new THREE.Mesh(alarmTop.geometry, mats.ratchet);
@@ -1032,9 +1054,15 @@ export function buildKeylessWorks(
     strikingPinion.rotation.z = meshedAngle(crownWheel.rotation.z, t.crownWheel, t.strikingWindingPinion, strikingAt);
   };
 
-  const applyAlarmWinding = (wound: number): void => {
+  const alarmClickDriver = new CrownClickDriver();
+  /** 배럴이 감긴 각과 알람 설정 관의 각에서 크라운까지 거슬러 정한다. */
+  const applyAlarmWinding = (wound: number, setting: number): void => {
     alarmRatchet.rotation.z = wound;
-    alarmWheel.rotation.z = meshedAngle(wound, t.alarmRatchetWheel, t.alarmWindingWheelPinion, thetaAlarmRatchetToWheel);
+    alarmArbor.rotation.z = meshedAngle(wound, t.alarmRatchetWheel, t.alarmWindingWheelPinion, thetaAlarmRatchetToWheel);
+    const { wheel, lifts } = alarmClickDriver.update({ winding: alarmArbor.rotation.z, setting });
+    alarmWheel.rotation.z = wheel;
+    alarmClicks.winding.rotation.z = lifts.winding;
+    alarmClicks.setting.rotation.z = lifts.setting;
     alarmPinion.rotation.z = pinionUnder(
       alarmWheel.rotation.z - alarmPinionGroup.rotation.z, t.alarmWindingWheel, t.alarmWindingPinion,
     );
@@ -1063,7 +1091,6 @@ export function buildKeylessWorks(
   };
 
   applyWinding(0, 0);
-  applyAlarmWinding(0);
   applySetting(0);
   applyClutch();
 
@@ -1094,12 +1121,16 @@ export function buildKeylessWorks(
       zTop: STRIKING_WINDING_ARBOR_TOP_Z, zBottom: STRIKING_WINDING_Z - STRIKING_WINDING_THICKNESS / 2 - 0.05,
       r: 0.8, top: 'plain', bottom: 'plain',
     },
-    // 알람 감기 휠의 긴 아버는 알람 브릿지와 알람 트레인 브릿지의 구멍 둘이 잡는다.
+    // 알람 감기 아버는 알람 브릿지와 알람 트레인 브릿지의 구멍 둘이 잡고, 위쪽 반은 리피터 플레이트의 구멍에서 도는 설정 관의 심이 된다.
+    // 칼라 둘이 헛도는 감기 휠과 관이 위아래로 밀리지 않게 막는다.
     {
-      kind: 'arbor', owner: 'alarmWindingWheel', x: P.alarmWindingWheel.x, y: P.alarmWindingWheel.y,
-      zTop: ALARM_WINDING_Z + WINDING_WHEEL_THICKNESS / 2 + 0.25, zBottom: ALARM_RATCHET_Z - RATCHET_WHEEL_THICKNESS / 2 - 0.05,
-      r: ALARM_WINDING_ARBOR, top: false, bottom: false,
+      kind: 'arbor', owner: 'alarmWindingArbor', x: P.alarmWindingWheel.x, y: P.alarmWindingWheel.y,
+      zTop: ALARM_ARBOR_TOP_Z, zBottom: ALARM_RATCHET_Z - RATCHET_WHEEL_THICKNESS / 2 - 0.05, r: ALARM_WINDING_ARBOR, top: 'plain', bottom: 'plain',
     },
+    ...[ALARM_WINDING_Z - WINDING_WHEEL_THICKNESS / 2 - 0.16, ALARM_ARBOR_TOP_Z - 0.1].map((z): HardwareSpec => ({
+      kind: 'washer', owner: 'alarmWindingArbor', x: P.alarmWindingWheel.x, y: P.alarmWindingWheel.y, z,
+      rInner: ALARM_WINDING_ARBOR * ARBOR_BODY_RATIO, rOuter: 0.56, thickness: 0.08,
+    })),
     // 세팅 중간 휠은 키리스 브릿지 밑면에 매달린 스터드에서 돈다.
     ...studAxles(
       { settingIdler: P.settingIdler }, BRIDGE_FACES.keylessBridge[0], SETTING_Z - SETTING_WHEEL_THICKNESS / 2 - 0.05, WINDING_STUD_RADIUS,
@@ -1147,6 +1178,7 @@ export function buildKeylessWorks(
       rockerTarget = barrel === 'striking' ? 1 : 0;
       return rockerProgress === rockerTarget;
     },
+    engageAlarmSetting: (step) => alarmClickDriver.engage(step),
     update(input: KeylessInput): void {
       const target = input.mode === 'setting' ? 1 : 0;
       const step = CLUTCH_SLIDE_SECONDS > 0 ? Math.max(input.dtSeconds, 0) / CLUTCH_SLIDE_SECONDS : 1;
@@ -1163,7 +1195,7 @@ export function buildKeylessWorks(
       const swing = Math.max(input.dtSeconds, 0) / ROCKER_SWING_SECONDS;
       rockerProgress = THREE.MathUtils.clamp(rockerTarget, rockerProgress - swing, rockerProgress + swing);
       applyWinding(movementWound, strikingWound);
-      applyAlarmWinding(input.alarmWound);
+      applyAlarmWinding(input.alarmWound, input.alarmSetting);
       applySetting(input.minuteWheelAngle);
       applyClutch();
 

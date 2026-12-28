@@ -4,6 +4,7 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { createMaterials } from '../src/scene/materials';
 import { createMovement } from '../src/movement/assembly';
+import { CLICK_TEETH } from '../src/movement/modules/crownClicks';
 import { CLUTCH_SLIDE_SECONDS, KEYLESS_TEETH, ROCKER_SWING_SECONDS } from '../src/movement/modules/keyless';
 import { collectSolids, updateSolids, auditSolids, measure, PENETRATION_TOLERANCE, type Solid } from './interference/audit';
 import { MotionLog, classify } from './interference/rules';
@@ -21,7 +22,7 @@ const KEYLESS_IDS = [
   'windingStem', 'windingPinion', 'slidingClutch', 'yoke', 'yokeSpring', 'settingLever', 'crownWheel',
   'intermediateWindingWheel', 'ratchetWheelA', 'ratchetWheel', 'windingRocker', 'goingWindingPinion',
   'strikingWindingPinion', 'strikingWindingWheel1', 'strikingWindingWheel2', 'strikingRatchetWheel',
-  'alarmWindingPinion', 'alarmWindingWheel', 'alarmRatchetWheel',
+  'alarmWindingPinion', 'alarmWindingWheel', 'alarmWindingArbor', 'alarmRatchetWheel',
   'settingIdler', 'settingWheel1', 'settingWheel2',
 ];
 const CASE_IDS = ['caseBand', 'pendant', 'bow', 'crown', 'crownTube', 'alarmCrown', 'monopusher', 'crownPositionIndicator'];
@@ -56,7 +57,7 @@ describe('크라운을 돌리고 당기는 동안', () => {
   const wound = { movement: 0, striking: 0, alarm: 0 };
   /** 배럴을 더 감은 각·슬라이드 시간·미닛 휠 각을 주고 키리스를 한 번 갱신한다. */
   const pose = (
-    wind: { movement?: number; striking?: number; alarm?: number }, mode: 'winding' | 'setting', dtSeconds: number, minuteTurn = 0,
+    wind: { movement?: number; striking?: number; alarm?: number; setting?: number }, mode: 'winding' | 'setting', dtSeconds: number, minuteTurn = 0,
   ): void => {
     wound.movement += wind.movement ?? 0;
     wound.striking += wind.striking ?? 0;
@@ -65,10 +66,12 @@ describe('크라운을 돌리고 당기는 동안', () => {
     for (const barrel of [a, b]) barrel.wound.rotation.z += wind.movement ?? 0;
     striking.wound.rotation.z += wind.striking ?? 0;
     alarm.wound.rotation.z += wind.alarm ?? 0;
+    const { pipe } = movement.alarmSetting;
+    pipe.rotation.z += wind.setting ?? 0;
     movement.motionWorks.minuteWheel.rotation.z = minute0 + minuteTurn;
     movement.keyless.update({
-      movementWound: wound.movement, strikingWound: wound.striking, alarmWound: wound.alarm, mode, minuteWheelAngle: minute0 + minuteTurn,
-      ratchetAngles: movement.clickBarrels.map((c) => c.wound.rotation.z), dtSeconds,
+      movementWound: wound.movement, strikingWound: wound.striking, alarmWound: wound.alarm, alarmSetting: pipe.rotation.z, mode,
+      minuteWheelAngle: minute0 + minuteTurn, ratchetAngles: movement.clickBarrels.map((c) => c.wound.rotation.z), dtSeconds,
     });
     movement.crown.rotation.y = movement.keyless.stemAngle;
     movement.alarmCrown.rotation.x = movement.keyless.alarmStemAngle;
@@ -92,6 +95,11 @@ describe('크라운을 돌리고 당기는 동안', () => {
     const strikingStep = (Math.PI * 2) / KEYLESS_TEETH.strikingRatchetWheel / 7;
     const alarmStep = (Math.PI * 2) / KEYLESS_TEETH.alarmRatchetWheel / 7;
     for (let i = 0; i < 7; i++) look(`감기 위상 ${i}`), pose({ movement: goingStep, alarm: alarmStep }, 'winding', 0);
+    // 알람 크라운: 감는 동안에는 설정 관의 클릭이, 맞추는 동안에는 감기 아버의 클릭이 톱니를 넘는다. 톱니 하나를 8칸으로 나눠 본다.
+    const clickStep = (Math.PI * 2) / CLICK_TEETH / 8;
+    const arborPerBarrel = KEYLESS_TEETH.alarmRatchetWheel / KEYLESS_TEETH.alarmWindingWheelPinion;
+    for (let i = 0; i < 8; i++) pose({ alarm: clickStep / arborPerBarrel }, 'winding', 0), look(`알람 감기 ${i}/8`);
+    for (let i = 0; i < 8; i++) pose({ setting: clickStep }, 'winding', 0), look(`알람 맞춤 ${i}/8`);
     for (let i = 1; i <= 8; i++) pose({ striking: 1e-6 }, 'winding', ROCKER_SWING_SECONDS / 8), look(`전환 ${i}/8`);
     for (let i = 0; i < 7; i++) pose({ striking: strikingStep }, 'winding', 0), look(`타격 감기 위상 ${i}`);
     // 당김: 여러 슬라이드 지점에서 멈춰 본다.
@@ -120,7 +128,7 @@ describe('크라운을 돌리고 당기는 동안', () => {
   it('알람 크라운의 피니언은 감기 휠과, 감기 휠의 피니언은 배럴 래칫 위의 휠과 물린다', () => {
     pose({ alarm: 0.1 }, 'winding', 0);
     const [pinion, ratchet] = [mesh('alarmWindingPinion'), mesh('alarmRatchetWheel')];
-    const wheels = solids.filter((s) => s.meta.kind === 'mesh' && partIdOf(s.id) === 'alarmWindingWheel');
+    const wheels = solids.filter((s) => s.meta.kind === 'mesh' && ['alarmWindingWheel', 'alarmWindingArbor'].includes(partIdOf(s.id)));
     const deepest = (other: Solid): number => Math.max(...wheels.map((w) => measure(w, other)?.depth ?? 0));
     expect(deepest(pinion)).toBeLessThanOrEqual(PENETRATION_TOLERANCE);
     expect(deepest(ratchet)).toBeLessThanOrEqual(PENETRATION_TOLERANCE);

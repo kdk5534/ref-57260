@@ -9,7 +9,7 @@ import { mergeSolids } from '../../geometry/cageParts';
 import { tube } from '../../geometry/handWheel';
 import { loopShape, unionShape } from '../../geometry/outlineUnion';
 import {
-  MechanismGraph, GearNode, JumperNode, LeverSpringNode, SnailRackNode, meshedAngle, smoothStep,
+  MechanismGraph, GearNode, JumperNode, LeverSpringNode, SnailRackNode, SourceNode, meshedAngle, smoothStep,
   requireInput, type EvalContext, type MechanismNode,
 } from '../graph';
 import type { PartEntry } from '../assembly';
@@ -275,6 +275,10 @@ const THETA_QUARTER_TO_INDEX = angleBetween(P_QUARTER, P_HOUR_INDEX);
 export const QUARTER_ARBOR_PHASE = meshedAngle(
   0, REP_TEETH.drive, REP_TEETH.quarterArbor, THETA_DRIVE_TO_QUARTER,
 );
+/** 쿼터 아버에서 시각을 받는 알람 차동을 혼자 돌려 보는 시험대의 쿼터 아버. */
+export function benchQuarterArbor(): SourceNode {
+  return new SourceNode({ id: REP_IDS.quarterArbor, turnsPerHour: 1, phase: QUARTER_ARBOR_PHASE });
+}
 
 /**
  * 스텝 경계에서 부동소수 오차로 한 칸 밀리지 않도록 위상에 더하는 여유(스텝 단위).

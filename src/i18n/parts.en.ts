@@ -437,7 +437,11 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   alarmWindingWheel: {
     name: 'Alarm winding wheel',
-    description: 'A wheel lying over the stem and meshing at right angles with the pinion. Its long arbor passes through both alarm bridges and turns the pinion on the barrel side.',
+    description: 'A wheel lying over the stem and meshing at right angles with the pinion. Two blade clicks standing on its rim push the winding arbor when the crown is turned to wind, and the alarm setting pipe when it is turned backwards.',
+  },
+  alarmWindingArbor: {
+    name: 'Alarm winding arbor',
+    description: 'A long arbor. The click of the winding wheel pushes the ratchet at its upper end, and the pinion at its lower end, beyond both alarm bridges, turns the wheel on the barrel. It does not turn when the crown is turned backwards.',
   },
   alarmRatchetWheel: {
     name: 'Alarm barrel winding wheel',
@@ -975,7 +979,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   handAlarmTrain: {
     name: 'Alarm setting hands train',
-    description: "A gear train that passes the angle of the alarm setting disc 1:1 to the alarm hour hand at 12 o'clock and steps it up 12 times to turn the alarm minute hand. The two hands read back exactly the time that was set.",
+    description: "A gear train that carries the turn of the alarm differential ring up to the dial on a through arbor to drive the alarm hour hand at 12 o'clock, then steps it up 12 times to turn the alarm minute hand. The two hands read back exactly the time that was set.",
   },
   handMoonTrain: {
     name: 'Moon phase train',
@@ -1416,18 +1420,52 @@ export const PARTS_EN: Record<string, PartTranslation> = {
     description: 'A lever that drops its finger into a notch of the drum locking disc to stop automatic striking. If a melody is under way the finger rides the rim and falls into the next stopping notch, so the melody always finishes.',
   },
 
-  // ── src/movement/modules/alarm.ts ─────────────────────────────────────
-  alarmSettingDisc: {
-    name: 'Alarm setting disc',
-    description: 'A disc that expresses the alarm time set on the panel as a 12-hour snail cam angle. When the setting changes, it turns slowly with easing.',
+  // ── src/movement/modules/alarmSetting.ts ──────────────────────────────
+  alarmTimePinion: {
+    name: 'Alarm time pinion',
+    description: 'A pinion on the quarter arbor, which turns once an hour. It sends the present time to the alarm differential.',
   },
+  alarmTimeIdlerA: {
+    name: 'Alarm time idler 1',
+    description: 'One of three idlers that carry the present time from the pinion on the quarter arbor to the sun wheel of the alarm differential, six times slower.',
+  },
+  alarmTimeIdlerB: {
+    name: 'Alarm time idler 2',
+    description: 'One of three idlers that carry the present time from the pinion on the quarter arbor to the sun wheel of the alarm differential, six times slower.',
+  },
+  alarmTimeIdlerC: {
+    name: 'Alarm time idler 3',
+    description: 'One of three idlers that carry the present time from the pinion on the quarter arbor to the sun wheel of the alarm differential, six times slower.',
+  },
+  alarmTimeSun: {
+    name: 'Alarm differential sun wheel',
+    description: 'A wheel that turns four times a day, made in one piece with a 10-tooth sun pinion. It stands for the present time.',
+  },
+  alarmSettingRing: {
+    name: 'Alarm differential ring gear',
+    description: 'Its inner teeth surround the four planets, and its outer teeth mesh with both the idler from the crown and the idler that leads to the alarm hands. It turns only as far as the alarm time is set.',
+  },
+  alarmSettingIdler: {
+    name: 'Alarm setting idler',
+    description: 'A wheel between the pipe coming up from the crown and the ring of the alarm differential.',
+  },
+  alarmSettingPipe: {
+    name: 'Alarm setting pipe',
+    description: 'A pipe turning freely around the alarm winding arbor. When the crown is turned backwards a click pushes the ratchet at its lower end, and the pinion at its upper end sets the alarm time. While winding, the click rides over the teeth and the pipe stays still.',
+  },
+  alarmSettingBrake: {
+    name: 'Alarm setting friction spring',
+    description: 'A spring that lightly grips the setting pipe with two legs, so that neither the cam lifting its lever nor a hand winding the mainspring can shift the alarm time.',
+  },
+
+  // ── src/movement/modules/alarm.ts, alarmRelease.ts ────────────────────
   alarmReleaseLever: {
     name: 'Alarm release lever',
     description: 'A lever whose long arbor reads the cam at its upper end and holds the alarm drum at its lower end. It drops at the alarm time and frees the drum for one turn; once lifted again, it lets the drum step back to its waiting position for the next day.',
   },
   alarmReleaseCam: {
     name: 'Alarm release cam',
-    description: 'A cam that turns once every 24 hours. At the alarm time its cliff passes under the beak of the release lever and drops it, then the cam lifts the lever again over two and a half hours.',
+    description: 'The carrier of the four planets is itself the cam. It turns by the present time minus the alarm time, so its cliff passes under the beak of the release lever at the alarm time and drops it, then the cam lifts the lever again over two and a half hours.',
   },
   alarmReleaseSpring: {
     name: 'Alarm release spring',
@@ -1591,11 +1629,11 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   frontAlarmMinuteHand: {
     name: 'Alarm minute hand',
-    description: 'Reads the minutes back from the alarm setting disc (12 h snail cam) angle. A model-only resolution hand not found on the real watch.',
+    description: 'Reads the minutes of the alarm time set with the crown. A model-only resolution hand not found on the real watch.',
   },
   frontAlarmHourHand: {
     name: 'Alarm hour hand',
-    description: 'A yellow-gold alarm hand coaxial with the hour hand. Takes the alarm setting disc angle (alarmSettingRad) directly.',
+    description: 'A yellow-gold alarm hand coaxial with the hour hand. Shows the alarm time set with the crown (alarmSettingRad).',
   },
   frontHourHand: {
     name: 'Hour hand',
