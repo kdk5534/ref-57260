@@ -317,8 +317,8 @@ function buildChronoShowcase(handle: SceneHandle): void {
   scene.add(works.group);
 
   // 컬럼 휠 3개는 실제 조립과 같은 좌표로 세워 레버 발이 닿는 위치를 확인한다.
-  const columnWheels = ([[-14, 24], [0, 30], [14, 24]] as Array<[number, number]>).map(([x, y]) => {
-    const cw = createColumnWheel(3.5, 6, mats.bluedSteel);
+  const columnWheels = ([[-14, 24], [0, 30], [14, 24]] as Array<[number, number]>).map(([x, y], i) => {
+    const cw = createColumnWheel(3.5, 6, mats.bluedSteel, 0, i === 2 ? 6 : 12);
     cw.position.set(x, y, -8.5);
     scene.add(cw);
     return cw;
@@ -341,9 +341,8 @@ function buildChronoShowcase(handle: SceneHandle): void {
     }
     // 10배속으로 흘려 역행 랙 플라이백과 분 카운터 이송을 짧은 시간에 보여준다.
     chrono.tick(dt * 10);
-    graph.evaluate(0, chronoGraphState(driver.sample(chrono, elapsed)));
-    const angles = chrono.columnWheelAngles;
-    columnWheels.forEach((cw, i) => { cw.rotation.z = (angles[i] * Math.PI) / 180; });
+    graph.evaluate(elapsed * 10000, chronoGraphState(driver.sample(chrono, elapsed)));
+    columnWheels.forEach((cw, i) => { cw.rotation.z = driver.current.columns[i]; });
   });
 
   handle.camera.position.set(2, 10, 92);

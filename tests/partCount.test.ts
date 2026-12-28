@@ -90,10 +90,11 @@ describe('물리 부품 수 집계', () => {
   // 빠져 A 216, B 182, D 186, E 25다(1308 → 1437). 이어서 파워리저브 바늘 셋의 기어 열과 다시 짠 차동(유성 3 → 4, 배럴 축의 피니언,
   // 이륜)으로 I 131, 소네리 모드 열로 G 160, 알람 S/R 열로 H 70, 윤년 캠·레버·스프링과 12/13개월 관으로 C 113이다(1437 → 1513).
   // Q9d③: 야간 캠을 시 스네일 축에서 몰며 피니언·레버 롤러·스프링과 그 핀, 칼라·스터드·캡 나사가 더해지고 제 아버와 보석이 빠져 G 165다(1513 → 1518).
+  // Q9e: 크로노그래프를 실제로 맞닿아 움직이는 구조로 다시 짜 부품이 28 → 42개가 되고, 스프링과 그 핀, 스터드가 더해져 F 245다(1518 → 1542).
   const EXPECTED_BY_GROUP: Record<GroupId, number> = {
-    A: 216, B: 182, C: 113, D: 186, E: 25, F: 221, G: 165, H: 70, I: 131, case: 45, base: 164,
+    A: 216, B: 182, C: 113, D: 186, E: 25, F: 245, G: 165, H: 70, I: 131, case: 45, base: 164,
   };
-  const EXPECTED_TOTAL = 1518;
+  const EXPECTED_TOTAL = 1542;
 
   it('그룹별 물리 부품 수가 실측값과 일치한다', () => {
     const rows = GROUP_ORDER.map((g) => `${g}: ${byGroup.get(g)}`).join(', ');
@@ -180,10 +181,11 @@ describe('물리 부품 수 집계', () => {
     // 거버너·알람 배럴 휠 아버의 끝 보석이 빠지며(−3), 온/오프 레버와 타격 감기 휠 2의 나사가 빠지고, 감기 휠 2의 아버와
     // 관통축 넷이 더해져 보석 85, 나사 188, 아버 72다.
     // Q9d③: 야간 캠의 아버와 보석이 고정 스터드와 캡 나사로 바뀌어 보석 84, 나사 189, 아버 71이다.
-    expect(jewels).toBe(84);
+    // Q9e: 구동 휠과 클러치 휠의 축이 스터드가 되어 보석 82, 나사 188, 아버 70이다.
+    expect(jewels).toBe(82);
     expect(chatons).toBe(9);
-    expect(screws).toBe(189);
-    expect(arbors).toBe(71);
+    expect(screws).toBe(188);
+    expect(arbors).toBe(70);
     // 목표 범위: 실물 칼리버 3750은 보석 242개다. 나사는 Q8에서 브릿지·코크와 함께 크게 늘 예정이라 상한을 넉넉히 둔다.
     expect(jewels).toBeGreaterThanOrEqual(80);
     expect(jewels).toBeLessThanOrEqual(260);

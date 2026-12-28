@@ -328,13 +328,14 @@ export function columnWheelSeatFloor(radius: number): number {
  * 크로노그래프 컬럼 휠: 래칫 톱니 밑동(z 0 ~ 0.16r) 위에 사다리꼴 기둥들이 솟은 한 몸 솔리드. 원점이 축이다.
  * 밑동 가운데는 위에서 아버가 앉는 자리(arborBore)를 파고, 그 바닥을 아래에서 조이는 숄더 나사의 축부 구멍으로 뚫는다.
  */
-export function createColumnWheel(radius: number, columns: number, mat: THREE.Material, arborBore = 0): THREE.Group {
+export function createColumnWheel(
+  radius: number, columns: number, mat: THREE.Material, arborBore = 0, teeth = columns * 2,
+): THREE.Group {
   const g = new THREE.Group();
   const b = new SolidBuilder();
   const zBase = radius * 0.16;
   const zTop = radius * 0.55;
-  // 래칫 톱니: 기둥 수의 두 배. 이끝에서 완만한 등을 타고 이뿌리로 내려갔다가 가파른 면으로 다음 이끝에 오른다.
-  const teeth = columns * 2;
+  // 래칫 톱니: 이끝에서 완만한 등을 타고 이뿌리로 내려갔다가 가파른 면으로 다음 이끝에 오른다.
   const root = radius * 0.82;
   const outline: THREE.Vector2[] = [];
   for (let i = 0; i < teeth; i++) {

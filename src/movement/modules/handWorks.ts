@@ -248,13 +248,12 @@ export const TRAINS: readonly Train[] = [
   },
   {
     id: 'handChronoHourTransfer', nameKo: '크로노 시 전달 열(뒤)', groupId: 'F', explode: [14, 14, -16],
-    description: '크로노 12시간 카운터 스타의 축에서 가장자리 관통축까지 가는 뒤쪽 기어 열이다. 관통축이 두 플레이트를 꿰어 회전을 앞면으로 넘긴다.',
+    description: '크로노 12시간 카운터의 축에서 가장자리 관통축까지 가는 뒤쪽 기어 열이다. 거꾸로 도는 카운터의 방향을 되돌리고, 관통축이 두 플레이트를 꿰어 회전을 앞면으로 넘긴다.',
     runs: [{
-      key: 'chronoHourRear', driver: CHRONO_IDS.hourStar, from: { x: 18.96, y: 12.92, wheel: [12, -8.9], bore: PLATE_ARBOR_BORE },
+      key: 'chronoHourRear', driver: CHRONO_IDS.hourHeart, from: { x: 18.96, y: 12.92, wheel: [12, -8.9], bore: PLATE_ARBOR_BORE },
       idlers: [
-        axle(18.2008, 16.1109, 'chronoBridge', [29, -8.9]),
-        axle(19.185, 21.0539, 'chronoBridge', [34, -8.9]),
-        axle(22.9037, 25.1332, 'backInner', [35, -8.9]),
+        axle(21.2081, 15.4171, 'chronoBridge', [30, -8.9]),
+        axle(22.2622, 20.9985, 'chronoBridge', [41, -8.9]),
       ],
       to: { ...HAND_SHAFTS.chronoHour, wheel: [12, -8.9] },
     }],
@@ -274,9 +273,9 @@ export const TRAINS: readonly Train[] = [
   },
   {
     id: 'handSplitTransfer', nameKo: '스플릿 초 전달 열(뒤)', groupId: 'F', explode: [-10, 18, -15],
-    description: '스플릿 역행 랙의 축에서 가장자리 관통축까지 가는 뒤쪽 기어 열이다.',
+    description: '스플릿 역행 랙 피니언의 축에서 가장자리 관통축까지 가는 뒤쪽 기어 열이다.',
     runs: [{
-      key: 'splitRear', driver: CHRONO_IDS.splitRack, from: { x: 0, y: 6, wheel: [27, -7.3], bore: PLATE_ARBOR_BORE },
+      key: 'splitRear', driver: CHRONO_IDS.splitRackPinion, from: { x: 0, y: 6, wheel: [27, -7.3], bore: PLATE_ARBOR_BORE },
       idlers: [
         axle(-2.6327, 8.5713, 'chronoWheelBridge', [19, -7.3]),
         axle(-5.9595, 10.7922, 'chronoWheelBridge', [31, -7.3]),
@@ -290,7 +289,7 @@ export const TRAINS: readonly Train[] = [
   },
   {
     id: 'handSplitTrain', nameKo: '스플릿 초 전달 열(앞)', groupId: 'F', explode: [-14, 6, 24],
-    description: '관통축에서 중앙 스플릿 역행 초침의 관까지 랙의 각을 1:1로 옮기는 앞쪽 기어 열이다. 크로노 초 열과 스터드 셋을 나눠 쓰며 그 아래층에서 돈다.',
+    description: '관통축에서 중앙 스플릿 역행 초침의 관까지 피니언의 각을 1:1로 옮기는 앞쪽 기어 열이다. 크로노 초 열과 스터드 셋을 나눠 쓰며 그 아래층에서 돈다.',
     runs: [{
       key: 'splitFront', driver: onShaft('splitRear'), from: { ...HAND_SHAFTS.split, wheel: [22, 16.7], bore: PLATE_ARBOR_BORE },
       idlers: [
@@ -303,9 +302,9 @@ export const TRAINS: readonly Train[] = [
   },
   {
     id: 'handChronoSecondsTransfer', nameKo: '크로노 초 전달 열(뒤)', groupId: 'F', explode: [-12, 14, -17],
-    description: '크로노 역행 초 랙의 축에서 가장자리 관통축까지 가는 뒤쪽 기어 열이다.',
+    description: '크로노 역행 초 랙 피니언의 축에서 가장자리 관통축까지 가는 뒤쪽 기어 열이다.',
     runs: [{
-      key: 'chronoSecondsRear', driver: CHRONO_IDS.mainRack, from: { x: -10, y: 16, wheel: [20, -9.6], bore: PLATE_ARBOR_BORE },
+      key: 'chronoSecondsRear', driver: CHRONO_IDS.mainRackPinion, from: { x: -10, y: 16, wheel: [20, -9.6], bore: PLATE_ARBOR_BORE },
       idlers: [
         axle(-13.6681, 18.282, 'chronoBridge', [34, -9.6]),
         axle(-18.0247, 23.1864, 'chronoBridge', [48, -9.6]),
@@ -315,7 +314,7 @@ export const TRAINS: readonly Train[] = [
   },
   {
     id: 'handChronoSecondsTrain', nameKo: '크로노 초 전달 열(앞)', groupId: 'F', explode: [-12, 10, 25],
-    description: '관통축에서 중앙 크로노 역행 초침의 관까지 랙의 각을 1:1로 옮기는 앞쪽 기어 열이다.',
+    description: '관통축에서 중앙 크로노 역행 초침의 관까지 피니언의 각을 1:1로 옮기는 앞쪽 기어 열이다.',
     runs: [{
       key: 'chronoSecondsFront', driver: onShaft('chronoSecondsRear'), from: { ...HAND_SHAFTS.chronoSeconds, wheel: [22, 16.9], bore: PLATE_ARBOR_BORE },
       idlers: [
@@ -328,9 +327,9 @@ export const TRAINS: readonly Train[] = [
   },
   {
     id: 'handChronoMinuteTransfer', nameKo: '크로노 분 전달 열(뒤)', groupId: 'F', explode: [-4, 20, -18],
-    description: '크로노 60분 카운터 스타의 축에서 가장자리 관통축까지 가는 뒤쪽 기어 열이다.',
+    description: '크로노 60분 카운터의 축에서 가장자리 관통축까지 가는 뒤쪽 기어 열이다.',
     runs: [{
-      key: 'chronoMinuteRear', driver: CHRONO_IDS.minuteStar, from: { x: 10.5, y: 16, wheel: [21, -8.4], bore: PLATE_ARBOR_BORE },
+      key: 'chronoMinuteRear', driver: CHRONO_IDS.minuteHeart, from: { x: 10.5, y: 16, wheel: [21, -8.4], bore: PLATE_ARBOR_BORE },
       idlers: [
         axle(7.5683, 14.9326, 'chronoWheelBridge', [18, -8.4], [18, -10]),
         axle(4.5005, 14.0223, 'chronoWheelBridge', [22, -10]),
@@ -733,7 +732,7 @@ export interface HandWorksHandle {
   objects: ReadonlyMap<string, THREE.Object3D>;
 }
 
-const SECONDS_PINION_THETA = Math.atan2(SECONDS_ARBOR.y - CHRONO_POS.fourthArbor.y, SECONDS_ARBOR.x - CHRONO_POS.fourthArbor.x);
+const SECONDS_PINION_THETA = Math.atan2(SECONDS_ARBOR.y - CHRONO_POS.fourthArbor[1], SECONDS_ARBOR.x - CHRONO_POS.fourthArbor[0]);
 
 /** 줄의 첫 아이들러가 선 방향. 구동 축·끝 축의 휠은 물리는 상대와 같은 높이에 놓는다. */
 const firstDir = (r: Run): 1 | -1 => (r.idlers.length > 0 ? SEATS[r.idlers[0].seat].dir : 1);

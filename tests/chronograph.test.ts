@@ -104,8 +104,24 @@ describe('Chronograph reset', () => {
   });
 });
 
+describe('작동 중 귀령', () => {
+  it('정지·해제까지 한꺼번에 하므로 세 컬럼 휠이 모두 제 상태의 칸에 선다', () => {
+    // 6기둥 휠은 30° 걸음마다 기둥과 골이 번갈아 온다. 첫째는 기둥에서 물리고, 둘째는 골에서 집게가 문다.
+    const c = new Chronograph();
+    const phase = (i: number): number => (c.columnWheelAngles[i] % 60) / 30;
+    c.start();
+    c.split();
+    expect([phase(0), phase(1)]).toEqual([1, 1]);
+    c.reset();
+    expect(c.running || c.splitLocked).toBe(false);
+    expect([phase(0), phase(1)]).toEqual([0, 0]);
+    c.start();
+    expect([phase(0), phase(1)]).toEqual([1, 0]);
+  });
+});
+
 describe('Chronograph 컬럼 휠', () => {
-  it('start/stop은 첫 번째 휠, split은 두 번째, reset은 세 번째를 30도씩 돌린다', () => {
+  it('start/stop은 첫 번째 휠, split은 두 번째를 30도씩, reset은 세 번째를 기둥 한 칸(60도) 돌린다', () => {
     const c = new Chronograph();
     expect(c.columnWheelAngles).toEqual([0, 0, 0]);
 
@@ -122,7 +138,7 @@ describe('Chronograph 컬럼 휠', () => {
     expect(c.columnWheelAngles).toEqual([60, 60, 0]);
 
     c.reset();
-    expect(c.columnWheelAngles).toEqual([60, 60, 30]);
+    expect(c.columnWheelAngles).toEqual([60, 60, 60]);
   });
 
   it('중복 start/stop은 휠을 돌리지 않는다', () => {

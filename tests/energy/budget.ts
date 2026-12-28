@@ -18,6 +18,8 @@ export const ASSUMED = {
   qLow: 150, qHigh: 300,
   /** 피벗의 마찰 계수와 반지름(mm). 느린 휠은 자기 무게만큼만 문다. */
   friction: 0.2, pivotRadius: 0.4,
+  /** 기름칠한 연마 강철 면(캠·핀)의 마찰 계수, 핑거나 턱이 이를 밀고 미끄러지며 넘겨주는 비율. */
+  polished: 0.12, sliding: 0.7,
   /** 판스프링이 쉬는 자리에서 이미 휘어 있는 각(rad). */
   preload: 0.08,
 } as const;
@@ -89,6 +91,11 @@ export interface Blade { length: number; width: number; thickness: number }
 /** 고정단에서 angle(rad)만큼 휜 판스프링에 든 에너지(mJ). 끝이 밀리는 외팔보다. */
 export function bladeEnergy(b: Blade, angle: number): number {
   return (3 * A.young * ((b.thickness * b.width ** 3) / 12) * angle ** 2) / (2 * b.length);
+}
+
+/** 그만큼 휜 판스프링이 고정단 둘레로 되펴지려는 토크(N·mm). */
+export function bladeTorque(b: Blade, angle: number): number {
+  return (2 * bladeEnergy(b, angle)) / angle;
 }
 
 /** 그때 고정단 표면의 변형률. */

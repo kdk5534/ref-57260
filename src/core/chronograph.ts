@@ -1,13 +1,15 @@
 // 더블 역행 라트라팡트 크로노그래프의 상태 머신 모듈
 
-/** 컬럼 휠 한 칸의 회전각(도). 6열 컬럼 휠 기준. */
+/** 컬럼 휠 한 칸의 회전각(도). 6열 컬럼 휠 기준이라 한 걸음마다 기둥과 골이 번갈아 온다. */
 const COLUMN_STEP_DEG = 30;
+/** 귀령 컬럼 휠의 한 칸(도). 기둥에서 다음 기둥까지 가는 도중에 골을 지나며 해머를 한 번 떨어뜨린다. */
+const RESET_STEP_DEG = 60;
 
 /**
  * 크로노그래프.
  * 초침 2개(메인·스플릿)는 [0,60) 역행 스케일, 분·시 카운터는 별도 계수기다.
  * 컬럼 휠 3개는 각각 start/stop, split, reset(시간기록계) 조작에 반응해 한 칸씩 전진한다.
- * reset()은 실물과 달리 작동 중에도 허용하며, 이때 정지와 귀령을 동시에 수행한다.
+ * reset()은 작동 중에도 허용하며, 이때 정지와 스플릿 해제까지 함께 하므로 세 컬럼 휠이 모두 제 칸으로 간다.
  */
 export class Chronograph {
   private elapsed = 0;
@@ -37,11 +39,11 @@ export class Chronograph {
   }
 
   reset(): void {
-    this.active = false;
-    this.locked = false;
+    this.stop();
+    if (this.locked) this.split();
     this.elapsed = 0;
     this.splitElapsed = 0;
-    this.columns[2] += COLUMN_STEP_DEG;
+    this.columns[2] += RESET_STEP_DEG;
   }
 
   /** 스플릿 바늘을 정지시키거나, 이미 정지 중이면 메인 바늘을 추격해 복귀시킨다. */

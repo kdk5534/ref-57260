@@ -105,7 +105,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   chronoWheelBridge: {
     name: 'Chronograph wheel bridge',
-    description: 'A bridge that carries the upper pivots of the chronograph center and the clutch in jewels, and the arbors of the minute and hour counters and the two retrograde racks in plain bores. The split-seconds clamps and the isolator lever also hang from its underside.',
+    description: 'A bridge that carries the upper pivot of the chronograph center in a jewel, and the arbors of the minute and hour counters and the two retrograde pinions in plain bores. The two retrograde racks, the split-seconds clamps and the isolator lever also hang from its underside.',
   },
   alarmTrainBridge: {
     name: 'Alarm train bridge',
@@ -201,7 +201,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   columnWheel2: {
     name: 'Reset column wheel',
-    description: "A column wheel responsible for the chronograph's reset. It returns even the elapsed-time counter to zero in one action.",
+    description: "A column wheel responsible for the chronograph's reset. It turns 60 degrees at a time, so a pillar lets go of the hammer's foot and the next one lifts it again.",
   },
   caseBand: {
     name: 'Case band',
@@ -635,115 +635,171 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   // ── src/movement/modules/chronograph.ts ───────────────────────────────
   chronoDriveWheel: {
     name: 'Chronograph drive wheel',
-    description: 'A 30-tooth wheel carried on the rear pivot of the fourth wheel arbor, extended beyond the train bridge. It steps up the 20-rpm-per-hour seconds train 3x through a 10-tooth transfer pinion to give the chronograph center wheel one revolution per minute.',
+    description: 'A 30-tooth wheel carried on the rear pivot of the fourth wheel arbor, extended beyond the train bridge. It steps up the 20-turn-per-hour seconds train 3x through the 10-tooth transmission pinion to give the chronograph center wheel one revolution per minute.',
+  },
+  chronoTransmissionPinion: {
+    name: 'Chronograph transmission pinion',
+    description: 'A 10-tooth pinion that meshes with the drive wheel and turns 60 times an hour (once a minute). Transmission wheel 1 is held on the same arbor by friction.',
   },
   chronoTransmissionA: {
     name: 'Chronograph transmission wheel 1',
-    description: 'A transfer stage carrying a 10-tooth pinion meshing with the drive wheel and a 16-tooth wheel on one shaft. This is where the 60-rpm-per-hour (one revolution per minute) rate is completed.',
+    description: "A 40-tooth wheel held by friction on the transmission pinion's arbor. When the clutch wheel's teeth arrive out of step with the center wheel's, it slips here by less than half a tooth so the two wheels can mesh.",
   },
   chronoTransmissionC: {
     name: 'Chronograph transmission wheel 2',
-    description: "A 16-tooth idler that carries the seconds train's rotation down under the chronograph bridge. Since the tooth counts match, the speed passes through unchanged.",
+    description: "A 40-tooth idler that carries the seconds train's rotation down under the chronograph bridge. Since the tooth counts match, the speed passes through unchanged.",
   },
   chronoTransmissionD: {
     name: 'Chronograph transmission wheel 3',
-    description: 'The last idler in the transfer train. It drives the driving wheel that carries the clutch carrier.',
+    description: 'The last idler in the transfer train. It drives the driving wheel that the clutch carrier swings about.',
   },
   chronoDrivingWheel: {
     name: 'Clutch driving wheel',
-    description: "The clutch carrier pivots about this wheel's arbor. Whichever way the carrier swings, the clutch wheel stays meshed with this wheel.",
-  },
-  chronoClutchWheel: {
-    name: 'Clutch wheel',
-    description: 'A 12-tooth wheel mounted on a stud at the end of the carrier. On start it engages the chronograph center wheel to connect the seconds train; on stop it disengages.',
+    description: 'A 46-tooth wheel turning on a stud set in the back plate. The clutch carrier swings about the same stud, so the clutch wheel stays meshed with this wheel wherever the carrier stands.',
   },
   chronoClutchCarrier: {
     name: 'Clutch carrier lever',
-    description: "A lever that rides up and down the start/stop column wheel's columns, pushing the clutch wheel into or out of mesh with the chronograph center wheel. The driving wheel's arbor is its pivot.",
+    description: "When a pillar of the start/stop column wheel pushes its foot, this lever meshes the clutch wheel at its end with the chronograph center wheel; when a gap comes round, a spring pulls it away. The driving wheel's stud is its pivot.",
+  },
+  chronoClutchWheel: {
+    name: 'Clutch wheel',
+    description: 'A 24-tooth wheel turning on a stud at the end of the carrier. On start it meshes with the chronograph center wheel and connects the seconds train; on stop it backs off by 0.5 mm with the carrier and the teeth part.',
   },
   chronoCenterWheel: {
     name: 'Chronograph center wheel',
-    description: 'A 16-tooth wheel that counts chronograph seconds. It turns exactly once per minute, and a pin on its rim advances the minute counter one step every minute.',
+    description: 'A 40-tooth wheel that counts chronograph seconds. While meshed with the clutch wheel it turns exactly once per minute, and it also turns the minute advance idler beside it.',
   },
   chronoSecondsHeartCam: {
     name: 'Seconds heart cam',
-    description: "A heart-shaped cam coaxial with the chronograph center wheel. Wherever the hammer presses, the cam's spiral face is always pushed back toward zero, returning the seconds hand to flyback.",
+    description: "The heart-shaped cam on the chronograph center arbor. At whatever angle the hammer's flat face presses, the spiral flank is pushed toward zero and the seconds hand returns.",
   },
-  chronoMainRackPinion: {
-    name: 'Main retrograde rack pinion',
-    description: 'An 8-tooth pinion on the chronograph center arbor. Meshing 4:1 with the 32-tooth retrograde rack, it converts one wheel revolution into 90 degrees of rack travel.',
+  chronoMainSnail: {
+    name: 'Main retrograde snail',
+    description: 'The spiral cam on the chronograph center arbor. It raises the main retrograde rack evenly over one minute, then drops it at once as the wall passes at 60 seconds.',
   },
-  chronoSplitWheel: {
-    name: 'Split wheel',
-    description: 'A 20-tooth wheel loosely fitted on the chronograph center arbor, normally turning with it. When the clamps grip its rim, only the split hand stops.',
-  },
-  chronoSplitHeartCam: {
-    name: 'Split heart cam',
-    description: "A heart cam coaxial with the split wheel. When the clamps release, the roller lever rides down its spiral, returning the split wheel to the main hand's position.",
-  },
-  chronoSplitRackPinion: {
-    name: 'Split retrograde rack pinion',
-    description: 'An 8-tooth pinion on the split wheel arbor. It drives the second retrograde rack, moving the split seconds hand across the opposite sector.',
+  chronoSplitCam: {
+    name: 'Split coupling cam',
+    description: "A spiral cam with a single notch, fixed on the chronograph center arbor. Normally the split wheel's roller sits in the notch and both hands turn together; when the clamps let go, the roller runs down the spiral and brings the split hand forward to the main hand.",
   },
   chronoMainRack: {
     name: 'Main retrograde rack',
-    description: 'A 32-tooth rack that forms the double retrograde sector for the chronograph seconds hand. It sweeps 90 degrees over 0-60 seconds, then snaps back instantly at the 60-second boundary under spring pull.',
+    description: "A lever whose beak reads the main retrograde snail. It is raised 15 degrees a minute, turning the pinion 90 degrees with its 60-tooth sector, and when the beak falls off the snail's wall a spring snaps it back to 0 seconds.",
+  },
+  chronoMainRackPinion: {
+    name: 'Main retrograde rack pinion',
+    description: "A 10-tooth pinion meshing with the sector of the main retrograde rack. It enlarges the rack's 15 degrees to the 90-degree fan of the chronograph seconds hand.",
   },
   chronoSplitRack: {
     name: 'Split retrograde rack',
-    description: "The second retrograde rack, for the split seconds hand. With the same 4:1 mesh, its scale lines up exactly with the main sector.",
+    description: "The second retrograde lever, reading the split snail. It is the main rack's twin turned 90 degrees about the center, so the two fans line up exactly.",
   },
-  chronoClampLeft: {
-    name: 'Split clamp (left)',
-    description: "A clamp that, once released by the split column wheel, grips the split wheel's rim under spring force. Paired with the opposite clamp, it holds the wheel without side-loading the arbor.",
+  chronoSplitRackPinion: {
+    name: 'Split retrograde rack pinion',
+    description: 'A 10-tooth pinion meshing with the sector of the split retrograde rack. It moves the split seconds hand across the opposite fan.',
   },
-  chronoClampRight: {
-    name: 'Split clamp (right)',
-    description: 'A clamp symmetric with the left one, gripping the split wheel. Both clamps must touch simultaneously for the split hand to stop without a jolt.',
+  chronoSplitWheel: {
+    name: 'Split wheel',
+    description: 'An 84-tooth wheel whose tube turns around the chronograph center arbor. Normally the roller carried on its underside sits in the notch of the coupling cam and it turns with the main wheel; when the clamps grip its rim, only the split hand stops.',
+  },
+  chronoSplitSnail: {
+    name: 'Split retrograde snail',
+    description: "The spiral cam on the split wheel's tube. It raises the split retrograde rack just as the main snail does and drops it at 60 seconds.",
   },
   chronoSplitRoller: {
     name: 'Split roller lever',
-    description: "A lever with a ruby roller at its tip. When the clamps release, the roller slides along the split heart cam's spiral, pushing the split wheel back into phase with the main hand.",
+    description: 'A lever carried on the split wheel that presses the coupling cam with a ruby roller. When the lobe of the isolator ring pushes its tail, the roller lifts clear of the cam.',
+  },
+  chronoIsolatorRing: {
+    name: 'Isolator ring',
+    description: "A 90-tooth ring guided by three posts on the split wheel. When the isolator's pawl catches a tooth and turns it, the lobe on its inside lifts the tail of the roller lever. It works the same whatever angle the split wheel has stopped at.",
+  },
+  chronoRollerSpring: {
+    name: 'Roller spring',
+    description: 'A blade spring that pushes the tail of the roller lever outward and holds the roller against the coupling cam. Through the spiral, this force brings the split hand up to the main hand.',
+  },
+  chronoClampLeft: {
+    name: 'Split clamp (left)',
+    description: "When a gap of the split column wheel releases its foot, a spring lays this clamp's inner edge against the rim of the split wheel. Paired with the opposite clamp, it grips without side-loading the arbor.",
+  },
+  chronoClampRight: {
+    name: 'Split clamp (right)',
+    description: 'The clamp that faces the left one across the split wheel. Both must touch together for the split hand to stop without a jolt.',
   },
   chronoIsolator: {
     name: 'Isolator',
-    description: 'A lever that breaks the frictional coupling between the split wheel and the chronograph center wheel the instant the clamps grip. This means the split can be held stopped indefinitely without loading the main gear train.',
+    description: 'When the split is engaged, this lever turns the isolator ring with its pawl and lifts the roller off the coupling cam. However long the split is held, the roller does not press on the turning cam, so the seconds train carries no extra load.',
+  },
+  chronoMinuteIdler: {
+    name: 'Minute advance idler',
+    description: 'A 40-tooth wheel meshed 1:1 with the center wheel and turning the other way. The finger above it advances the minute counter star one step each minute.',
   },
   chronoMinuteStar: {
     name: 'Minute counter wheel',
-    description: "A 60-tooth star wheel. The chronograph center wheel's advance pin pushes it one step every minute, turning the 60-minute counter hand.",
+    description: 'A 60-tooth star wheel advanced one step a minute by the finger. It is held on its arbor by friction, so on reset the star stays in its jumper while the arbor and hand return to zero.',
   },
   chronoMinuteHeartCam: {
     name: 'Minute counter heart cam',
-    description: "A heart cam coaxial with the minute counter. The hammer's second face presses this cam so the minute counter also returns to zero.",
+    description: "The heart cam fixed on the minute counter arbor. The hammer's second face presses it so the minute counter returns to zero too.",
   },
   chronoMinuteJumper: {
     name: 'Minute counter jumper',
-    description: "A jumper that seats in the star's tooth valleys, keeping the counter from stopping halfway between steps. It rides up over the tooth backs while advancing.",
+    description: "The nose at the end of a blade spring sits in the star's valley. Once the finger has carried the star half a step it completes the rest, and keeps the counter from standing between steps.",
   },
   chronoHourFinger: {
     name: 'Hour counter advance finger',
-    description: "An advance finger attached to the minute counter's arbor. Each time the minute counter completes a revolution (60 minutes), it pushes the 12-tooth hour counter one step -- this is the 60:1 reduction.",
+    description: 'The finger fixed on the minute counter arbor. Each time the minute counter completes a turn (60 minutes) it pushes the 12-tooth hour counter one step -- this is the 60:1 reduction.',
   },
   chronoHourStar: {
     name: '12-hour counter wheel',
-    description: 'A 12-tooth star wheel. Since each step reduced 60:1 from the minute counter equals one hour, it turns once every 12 hours.',
+    description: "A 12-tooth star wheel. The minute counter's finger pushes it directly, so it turns the other way and the gear train to the hand turns it back. One step is one hour, one revolution twelve.",
   },
   chronoHourHeartCam: {
     name: 'Hour counter heart cam',
-    description: "A heart cam coaxial with the hour counter. The hammer's third face presses it, returning even the 12-hour counter to zero in one motion.",
+    description: "The heart cam fixed on the hour counter arbor. The hammer's third face presses it, so the 12-hour counter returns in the same motion.",
   },
   chronoHourJumper: {
     name: 'Hour counter jumper',
-    description: "A jumper that presses into the 12-tooth star's valleys, keeping the hour counter hand seated exactly on a scale mark.",
+    description: "A blade-spring jumper that presses into the 12-tooth star's valleys so the hour counter hand stands exactly on its marks.",
   },
   chronoResetHammer: {
     name: 'Reset hammer (3-faced)',
-    description: 'A three-faced hammer that presses the seconds, minute, and hour heart cams simultaneously. When the reset column wheel releases its foot, a spring drives the hammer against the cams, returning all three counters to zero at once.',
+    description: 'A three-faced hammer that presses the seconds, minute and hour heart cams together. When a gap of the reset column wheel releases its foot, a spring drops it on the cams and all three counters return to zero; the next pillar lifts it again.',
   },
   chronoBrake: {
     name: 'Brake lever',
-    description: "A blocking lever that presses against the chronograph center wheel's rim on stop. It engages the instant the clutch disengages, preventing the seconds hand from drifting on its own inertia.",
+    description: 'A blocking lever that presses the rim of the chronograph center wheel on stop. It reads the same column wheel as the clutch carrier, one pillar out of step, so it grips as the clutch parts and lets go as the clutch meshes.',
+  },
+  chronoClutchSpring: {
+    name: 'Clutch carrier spring',
+    description: 'The blade spring that moves the clutch carrier when a gap of the column wheel comes round, parting the clutch wheel from the center wheel.',
+  },
+  chronoBrakeSpring: {
+    name: 'Brake spring',
+    description: 'The blade spring that presses the brake pad on the rim of the center wheel. This force holds the stopped seconds hand.',
+  },
+  chronoClampLeftSpring: {
+    name: 'Clamp spring (left)',
+    description: 'The blade spring that pushes the left clamp toward the split wheel.',
+  },
+  chronoClampRightSpring: {
+    name: 'Clamp spring (right)',
+    description: 'The blade spring that pushes the right clamp toward the split wheel.',
+  },
+  chronoIsolatorSpring: {
+    name: 'Isolator spring',
+    description: 'The blade spring that drops the isolator when a gap of the column wheel comes round, so its pawl turns the ring.',
+  },
+  chronoHammerSpring: {
+    name: 'Reset hammer spring',
+    description: 'The stout blade spring that drops the reset hammer on the heart cams. All the force that returns the three counters to zero comes from here.',
+  },
+  chronoMainRackSpring: {
+    name: 'Main retrograde rack spring',
+    description: 'The blade spring that holds the beak of the main retrograde rack on its snail and snaps the seconds hand back to 0 when it falls off the wall.',
+  },
+  chronoSplitRackSpring: {
+    name: 'Split retrograde rack spring',
+    description: 'The blade spring that holds the beak of the split retrograde rack on its snail and snaps the split hand back to 0 at 60 seconds.',
   },
 
   // ── src/movement/modules/astro.ts ─────────────────────────────────────
@@ -879,7 +935,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   handChronoHourTransfer: {
     name: 'Chronograph hour train (back)',
-    description: 'The rear gear train from the arbor of the chronograph 12-hour counter star to a through shaft at the edge. The through shaft passes both plates and brings the rotation to the front.',
+    description: "The rear gear train from the arbor of the chronograph 12-hour counter to a through shaft at the edge. It turns the counter's reversed rotation back, and the through shaft passes both plates and brings the rotation to the front.",
   },
   handChronoHourTrain: {
     name: 'Chronograph hour train (front)',
@@ -887,23 +943,23 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   handSplitTransfer: {
     name: 'Split-seconds train (back)',
-    description: 'The rear gear train from the arbor of the split-seconds retrograde rack to a through shaft at the edge.',
+    description: 'The rear gear train from the arbor of the split retrograde rack pinion to a through shaft at the edge.',
   },
   handSplitTrain: {
     name: 'Split-seconds train (front)',
-    description: 'The front gear train that passes the rack angle 1:1 from the through shaft to the pipe of the central split retrograde seconds hand. It shares three studs with the chronograph seconds train and turns on the layer below it.',
+    description: 'The front gear train that passes the pinion angle 1:1 from the through shaft to the pipe of the central split retrograde seconds hand. It shares three studs with the chronograph seconds train and turns on the layer below it.',
   },
   handChronoSecondsTransfer: {
     name: 'Chronograph seconds train (back)',
-    description: 'The rear gear train from the arbor of the chronograph retrograde seconds rack to a through shaft at the edge.',
+    description: 'The rear gear train from the arbor of the main retrograde rack pinion to a through shaft at the edge.',
   },
   handChronoSecondsTrain: {
     name: 'Chronograph seconds train (front)',
-    description: 'The front gear train that passes the rack angle 1:1 from the through shaft to the pipe of the central chronograph retrograde seconds hand.',
+    description: 'The front gear train that passes the pinion angle 1:1 from the through shaft to the pipe of the central chronograph retrograde seconds hand.',
   },
   handChronoMinuteTransfer: {
     name: 'Chronograph minute train (back)',
-    description: 'The rear gear train from the arbor of the chronograph 60-minute counter star to a through shaft at the edge.',
+    description: 'The rear gear train from the arbor of the chronograph 60-minute counter to a through shaft at the edge.',
   },
   handChronoMinuteTrain: {
     name: 'Chronograph minute train (front)',

@@ -25,13 +25,19 @@ const { escapement } = movement.tourbillon;
 
 /** 케이지 한 바퀴(1분)가 배럴 몇 바퀴인지의 역수: 배럴 한 바퀴에 케이지가 도는 바퀴 수. */
 const CAGE_PER_BARREL = (MOVEMENT_MAX_HOURS * 60) / MOVEMENT_BARREL_TURNS;
-/** 케이지가 q(rad) 돈 시각의 자세. 박자 한가운데(휠이 잠긴 때)에서 시작한다. */
+/**
+ * 케이지가 q(rad) 돈 시각의 자세. 박자 한가운데(휠이 잠긴 때)에서 시작한다. 크로노그래프는 시간이 되감기면 귀령으로 알므로, 구간을
+ * 새로 잴 때마다(q가 0) 1초 뒤로 넘어가 늘 앞으로만 흘린다.
+ */
+let origin = 0;
+let shown = 0;
 const pose = (q: number): void => {
-  const seconds = (q / TWO_PI) * 60;
-  if (rig.app.chrono.running) rig.app.chrono.tick(seconds - (rig.app.chrono.elapsedSeconds - chronoStart));
+  if (q === 0) origin += 1;
+  const seconds = origin + (q / TWO_PI) * 60;
+  rig.app.chrono.tick(seconds - shown);
+  shown = seconds;
   rig.settle({ ...BASE, now: new Date(REFERENCE_TIME.getTime() + 50 + seconds * 1000) }, 1);
 };
-let chronoStart = 0;
 const BEAT = (TWO_PI / 60) / (2 * BEAT_HZ);
 /** 따로 진동하는 부품(밸런스·포크·헤어스프링)은 트레인이 끌고 가는 관성에 넣지 않는다. */
 const oscillating = new Set<THREE.Object3D>([escapement.balance, escapement.palletFork, escapement.hairspring]);
@@ -47,8 +53,8 @@ function trainLoad(): { inertia: number; friction: number } {
 
 const idle = trainLoad();
 rig.app.chrono.start();
-rig.app.chrono.tick(12.3);
-chronoStart = rig.app.chrono.elapsedSeconds;
+// 컬럼 휠이 멈추고 클러치가 다 물린 뒤에 잰다.
+for (let i = 0; i < 12; i += 1) pose(0);
 const timing = trainLoad();
 rig.app.chrono.stop();
 

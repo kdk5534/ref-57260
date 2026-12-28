@@ -91,7 +91,6 @@ export const CONTACT = -0.04;
 /** 태엽 지오메트리를 다시 쓰는 최소 변화량. */
 const WIND_EPSILON = 0.0005;
 
-const DEG2RAD = Math.PI / 180;
 /** 센터 아버(1시간에 시계 방향 한 바퀴)가 1밀리초에 도는 각(rad). */
 const CENTER_RAD_PER_MS = -(Math.PI * 2) / 3600000;
 /** 바늘과 디스크를 관에 끼우는 시각(UTC, trainMs). 어느 표시도 넘어가는 중이 아닌 한낮이다. */
@@ -211,7 +210,7 @@ export class MovementKinematics {
     this.updateGraph(input);
     this.updateBarrels(input);
     this.updateTourbillon();
-    this.updateColumnWheels(input.chronograph);
+    this.updateColumnWheels();
     this.updateHammers(input.dtSeconds);
     this.updateKeyless(input);
   }
@@ -345,7 +344,7 @@ export class MovementKinematics {
     this.evaluateGraph(releasedMs, input.setMs, zoneMs, secondZoneMs, {
       ...repeaterGraphState(this.repeaterDriver.sample(input.elapsedSeconds)),
       ...sonnerieGraphState(sonnerie, input.sonnerieMode),
-      ...chronoGraphState(this.chronoDriver.sample(input.chronograph, input.elapsedSeconds)),
+      ...chronoGraphState(this.chronoDriver.sample(input.chronograph, input.elapsedSeconds, (input.trainMs - releasedMs) / 1000)),
       ...this.auxState(input),
     });
     this.movement.moonDisc.rotation.z = this.pipeAngles.moonDisc + this.handMounts.moonDisc;
@@ -492,11 +491,9 @@ export class MovementKinematics {
     this.movement.tourbillon.update(this.tourbillonPinion.rotation.z, this.escapementBeat);
   }
 
-  private updateColumnWheels(chrono: Chronograph): void {
-    const angles = chrono.columnWheelAngles;
-    for (let i = 0; i < this.movement.columnWheels.length; i++) {
-      this.movement.columnWheels[i].rotation.z = angles[i] * DEG2RAD;
-    }
+  private updateColumnWheels(): void {
+    const { columns } = this.chronoDriver.current;
+    this.movement.columnWheels.forEach((wheel, i) => { wheel.rotation.z = columns[i]; });
   }
 
   /** 백스윙(0~0.4) → 타격(0.4~0.6) → 복귀(0.6~1.0)를 progress로 보간한다. */

@@ -651,7 +651,8 @@ describe('무브먼트의 하드웨어 배치', () => {
     // Q9d②: 파워리저브 차동 셋이 배럴 브릿지를 떠나 고정 스터드에서 돌고(−3), 소네리 모드 캠·알람 거버너·알람 배럴 휠의 아버가
     // 브릿지의 구멍을 지나 올라가 77이다.
     // Q9d③: 야간 캠이 소네리 앞 브릿지를 떠나 앞 플레이트의 스터드에서 돌아 76이다.
-    expect(seated.length).toBe(76);
+    // Q9e: 크로노 구동 휠이 고정 스터드에서 돌고, 클러치 휠의 축이 캐리어의 스터드가 되어 74다.
+    expect(seated.length).toBe(74);
     for (const item of seated) {
       const c = instancePosition(item);
       const r = item.diameter / 2;
@@ -747,6 +748,8 @@ describe('무브먼트의 하드웨어 배치', () => {
       ['monthTransferFinger', '날짜 스타와 함께 센터 튜브 바깥을 도는 월 이송 핑거(Q8g)'],
       ['barrelWheelA', '드럼에 붙어 배럴 아버의 보스 바깥을 도는 배럴 휠(Q8h: 아버가 아래 받침까지 내려간다)'],
       ['barrelWheelB', '드럼에 붙어 배럴 아버의 보스 바깥을 도는 배럴 휠(Q8h)'],
+      ['chronoSplitSnail', '메인 아버 둘레를 도는 스플릿 휠의 관에 끼운 스플릿 스네일(Q9e)'],
+      ['chronoIsolatorRing', '스플릿 휠의 기둥 셋이 안에서 안내하는 아이솔레이터 링(Q9e)'],
     ]);
     // 이뿌리가 아버 몸통보다 가늘어 구멍을 낼 수 없는 피니언. 아버에서 깎아 낸 일체형 잎이라 보어가 0이다.
     const integral = new Map<string, string>([

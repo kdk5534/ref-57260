@@ -513,7 +513,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
       description: '컬럼 휠 3개와 라트라팡트 레버를 잡는 브릿지다. 더블 역행 크로노그래프의 조작을 분배한다.',
       z: -5.5, thickness: 1.4, explode: [0, 12, -14], side: 1,
       // 위쪽 귀 둘은 공 밖 둘레에서, 아래로 뻗은 다리 둘은 크로노 랙 바깥에서 뒤 플레이트에 선 필러에 조인다(Q8h).
-      screws: [[-14.5, 31.6], [14.5, 31.6], [15.1, 8.8], [-17.4, 8.8]],
+      screws: [[-14.5, 31.6], [14.5, 31.6], [14.2, 8.5], [-17.4, 8.8]],
       standoff: BACK_PLATE_INNER_Z,
       // 오른쪽 변은 무브먼트 리저브 차동과 이륜의 스터드, 관통축의 발이 서도록 바깥으로 넓혔다.
       bores: [shaftBore(HAND_SHAFTS.movementReserve)],
@@ -542,19 +542,20 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     },
     {
       id: 'chronoWheelBridge', nameKo: '크로노 휠 브릿지',
-      description: '크로노 센터와 클러치의 위쪽 피벗은 보석으로, 분·시 카운터와 역행 랙 둘의 축은 구멍으로 받치는 브릿지다. 스플릿 집게와 아이솔레이터 레버도 이 밑면에 매달린다.',
+      description: '크로노 센터의 위쪽 피벗은 보석으로, 분·시 카운터와 역행 피니언 둘의 축은 구멍으로 받치는 브릿지다. 역행 랙 둘과 스플릿 집게, 아이솔레이터 레버도 이 밑면에 매달린다.',
       // 크로노 축들의 위 끝이 허공에 떠 있던 것을 받친다(Q8h). 크로노그래프 브릿지 밑면에서 내려온 필러 셋에 매단다.
-      // 역행 랙·카운터 스타 축 넷은 보석 대신 구멍에서 돌며 위로 나와 바늘로 가는 휠을 싣는다(Q9d).
+      // 역행 피니언·카운터 축 넷은 보석 대신 구멍에서 돌며 위로 나와 바늘로 가는 휠을 싣는다(Q9d).
       ...slab('chronoWheelBridge'), explode: [0, 10, -19], side: -1,
-      bores: [CHRONO_POS.mainRack, CHRONO_POS.splitRack, CHRONO_POS.minuteCounter, CHRONO_POS.hourCounter]
-        .map(({ x, y }): [number, number, number] => [x, y, ARBOR_BODY_RATIO + 0.03]),
-      screws: [[-17.1, 12.6], [16.2, 13], [3.1, 20.4]],
+      bores: [CHRONO_POS.mainPinion, CHRONO_POS.splitPinion, CHRONO_POS.minuteCounter, CHRONO_POS.hourCounter]
+        .map(([x, y]): [number, number, number] => [x, y, ARBOR_BODY_RATIO + 0.03]),
+      screws: [[-17.1, 12.6], [16.2, 13], [2.25, 21.2]],
       standoff: BRIDGE_FACES.chronoBridge[0],
       outline: [
-        [-18.9, 13.6], [-18.4, 11.2], [-15.8, 10.8], [-12, 13.4], [-5.4, 9.4], [-2.6, 5.2], [0, 4.7], [2.4, 5.2], [4.4, 8.6],
-        [5.4, 12.4], [10.5, 13.8], [14.4, 11.4], [18.8, 10.9], [21, 12.6], [20, 15], [17.4, 14.8], [13.4, 17.4], [9, 20.4],
-        [7, 21.4], [4.6, 21.8], [1.8, 24.4], [-2.6, 24.6], [-4.8, 21.6], [-7.2, 21.4], [-8.6, 19.6], [-12.2, 18.4],
-        [-16.6, 14.6],
+        [-18.9, 13.6], [-18.4, 11.2], [-15.8, 10.8], [-12.6, 13.4], [-9.6, 13.2], [-8.3, 11.5], [-7.6, 10.3], [-6.6, 9], [-5, 8.7],
+        [-3.5, 6.6], [-2.95, 2.5], [-2.2, 1.9], [-1.35, 2.3], [-0.7, 4.6], [0.9, 4.8], [1.6, 7.2], [3.6, 8.6], [4.5, 9.4], [4.8, 12.4],
+        [10.5, 13.8], [14.4, 11.4], [18.8, 10.9], [21, 12.6], [20, 15], [17.4, 14.8], [13.4, 17.4], [9, 20.4], [7, 21.4], [4.6, 21.8],
+        [2.6, 22.7], [0.6, 23.4], [-2.6, 23.6], [-4.1, 25.1], [-4.2, 26], [-4.9, 26.3], [-5.7, 26], [-6.1, 25], [-6.9, 23],
+        [-8.25, 21.9], [-8.5, 20.6], [-9.2, 19.2], [-12.2, 18.4], [-16.6, 14.6],
       ],
     },
     {
@@ -1056,11 +1057,12 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   const columnDescs = [
     '크로노그래프 시작·정지를 분배하는 6열 컬럼 휠이다. 조작할 때마다 한 칸(30°)씩 전진한다.',
     '라트라팡트(스플릿) 바늘 고정·해제를 담당하는 컬럼 휠이다.',
-    '크로노그래프 귀령(리셋)을 담당하는 컬럼 휠이다. 시간기록계까지 한 번에 0으로 되돌린다.',
+    '크로노그래프 귀령(리셋)을 담당하는 컬럼 휠이다. 한 번에 60°씩 돌아 기둥이 해머의 발을 놓쳤다가 다시 들어 올린다.',
   ];
   const columnWheels: THREE.Group[] = [];
   columnPositions.forEach(([x, y], i) => {
-    const cw = createColumnWheel(COLUMN_WHEEL_RADIUS, 6, mats.polishedSteel, arborBore({ r: COLUMN_JEWEL_RADIUS }));
+    // 귀령 휠은 한 번에 기둥 한 칸(60°)을 넘어 래칫 이가 6개다.
+    const cw = createColumnWheel(COLUMN_WHEEL_RADIUS, 6, mats.polishedSteel, arborBore({ r: COLUMN_JEWEL_RADIUS }), i === 2 ? 6 : 12);
     cw.position.set(x, y, -8.5);
     group.add(cw);
     columnWheels.push(cw);
