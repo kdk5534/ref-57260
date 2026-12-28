@@ -20,12 +20,13 @@ import {
 } from './modules/astro';
 import { registerEquationWorks, readEquation } from './modules/equation';
 import {
-  registerRepeater, readRepeaterSnails, repeaterGraphState, RepeaterMechanismDriver,
-  RepeaterReading,
+  registerRepeater, readRepeaterSnails, repeaterArmed, repeaterRun, RepeaterReading,
 } from './modules/repeater';
-import {
-  registerSonnerie, sonnerieGraphState, readNightSilence, SonnerieMechanismDriver,
-} from './modules/sonnerie';
+import { registerSonnerie, readNightSilence, sonnerieRun, strikeGraphState } from './modules/sonnerie';
+import { registerStrikeWorks } from './modules/strikeWorks';
+import { restingStrikeDrive, StrikeTrainDriver, type QuarterIndex, type TimedStrike } from './modules/strikePlan';
+import { HAMMER_LIFT } from './modules/strikeContacts';
+import { ALARM_SWING_KEY, registerHammers } from './modules/hammers';
 import {
   registerAlarm, AlarmMechanismDriver, AlarmSettingDriver, readAlarmReleased, readAlarmSettingAngle,
 } from './modules/alarm';
@@ -78,16 +79,8 @@ export interface KinematicsInput {
   alarmEnabled: boolean;
 }
 
-/** 해머 타격 애니메이션 총 길이(초). */
-const STRIKE_DURATION = 0.15;
-/** 백스윙 최대 각(rad). 해머 팔이 공에서 멀어지는 방향. */
-const BACKSWING = 0.3;
-/**
- * 타격 순간 해머가 공 와이어에 닿는 각(rad). 조립(assembly.ts)이 이 각에서 타격면 끝 모서리가 와이어 꼭대기에
- * 0.005 닿도록 해머 피벗 높이를 정하므로, 쉬는 자리(0)에서는 와이어 위로 약 0.38mm 떠 있다
- * (Q8d: 예전 −0.12는 와이어를 파고드는 각이었다).
- */
-export const CONTACT = -0.04;
+/** 알람이 해머를 들었다 놓는 시간(초). */
+const ALARM_SWING_SECONDS = 0.15;
 /** 태엽 지오메트리를 다시 쓰는 최소 변화량. */
 const WIND_EPSILON = 0.0005;
 
@@ -101,14 +94,10 @@ function releasedAngle(woundTurns: number, turns: number, level: number): number
   return (woundTurns + turns * (1 - THREE.MathUtils.clamp(level, 0, 1))) * Math.PI * 2;
 }
 
-interface HammerState {
-  /** 남은 애니메이션 시간(초). 0이면 정지. */
-  remaining: number;
-}
-
 export class MovementKinematics {
   private readonly movement: MovementHandle;
-  private readonly hammerStates: HammerState[];
+  /** 해머마다 남은 알람 타격 시간(초). 0이면 서 있다. */
+  private readonly alarmSwing: number[];
   /**
    * 무브먼트 전체의 노드 그래프. 시간을 받는 구동원은 무브먼트 배럴 하나이고, 트레인 → 센터 아버 → 모션 웍스 →
    * 캘린더·히브리력·천문·야간 캠이 전부 물림으로 이어진다. 나머지 구동원은 사용자 손과 타격·알람 태엽이 만드는 상태다.
@@ -130,9 +119,9 @@ export class MovementKinematics {
   private readonly chronoDriver = new ChronoMechanismDriver();
   private chronoValues: ChronoReadout = initialChronoReadout();
   private handAngles: RegulatorAngles = { minuteRad: 0, hourRad: 0, secondRad: 0 };
-  private readonly repeaterDriver = new RepeaterMechanismDriver();
+  /** 소네리와 리피터가 함께 쓰는 타격 트레인. 타격 배럴이 풀린 만큼만 돈다. */
+  private readonly strikeDriver = new StrikeTrainDriver();
   private repeaterValues: RepeaterReading = { hour: 12, quarter: 0, minute: 0 };
-  private readonly sonnerieDriver = new SonnerieMechanismDriver();
   private sonnerieModeValue: SonnerieMode = 'grande';
   private nightSilenceValue = false;
   private lastElapsed = 0;
@@ -153,7 +142,7 @@ export class MovementKinematics {
 
   constructor(movement: MovementHandle) {
     this.movement = movement;
-    this.hammerStates = movement.hammers.map(() => ({ remaining: 0 }));
+    this.alarmSwing = movement.hammerWorks.hammers.map(() => 0);
     this.graph = buildTrainGraph(movement.train);
     this.tourbillonPinion = movement.train.find((g) => g.id === 'tourbillonPinion')!.mesh;
     this.graph.evaluate(0);
@@ -162,8 +151,9 @@ export class MovementKinematics {
     this.tourbillonRate = (this.tourbillonPinion.rotation.z - this.tourbillonZero) / 1000;
     registerMotionWorks(this.graph, movement.motionWorks);
     registerRepeater(this.graph, movement.repeater);
-    // 소네리는 시각 스네일과 시 랙을 리피터와 공유하므로 반드시 리피터 뒤에 얹는다.
-    registerSonnerie(this.graph, movement.sonnerie, movement.repeater);
+    registerSonnerie(this.graph, movement.sonnerie);
+    registerStrikeWorks(this.graph, movement.strikeWorks);
+    registerHammers(this.graph, movement.hammerWorks);
     registerPerpetualCalendar(this.graph, movement.perpetualCalendar, {
       dayWheel: movement.calendarWheels.dayWheel,
       monthWheel: movement.calendarWheels.monthWheel,
@@ -180,8 +170,8 @@ export class MovementKinematics {
 
     // 바늘은 세 배럴을 가득 감아 두고 끼운다. 트레인이 HAND_MOUNT_MS까지 풀어낸 만큼 무브먼트 태엽도 감겨 있는 자세다.
     this.evaluateGraph(HAND_MOUNT_MS, 0, 0, 0, {
-      ...repeaterGraphState(new RepeaterMechanismDriver().sample(0)),
-      ...sonnerieGraphState(new SonnerieMechanismDriver().sample(0), 'grande'),
+      ...strikeGraphState(restingStrikeDrive(), 'grande'),
+      [ALARM_SWING_KEY]: this.alarmSwings(0),
       ...chronoGraphState(new ChronoMechanismDriver().sample(new Chronograph(), 0)),
       ...this.auxState({
         dtSeconds: 0, elapsedSeconds: 0, strikingWind: 1, alarmWind: 1,
@@ -211,7 +201,6 @@ export class MovementKinematics {
     this.updateBarrels(input);
     this.updateTourbillon();
     this.updateColumnWheels();
-    this.updateHammers(input.dtSeconds);
     this.updateKeyless(input);
   }
 
@@ -288,21 +277,37 @@ export class MovementKinematics {
   }
 
   /**
-   * 미닛 리피터 기구를 발동한다. 랙 3개가 그 순간 스네일 값을 기억하고,
-   * 개더링 팔레트가 타격 시각에 맞춰 한 스텝씩 회수한다.
-   * 슬라이드 조작이 불완전하면 올-오어-나씽 피스가 막아 false를 돌려준다.
+   * 미닛 리피터 기구를 발동한다. 랙 3개가 그 순간 스네일에 떨어지고, 팔레트가 타격 트레인에 돌려져 한 톱니씩 거둔다.
+   * 슬라이드 조작이 불완전하면 올-오어-나씽 피스가 막고, 트레인이 이미 돌고 있으면 잠금이 걸려 있어 false를 돌려준다.
    */
   triggerRepeater(slidePush = 1): boolean {
-    return this.repeaterDriver.trigger(this.repeaterValues, this.lastElapsed, slidePush);
+    return repeaterArmed(slidePush) && this.strikeDriver.trigger(repeaterRun(this.repeaterValues), null, this.lastElapsed);
   }
 
   /**
-   * 그랑/쁘띠 소네리 기구를 발동한다.
-   * 타격 시각·타격 수의 단일 출처는 StrikingEngine.update()가 만든 시퀀스이고,
-   * 핀 드럼·거버너·리프팅 레버·시 랙은 전부 그 시퀀스의 순수 함수로 움직인다.
+   * 그랑/쁘띠 소네리 기구를 발동한다. 칠 쿼터와 시각 타종의 유무는 StrikingEngine.update()가 만든 시퀀스가 정하고, 드럼과
+   * 시 축은 배럴이 풀리는 만큼 그 차례대로 돈다. 앞의 타종이 남아 있으면 끝까지 돈 것으로 치고 이어서 건다.
    */
   triggerSonnerie(sequences: readonly StrikeSequence[], elapsedSeconds = this.lastElapsed): boolean {
-    return this.sonnerieDriver.trigger(sequences, elapsedSeconds);
+    const plan = sonnerieRun(sequences);
+    if (!plan) return false;
+    this.strikeDriver.finish();
+    return this.strikeDriver.trigger(plan.run, plan.quarter, elapsedSeconds);
+  }
+
+  /** 핀 드럼을 다음에 칠 쿼터 앞에 맞춰 끼운다. 시계를 처음 맞출 때 한 번 부른다. */
+  mountStrikingDrum(quarter: QuarterIndex): void {
+    this.strikeDriver.mountDrum(quarter);
+  }
+
+  /** 렌더 시간 dt초 동안 타격 트레인이 돌려는 시간(초). 타격 태엽이 이만큼 풀려야 해머가 움직인다. */
+  strikingDemand(dtSeconds: number, elapsedSeconds: number): number {
+    return this.strikeDriver.demand(dtSeconds, elapsedSeconds);
+  }
+
+  /** horizon초 안에 떨어질 해머. 태엽이 available초치밖에 없으면 그 뒤의 타격은 나오지 않는다. */
+  takeStrikes(horizon: number, available: number): TimedStrike[] {
+    return this.strikeDriver.takeStrikes(horizon, available);
   }
 
   /** 야간 침묵 캠 감지 레버가 가리키는 상태(22:00~08:00에 true). */
@@ -315,10 +320,9 @@ export class MovementKinematics {
     return this.sonnerieModeValue;
   }
 
-  /** 해머 타격 트리거: 뒤로 젖혔다 공을 때리고 복귀하는 0.15초 애니메이션 시작. */
+  /** 알람이 해머 하나를 들었다 놓는다. */
   strikeHammer(gong: 0 | 1 | 2 | 3 | 4): void {
-    const state = this.hammerStates[gong];
-    if (state) state.remaining = STRIKE_DURATION;
+    this.alarmSwing[gong] = ALARM_SWING_SECONDS;
   }
 
   /**
@@ -339,11 +343,13 @@ export class MovementKinematics {
 
     const zoneMs = this.zoneOffsetMs(input, input.displayTimeZone);
     const secondZoneMs = this.zoneOffsetMs(input, input.secondTimeZone);
-    const sonnerie = this.sonnerieDriver.sample(input.elapsedSeconds);
+    const strike = this.strikeDriver.sample(
+      releasedAngle(input.wound.striking, STRIKING_BARREL_TURNS, input.strikingWind), input.elapsedSeconds,
+    );
     this.sonnerieModeValue = input.sonnerieMode;
     this.evaluateGraph(releasedMs, input.setMs, zoneMs, secondZoneMs, {
-      ...repeaterGraphState(this.repeaterDriver.sample(input.elapsedSeconds)),
-      ...sonnerieGraphState(sonnerie, input.sonnerieMode),
+      ...strikeGraphState(strike, input.sonnerieMode),
+      [ALARM_SWING_KEY]: this.alarmSwings(input.dtSeconds),
       ...chronoGraphState(this.chronoDriver.sample(input.chronograph, input.elapsedSeconds, (input.trainMs - releasedMs) / 1000)),
       ...this.auxState(input),
     });
@@ -496,26 +502,15 @@ export class MovementKinematics {
     this.movement.columnWheels.forEach((wheel, i) => { wheel.rotation.z = columns[i]; });
   }
 
-  /** 백스윙(0~0.4) → 타격(0.4~0.6) → 복귀(0.6~1.0)를 progress로 보간한다. */
-  private updateHammers(dt: number): void {
-    for (let i = 0; i < this.hammerStates.length; i++) {
-      const state = this.hammerStates[i];
-      const hammer = this.movement.hammers[i];
-      if (state.remaining <= 0) {
-        hammer.rotation.x = 0;
-        continue;
-      }
-      state.remaining = Math.max(0, state.remaining - Math.max(dt, 0));
-      const p = 1 - state.remaining / STRIKE_DURATION;
-      let angle: number;
-      if (p < 0.4) {
-        angle = BACKSWING * (p / 0.4);
-      } else if (p < 0.6) {
-        angle = THREE.MathUtils.lerp(BACKSWING, CONTACT, (p - 0.4) / 0.2);
-      } else {
-        angle = THREE.MathUtils.lerp(CONTACT, 0, (p - 0.6) / 0.4);
-      }
-      hammer.rotation.x = angle;
-    }
+  /** 알람이 든 해머의 각(rad). 들림(0~0.4) → 타격(0.4~0.6) → 복귀(0.6~1.0)를 보간한다. */
+  private alarmSwings(dt: number): number[] {
+    return this.movement.hammerWorks.touches.map((touch, i) => {
+      if (this.alarmSwing[i] <= 0) return 0;
+      this.alarmSwing[i] = Math.max(0, this.alarmSwing[i] - Math.max(dt, 0));
+      const p = 1 - this.alarmSwing[i] / ALARM_SWING_SECONDS;
+      if (p < 0.4) return HAMMER_LIFT * (p / 0.4);
+      if (p < 0.6) return THREE.MathUtils.lerp(HAMMER_LIFT, -touch, (p - 0.4) / 0.2);
+      return THREE.MathUtils.lerp(-touch, 0, (p - 0.6) / 0.4);
+    });
   }
 }

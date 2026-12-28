@@ -107,9 +107,9 @@ describe('감고 풀기', () => {
     const slack0 = barrels.map(([, b, level]) => slack(b, level()));
     let prev = barrels.map(([, b]) => [b.wound.rotation.z, b.output.rotation.z]);
     const acts: Array<() => void> = [
-      () => step(3 * HOUR), () => engine.windMovement(7.3), () => engine.consumeStriking(130), () => engine.consumeAlarm(77),
+      () => step(3 * HOUR), () => engine.windMovement(7.3), () => engine.runStriking(120), () => engine.consumeAlarm(77),
       () => engine.windStriking(1.7), () => step(5.5 * HOUR), () => engine.windMovement(100), () => engine.windAlarm(2.2),
-      () => engine.consumeStriking(400), () => engine.windStriking(100),
+      () => engine.runStriking(370), () => engine.windStriking(100),
     ];
     for (const act of acts) {
       act();

@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import {
   TimeEngine,
   MOVEMENT_MAX_HOURS,
-  STRIKING_STRIKES_PER_HOUR,
+  STRIKING_RUN_SECONDS,
   STRIKING_MAX_HOURS,
 } from '../src/core/timeEngine';
 
@@ -116,14 +116,15 @@ describe('TimeEngine 와인딩', () => {
 describe('TimeEngine 타격·알람 배럴', () => {
   it('타격 소모는 무브먼트 리저브에 영향을 주지 않는다', () => {
     const e = new TimeEngine(START);
-    e.consumeStriking(STRIKING_STRIKES_PER_HOUR);
+    expect(e.runStriking(STRIKING_RUN_SECONDS / STRIKING_MAX_HOURS)).toBeCloseTo(STRIKING_RUN_SECONDS / STRIKING_MAX_HOURS, 9);
     expect(e.strikingReserve).toBeCloseTo((STRIKING_MAX_HOURS - 1) / STRIKING_MAX_HOURS, 9);
     expect(e.movementReserve).toBe(1);
   });
 
-  it('타격 배럴은 0 아래로 내려가지 않는다', () => {
+  it('타격 배럴은 0 아래로 내려가지 않고, 남은 만큼만 돌았다고 알린다', () => {
     const e = new TimeEngine(START);
-    e.consumeStriking(100000);
+    expect(e.runStriking(100000)).toBeCloseTo(STRIKING_RUN_SECONDS, 6);
+    expect(e.runStriking(1)).toBe(0);
     expect(e.strikingReserve).toBe(0);
     e.windStriking(3);
     expect(e.strikingReserve).toBeCloseTo(3 / STRIKING_MAX_HOURS, 9);

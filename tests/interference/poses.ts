@@ -4,6 +4,7 @@ import { MovementKinematics, type KinematicsInput } from '../../src/movement/kin
 import { createAppState } from '../../src/appState';
 import { applyFrontHands, applyBackHands } from '../../src/dials/dialBindings';
 import { StrikingEngine, AlarmEngine, type GongIndex } from '../../src/core/striking';
+import { STRIKING_RUN_SECONDS } from '../../src/core/timeEngine';
 
 /** 자세 하나의 입력. now는 엔진에 맞출 시각이다. */
 export type PoseInput = Omit<
@@ -15,6 +16,8 @@ export class PoseRig {
   readonly kinematics: MovementKinematics;
   readonly app = createAppState();
   private elapsed = 100;
+  /** 타격 트레인이 지금까지 돈 시간(초). 타격 태엽은 이만큼 더 풀려 있다. */
+  private struck = 0;
 
   constructor(readonly movement: MovementHandle) {
     this.kinematics = new MovementKinematics(movement);
@@ -26,8 +29,9 @@ export class PoseRig {
     engine.setTime(now);
     for (let i = 0; i < steps; i++) {
       this.elapsed += dt;
+      this.struck += this.kinematics.strikingDemand(dt, this.elapsed);
       this.kinematics.update({
-        ...input, trainMs: engine.trainMs, setMs: engine.setMs, chronograph: this.app.chrono, elapsedSeconds: this.elapsed, dtSeconds: dt,
+        ...input, strikingWind: input.strikingWind - this.struck / STRIKING_RUN_SECONDS, trainMs: engine.trainMs, setMs: engine.setMs, chronograph: this.app.chrono, elapsedSeconds: this.elapsed, dtSeconds: dt,
         displayTimeZone: this.app.ownerCity.timeZone, secondTimeZone: this.app.secondCity.timeZone,
       });
     }
@@ -50,7 +54,7 @@ export class PoseRig {
     });
   }
 
-  /** 해머 애니메이션을 progress p(0~1) 지점에 세운다(0.4 = 백스윙 끝, 0.6 = 타격). */
+  /** 캠이나 핀이 들지 않은 해머를 알람 타격의 progress p(0~1) 지점에 세운다(0.4 = 다 들림, 0.6 = 타격). */
   hammersAt(p: number, input: PoseInput): void {
     for (const g of [0, 1, 2, 3, 4] as GongIndex[]) this.kinematics.strikeHammer(g);
     this.settle(input, 1, 0.15 * p);
@@ -120,8 +124,8 @@ export const POSES: readonly PoseDef[] = [
   },
   {
     id: 'P3',
-    nameKo: '타종 중(해머 타격 순간)',
-    reason: '미닛 리피터 랙 낙하·소네리 핀 드럼·알람 트레인이 돌고, 해머 5개가 공에 닿는 CONTACT 각에 있다.',
+    nameKo: '미닛 리피터 도중(해머 타격 순간)',
+    reason: '12시 17분을 치는 리피터가 세 랙을 떨어뜨리고 시 축이 셋째 타를 놓은 순간. 알람 트레인도 돌고, 해머 다섯이 모두 공에 닿는 각에 있다.',
     apply: (rig) => {
       const c = rig.app.chrono;
       c.stop();
@@ -129,21 +133,20 @@ export const POSES: readonly PoseDef[] = [
       rig.settle(BASE);
       const k = rig.kinematics;
       k.triggerRepeater(1);
-      const engine = new StrikingEngine();
-      k.triggerSonnerie(engine.update(at(REFERENCE_TIME, -1000), REFERENCE_TIME, 'Asia/Seoul'));
       const alarm = new AlarmEngine();
       alarm.sound = 'carillon';
       k.triggerAlarm(alarm.sequence());
-      rig.settle(BASE, 30, 0.1);
+      rig.settle(BASE, 29, 0.105);
       rig.hammersAt(0.6, BASE);
     },
   },
   {
     id: 'P3b',
-    nameKo: '타종 중(해머 백스윙)',
-    reason: '같은 타종 중 해머가 가장 뒤로 젖혀진 BACKSWING 각. 해머 꼬리·스프링 쪽 간섭을 본다.',
+    nameKo: '소네리 도중(해머 들림)',
+    reason: '12시 15분 소네리의 핀 드럼이 첫 두 음을 지나는 중. 해머 다섯이 모두 끝까지 들린 각이라 꼬리·스프링 쪽 간섭을 본다.',
     apply: (rig) => {
-      rig.settle(BASE, 1, 0.2);
+      rig.kinematics.triggerSonnerie(new StrikingEngine().update(at(REFERENCE_TIME, -1000), REFERENCE_TIME, 'Asia/Seoul'));
+      rig.settle(BASE, 20, 0.1);
       rig.hammersAt(0.4, BASE);
     },
   },

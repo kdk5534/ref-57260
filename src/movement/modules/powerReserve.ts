@@ -43,18 +43,18 @@ export interface BarrelAngles {
 
 /** 태양 피니언·유성·링 안쪽 이의 잇수. 링 30 : 태양 10이라 캐리어는 태양의 1/4과 링의 3/4을 더한 만큼 돈다. */
 export const PR_TEETH = { sun: 10, planet: 10, ring: 30 } as const;
-const PLANET_COUNT = 4;
+export const PLANET_COUNT = 4;
 const SUN_WEIGHT = PR_TEETH.sun / (PR_TEETH.sun + PR_TEETH.ring);
 /** 캐리어 축에서 유성 핀까지(mm). */
 export const PR_PLANET_ORBIT = ((PR_TEETH.sun + PR_TEETH.planet) * HAND_MODULE) / 2;
 /** 링 안쪽 이의 이끝 높이(모듈 배수)와 유성 이에 두는 여유(mm). 이끝이 기초원보다 안으로 들어가면 유성의 이뿌리를 친다. */
-const RING_INNER = { addendum: 0.85, play: 0.01 } as const;
+export const RING_INNER = { addendum: 0.85, play: 0.01 } as const;
 /** 유성 핀의 반지름(mm). */
 const PLANET_PIN_RADIUS = 0.15;
 /** 링 바닥의 구멍. 태양 휠과 태양 피니언 사이의 슬리브 위에서 돈다. */
 const RING_BORE = SLEEVE_RADIUS + 0.03;
 /** k번째 유성의 캐리어 위 방위(rad). 네 유성이 태양과 링에 함께 물리는 자리다. */
-const planetAzimuth = (k: number): number => (k * 2 * Math.PI) / PLANET_COUNT - Math.PI / (4 * PR_TEETH.sun);
+export const planetAzimuth = (k: number): number => (k * 2 * Math.PI) / PLANET_COUNT - Math.PI / (4 * PR_TEETH.sun);
 
 type SetKey = 'movement' | 'striking' | 'alarm';
 
@@ -151,7 +151,7 @@ class BarrelAngleNode implements MechanismNode {
 }
 
 /** 태양과 캐리어의 각 차이로 유성 네 개를 돌린다(캐리어에서 본 각). */
-class PlanetNode implements MechanismNode {
+export class PlanetNode implements MechanismNode {
   readonly inputs: readonly string[];
 
   constructor(readonly id: string, sunId: string, carrierId: string, private readonly planets: readonly THREE.Object3D[]) {

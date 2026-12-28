@@ -1,14 +1,19 @@
-// 매 프레임 소네리/알람 상태 머신을 폴링해 오디오 재생과 해머 애니메이션을 동기화하는 배선 모듈
+// 매 프레임 소네리/알람 상태 머신을 폴링해 타격 트레인을 풀고 해머가 떨어지는 때에 소리를 맞추는 배선 모듈
 import { AppState } from '../appState';
 import { ChimePlayer } from '../audio/westminster';
 import { MovementKinematics } from '../movement/kinematics';
+import type { QuarterIndex } from '../movement/modules/strikePlan';
+import { STRIKING_RUN_SECONDS } from '../core/timeEngine';
+import { zonedParts } from '../core/timezone';
 
-/** 이 배속을 초과하면 오디오 재생을 생략하고 해머만 1회 재생한다. */
+/** 이 배속을 초과하면 오디오 재생을 생략한다. */
 const HIGH_SPEED_THRESHOLD = 60;
+/** 해머가 떨어지기 이만큼 전에 소리를 예약한다(초). 프레임 간격이 들쭉날쭉해도 박자가 흔들리지 않는다. */
+const STRIKE_HORIZON = 0.1;
 
 /**
- * 소네리/알람/미닛 리피터를 실제 오디오·해머 애니메이션에 연결하는 배선.
- * 매 프레임 poll()을 호출하면 내부에 저장한 이전 시각과 현재 시각을 비교해 이벤트를 재생한다.
+ * 소네리/알람/미닛 리피터를 타격 태엽과 소리에 연결하는 배선.
+ * 매 프레임 poll()을 호출하면 지난 시각과 비교해 발동하고, 트레인이 도는 만큼 태엽을 풀며, 곧 떨어질 해머의 소리를 예약한다.
  */
 export class StrikingWiring {
   private readonly app: AppState;
@@ -21,36 +26,23 @@ export class StrikingWiring {
     this.chime = chime;
     this.kinematics = kinematics;
     this.prevNow = app.engine.now;
+    const { minute } = zonedParts(this.prevNow, app.ownerCity.timeZone);
+    kinematics.mountStrikingDrum((Math.floor(minute / 15) + 1) as QuarterIndex);
   }
 
-  poll(): void {
+  poll(dtSeconds: number, elapsedSeconds: number): void {
     const prev = this.prevNow;
     const curr = this.app.engine.now;
     this.prevNow = curr;
 
     this.pollStriking(prev, curr);
     this.pollAlarm(prev, curr);
+    this.runStrikingTrain(dtSeconds, elapsedSeconds);
   }
 
-  /**
-   * 미닛 리피터 트리거. panel의 버튼에서 호출한다.
-   * 실제로 울렸는지를 돌려준다 — 기구(랙·개더링 팔레트) 애니메이션을 같은 조건에서만 돌리기 위해서다.
-   */
-  triggerRepeater(): boolean {
-    // 랙이 떨어지는 깊이는 세 스네일이 정하므로 소리도 기구가 읽은 값을 그대로 친다.
-    const { hour, quarter, minute } = this.kinematics.repeaterReading;
-    const events = this.app.striking.repeater(hour, quarter * 15 + minute);
-    if (events.length === 0) return false;
-    if (this.app.engine.strikingReserve <= 0) return false;
-
-    if (this.isHighSpeed()) {
-      this.kinematics.strikeHammer(events[0].gong);
-      console.log('[repeater] 고배속 — 오디오 생략, 해머만 재생');
-    } else {
-      this.chime.playSequence(events, { onStrike: (gong) => this.kinematics.strikeHammer(gong) });
-    }
-    this.app.engine.consumeStriking(events.length);
-    return true;
+  /** 미닛 리피터 트리거. panel의 버튼에서 호출한다. 랙이 떨어지는 깊이와 타격 수는 세 스네일이 정한다. */
+  triggerRepeater(): void {
+    if (this.app.engine.strikingReserve > 0) this.kinematics.triggerRepeater();
   }
 
   private isHighSpeed(): boolean {
@@ -62,22 +54,17 @@ export class StrikingWiring {
     if (sequences.length === 0) return;
     if (this.app.engine.strikingReserve <= 0) return;
 
-    // 같은 시퀀스로 핀 드럼·거버너·리프팅 레버·시 랙 기구도 함께 돌린다.
     this.kinematics.triggerSonnerie(sequences);
+  }
 
-    const highSpeed = this.isHighSpeed();
-    let totalStrikes = 0;
-    for (const seq of sequences) {
-      totalStrikes += seq.events.length;
-      if (seq.events.length === 0) continue;
-      if (highSpeed) {
-        this.kinematics.strikeHammer(seq.events[0].gong);
-        console.log(`[striking] 배속 ${this.app.engine.speed}x — 오디오 생략, ${seq.kind} 해머만 재생`);
-      } else {
-        this.chime.playSequence(seq.events, { onStrike: (gong) => this.kinematics.strikeHammer(gong) });
-      }
+  /** 타격 트레인이 이번 프레임에 도는 만큼 태엽을 풀고, 곧 떨어질 해머의 소리를 예약한다. */
+  private runStrikingTrain(dtSeconds: number, elapsedSeconds: number): void {
+    const { engine } = this.app;
+    const strikes = this.kinematics.takeStrikes(STRIKE_HORIZON, engine.strikingReserve * STRIKING_RUN_SECONDS);
+    if (!this.isHighSpeed()) {
+      this.chime.playSequence(strikes.map(({ seconds, gong }) => ({ atMs: seconds * 1000, gong, strength: 1 })));
     }
-    this.app.engine.consumeStriking(totalStrikes);
+    engine.runStriking(this.kinematics.strikingDemand(dtSeconds, elapsedSeconds));
   }
 
   private pollAlarm(prev: Date, curr: Date): void {

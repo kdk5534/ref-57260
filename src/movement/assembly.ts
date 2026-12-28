@@ -10,9 +10,8 @@ import {
 } from '../geometry/tourbillon';
 import {
   createBridgeGeometry, bridgeFaceOffset, createMainPlateGeometry,
-  createHammer, hammerEyeHalfThickness, hammerStrikeEdge, createGongs, createColumnWheel, columnWheelSeatFloor,
+  createGongs, createColumnWheel, columnWheelSeatFloor,
 } from '../geometry/parts';
-import { CONTACT as HAMMER_CONTACT } from './kinematics';
 import { buildMotionWorks, MotionWorksHandle, MOTION_WORKS_Z_BAND } from './modules/motionWorks';
 import { ALARM_WINDING_ARBOR, buildKeylessWorks, KEYLESS_POS, KeylessHandle, ClickSpec, WINDING_STUD_RADIUS } from './modules/keyless';
 import { buildPerpetualCalendar, PerpetualCalendarHandle, CAL_POS } from './modules/perpetualCalendar';
@@ -26,6 +25,9 @@ import {
   buildRepeater, RepeaterHandle,
 } from './modules/repeater';
 import { buildSonnerie, SonnerieHandle, SON_JEWEL_RADIUS, SON_POS } from './modules/sonnerie';
+import { buildStrikeWorks, StrikeWorksHandle, STRIKE_SHAFT_BORE } from './modules/strikeWorks';
+import { buildHammers, HammersHandle } from './modules/hammers';
+import { HAMMER_POS, STRIKE_POS } from './modules/strikePlan';
 import { buildAlarm, AlarmHandle, ALARM_JEWEL_RADIUS as ALARM_TRAIN_JEWEL_RADIUS, ALARM_POS, SETTING_DISC_ARBOR_RADIUS } from './modules/alarm';
 import { buildPowerReserve, PowerReserveHandle } from './modules/powerReserve';
 import {
@@ -84,8 +86,8 @@ export interface MovementHandle {
   /** 분해/라벨 대상 전 부품. */
   parts: PartEntry[];
   tourbillon: TourbillonHandle;
-  /** 5개, 공 옆에 부챗살로 배치. 인덱스가 곧 공 번호다. */
-  hammers: THREE.Group[];
+  /** 세로 아버 해머 5개와 그 스프링. 인덱스가 곧 공 번호다. */
+  hammerWorks: HammersHandle;
   gongs: THREE.Mesh[];
   /** 트윈 배럴 2개. */
   movementBarrels: BarrelAssembly[];
@@ -124,8 +126,10 @@ export interface MovementHandle {
   hebrewCalendar: HebrewCalendarHandle;
   /** 미닛 리피터 기구(시·쿼터·미닛 스네일, 랙 3개, 개더링 팔레트 3개, 올-오어-나씽 피스). */
   repeater: RepeaterHandle;
-  /** 그랑/쁘띠 소네리 기구(웨스트민스터 핀 드럼, 리프팅 레버 5개, 원심 거버너, 모드·야간 침묵 캠). */
+  /** 그랑/쁘띠 소네리 기구(타격 배럴 대기어, 원심 거버너, 릴리즈 레버, 모드·야간 침묵 캠). */
   sonnerie: SonnerieHandle;
+  /** 타격 트레인(핀 드럼, 차동 셋, 시·쿼터·분 축의 해머 캠). */
+  strikeWorks: StrikeWorksHandle;
   /** 알람 기구(세팅 디스크·릴리즈 레버·소형 해머 트레인·거버너·온오프 레버). */
   alarm: AlarmHandle;
   /** 파워리저브 유성 차동 3세트 + 크라운 위치 캠 + 인카블록 2개. */
@@ -178,18 +182,6 @@ const ALARM_JEWEL_RADIUS = 1.3;
 
 /** 무브먼트 반지름 (mm). */
 const MOVEMENT_R = 36;
-/** 타격 해머의 길이(피벗에서 머리 중심까지, mm). */
-const HAMMER_LENGTH = 9;
-/**
- * 해머 i(= 공 i를 치는 해머)의 방위(°). 공 블록(−1.1°) 바로 뒤, 크로노 아워 카운터(34°)에 못 미치는 6.5~26°에
- * 4.875°씩 벌린다. 가장 안쪽·낮은 공 4번의 해머가 블록에 가장 가깝다.
- */
-const HAMMER_DEG = [26, 21.125, 16.25, 11.375, 6.5] as const;
-/** 타격 각(HAMMER_CONTACT)에서 해머 타격면 끝 모서리가 와이어 메시 꼭대기에 겹치는 깊이(mm). 감사 허용 오차 0.01의 절반이다. */
-const HAMMER_STRIKE_DEPTH = 0.005;
-/** 해머 피벗 스터드 반지름과 해머 눈 옆면과의 틈(mm). 피벗 나사(생크 1.0)가 눈을 꿰고 스터드에 0.26 박힌다. */
-const HAMMER_STUD_RADIUS = 0.45;
-const HAMMER_STUD_GAP = 0.02;
 /** 컬럼 휠의 반지름(래칫 이끝, mm). */
 const COLUMN_WHEEL_RADIUS = 3.5;
 /** 컬럼 휠 아버의 보석 반지름(mm). */
@@ -398,6 +390,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     KEYLESS_POS.alarmWindingWheel.x, KEYLESS_POS.alarmWindingWheel.y, ALARM_WINDING_ARBOR * ARBOR_BODY_RATIO + 0.03,
   ];
   const shaftBore = ({ x, y }: { x: number; y: number }): [number, number, number] => [x, y, ARBOR_BODY_RATIO + 0.03];
+  const strikeBore = ([x, y]: readonly [number, number]): [number, number, number] => [x, y, STRIKE_SHAFT_BORE];
   interface BridgeDef {
     id: string; nameKo: string; description: string; z: number; thickness: number;
     outline: Array<[number, number]>;
@@ -530,13 +523,13 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
       // 밑면(−4.24) 밑으로 래칫 위 감기 휠(윗면 −4.32)이 돈다. 3번 휠(이끝이 배럴 축에서 8.85)과 4번 피니언을 피해 그린다.
       // 왼쪽 아래 끝은 알람 거버너 축(14.09, −14.3)의 보석 자리다. 드럼 밖 네 귀를 뒤 플레이트에 선 필러에 조인다(Q8h).
       z: ALARM_BRIDGE_FACE_Z - bridgeFaceOffset(0.8), thickness: 0.8, explode: [16, -6, -12], side: 1,
-      screws: [[33.7, -3.1], [25.8, -20], [15, -19.3], [20.5, -0.6]],
+      screws: [[34.26, -3.15], [25.3, -22.9], [15, -19.3], [20.5, -0.6]],
       standoff: BACK_PLATE_INNER_Z,
       bores: [ALARM_WINDING_BORE],
       outline: [
         [14.4, -10.4], [19, -8.4], [20.6, -5], [18.4, -1.4], [20, 0.9], [22.6, 0.4], [24.4, -1.6], [26.5, 0.6], [32, -0.6],
-        [35, -1.8], [35, -4.4], [31.3, -4.6], [28.4, -5.8], [27.9, -10.2], [28.4, -17], [27.2, -20.8], [25.6, -21.4],
-        [24.3, -20.2], [24.2, -11.8], [19.5, -13.6], [17, -15.6], [16.6, -20.4], [14.4, -20.8], [13.4, -18.6], [13.4, -15.7], [12.6, -14.4],
+        [35.4, -1.9], [35.5, -4.3], [31.3, -4.6], [28.4, -5.8], [27.9, -10.2], [28.4, -17], [27.6, -20.6], [26.7, -23.2], [25.4, -24.2],
+        [24.1, -23.2], [24.1, -20.2], [24.2, -11.8], [19.5, -13.6], [17, -15.6], [16.6, -20.4], [14.4, -20.8], [13.4, -18.6], [13.4, -15.7], [12.6, -14.4],
         [13.6, -12.7],
       ],
     },
@@ -578,7 +571,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     },
     {
       id: 'sonnerieBridge', nameKo: '소네리 브릿지',
-      description: '타격 배럴에서 올라온 대기어 아버를 구멍으로 잡고 중간 휠의 고정 축을 세우는 브릿지다. 타격 브릿지 위에 필러 넷을 세워 얹었다.',
+      description: '타격 배럴에서 올라온 대기어 아버를 구멍으로 잡고 중간 휠의 축을 세우는 브릿지다. 타격 브릿지 위에 필러 넷을 세워 얹었고, 투르비용 아래로 뻗은 팔에 이륜 둘이 선다.',
       // 나사 자리는 바로 위 대기어(이끝이 배럴 축에서 7.5) 밖이다(Q8h).
       ...slab('sonnerieBridge'), explode: [-20, -8, 0], side: 1,
       bores: [[P_STRIKING_BARREL.x, P_STRIKING_BARREL.y, 0.8 * ARBOR_BODY_RATIO + 0.03]],
@@ -586,7 +579,9 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
       standoff: BRIDGE_FACES.strikingBridge[1],
       outline: [
         [-33.5, -5.4], [-32.4, -3.5], [-30, -4], [-24.5, -7.8], [-19.5, -8.6], [-16.8, -6.6], [-16.6, -3.6], [-14.6, -3],
-        [-13.6, -4.8], [-13.2, -9], [-12.8, -12.4], [-15.2, -15.2], [-15.2, -19.6], [-16, -21.6], [-18.2, -21.4],
+        [-13.6, -4.8], [-13.2, -9], [-12.8, -12.4], [-15, -15.2], [-14.6, -18.6], [-12.6, -21.2], [-10.2, -22.6], [-8.6, -24.2],
+        [-6.2, -26.6], [-3.6, -27.9], [-2.1, -28.5], [-1.9, -29.4], [-3.2, -30.1], [-5.2, -29.8], [-8.4, -28], [-11, -25.2], [-13.4, -24.2],
+        [-16, -22.6], [-18.2, -21.4],
         [-18.8, -18.6], [-18.4, -14.4], [-21.4, -12.6], [-23.6, -15], [-23.6, -19.4], [-25, -21.2], [-26.9, -20.2],
         [-26.8, -16], [-26.6, -12], [-30, -7.6], [-32.4, -6.8],
       ],
@@ -606,9 +601,9 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
       ],
     },
     {
-      id: 'sonnerieLeverBridge', nameKo: '리프팅 레버 브릿지',
-      description: '핀 드럼 둘레를 따라 휜 띠 모양 브릿지다. 드럼 핀이 들어 올리는 리프팅 레버 넷이 이 밑면에 매달리고, 거버너 축이 윗면에 선다.',
-      // 드럼 플라이 구동 휠(이끝이 드럼 축에서 7.4)과 플라이 피니언을 비켜 안쪽 변을 드럼 축에서 9.2 밖에 둔다(Q8h).
+      id: 'sonnerieLeverBridge', nameKo: '거버너 브릿지',
+      description: '플라이 구동 휠 둘레를 따라 휜 띠 모양 브릿지다. 타격 속도를 잡는 거버너의 축이 윗면에 선다.',
+      // 플라이 구동 휠(이끝이 축에서 7.4)과 플라이 피니언을 비켜 안쪽 변을 그 축에서 9.2 밖에 둔다(Q8h).
       ...slab('sonnerieLeverBridge'), explode: [-24, -10, 14], side: -1,
       screws: [[-32, -8], [-20, -1.5], [-9.1, -13.6]],
       standoff: BRIDGE_FACES.sonnerieTopBridge[0],
@@ -624,7 +619,10 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
       // 투르비용 브릿지 바로 위에 놓이므로 그 보석·나사 머리·필러가 솟은 자리를 구멍으로 비운다(Q8h).
       // 왼쪽 위 귀는 초침 피니언 축의 아래 구멍이 설 살이다(Q9d).
       ...slab('repeaterPlate'), explode: [14, -16, 16], side: 1,
-      bores: [shaftBore(SECONDS_ARBOR), shaftBore(HAND_SHAFTS.alarmReserve), shaftBore(HAND_SHAFTS.alarmOn)],
+      bores: [
+        shaftBore(SECONDS_ARBOR), shaftBore(HAND_SHAFTS.alarmReserve), shaftBore(HAND_SHAFTS.alarmOn),
+        ...[STRIKE_POS.drum, STRIKE_POS.hour, STRIKE_POS.quarter, STRIKE_POS.minute].map(strikeBore),
+      ],
       holes: [
         [P_FOURTH.x, P_FOURTH.y, 1.75], [P_TOURBILLON.x, P_TOURBILLON.y, 1.1], [-2.36, -20, 0.92], [2.36, -20, 0.92], [11.5, -15.8, 0.8],
       ],
@@ -632,14 +630,30 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
       standoff: FRONT_PLATE_INNER_Z,
       outline: [
         [-3.2, -13.4], [-3.3, -10.2], [-2.6, -8.7], [-1.2, -8.3], [0.2, -8.4], [4, -6], [9, -5], [14, -5.6], [18.6, -5.4], [24, -4.6], [29.4, -0.6],
-        [32.4, -1.4], [32.6, -5], [31, -13.4], [29, -16.2], [24.4, -19.6], [22.6, -22.2], [22.3, -25], [20.6, -28],
-        [15.8, -31.2], [8, -33.8], [5, -33.7], [1.4, -32.8], [-3.6, -32.8], [-6, -33.5], [-7.6, -32.2], [-6.6, -30],
+        [32.4, -1.4], [32.6, -5], [31, -13.4], [29, -16.2], [24.4, -19.6], [22.6, -22.2], [22.4, -25.4], [23.2, -25.75],
+        [24.1, -26.2], [24.3, -27], [23.9, -27.8], [23.1, -28.1], [21.6, -28], [17.4, -31.9], [9, -34.2], [5, -33.7], [1.4, -32.8], [-3.6, -32.8], [-6, -33.5], [-7.6, -32.2], [-6.6, -30],
         [-4.6, -26], [-4, -20],
       ],
     },
     {
+      id: 'hammerBridge', nameKo: '해머 브릿지',
+      description: '해머 다섯의 세로 아버 위쪽을 한꺼번에 잡고, 시·쿼터·분 타격 축의 아래 끝을 보석으로 받치는 브릿지다. 리피터 플레이트 밑면에 필러 셋으로 매달린다.',
+      // 핸드 웍스의 관통축 둘((19.7, −19.4)·(21, −23.7))과 앞 플레이트 필러를 비켜 그린다.
+      ...slab('hammerBridge'), explode: [12, -20, 4], side: -1,
+      bores: [HAMMER_POS[0], HAMMER_POS[1], HAMMER_POS[3]].map(strikeBore),
+      screws: [[8.7, -23.7], [25, -17.2], [23.1, -26.7]],
+      standoff: BRIDGE_FACES.repeaterPlate[0],
+      outline: [
+        [7.3, -23.6], [8.2, -22.5], [10.6, -22], [12.6, -20.6], [13.4, -19.6], [15.4, -19.3], [16.7, -20], [18.2, -20.3], [20.2, -20.6],
+        [21.4, -19.4], [22.8, -17.6], [23.8, -16.2], [25.2, -15.8], [26.3, -17], [25.9, -18.3], [24.4, -19], [22.8, -20.6], [21.4, -22],
+        [20.1, -22.8], [19.7, -23.7], [20, -24.5], [21, -24.7], [22, -25.4], [23, -25.65], [24.2, -26.2], [24.4, -27.2], [23.3, -27.9], [21.6, -27.5], [19.9, -28.2],
+        [18.4, -29.4], [17.9, -30.8], [16.6, -31.5], [15.2, -31], [14.6, -29.6], [13.2, -28.6], [12.4, -27.2], [12.2, -25.9], [10.8, -25.2],
+        [8.6, -25], [7.4, -24.6],
+      ],
+    },
+    {
       id: 'sonnerieTopBridge', nameKo: '소네리 앞 브릿지',
-      description: '핀 드럼·플라이·모드 캠의 고정 축이 매달리는 브릿지다. 모드 레버와 월 점퍼의 피벗도 여기에 걸린다.',
+      description: '플라이·모드 캠의 고정 축이 매달리는 브릿지다. 모드 레버와 월 점퍼의 피벗도 여기에 걸린다.',
       ...slab('sonnerieTopBridge'), explode: [-20, -12, 24], side: -1,
       bores: [[SON_POS.modeCam.x, SON_POS.modeCam.y, SON_JEWEL_RADIUS * ARBOR_BODY_RATIO + 0.03]],
       screws: [[-31.2, -6.2], [-11.3, -28.9], [-19.4, -23.6], [-18, -3.6], [-9.4, -15.6]],
@@ -1003,53 +1017,23 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   // 공 블록 밑면이 뒤 플레이트 안쪽 면에 앉는다. 바깥 공일수록 높은 계단이다(createGongs).
   // 가장 안쪽 공 4번은 233°(타격 배럴 밑)에서 끝난다 — 끝까지 두르면 투르비용 뒤 개구부(270°) 안을 지난다.
   const backPlateFace = backPlate.position.z + 1.6 / 2;
-  const gongSet = createGongs(5, 33, mats.gong, quality.gongSegments, [0.89, 0.89, 0.89, 0.89, 0.65]);
+  const gongSet = createGongs(5, 33, mats.gong, quality.gongSegments, [0.89, 0.89, 0.89, 0.89, 0.754]);
   gongSet.group.position.z = backPlateFace - gongSet.blockBottom;
   group.add(gongSet.group);
   add('gongs', gongSet.group, '차임 공 5개',
     '무브먼트 둘레를 도는 원형 공 5개다. 웨스트민스터 차임의 5음을 낸다.', [0, 0, -32], 'G');
-  // 공 블록(힐) 고정 나사 2개: 블록 양끝 귀 윗면에서 블록을 지나 뒤 플레이트에 박힌다.
+  // 공 블록(힐) 고정 나사 2개: 블록 바깥쪽 귀 윗면에서 블록을 지나 뒤 플레이트에 박힌다.
   hardware.add(...gongSet.blockScrews.map((p): ScrewSpec => (
     { kind: 'screw', owner: 'gongs', size: 'gongBlock', x: p.x, y: p.y, z: p.z + gongSet.group.position.z }
   )));
 
-  // 해머 i가 공 i를 친다(kinematics.strikeHammer). 피벗은 접선 방향(로컬 X) 수평축이고, 팔은 방사 방향으로 뻗어
-  // 안쪽 공들(더 낮다) 위를 지나 머리가 자기 공 와이어 바로 위에 온다. 피벗 높이와 반지름은 타격 각에서 타격면 끝
-  // 모서리가 와이어 꼭대기에 HAMMER_STRIKE_DEPTH만큼 닿도록 정하므로, 쉬는 자리(0)에서는 와이어 위에 떠 있다.
-  const hammers: THREE.Group[] = [];
-  const hammerRoot = new THREE.Group();
-  const edge = hammerStrikeEdge(HAMMER_LENGTH);
-  const edgeReach = edge.y * Math.cos(HAMMER_CONTACT) - edge.z * Math.sin(HAMMER_CONTACT);
-  const edgeDrop = edge.y * Math.sin(HAMMER_CONTACT) + edge.z * Math.cos(HAMMER_CONTACT);
-  const flank = hammerEyeHalfThickness(HAMMER_LENGTH);
-  for (let i = 0; i < 5; i++) {
-    const a = (HAMMER_DEG[i] * Math.PI) / 180;
-    const reach = gongSet.radii[i] - edgeReach;
-    const wireTop = gongSet.group.position.z + gongSet.gongs[i].position.z + gongSet.wireTop;
-    const mount = new THREE.Group();
-    mount.position.set(reach * Math.cos(a), reach * Math.sin(a), wireTop - HAMMER_STRIKE_DEPTH - edgeDrop);
-    mount.rotation.z = a - Math.PI / 2;
-    const hammer = createHammer(HAMMER_LENGTH, mats.polishedSteel);
-    mount.add(hammer);
-    hammerRoot.add(mount);
-    hammers.push(hammer);
-    // 피벗: 눈의 시계 방향 옆면(로컬 +X) 곁에 스터드가 플레이트에서 서고, 반대 옆면에 머리를 둔 피벗 나사가
-    // 눈을 꿰어 스터드 옆구리에 박힌다.
-    const x = [Math.sin(a), -Math.cos(a)] as const;
-    const { x: px, y: py, z: pz } = mount.position;
-    hardware.add({
-      kind: 'screw', owner: 'hammers', size: 'pivot', axis: [-x[0], -x[1], 0],
-      x: px - x[0] * flank, y: py - x[1] * flank, z: pz,
-    });
-    const stud = flank + HAMMER_STUD_GAP + HAMMER_STUD_RADIUS;
-    hardware.add({
-      kind: 'stud', owner: 'hammers', r: HAMMER_STUD_RADIUS,
-      x: px + x[0] * stud, y: py + x[1] * stud, z: backPlateFace, height: pz + HAMMER_STUD_RADIUS - backPlateFace,
-    });
-  }
-  group.add(hammerRoot);
-  add('hammers', hammerRoot, '해머 5개',
-    '공을 때리는 해머 세트다. 부챗살로 배치되어 각자 담당 공을 타격한다.', [6, 4, -28], 'G');
+  // 해머 i가 공 i를 친다. 세로 아버에서 뻗은 팔이 제 공의 높이에 누워 와이어를 안쪽에서 바깥으로 때린다.
+  const hammerWorks = buildHammers(mats, gongSet.radii.map((radius, i) => (
+    { radius, z: gongSet.group.position.z + gongSet.gongs[i].position.z, wire: gongSet.wireRadius }
+  )));
+  group.add(hammerWorks.group);
+  parts.push(...hammerWorks.parts);
+  hardware.add(...hammerWorks.hardware);
 
   // ── 8. 컬럼 휠 3개 ────────────────────────────────────────────────────
   const columnPositions: Array<[number, number]> = [[-14, 24], [0, 30], [14, 24]];
@@ -1160,11 +1144,17 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   parts.push(...repeater.parts);
   hardware.add(...repeater.hardware);
 
-  // ── 8-j. 그랑/쁘띠 소네리 기구 (같은 타격 층의 좌측 반원 + 시 타격 계열) ──
+  // ── 8-j. 그랑/쁘띠 소네리 기구 (같은 타격 층의 좌측 반원) ──
   const sonnerie = buildSonnerie(mats);
   group.add(sonnerie.group);
   parts.push(...sonnerie.parts);
   hardware.add(...sonnerie.hardware);
+
+  // ── 8-j2. 타격 트레인 (배럴에서 투르비용 아래를 돌아 핀 드럼과 시·쿼터·분 축까지) ──
+  const strikeWorks = buildStrikeWorks(mats);
+  group.add(strikeWorks.group);
+  parts.push(...strikeWorks.parts);
+  hardware.add(...strikeWorks.hardware);
 
   // ── 8-k. 알람 기구 (같은 타격 층, 알람 배럴(25,-8) 인근 + 우상단 세팅/릴리즈 클러스터) ──
   const alarm = buildAlarm(mats);
@@ -1226,7 +1216,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     caseGroup,
     parts,
     tourbillon,
-    hammers,
+    hammerWorks,
     gongs: gongSet.gongs,
     movementBarrels: [barrelA, barrelB],
     strikingBarrel,
@@ -1247,6 +1237,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     hebrewCalendar,
     repeater,
     sonnerie,
+    strikeWorks,
     alarm,
     powerReserve,
     handWorks,

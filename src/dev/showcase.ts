@@ -7,7 +7,7 @@ import { createBarrel } from '../geometry/mainspring';
 import { createTourbillon } from '../geometry/tourbillon';
 import { createEscapement, BEAT_HZ } from '../geometry/escapement';
 import {
-  createBridgeGeometry, createHammer,
+  createBridgeGeometry,
   createGongs, createColumnWheel,
 } from '../geometry/parts';
 import { createCrownGeometry } from '../geometry/caseParts';
@@ -36,13 +36,10 @@ import { buildEquationWorks, registerEquationWorks, readEquation } from '../move
 import {
   buildHebrewCalendar, buildHebrewCalendarGraph, HEBREW_WINDOW_START_DAY,
 } from '../movement/modules/hebrewCalendar';
-import {
-  buildRepeater, registerRepeater, readRepeaterSnails, repeaterGraphState,
-  initialRepeaterDrive, RepeaterMechanismDriver,
-} from '../movement/modules/repeater';
-import {
-  buildSonnerie, registerSonnerie, sonnerieGraphState, SonnerieMechanismDriver,
-} from '../movement/modules/sonnerie';
+import { buildRepeater, registerRepeater, readRepeaterSnails, repeaterRun } from '../movement/modules/repeater';
+import { buildSonnerie, registerSonnerie, sonnerieRun, strikeGraphState } from '../movement/modules/sonnerie';
+import { buildStrikeWorks, registerStrikeWorks } from '../movement/modules/strikeWorks';
+import { BARREL_RATE, StrikeTrainDriver } from '../movement/modules/strikePlan';
 import {
   buildAlarm, registerAlarm, AlarmSettingDriver, AlarmMechanismDriver,
 } from '../movement/modules/alarm';
@@ -162,16 +159,10 @@ export function buildShowcase(handle: SceneHandle, variant?: string | null): voi
   screw.position.set(-60, -1, 1.4);
   scene.add(bridge, screw);
 
-  // 6) 해머 5개 + 공 5개
+  // 6) 공 5개
   const gongs = createGongs(5, 16, mats.gong);
   gongs.group.position.set(-15, -10, 0);
   scene.add(gongs.group);
-  for (let i = 0; i < 5; i++) {
-    const hammer = createHammer(6, mats.polishedSteel);
-    hammer.position.set(-22 + i * 3.5, -10, 1.5);
-    hammer.rotation.z = -0.5;
-    scene.add(hammer);
-  }
 
   // 7) 컬럼 휠 + 크라운
   const colWheel = createColumnWheel(4, 8, mats.polishedSteel);
@@ -421,36 +412,47 @@ function buildHebrewShowcase(handle: SceneHandle): void {
   handle.controls.update();
 }
 
-/**
- * 미닛 리피터 기구 근접 씬(?showcase=repeater).
- * 모션 웍스와 리피터를 실제 조립과 같은 좌표에 올리고 120배속 벽시계로 굴리면서
- * 8초마다 리피터를 발동해 랙 낙하 → 개더링 회수 → 완전 복귀를 보여준다.
- */
-function buildRepeaterShowcase(handle: SceneHandle): void {
-  const { scene } = handle;
+/** 모션 웍스·리피터·소네리·타격 트레인을 실제 조립과 같은 좌표에 올린 그래프와, 배럴이 푼 각으로 도는 구동기. */
+function strikingBench(scene: THREE.Scene): {
+  graph: MechanismGraph; driver: StrikeTrainDriver; state: (dt: number, elapsed: number) => Record<string, unknown>;
+} {
   const mats = createMaterials();
-
   const motion = buildMotionWorks(mats);
   const repeater = buildRepeater(mats);
-  scene.add(motion.group, repeater.group);
+  const sonnerie = buildSonnerie(mats);
+  const strikeWorks = buildStrikeWorks(mats);
+  scene.add(motion.group, repeater.group, sonnerie.group, strikeWorks.group);
 
   const graph = buildMotionWorksGraph(motion);
   registerRepeater(graph, repeater);
+  registerSonnerie(graph, sonnerie);
+  registerStrikeWorks(graph, strikeWorks);
+  const driver = new StrikeTrainDriver();
+  let released = 0;
+  return {
+    graph, driver,
+    state: (dt, elapsed) => {
+      released += driver.demand(dt, elapsed) * BARREL_RATE;
+      return strikeGraphState(driver.sample(released, elapsed), 'grande');
+    },
+  };
+}
 
-  const driver = new RepeaterMechanismDriver();
+/**
+ * 미닛 리피터 기구 근접 씬(?showcase=repeater).
+ * 120배속 벽시계로 굴리면서 앞 타종이 끝날 때마다 리피터를 발동해 랙 낙하 → 개더링 회수 → 완전 복귀를 보여준다.
+ */
+function buildRepeaterShowcase(handle: SceneHandle): void {
+  const { graph, driver, state } = strikingBench(handle.scene);
   let nextTrigger = 1;
   handle.onFrame((dt, elapsed) => {
-    void dt;
     const wall = 8 * 3600 + elapsed * 120;
     const h = Math.floor(wall / 3600) % 12;
     const m = Math.floor((wall % 3600) / 60);
     const sec = Math.floor(wall % 60);
-    const drive = driver.sample(elapsed);
-    const out = graph.evaluate(wallClockDriveMs(h, m, sec), repeaterGraphState(drive));
-    if (elapsed >= nextTrigger) {
-      driver.trigger(readRepeaterSnails(out), elapsed);
-      nextTrigger = elapsed + 8;
-    }
+    const out = graph.evaluate(wallClockDriveMs(h, m, sec), state(dt, elapsed));
+    if (driver.busy) nextTrigger = elapsed + 1;
+    if (elapsed >= nextTrigger) driver.trigger(repeaterRun(readRepeaterSnails(out)), null, elapsed);
   });
 
   handle.camera.position.set(14, -12, 96);
@@ -460,49 +462,33 @@ function buildRepeaterShowcase(handle: SceneHandle): void {
 
 /**
  * 그랑 소네리 기구 근접 씬(?showcase=sonnerie).
- * 핀 드럼·원심 거버너·리프팅 레버 5개를 실제 조립과 같은 좌표에 올리고,
- * 6초마다 다음 쿼터를 발동해 드럼 회전 → 핀 릴리즈 → 시 랙 회수를 차례로 보여준다.
+ * 앞 타종이 끝날 때마다 다음 쿼터를 발동해 드럼 회전 → 시 축의 시각 타종과 랙 회수를 차례로 보여준다.
  */
 function buildSonnerieShowcase(handle: SceneHandle): void {
-  const { scene } = handle;
-  const mats = createMaterials();
-
-  const motion = buildMotionWorks(mats);
-  const repeater = buildRepeater(mats);
-  const sonnerie = buildSonnerie(mats);
-  scene.add(motion.group, repeater.group, sonnerie.group);
-
-  const graph = buildMotionWorksGraph(motion);
-  registerRepeater(graph, repeater);
-  registerSonnerie(graph, sonnerie, repeater);
-
+  const { graph, driver, state } = strikingBench(handle.scene);
   const engine = new StrikingEngine();
-  const driver = new SonnerieMechanismDriver();
-  const repeaterDrive = initialRepeaterDrive();
+  driver.mountDrum(4);
 
   // 09:00부터 15분씩 앞으로 밀며 그랑 소네리 시퀀스를 만들어 먹인다.
   let step = 0;
   let nextTrigger = 0.5;
   handle.onFrame((dt, elapsed) => {
-    void dt;
     const minutes = 9 * 60 + step * 15;
     const h = Math.floor(minutes / 60) % 24;
     const m = minutes % 60;
+    if (driver.busy) nextTrigger = elapsed + 1;
     if (elapsed >= nextTrigger) {
-      const prev = new Date(Date.UTC(2026, 0, 1, h, m, 0, 0));
-      const curr = new Date(prev.getTime() + 1000);
-      driver.trigger(engine.update(new Date(prev.getTime() - 1000), curr, 'UTC'), elapsed);
+      const at = Date.UTC(2026, 0, 1, h, m);
+      const plan = sonnerieRun(engine.update(new Date(at - 1000), new Date(at + 1000), 'UTC'));
+      if (plan) driver.trigger(plan.run, plan.quarter, elapsed);
       step += 1;
-      nextTrigger = elapsed + 6;
+      nextTrigger = elapsed + 1;
     }
-    graph.evaluate(wallClockDriveMs(h, m, 0), {
-      ...repeaterGraphState(repeaterDrive),
-      ...sonnerieGraphState(driver.sample(elapsed), 'grande'),
-    });
+    graph.evaluate(wallClockDriveMs(h, m, 0), state(dt, elapsed));
   });
 
-  handle.camera.position.set(-16, -14, 70);
-  handle.controls.target.set(-16, -14, 10);
+  handle.camera.position.set(0, -14, 95);
+  handle.controls.target.set(0, -14, 10);
   handle.controls.update();
 }
 

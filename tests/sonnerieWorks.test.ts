@@ -1,4 +1,4 @@
-// 그랑/쁘띠 소네리 기구(P8 2차분)의 핀 드럼 인코딩·리프팅 레버 타이밍·랙·야간 침묵 캠·배치를 검증하는 테스트.
+// 그랑/쁘띠 소네리 기구의 핀 드럼·시 랙·거버너·야간 침묵 캠·모드 셀렉터·배치를 검증하는 테스트.
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { createMaterials } from '../src/scene/materials';
@@ -7,45 +7,39 @@ import { BLADE_WIDTH } from '../src/geometry/flatPart';
 import { FRONT_PLATE_INNER_Z } from '../src/movement/modules/hardware';
 import { buildMotionWorks, buildMotionWorksGraph, wallClockDriveMs } from '../src/movement/modules/motionWorks';
 import {
-  buildRepeater, registerRepeater, readRepeaterSnails, repeaterGraphState,
-  initialRepeaterDrive, RepeaterMechanismDriver, repeaterReadingAt,
-  REP_IDS, REP_POS, RACK_TOOTH, RACK_SECTOR_RADIUS, REP_SLICE,
+  buildRepeater, registerRepeater, readRepeaterSnails, REP_IDS, REP_POS, REP_SLICE,
 } from '../src/movement/modules/repeater';
 import {
-  buildSonnerie, registerSonnerie, sonnerieGraphState, sonnerieScheduleFrom,
-  initialSonnerieDrive, SonnerieMechanismDriver,
-  WESTMINSTER_PINS, quarterPins, quarterOfMelody, pinDrumAngle, pinWorldAngle, nextPinFor,
-  liftLeverPhase, liftLeverLift, strikeTimes,
-  governorLevel, FLY_RATIO, GOVERNOR_FOLD, LIFT_TRAVEL,
-  GOVERNOR_SWEEP_RADIUS,
-  nightSilenceAt, readNightSilence, readSonnerieMode,
-  readSharedHourRackSteps,
+  buildSonnerie, registerSonnerie, sonnerieRun, strikeGraphState,
+  governorLevel, FLY_RATIO, GOVERNOR_FOLD, GOVERNOR_SWEEP_RADIUS,
+  nightSilenceAt, readNightSilence, readSonnerieMode, readSharedHourRackSteps,
   SON_IDS, SON_POS, SON_SLICE, SON_Z, SON_THICKNESS, SON_TEETH, SON_MODULE, FLY_MODULE,
-  SONNERIE_MODE_ANGLES, SONNERIE_MODE_CAM_ANGLES,
-  DRUM_TOTAL_MS, DRUM_QUARTER_START, DRUM_GAP_MS, LIFT_CONTACT_DEG, LIFT_PIVOT, LIFT_TRACK_Z,
-  LIFT_PIVOT_DISTANCE, LIFT_ARM, LIFT_SECONDS, PIN_DRUM, HOUR_PIN_RADIUS, HOUR_LIFT_ARM,
-  QUARTER_TRIP_ARM, RACK_HOOK_ARM, MODE_CAM_RADIUS, MODE_LEVER_ARM,
-  NIGHT_FOLLOWER, NIGHT_LEVER_WIDTH, NIGHT_MODULE, MELODY_GONGS, QUARTERS,
-  type QuarterIndex, type SonnerieSchedule,
+  SONNERIE_MODE_ANGLES, SONNERIE_MODE_CAM_ANGLES, QUARTER_TRIP_ARM, RACK_HOOK_ARM, MODE_CAM_RADIUS, MODE_LEVER_ARM,
+  NIGHT_FOLLOWER, NIGHT_LEVER_WIDTH, NIGHT_MODULE,
 } from '../src/movement/modules/sonnerie';
+import {
+  BARREL_RATE, DRUM_PINS, DRUM_SECONDS, drumSecondsFor, PALLET_ARMS, QUARTERS, restingStrikeDrive, runSeconds, STEP_SECONDS,
+  STRIKE_IDS, StrikeTrainDriver, type StrikeDrive,
+} from '../src/movement/modules/strikePlan';
+import { DRUM_TRACK_Z, PIN_DRUM } from '../src/movement/modules/strikeContacts';
+import { PALLET_TURN } from '../src/movement/modules/strikeRacks';
+import { buildStrikeWorks, registerStrikeWorks } from '../src/movement/modules/strikeWorks';
 import { CASE_DIMENSIONS } from '../src/geometry/caseParts';
 import { StrikingEngine, westminsterQuarter, type SonnerieMode } from '../src/core/striking';
 
 const TWO_PI = Math.PI * 2;
-const DEG = Math.PI / 180;
 
 const mats = createMaterials();
 const motion = buildMotionWorks(mats);
 const repeater = buildRepeater(mats);
 const sonnerie = buildSonnerie(mats);
+const works = buildStrikeWorks(mats);
 const graph = buildMotionWorksGraph(motion);
 registerRepeater(graph, repeater);
-registerSonnerie(graph, sonnerie, repeater);
+registerSonnerie(graph, sonnerie);
+registerStrikeWorks(graph, works);
 
-const IDLE = {
-  ...repeaterGraphState(initialRepeaterDrive()),
-  ...sonnerieGraphState(initialSonnerieDrive(), 'grande' as SonnerieMode),
-};
+const IDLE = strikeGraphState(restingStrikeDrive(), 'grande');
 
 /** 벽시계 시:분에서 기구를 돌리고 출력 스냅숏을 돌려준다. */
 function evalAt(hour: number, minute: number, state: Record<string, unknown> = IDLE): Map<string, number> {
@@ -61,280 +55,112 @@ function oracleSequences(hour: number, minute: number, mode: SonnerieMode, night
   return oracle.update(new Date(at.getTime() - 1000), at, 'UTC');
 }
 
-function scheduleAt(hour: number, minute: number, mode: SonnerieMode = 'grande'): SonnerieSchedule {
-  const s = sonnerieScheduleFrom(oracleSequences(hour, minute, mode, false));
-  if (!s) throw new Error(`시퀀스가 비었다 ${hour}:${minute}`);
-  return s;
+/** 그 시각의 소네리를 걸고 트레인이 t초 돈 상태를 읽는다. */
+function driveAt(hour: number, minute: number, t: number, mode: SonnerieMode = 'grande'): StrikeDrive {
+  const { run, quarter } = sonnerieRun(oracleSequences(hour, minute, mode, false))!;
+  const driver = new StrikeTrainDriver();
+  driver.mountDrum(quarter);
+  driver.sample(0, 0);
+  driver.trigger(run, quarter, 0);
+  return driver.sample(t * BARREL_RATE, t);
 }
+const lengthAt = (hour: number, minute: number): number => runSeconds(sonnerieRun(oracleSequences(hour, minute, 'grande', false))!.run);
 
-describe('웨스트민스터 핀 드럼 인코딩', () => {
-  it('쿼터별 핀 수·순서가 westminsterQuarter 멜로디와 정확히 같다', () => {
+describe('웨스트민스터 핀 드럼', () => {
+  it('쿼터별 핀 수·순서·간격이 westminsterQuarter 멜로디와 정확히 같다', () => {
     for (const q of QUARTERS) {
       const melody = westminsterQuarter(q);
-      const pins = quarterPins(q);
-      expect(pins).toHaveLength(melody.length);
+      const pins = DRUM_PINS.filter((p) => p.quarter === q);
       expect(pins.map((p) => p.gong)).toEqual(melody.map((e) => e.gong));
-      expect(pins.map((p) => p.atMs)).toEqual(melody.map((e) => e.atMs));
+      pins.forEach((p, i) => expect(p.seconds - pins[0].seconds).toBeCloseTo((melody[i].atMs - melody[0].atMs) / 1000, 9));
     }
-    expect(WESTMINSTER_PINS).toHaveLength(4 + 8 + 12 + 16);
-    expect(quarterOfMelody(12)).toBe(3);
+    expect(DRUM_PINS).toHaveLength(4 + 8 + 12 + 16);
+    expect(DRUM_PINS.every((p) => p.gong >= 1 && p.gong <= 4)).toBe(true);
   });
 
-  it('핀은 그 음이 울리는 순간 담당 레버의 접촉 방향에 정확히 온다', () => {
-    for (const q of QUARTERS) {
-      const s = scheduleAt(9, q === 4 ? 0 : q * 15);
-      expect(s.quarter).toBe(q);
-      const pins = quarterPins(q);
-      s.melodyEvents.forEach((e, i) => {
-        const world = pinWorldAngle(pins[i], pinDrumAngle(s, e.atMs / 1000));
-        expect(pins[i].gong, `q${q} #${i} 공`).toBe(e.gong);
-        expect(world, `q${q} #${i} 접촉각`).toBeCloseTo(LIFT_CONTACT_DEG[e.gong as 1 | 2 | 3 | 4] * DEG, 9);
-      });
+  it('드럼 지오메트리에 핀이 실제로 박혀 있다(본체 반지름 밖, 핀 끝 원까지)', () => {
+    const geometry = (works.drum.children[0] as THREE.Mesh).geometry;
+    geometry.computeBoundingBox();
+    const box = geometry.boundingBox!;
+    expect(box.max.x).toBeGreaterThan(PIN_DRUM.bodyRadius + 0.4);
+    expect(box.max.x).toBeLessThanOrEqual(PIN_DRUM.pinRadius + 0.01);
+    expect(box.min.z).toBeCloseTo(PIN_DRUM.bottomZ, 6);
+    for (const z of Object.values(DRUM_TRACK_Z)) {
+      expect(z - PIN_DRUM.pinHeight).toBeGreaterThan(PIN_DRUM.bottomZ);
+      expect(z + PIN_DRUM.pinHeight).toBeLessThan(PIN_DRUM.topZ);
     }
-  });
-
-  it('드럼 각도에서 읽은 "다음 핀"이 오디오 스케줄의 다음 음과 같다', () => {
-    const s = scheduleAt(11, 0); // 4쿼터 16음
-    for (const gong of MELODY_GONGS) {
-      const times = strikeTimes(s, gong);
-      for (const at of times) {
-        const next = nextPinFor(s, gong, at - 0.05);
-        expect(next).not.toBeNull();
-        expect(next!.atMs / 1000).toBeCloseTo(at, 9);
-      }
-      expect(nextPinFor(s, gong, s.melodyEndSeconds + 1)).toBeNull();
-    }
-  });
-
-  it('4쿼터 구역이 드럼 한 바퀴를 정확히 나눠 쓴다', () => {
-    expect(DRUM_QUARTER_START[1]).toBe(0);
-    for (const q of QUARTERS) {
-      const s = scheduleAt(9, q === 4 ? 0 : q * 15);
-      // 멜로디가 끝나고 여백까지 지나면 다음 쿼터 구역 앞이다.
-      const rest = pinDrumAngle(s, Number.POSITIVE_INFINITY);
-      const nextStart = q === 4 ? TWO_PI : DRUM_QUARTER_START[(q + 1) as QuarterIndex];
-      expect(rest).toBeCloseTo(nextStart, 9);
-    }
-    // 드럼은 멜로디 구간에서만 돌고 시각 타종 중에는 멈춰 선다.
-    const s4 = scheduleAt(11, 0);
-    const stopped = pinDrumAngle(s4, s4.melodyEndSeconds + DRUM_GAP_MS / 1000);
-    expect(pinDrumAngle(s4, s4.durationSeconds)).toBeCloseTo(stopped, 12);
-    expect(DRUM_TOTAL_MS).toBeGreaterThan(0);
-  });
-
-  it('핀 트랙은 멜로디 4음(1~4번 공)만 쓰고 최저음 공에는 핀이 없다', () => {
-    expect(WESTMINSTER_PINS.every((p) => p.gong >= 1 && p.gong <= 4)).toBe(true);
-  });
-
-  it('드럼 지오메트리에 핀이 실제로 박혀 있다(본체 반지름 밖까지 뻗는다)', () => {
-    const body = sonnerie.pinDrum.children[0] as THREE.Mesh;
-    body.geometry.computeBoundingBox();
-    const box = body.geometry.boundingBox!;
-    expect(box.max.x).toBeGreaterThan(PIN_DRUM.bodyRadius + 0.2);
-    // 핀 끝이 핀 원(7.0)에 온다.
-    expect(Math.hypot(box.max.x, 0)).toBeLessThanOrEqual(PIN_DRUM.pinRadius + 0.02);
-    // 핀은 트랙 z를 중심으로 핀 굵기만큼 부푼다. 가장 아래 트랙은 타격 트레인 중간 휠 위, 가장 위 트랙은 드럼 플라이 구동 휠 아래다.
-    expect(LIFT_TRACK_Z[1] - PIN_DRUM.pinThickness).toBeGreaterThan(SON_Z.intermediate + SON_THICKNESS / 2);
-    expect(box.min.z).toBeGreaterThanOrEqual(PIN_DRUM.bottomZ - 1e-6);
-    expect(box.max.z).toBeLessThanOrEqual(PIN_DRUM.topZ + 1e-6);
-    expect(LIFT_TRACK_Z[4] + PIN_DRUM.pinThickness).toBeLessThan(PIN_DRUM.topZ);
-    expect(PIN_DRUM.topZ).toBeLessThan(SON_Z.drumFly - SON_THICKNESS / 2);
-  });
-});
-
-describe('해머 리프팅 레버 타이밍', () => {
-  it('k번째 타격 시각에 그 공의 레버가 릴리즈 위상이고 직전에는 들려 있다', () => {
-    for (const [h, m] of [[11, 0], [9, 15], [10, 30], [3, 45]] as const) {
-      const s = scheduleAt(h, m);
-      const all = [...s.melodyEvents, ...s.hourEvents];
-      for (const e of all) {
-        const at = e.atMs / 1000;
-        expect(liftLeverPhase(s, e.gong, at + 1e-4), `${h}:${m} g${e.gong}`).toBe('released');
-        expect(liftLeverPhase(s, e.gong, at - 1e-4)).toBe('lifting');
-        // 릴리즈 직후 레버는 거의 다 떨어져 있고, 직전에는 최대로 들려 있다.
-        expect(liftLeverLift(s, e.gong, at + 1e-4)).toBeLessThan(0.1);
-        expect(liftLeverLift(s, e.gong, at - 1e-4)).toBeGreaterThan(0.99);
-      }
-    }
-  });
-
-  it('타격이 없는 공의 레버는 그 시각에 쉬고 있다', () => {
-    const s = scheduleAt(9, 15); // 1쿼터 = SET1 [1,2,3,4] 각 1회
-    const first = s.melodyEvents[0];
-    for (const gong of [0, 1, 2, 3, 4] as const) {
-      if (gong === first.gong) continue;
-      const phase = liftLeverPhase(s, gong, first.atMs / 1000 + 1e-4);
-      expect(phase).not.toBe('released');
-    }
-  });
-
-  it('리프트는 핀이 꼬리에 닿는 타격 LIFT_SECONDS 전부터 시작해 단조 증가한다', () => {
-    // 첫 음은 트리거 순간에 떨어지므로 멜로디 안쪽의 음으로 본다.
-    const s = scheduleAt(9, 15);
-    const { gong, atMs } = s.melodyEvents[3];
-    const at = atMs / 1000;
-    expect(liftLeverLift(s, gong, at - LIFT_SECONDS - 1e-3)).toBe(0);
-    let prev = -1;
-    for (let i = 0; i <= 20; i += 1) {
-      const t = at - LIFT_SECONDS + (LIFT_SECONDS * i) / 20 - 1e-6;
-      const lift = liftLeverLift(s, gong, t);
-      expect(lift).toBeGreaterThanOrEqual(prev);
-      prev = lift;
-    }
-    expect(prev).toBeGreaterThan(0.99);
-  });
-
-  it('드럼은 다음 쿼터의 첫 핀이 레버를 든 채로 멈춰 서고, 그 레버는 트리거 순간 떨어진다', () => {
-    for (const [m, next] of [[15, 2], [30, 3], [45, 4], [0, 1]] as const) {
-      const s = scheduleAt(9, m);
-      const first = quarterPins(next)[0].gong;
-      expect(liftLeverLift(s, first, Number.POSITIVE_INFINITY), `${next}쿼터 첫 공`).toBe(1);
-      const armed = scheduleAt(9, next === 4 ? 0 : next * 15);
-      expect(liftLeverLift(armed, first, 1e-4)).toBeLessThan(0.1);
-    }
-  });
-
-  it('구동 상태에서 레버 각도가 실제로 오르내린다', () => {
-    const driver = new SonnerieMechanismDriver();
-    expect(driver.trigger(oracleSequences(11, 0, 'grande', false), 100)).toBe(true);
-    const s = scheduleAt(11, 0);
-    // 첫 음은 t=0이라 "직전"이 시퀀스 밖이다. 네 번째 음으로 확인한다.
-    const event = s.melodyEvents[3];
-    const at = event.atMs / 1000;
-    const angleAt = (t: number): number => {
-      graph.evaluate(wallClockDriveMs(11, 0, 0), {
-        ...repeaterGraphState(initialRepeaterDrive()),
-        ...sonnerieGraphState(driver.sample(100 + t), 'grande'),
-      });
-      return sonnerie.liftLevers[event.gong - 1].rotation.z;
-    };
-    expect(Math.abs(angleAt(at - 1e-4))).toBeGreaterThan(Math.abs(angleAt(at + 1e-4)));
-    expect(angleAt(s.durationSeconds + 1)).toBeCloseTo(0, 12);
   });
 });
 
 describe('소네리 랙과 시각 타종', () => {
-  it('그랑 소네리는 12시간 × 4쿼터 전수에서 시 타격 수 == 시 스네일 값이다', () => {
-    let checked = 0;
-    for (let h = 0; h < 24; h += 1) {
-      for (const m of [0, 15, 30, 45]) {
-        const s = scheduleAt(h, m);
-        const expected = h % 12 === 0 ? 12 : h % 12;
-        expect(s.hourCount, `${h}:${m}`).toBe(expected);
-        expect(s.rack.hourSteps).toBe(expected);
-        // 같은 시각에 시 스네일이 읽는 값과 일치한다(랙은 리피터와 공유한다).
-        expect(readRepeaterSnails(evalAt(h, m)).hour, `${h}:${m} 스네일`).toBe(expected);
-        checked += 1;
-      }
+  it('그랑 소네리는 24시간 × 4쿼터 전수에서 시 타격 수 == 시 스네일 값이다', () => {
+    for (let h = 0; h < 24; h += 1) for (const m of [0, 15, 30, 45]) {
+      const { run } = sonnerieRun(oracleSequences(h, m, 'grande', false))!;
+      expect(run.hour, `${h}:${m}`).toBe(h % 12 === 0 ? 12 : h % 12);
+      // 같은 시각에 시 스네일이 읽는 값과 일치한다(랙은 리피터와 공유한다).
+      expect(readRepeaterSnails(evalAt(h, m)).hour, `${h}:${m} 스네일`).toBe(run.hour);
     }
-    expect(checked).toBe(96);
   });
 
-  it('쿼터 타격 수 == 웨스트민스터 멜로디 음 수다', () => {
+  it('드럼은 그 쿼터의 멜로디만큼만 돌고, 쁘띠 소네리는 정시에만 시각 타종을 한다', () => {
     for (const [m, q] of [[15, 1], [30, 2], [45, 3], [0, 4]] as const) {
-      const s = scheduleAt(7, m);
-      expect(s.quarter).toBe(q);
-      expect(s.melodyEvents.map((e) => e.gong)).toEqual(westminsterQuarter(q).map((e) => e.gong));
-      expect(s.melodyEvents).toHaveLength(q * 4);
+      const { run, quarter } = sonnerieRun(oracleSequences(7, m, 'petite', false))!;
+      expect(quarter).toBe(q);
+      expect(run).toEqual({ drum: drumSecondsFor(q), hour: q === 4 ? 7 : 0, quarter: 0, minute: 0 });
     }
-  });
-
-  it('쁘띠 소네리는 정시에만 시각 타종을 한다', () => {
-    for (const m of [15, 30, 45]) {
-      expect(scheduleAt(7, m, 'petite').hourCount).toBe(0);
-    }
-    expect(scheduleAt(7, 0, 'petite').hourCount).toBe(7);
-    expect(scheduleAt(7, 0, 'petite').mode).toBe('petite');
+    expect(sonnerieRun([])).toBeNull();
   });
 
   it('공유 시 랙이 낙하 → 타격마다 한 톱니 회수 → 완전 복귀한다', () => {
-    const driver = new SonnerieMechanismDriver();
-    driver.trigger(oracleSequences(5, 0, 'grande', false), 0);
-    const s = scheduleAt(5, 0);
-    const stepsAt = (t: number): number => {
-      const out = evalAt(5, 0, {
-        ...repeaterGraphState(initialRepeaterDrive()),
-        ...sonnerieGraphState(driver.sample(t), 'grande'),
-      });
-      return readSharedHourRackSteps(out);
-    };
+    const stepsAt = (t: number): number => readSharedHourRackSteps(evalAt(5, 0, strikeGraphState(driveAt(5, 0, t), 'grande')));
+    const melody = drumSecondsFor(4);
     // 멜로디가 도는 동안 랙은 5톱니를 그대로 물고 있다.
     expect(stepsAt(0.25)).toBe(5);
-    expect(stepsAt(s.melodyEndSeconds)).toBe(5);
-    s.hourEvents.forEach((e, k) => {
-      expect(stepsAt(e.atMs / 1000 + 0.2), `k=${k}`).toBe(5 - (k + 1));
-    });
-    expect(stepsAt(s.durationSeconds)).toBe(0);
+    expect(stepsAt(melody)).toBe(5);
+    for (let k = 1; k <= 5; k += 1) expect(stepsAt(melody + k * STEP_SECONDS.hour), `k=${k}`).toBe(5 - k);
   });
 
-  it('시 랙은 리피터가 작동 중이면 리피터를 따른다(공유 부품)', () => {
-    const rep = new RepeaterMechanismDriver();
-    const son = new SonnerieMechanismDriver();
-    rep.trigger(repeaterReadingAt(12, 59), 0);
-    son.trigger(oracleSequences(3, 0, 'grande', false), 0);
-    const out = evalAt(12, 59, {
-      ...repeaterGraphState(rep.sample(0.25)),
-      ...sonnerieGraphState(son.sample(0.25), 'grande'),
-    });
-    // 리피터 12타(첫 타격 1개 회수 완료)가 소네리 3타보다 우선한다.
-    expect(readSharedHourRackSteps(out)).toBe(11);
-  });
-
-  it('시 타격 핀은 개더링 팔레트와 동축으로 돈다(타격 1회 = 1회전)', () => {
-    const driver = new SonnerieMechanismDriver();
-    driver.trigger(oracleSequences(4, 0, 'grande', false), 0);
-    const s = scheduleAt(4, 0);
+  it('시 캠은 개더링 팔레트와 한 축으로 돈다(타격 1회 = 한 갈래)', () => {
     for (let k = 1; k <= 4; k += 1) {
-      const out = evalAt(4, 0, {
-        ...repeaterGraphState(initialRepeaterDrive()),
-        ...sonnerieGraphState(driver.sample(s.hourEvents[k - 1].atMs / 1000 + 0.2), 'grande'),
-      });
-      expect(out.get(SON_IDS.hourStrikePin)).toBeCloseTo(-TWO_PI * k, 9);
-      expect(out.get(REP_IDS.hourPallet)).toBeCloseTo(-TWO_PI * k, 9);
+      const out = evalAt(4, 0, strikeGraphState(driveAt(4, 0, drumSecondsFor(4) + k * STEP_SECONDS.hour), 'grande'));
+      expect(out.get(STRIKE_IDS.hour)).toBeCloseTo((PALLET_TURN.hour * TWO_PI * k) / PALLET_ARMS.hour, 6);
+      expect(out.get(REP_IDS.hourPallet)).toBeCloseTo(out.get(STRIKE_IDS.hour)!, 12);
+      expect(works.cams.hour.rotation.z).toBeCloseTo(repeater.hourPallet.rotation.z, 12);
     }
   });
 });
 
 describe('원심 거버너', () => {
-  it('드럼이 도는 동안에만 웨이트가 벌어진다', () => {
-    const driver = new SonnerieMechanismDriver();
-    driver.trigger(oracleSequences(9, 0, 'grande', false), 0);
-    const s = scheduleAt(9, 0);
-    expect(governorLevel(driver.sample(-1))).toBe(0);
-    expect(governorLevel(driver.sample(s.melodyEndSeconds / 2))).toBeCloseTo(1, 6);
-    expect(governorLevel(driver.sample(s.melodyEndSeconds + DRUM_GAP_MS / 1000 + 0.01))).toBe(0);
-    expect(governorLevel(driver.sample(s.durationSeconds + 1))).toBe(0);
+  it('트레인이 도는 동안에만 웨이트가 벌어진다', () => {
+    const end = lengthAt(9, 0);
+    expect(governorLevel(driveAt(9, 0, 0))).toBe(0);
+    expect(governorLevel(driveAt(9, 0, end / 2))).toBeCloseTo(1, 6);
+    expect(governorLevel(driveAt(9, 0, end + 1))).toBe(0);
   });
 
-  it('플라이 휠에 물려 드럼의 80배로 돈다', () => {
+  it('드럼이 돌든 시 축이 돌든 배럴과 거버너는 같은 빠르기로 돌고, 다 치면 선다', () => {
     expect(FLY_RATIO).toBeCloseTo(80, 12);
-    const driver = new SonnerieMechanismDriver();
-    driver.trigger(oracleSequences(9, 0, 'grande', false), 0);
-    const at = (t: number): { drum: number; governor: number } => {
-      const out = evalAt(9, 0, {
-        ...repeaterGraphState(initialRepeaterDrive()), ...sonnerieGraphState(driver.sample(t), 'grande'),
-      });
-      return { drum: out.get(SON_IDS.pinDrum)!, governor: out.get(SON_IDS.governor)! };
+    const at = (t: number): { drum: number; barrel: number; governor: number } => {
+      const out = evalAt(9, 0, strikeGraphState(driveAt(9, 0, t), 'grande'));
+      return { drum: out.get(STRIKE_IDS.drum)!, barrel: out.get(SON_IDS.barrelWheel)!, governor: out.get(SON_IDS.governor)! };
     };
-    const a = at(1);
-    const b = at(5);
-    expect(b.drum - a.drum).toBeCloseTo((TWO_PI * 4000) / DRUM_TOTAL_MS, 9);
-    expect(Math.abs(b.governor - a.governor)).toBeCloseTo((b.drum - a.drum) * FLY_RATIO, 6);
+    const melody = drumSecondsFor(4);
+    const [a, b, c, d] = [1, 5, melody + 1, melody + 5].map(at);
+    expect(a.drum - b.drum).toBeCloseTo((TWO_PI * 4) / DRUM_SECONDS, 9);
+    expect(d.drum).toBeCloseTo(c.drum, 12);
+    for (const key of ['barrel', 'governor'] as const) expect(d[key] - c[key], key).toBeCloseTo(b[key] - a[key], 6);
+    expect(Math.abs((b.governor - a.governor) / (b.barrel - a.barrel))).toBeCloseTo((28 / 8) * (24 / 8) * FLY_RATIO, 6);
+    const end = lengthAt(9, 0);
+    expect(at(end + 5)).toEqual(at(end + 1));
   });
 
   it('웨이트 각도가 정지에서 접힘, 전속에서 벌어짐이다', () => {
-    const driver = new SonnerieMechanismDriver();
-    driver.trigger(oracleSequences(9, 15, 'grande', false), 0);
-    const s = scheduleAt(9, 15);
     const angleAt = (t: number): number => {
-      evalAt(9, 15, {
-        ...repeaterGraphState(initialRepeaterDrive()),
-        ...sonnerieGraphState(driver.sample(t), 'grande'),
-      });
+      evalAt(9, 15, strikeGraphState(driveAt(9, 15, t), 'grande'));
       return sonnerie.governorWeights[0].rotation.z;
     };
-    expect(angleAt(-1)).toBeCloseTo(GOVERNOR_FOLD, 12);
-    expect(angleAt(s.melodyEndSeconds / 2)).toBeCloseTo(0, 6);
+    expect(angleAt(0)).toBeCloseTo(GOVERNOR_FOLD, 12);
+    expect(angleAt(lengthAt(9, 15) / 2)).toBeCloseTo(0, 6);
   });
 });
 
@@ -405,10 +231,7 @@ describe('모드 셀렉터', () => {
   it('GS/PS/침묵 3위상이 서로 다르고 되읽기가 일치한다', () => {
     const seen = new Set<number>();
     for (const mode of ['grande', 'petite', 'silence'] as const) {
-      const out = evalAt(9, 0, {
-        ...repeaterGraphState(initialRepeaterDrive()),
-        ...sonnerieGraphState(initialSonnerieDrive(), mode),
-      });
+      const out = evalAt(9, 0, strikeGraphState(restingStrikeDrive(), mode));
       const lever = out.get(SON_IDS.modeLever)!;
       expect(lever).toBeCloseTo(SONNERIE_MODE_ANGLES[mode], 12);
       expect(out.get(SON_IDS.modeCam)).toBeCloseTo(SONNERIE_MODE_CAM_ANGLES[mode], 12);
@@ -457,23 +280,16 @@ describe('배치·조립', () => {
   const swept: Array<[string, THREE.Vector2[], number]> = [
     ['barrelWheel', discPoints(SON_POS.barrelWheel, (SON_TEETH.barrelWheel * SON_MODULE) / 2 + 0.25), SON_Z.barrel],
     ['intermediateWheel', discPoints(SON_POS.intermediate, (SON_TEETH.intermediateWheel * SON_MODULE) / 2 + 0.25), SON_Z.intermediate],
-    ['pinDrum', discPoints(SON_POS.drum, PIN_DRUM.pinRadius), LIFT_TRACK_Z[1]],
-    ['drumFlyWheel', discPoints(SON_POS.drum, (SON_TEETH.drumFlyWheel * FLY_MODULE) / 2 + 0.2), SON_Z.drumFly],
+    ['flyDriveWheel', discPoints(SON_POS.flyDrive, (SON_TEETH.flyDriveWheel * FLY_MODULE) / 2 + 0.2), SON_Z.flyDrive],
     ['flyWheel', discPoints(SON_POS.fly, (SON_TEETH.flyWheel * FLY_MODULE) / 2 + 0.2), SON_Z.fly],
     ['governor', discPoints(SON_POS.governor, GOVERNOR_SWEEP_RADIUS), SON_Z.governor],
-    ['hourStrikePin', discPoints(SON_POS.hourPin, HOUR_PIN_RADIUS), SON_SLICE.s5],
     ['modeCam', discPoints(SON_POS.modeCam, MODE_CAM_RADIUS), SON_Z.mode],
-    ['liftLever1', leverPoints(LIFT_PIVOT[1], SON_POS.drum, LIFT_ARM), LIFT_TRACK_Z[1]],
-    ['liftLever2', leverPoints(LIFT_PIVOT[2], SON_POS.drum, LIFT_ARM), LIFT_TRACK_Z[2]],
-    ['liftLever3', leverPoints(LIFT_PIVOT[3], SON_POS.drum, LIFT_ARM), LIFT_TRACK_Z[3]],
-    ['liftLever4', leverPoints(LIFT_PIVOT[4], SON_POS.drum, LIFT_ARM), LIFT_TRACK_Z[4]],
-    ['hourLiftLever', leverPoints(SON_POS.hourLift, SON_POS.hourPin, HOUR_LIFT_ARM), SON_SLICE.s5],
     ['quarterTrip', leverPoints(SON_POS.quarterTrip, REP_POS.quarterArbor, QUARTER_TRIP_ARM), SON_SLICE.s7],
     ['rackHook', leverPoints(SON_POS.rackHook, REP_POS.hourRack, RACK_HOOK_ARM), SON_SLICE.s7],
     ['modeLever', leverPoints(SON_POS.modeLever, SON_POS.modeCam, MODE_LEVER_ARM), SON_Z.mode],
   ];
 
-  it('왼쪽 묶음은 타격 브릿지 윗면 -1.7과 다이얼 밑 사이, 시 타격 계열은 리피터 층에, 야간 캠은 그 위에 든다', () => {
+  it('왼쪽 묶음은 타격 브릿지 윗면 -1.7과 다이얼 밑 사이에, 야간 캠은 그 위에 든다', () => {
     const { nightLever, nightCam, nightWheel, ...left } = SON_Z;
     expect(nightCam - nightLever).toBeGreaterThan(SON_THICKNESS);
     expect(nightLever - SON_THICKNESS / 2).toBeGreaterThan(REP_SLICE.s8 + SON_THICKNESS / 2);
@@ -483,8 +299,6 @@ describe('배치·조립', () => {
       expect(z + SON_THICKNESS / 2).toBeLessThan(DISC_BOTTOM);
     }
     for (const z of Object.values(SON_SLICE)) expect(z + SON_THICKNESS / 2).toBeLessThan(11.9);
-    expect(PIN_DRUM.bottomZ).toBeGreaterThan(SON_Z.intermediate + SON_THICKNESS / 2);
-    expect(PIN_DRUM.topZ).toBeLessThan(SON_Z.drumFly - SON_THICKNESS / 2);
   });
 
   it('회전·요동 부품이 케이스 안쪽 벽 안, 투르비용·캘린더 디스크 밖에 있다', () => {
@@ -506,9 +320,9 @@ describe('배치·조립', () => {
       ['intermediatePinion', SON_POS.intermediate, (SON_TEETH.intermediatePinion * SON_MODULE) / 2 + 0.25, SON_Z.barrel],
       ['modeCam', SON_POS.modeCam, MODE_CAM_RADIUS, SON_Z.mode],
       ['intermediateWheel', SON_POS.intermediate, (SON_TEETH.intermediateWheel * SON_MODULE) / 2 + 0.25, SON_Z.intermediate],
-      ['drumPinion', SON_POS.drum, (SON_TEETH.drumPinion * SON_MODULE) / 2 + 0.25, SON_Z.intermediate],
+      ['flyDrivePinion', SON_POS.flyDrive, (SON_TEETH.flyDrivePinion * SON_MODULE) / 2 + 0.25, SON_Z.intermediate],
     ];
-    const meshed = new Set(['barrelWheel|intermediatePinion', 'intermediateWheel|drumPinion']);
+    const meshed = new Set(['barrelWheel|intermediatePinion', 'intermediateWheel|flyDrivePinion']);
     for (let i = 0; i < discs.length; i += 1) {
       for (let j = i + 1; j < discs.length; j += 1) {
         const [na, ca, ra, za] = discs[i];
@@ -525,50 +339,36 @@ describe('배치·조립', () => {
     expect(d(SON_POS.barrelWheel, SON_POS.intermediate)).toBeCloseTo(
       ((SON_TEETH.barrelWheel + SON_TEETH.intermediatePinion) * SON_MODULE) / 2, 12,
     );
-    expect(d(SON_POS.intermediate, SON_POS.drum)).toBeCloseTo(
-      ((SON_TEETH.intermediateWheel + SON_TEETH.drumPinion) * SON_MODULE) / 2, 12,
+    expect(d(SON_POS.intermediate, SON_POS.flyDrive)).toBeCloseTo(
+      ((SON_TEETH.intermediateWheel + SON_TEETH.flyDrivePinion) * SON_MODULE) / 2, 12,
     );
     expect(d(REP_POS.hourSnail, SON_POS.night)).toBeCloseTo(((SON_TEETH.nightPinion + SON_TEETH.nightWheel) * NIGHT_MODULE) / 2, 12);
     // 6잎 피니언 두 짝은 잎 밑동이 닿지 않게 0.03 벌려 물린다.
-    expect(d(SON_POS.drum, SON_POS.fly)).toBeCloseTo(
-      ((SON_TEETH.drumFlyWheel + SON_TEETH.flyPinion) * FLY_MODULE) / 2 + 0.03, 12,
+    expect(d(SON_POS.flyDrive, SON_POS.fly)).toBeCloseTo(
+      ((SON_TEETH.flyDriveWheel + SON_TEETH.flyPinion) * FLY_MODULE) / 2 + 0.03, 12,
     );
     expect(d(SON_POS.fly, SON_POS.governor)).toBeCloseTo(
       ((SON_TEETH.flyWheel + SON_TEETH.governorPinion) * FLY_MODULE) / 2 + 0.03, 12,
     );
-    // 리프팅 레버 꼬리 끝은 핀 원 안쪽 0.5mm까지 들어온다.
-    for (const gong of MELODY_GONGS) {
-      expect(d(LIFT_PIVOT[gong], SON_POS.drum)).toBeCloseTo(LIFT_PIVOT_DISTANCE, 12);
-    }
-    expect(LIFT_PIVOT_DISTANCE - LIFT_ARM).toBeCloseTo(PIN_DRUM.pinRadius - 0.5, 12);
-    // 시 타격 핀·시 랙 훅은 공유 부품 기준으로 유도한다.
-    expect(d(SON_POS.hourLift, SON_POS.hourPin)).toBeCloseTo(HOUR_PIN_RADIUS + 3.0, 12);
-    expect(d(SON_POS.rackHook, REP_POS.hourRack)).toBeCloseTo(RACK_SECTOR_RADIUS.hour + 1.2, 12);
-    expect(SON_POS.hourPin).toBe(REP_POS.hourPallet);
   });
 
-  it('신규 부품 21개가 그룹 G로 등록되고 조립에 합류한다', () => {
-    expect(sonnerie.parts).toHaveLength(21);
+  it('부품 14개가 그룹 G로 등록되고 조립에 합류한다', () => {
+    expect(sonnerie.parts).toHaveLength(14);
     for (const p of sonnerie.parts) expect(p.groupId).toBe('G');
     const movement = createMovement(mats);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
-    for (const id of ['sonneriePinDrum', 'sonnerieGovernor', 'sonnerieLiftLever1', 'sonnerieLiftLever4',
-      'sonnerieHourLiftLever', 'sonnerieModeLever', 'sonnerieModeCam', 'sonnerieNightCam',
+    for (const id of ['sonneriePinDrum', 'sonnerieGovernor', 'sonnerieModeLever', 'sonnerieModeCam', 'sonnerieNightCam',
       'sonnerieNightLever', 'sonnerieQuarterTrip', 'sonnerieRackHook']) {
-      expect(ids.has(id)).toBe(true);
+      expect(ids.has(id), id).toBe(true);
     }
   });
 
-  it('발동 전에는 첫 핀이 든 레버와 시 타격 핀이 든 레버 말고는 기구 전체가 쉰다', () => {
+  it('발동 전에는 기구 전체가 쉰다', () => {
     const out = evalAt(9, 0);
-    // 드럼은 1쿼터 앞에 서 있다: 1번 공 레버는 놓이기 직전이고, 2번은 핀에 조금 들려 있다.
-    expect(out.get(SON_IDS.lift1)).toBeCloseTo(-LIFT_TRAVEL, 9);
-    expect(out.get(SON_IDS.hourLift)).toBeCloseTo(LIFT_TRAVEL, 9);
-    for (const id of [SON_IDS.lift3, SON_IDS.lift4, SON_IDS.quarterTrip, SON_IDS.rackHook]) {
+    for (const id of [SON_IDS.barrelWheel, SON_IDS.quarterTrip, SON_IDS.rackHook, STRIKE_IDS.drum, STRIKE_IDS.hour]) {
       expect(Math.abs(out.get(id)!), id).toBe(0);
     }
     expect(readSharedHourRackSteps(out)).toBe(0);
-    expect(RACK_TOOTH.hour).toBeGreaterThan(0);
   });
 });

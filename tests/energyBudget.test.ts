@@ -4,8 +4,11 @@ import * as THREE from 'three';
 import { createMaterials } from '../src/scene/materials';
 import { createMovement } from '../src/movement/assembly';
 import {
-  ALARM_MAX_HOURS, ALARM_STRIKES_PER_HOUR, MOVEMENT_BARREL_TURNS, MOVEMENT_MAX_HOURS, STRIKING_MAX_HOURS, STRIKING_STRIKES_PER_HOUR,
+  ALARM_MAX_HOURS, ALARM_STRIKES_PER_HOUR, MOVEMENT_BARREL_TURNS, MOVEMENT_MAX_HOURS,
 } from '../src/core/timeEngine';
+import { HAMMER_SPRING } from '../src/movement/modules/hammers';
+import { HAMMER_FALL, HAMMER_LIFT } from '../src/movement/modules/strikeContacts';
+import { BARREL_RATE, HAMMER_POS, STEP_SECONDS, STEP_STRIKES } from '../src/movement/modules/strikePlan';
 import { KEYLESS_TEETH as T } from '../src/movement/modules/keyless';
 import { BEAT_HZ } from '../src/geometry/escapement';
 import { BASE, PoseRig, REFERENCE_TIME } from './interference/poses';
@@ -159,21 +162,51 @@ describe('판스프링', () => {
 describe('타종과 알람', () => {
   /** 공이 제대로 울리는 해머 머리의 속도(mm/s). */
   const HEAD_SPEED = 1500;
-  const HEAD_REACH = 9.5;
-  /** 배럴에서 해머까지 넘어오는 비율(물림 셋과 핀이 레버를 드는 마찰). 나머지 절반 넘게는 거버너가 속도를 지키는 데 쓴다. */
-  const LIFT = A.mesh ** 3 * 0.5;
-  const hammer = movement.hammers[0];
-  const J = reducedInertia(hammer, rho, (q) => { hammer.rotation.x = q; }, 0, 1e-3);
-  const blow = (0.5 * J * 1e-6 * (HEAD_SPEED / HEAD_REACH) ** 2); // mJ
+  const hammers = movement.hammerWorks.hammers.map((object, i) => {
+    const J = reducedInertia(object, rho, (q) => { object.rotation.z = q; }, 0, 1e-3) * 1e-6;
+    const blade = (movement.hammerWorks.drives[i] as THREE.Mesh).geometry.userData.blade as Blade;
+    /** 해머가 q(rad) 들렸을 때 스프링에 든 에너지(mJ). */
+    const energy = (q: number): number => bladeEnergy(blade, A.preload + (q * HAMMER_SPRING.contact) / blade.length);
+    object.rotation.z = 0;
+    const box = new THREE.Box3().setFromObject(object);
+    // 머리는 아버에서 공 쪽(+x)으로 가장 먼 끝이다.
+    const reach = Math.hypot(box.max.x - HAMMER_POS[i][0], box.max.y - HAMMER_POS[i][1]);
+    return { J, blade, energy, reach, lift: energy(HAMMER_LIFT) - energy(0) };
+  });
 
-  it('마지막 한 시간에도 배럴이 해머를 울릴 만큼 들고, 그만큼이 거버너 몫으로 남는다', () => {
+  it('놓인 해머는 스프링의 힘만으로 공을 울릴 속도를 내고, 화면의 낙하 시간이 그 계산과 맞는다', () => {
+    hammers.forEach(({ J, blade, energy, reach, lift }, i) => {
+      expect(Math.sqrt((2 * lift) / J) * reach, `해머 ${i}`).toBeGreaterThan(HEAD_SPEED);
+      expect(bladeStrain(blade, A.preload + (HAMMER_LIFT * HAMMER_SPRING.contact) / blade.length), `해머 ${i}`).toBeLessThan(0.01);
+      let [q, v, t] = [HAMMER_LIFT, 0, 0];
+      for (; q > 0; t += 1e-5) {
+        v += ((energy(q + 1e-4) - energy(q - 1e-4)) / 2e-4 / J) * 1e-5;
+        q -= v * 1e-5;
+      }
+      expect(t / HAMMER_FALL, `해머 ${i}`).toBeGreaterThan(0.7);
+      expect(t / HAMMER_FALL, `해머 ${i}`).toBeLessThan(1.4);
+    });
+  });
+
+  it('타격 태엽이 거의 풀렸을 때도 시·쿼터·분 걸음과 멜로디 음마다 해머를 끝까지 들고, 남는 힘을 거버너가 쓴다', () => {
+    const power = springTorque(movement.strikingBarrel.mainspring, 0) * A.coil * BARREL_RATE; // mJ/s
+    // 배럴에서 그 축까지의 물림 수. 차동은 태양과 링 두 번으로 센다.
     const cases = [
-      ['타격', movement.strikingBarrel, STRIKING_MAX_HOURS * STRIKING_STRIKES_PER_HOUR],
-      ['알람', movement.alarmBarrel, ALARM_MAX_HOURS * ALARM_STRIKES_PER_HOUR],
+      ['멜로디', 7, 0.68, Math.max(...hammers.slice(1).map((h) => h.lift))],
+      ...(['hour', 'quarter', 'minute'] as const).map((s) => [
+        s, { hour: 10, quarter: 14, minute: 15 }[s], STEP_SECONDS[s], STEP_STRIKES[s].reduce((sum, { gong }) => sum + hammers[gong].lift, 0),
+      ] as const),
     ] as const;
-    for (const [name, b, strikes] of cases) {
-      const perStrike = springTorque(b.mainspring, 0) * A.coil * ((TWO_PI * b.turns) / strikes);
-      expect(perStrike * LIFT, name).toBeGreaterThan(blow * 2);
+    for (const [name, meshes, seconds, lift] of cases) {
+      expect(power * seconds * A.mesh ** meshes * A.sliding, name).toBeGreaterThan(lift * 1.2);
     }
+  });
+
+  it('마지막 한 시간에도 알람 배럴이 해머를 울릴 만큼 든다', () => {
+    const { J, reach } = hammers[0];
+    const blow = 0.5 * J * (HEAD_SPEED / reach) ** 2; // mJ
+    const perStrike = springTorque(movement.alarmBarrel.mainspring, 0) * A.coil
+      * ((TWO_PI * movement.alarmBarrel.turns) / (ALARM_MAX_HOURS * ALARM_STRIKES_PER_HOUR));
+    expect(perStrike * A.mesh ** 3 * 0.5).toBeGreaterThan(blow * 2);
   });
 });

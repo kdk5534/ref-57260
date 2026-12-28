@@ -119,9 +119,13 @@ export const PARTS_EN: Record<string, PartTranslation> = {
     name: 'Keyless bridge',
     description: 'A bridge from which the setting idler, the crown position cam and the setting lever hang. It is fixed to the front plate by three pillars on the dial side of the stem.',
   },
+  hammerBridge: {
+    name: 'Hammer bridge',
+    description: 'A bridge that steadies the upper ends of all five upright hammer arbors at once and carries the lower ends of the hour, quarter and minute strike arbors in jewels. It hangs from the underside of the repeater plate on three pillars.',
+  },
   sonnerieLeverBridge: {
-    name: 'Lifting lever bridge',
-    description: 'A curved, band-shaped bridge that follows the edge of the pin drum. The four lifting levers raised by the drum pins hang from its underside, and the governor arbor stands on its upper face.',
+    name: 'Governor bridge',
+    description: 'A band-shaped bridge that curves around the fly drive wheel. The arbor of the governor that holds the striking rate stands on its upper face.',
   },
   repeaterPlate: {
     name: 'Repeater plate',
@@ -187,9 +191,65 @@ export const PARTS_EN: Record<string, PartTranslation> = {
     name: '5 chime gongs',
     description: "Five circular gongs running around the movement's perimeter. They sound the five notes of the Westminster chime.",
   },
-  hammers: {
-    name: '5 hammers',
-    description: 'A set of hammers that strike the gongs. Arranged fan-wise, each hammer strikes its own dedicated gong.',
+  hammer0: {
+    name: 'Lowest-note hammer',
+    description: 'The hammer that strikes the lowest-note gong from the inside. Tails fixed on its upright arbor are raised slowly by the cam on the hour arbor; once they are let go, a spring throws the head at the wire.',
+  },
+  hammerSpring0: {
+    name: 'Lowest-note hammer spring',
+    description: 'A blade spring that pushes the heel of the raised hammer and throws its head at the gong. The cams and pins store the force of the mainspring in this blade and release it all at once.',
+  },
+  hammerCheck0: {
+    name: 'Lowest-note hammer check spring',
+    description: 'A blade spring that catches the heel the moment the hammer has struck and lifts it off the wire, so that the hammer never rests on the gong and chokes its ring.',
+  },
+  hammer1: {
+    name: 'Note 1 hammer',
+    description: 'The hammer that strikes the note 1 gong from the inside. Tails fixed on its upright arbor are raised slowly by the pin drum and by the cams on the quarter and minute arbors; once they are let go, a spring throws the head at the wire.',
+  },
+  hammerSpring1: {
+    name: 'Note 1 hammer spring',
+    description: 'A blade spring that pushes the heel of the raised hammer and throws its head at the gong. The cams and pins store the force of the mainspring in this blade and release it all at once.',
+  },
+  hammerCheck1: {
+    name: 'Note 1 hammer check spring',
+    description: 'A blade spring that catches the heel the moment the hammer has struck and lifts it off the wire, so that the hammer never rests on the gong and chokes its ring.',
+  },
+  hammer2: {
+    name: 'Note 2 hammer',
+    description: 'The hammer that strikes the note 2 gong from the inside. Tails fixed on its upright arbor are raised slowly by the pin drum; once they are let go, a spring throws the head at the wire.',
+  },
+  hammerSpring2: {
+    name: 'Note 2 hammer spring',
+    description: 'A blade spring that pushes the heel of the raised hammer and throws its head at the gong. The cams and pins store the force of the mainspring in this blade and release it all at once.',
+  },
+  hammerCheck2: {
+    name: 'Note 2 hammer check spring',
+    description: 'A blade spring that catches the heel the moment the hammer has struck and lifts it off the wire, so that the hammer never rests on the gong and chokes its ring.',
+  },
+  hammer3: {
+    name: 'Note 3 hammer',
+    description: 'The hammer that strikes the note 3 gong from the inside. Tails fixed on its upright arbor are raised slowly by the pin drum and by the cam on the quarter arbor; once they are let go, a spring throws the head at the wire.',
+  },
+  hammerSpring3: {
+    name: 'Note 3 hammer spring',
+    description: 'A blade spring that pushes the heel of the raised hammer and throws its head at the gong. The cams and pins store the force of the mainspring in this blade and release it all at once.',
+  },
+  hammerCheck3: {
+    name: 'Note 3 hammer check spring',
+    description: 'A blade spring that catches the heel the moment the hammer has struck and lifts it off the wire, so that the hammer never rests on the gong and chokes its ring.',
+  },
+  hammer4: {
+    name: 'Note 4 hammer',
+    description: 'The hammer that strikes the note 4 gong from the inside. Tails fixed on its upright arbor are raised slowly by the pin drum; once they are let go, a spring throws the head at the wire.',
+  },
+  hammerSpring4: {
+    name: 'Note 4 hammer spring',
+    description: 'A blade spring that pushes the heel of the raised hammer and throws its head at the gong. The cams and pins store the force of the mainspring in this blade and release it all at once.',
+  },
+  hammerCheck4: {
+    name: 'Note 4 hammer check spring',
+    description: 'A blade spring that catches the heel the moment the hammer has struck and lifts it off the wire, so that the hammer never rests on the gong and chokes its ring.',
   },
   columnWheel0: {
     name: 'Start/stop column wheel',
@@ -1143,15 +1203,15 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   repeaterHourPallet: {
     name: 'Hour gathering pallet',
-    description: 'A pallet that turns exactly once per strike, gathering one hour-rack tooth at a time. When the rack is fully gathered, the striking stops.',
+    description: 'A three-armed pallet on the hour arbor of the striking train. It turns 120 degrees per low-note strike and gathers one tooth of the hour rack; when the rack is fully home, an arm catches on its shoulder and the hour arbor is locked.',
   },
   repeaterQuarterPallet: {
     name: 'Quarter gathering pallet',
-    description: 'A pallet that gathers one quarter-rack tooth for each ding-dong pair.',
+    description: 'A three-armed pallet that gathers one quarter-rack tooth per ding-dong pair. The star below it is blocked by the rim of the hour rack while that rack is down, so the quarters begin only after all the hours have been struck.',
   },
   repeaterMinutePallet: {
     name: 'Minute gathering pallet',
-    description: 'A pallet that gathers one minute-rack tooth for each high-note strike.',
+    description: 'A six-armed pallet that gathers one minute-rack tooth per strike. The two stars below it are released only once both the hour rack and the quarter rack are home.',
   },
   repeaterSlide: {
     name: 'Repeater slide',
@@ -1173,15 +1233,67 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   sonnerieIntermediateWheel: {
     name: 'Striking train intermediate wheel',
-    description: 'An intermediate stage carrying an 8-tooth pinion meshing with the great wheel and a 24-tooth wheel feeding the drum, on one arbor. It steps up the speed 10.5x from the barrel to the pin drum.',
+    description: 'An intermediate stage carrying an 8-leaf pinion meshing with the great wheel and two wheels on one arbor. The 24-tooth wheel drives the fly that holds the speed; the 36-tooth wheel above it sends the power around below the tourbillon to the pin drum and the hammer cams.',
   },
   sonneriePinDrum: {
     name: 'Westminster pin drum',
-    description: "A cylinder with all 40 notes of the four-quarter melody set as pins. One hour's worth of chiming is exactly one revolution, and as the pins pass they raise and release the hammer lifting levers' tails.",
+    description: "A cylinder with all 40 notes of the four-quarter melody set as pins. One hour's worth of chiming is exactly one revolution, and as the pins pass they raise and release the hammers' own tails. The ring at its upper end is driven by the first differential.",
+  },
+  strikeTransferA: {
+    name: 'Striking transfer wheel 1',
+    description: 'A 43-tooth wheel that takes the power from the intermediate wheel of the striking barrel and carries it along beneath the tourbillon. Every striking function gets its power from the barrel along this path.',
+  },
+  strikeTransferB: {
+    name: 'Striking transfer wheel 2',
+    description: "A 26-tooth wheel that runs along the 6 o'clock edge just below the tourbillon and links the neighbouring transfer wheel to the differential input wheel.",
+  },
+  strikeInputWheel: {
+    name: 'Drum differential input wheel',
+    description: 'A two-storey wheel that takes the power on its lower 28 teeth and drives the carrier of the pin drum differential with its upper 41 teeth. It turns four and a half times per barrel revolution.',
+  },
+  strikeDrumCarrier: {
+    name: 'Drum differential carrier',
+    description: 'A carrier with four planet pinions, driven by the barrel. While the drum is free it turns the drum; once the drum is locked it turns the sun wheel.',
+  },
+  strikeDrumSun: {
+    name: 'Drum differential sun wheel',
+    description: 'The wheel that takes over the power of the carrier when the drum has finished the melody and locked, and passes it on to the hour differential. The 10-leaf pinion at its lower end sits between the planets.',
+  },
+  strikeHourCarrier: {
+    name: 'Hour differential carrier',
+    description: 'A carrier driven by the power passed on from the drum differential. While the hour rack is down it turns the hour arbor; once that arbor is locked it turns the outer ring.',
+  },
+  strikeHourRing: {
+    name: 'Hour differential ring',
+    description: 'The ring that passes the power on towards the quarters after the hour arbor has locked. Its 30 inner teeth mesh with the planets and its 40 outer teeth with the transfer wheel.',
+  },
+  strikeTransferC: {
+    name: 'Hour-quarter transfer wheel',
+    description: 'A 20-tooth wheel that hands the rotation from the hour differential ring to the quarter differential carrier.',
+  },
+  strikeQuarterCarrier: {
+    name: 'Quarter differential carrier',
+    description: 'A carrier that takes the power once the hours have been struck. While the quarter rack is down it turns the quarter arbor; once that arbor is locked it turns the outer ring.',
+  },
+  strikeQuarterRing: {
+    name: 'Quarter differential ring',
+    description: 'The ring that turns the minute pinion once the quarter arbor has locked as well.',
+  },
+  strikeHourCam: {
+    name: 'Hour strike cam',
+    description: 'A three-lobed snail cam fixed on the hour arbor. Each lobe slowly raises the tail of the lowest-note hammer and drops it at the cliff.',
+  },
+  strikeQuarterCam: {
+    name: 'Quarter strike cams',
+    description: 'Three-lobed cams fixed in two layers on the quarter arbor. The lower cam strikes the ding and the upper one the dong 0.26 seconds later.',
+  },
+  strikeMinuteCam: {
+    name: 'Minute strike cam',
+    description: 'A six-lobed cam fixed on the minute arbor. A 15-leaf pinion meshing with the quarter differential ring turns it, and each lobe raises the high-note hammer once.',
   },
   sonnerieDrumFlyWheel: {
-    name: 'Drum fly drive wheel',
-    description: "A 60-tooth wheel above the pin drum's arbor. From here to the governor the speed is stepped up 80x to regulate the striking rate.",
+    name: 'Fly drive wheel',
+    description: 'An 8-leaf pinion meshing with the intermediate wheel and a 60-tooth wheel on one arbor. From here to the governor the speed is stepped up 80 times to hold the striking rate.',
   },
   sonnerieFlyIntermediate: {
     name: 'Fly step-up wheel',
@@ -1190,30 +1302,6 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   sonnerieGovernor: {
     name: 'Centrifugal governor',
     description: 'A centrifugal governor that holds the striking rate steady. As striking begins and speed builds, two weights fly outward under centrifugal force, and air resistance regulates the speed.',
-  },
-  sonnerieLiftLever1: {
-    name: 'Gong 1 lifting lever',
-    description: "A lever whose tail is raised and released by the pins on the pin drum's track 1. The instant it is released, the hammer falls and strikes gong 1.",
-  },
-  sonnerieLiftLever2: {
-    name: 'Gong 2 lifting lever',
-    description: "A lever whose tail is raised and released by the pins on the pin drum's track 2. The instant it is released, the hammer falls and strikes gong 2.",
-  },
-  sonnerieLiftLever3: {
-    name: 'Gong 3 lifting lever',
-    description: "A lever whose tail is raised and released by the pins on the pin drum's track 3. The instant it is released, the hammer falls and strikes gong 3.",
-  },
-  sonnerieLiftLever4: {
-    name: 'Gong 4 lifting lever',
-    description: "A lever whose tail is raised and released by the pins on the pin drum's track 4. The instant it is released, the hammer falls and strikes gong 4.",
-  },
-  sonnerieHourStrikePin: {
-    name: 'Hour strike pin',
-    description: 'A pin mounted on the same arbor as the gathering pallet that gathers the hour rack. Each time the pallet turns once (= one tooth gathered), it raises and releases the lowest-note hammer once.',
-  },
-  sonnerieHourLiftLever: {
-    name: 'Lowest-note lifting lever',
-    description: 'A lever raised and released by the hour strike pin. It drops the lowest-note (gong 0) hammer once for every hour strike.',
   },
   sonnerieQuarterTrip: {
     name: 'Quarter trip lever',

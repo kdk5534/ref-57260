@@ -1,4 +1,4 @@
-// 그랑/쁘띠 소네리, 미닛 리피터, 알람의 타격 시퀀스를 만드는 상태 머신 모듈
+// 그랑/쁘띠 소네리와 알람의 타격 시퀀스를 만드는 상태 머신 모듈(미닛 리피터는 랙이 읽은 값으로 strikePlan.ts가 친다)
 
 import { zonedParts } from './timezone';
 
@@ -17,18 +17,13 @@ export interface StrikeEvent {
 }
 
 /** 멜로디 음 간격. */
-const NOTE_INTERVAL_MS = 700;
+const NOTE_INTERVAL_MS = 680;
 /** 4음 한 세트가 끝난 뒤의 추가 여백. */
-const SET_PAUSE_MS = 500;
+const SET_PAUSE_MS = 480;
 /** 시각 타종 간격. */
 const HOUR_INTERVAL_MS = 1100;
-/** 멜로디가 끝나고 시각 타종이 시작되기까지의 여백. */
-const MELODY_TO_HOUR_GAP_MS = 1400;
-/** 리피터의 쿼터 2음(딩동) 간격. */
-const REPEATER_DING_MS = 260;
-const REPEATER_QUARTER_MS = 700;
-const REPEATER_MINUTE_MS = 380;
-const REPEATER_SECTION_GAP_MS = 900;
+/** 멜로디의 마지막 음에서 시각 타종의 첫 타까지. 드럼이 0.11초를 더 돌고 잠긴 뒤 시 축이 첫 해머를 놓는 자리까지 돈다. */
+const MELODY_TO_HOUR_GAP_MS = 825;
 
 const QUARTER_MS = 900000;
 
@@ -142,37 +137,6 @@ export class StrikingEngine {
       result.push({ kind: 'hour', events: shift(hourStrikes(hour), offset) });
     }
     return result;
-  }
-
-  /**
-   * 미닛 리피터. 스네일이 가리키는 시각의 시(최저음) → 쿼터(딩동 2음) → 분(고음) 순으로 타격한다.
-   * 야간 무음이나 소네리 모드의 영향을 받지 않는다.
-   */
-  repeater(hour: number, minute: number): StrikeEvent[] {
-    const events: StrikeEvent[] = [];
-    let t = 0;
-
-    const hour12 = hour % 12 === 0 ? 12 : hour % 12;
-    for (let i = 0; i < hour12; i += 1) {
-      events.push({ atMs: t, gong: 0, strength: 1 });
-      t += HOUR_INTERVAL_MS;
-    }
-    t += REPEATER_SECTION_GAP_MS;
-
-    const quarters = Math.floor(minute / 15);
-    for (let i = 0; i < quarters; i += 1) {
-      events.push({ atMs: t, gong: 3, strength: 1 });
-      events.push({ atMs: t + REPEATER_DING_MS, gong: 1, strength: 1 });
-      t += REPEATER_QUARTER_MS;
-    }
-    if (quarters > 0) t += REPEATER_SECTION_GAP_MS;
-
-    const minutes = minute % 15;
-    for (let i = 0; i < minutes; i += 1) {
-      events.push({ atMs: t, gong: 1, strength: 1 });
-      t += REPEATER_MINUTE_MS;
-    }
-    return events;
   }
 }
 

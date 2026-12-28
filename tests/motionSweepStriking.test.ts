@@ -1,0 +1,51 @@
+// 미닛 리피터와 소네리가 울리는 내내 부딪히는 부품이 없는지 확인하는 작동 간섭 테스트
+import { describe, it, expect } from 'vitest';
+import { Sweep } from './interference/sweep';
+import { BASE } from './interference/poses';
+import { StrikingEngine } from '../src/core/striking';
+
+/** 늘 같은 짝끼리 물려 도는 기어. 감사가 무거워 걸음마다 보지 않고 띄엄띄엄 본다. */
+const GEARS = /^(strike(Transfer|Input|\w+Carrier|\w+Ring|DrumSun)|prStriking|handStriking|sonnerie(Intermediate|DrumFly|Fly|Governor|Barrel))/;
+
+/** 발동한 타격이 끝날 때까지 시각을 now에 세워 두고 트레인만 흘리며 걸음마다 감사한다. */
+class Bench {
+  readonly sweep = new Sweep(['G']);
+  private readonly input;
+
+  constructor(now: string) {
+    this.input = { ...BASE, now: new Date(now) };
+    this.sweep.rig.settle(this.input);
+    this.sweep.look('준비', true);
+  }
+
+  run(label: string, seconds: number, dt: number): void {
+    const steps = Math.ceil(seconds / dt);
+    for (let i = 1; i <= steps; i += 1) {
+      this.sweep.rig.settle(this.input, 1, dt);
+      this.sweep.look(`${label} ${(i * dt).toFixed(2)}초`, i % 25 === 0, i % 25 === 0 ? undefined : GEARS);
+    }
+  }
+
+  get kinematics() { return this.sweep.rig.kinematics; }
+}
+
+describe('타격 기구가 도는 내내 부딪히는 부품이 없다', () => {
+  it('12시 59분을 치는 리피터(가장 긴 운행)', () => {
+    const b = new Bench('2026-12-14T03:59:20Z');
+    expect(b.kinematics.triggerRepeater()).toBe(true);
+    b.run('리피터', 21, 0.047);
+    expect(b.sweep.collisions()).toEqual([]);
+  }, 300_000);
+
+  it.each([
+    ['1쿼터', 1, '2026-12-14T05:15:00Z'], ['2쿼터', 2, '2026-12-14T05:30:00Z'], ['3쿼터', 3, '2026-12-14T05:45:00Z'], ['정시', 4, '2026-12-14T06:00:00Z'],
+  ] as const)('그랑 소네리 %s', (label, quarter, at) => {
+    const now = new Date(at);
+    const b = new Bench(at);
+    b.kinematics.mountStrikingDrum(quarter);
+    b.sweep.rig.settle({ ...BASE, now }, 1, 0.05);
+    expect(b.kinematics.triggerSonnerie(new StrikingEngine().update(new Date(now.getTime() - 1000), now, 'Asia/Seoul'))).toBe(true);
+    b.run(label, quarter * 3.3 + 3.6, 0.047);
+    expect(b.sweep.collisions()).toEqual([]);
+  }, 300_000);
+});

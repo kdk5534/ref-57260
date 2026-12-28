@@ -26,12 +26,13 @@ export class Sweep {
       .filter((s) => !cage.has(s.meta.mesh) && !COVERED_BY_POSES.test(s.id) && s.meta.group !== 'case');
   }
 
-  /** 지금 자세를 감사한다. record면 함께 도는 부품을 가려낼 기록에도 남긴다. */
-  look(label: string, record = false): void {
+  /** 지금 자세를 감사한다. record면 함께 도는 부품을 가려낼 기록에도 남기고, later에 맞는 부품의 움직임은 다음 감사로 미룬다. */
+  look(label: string, record = false, later?: RegExp): void {
     updateSolids([this.movement.group, this.movement.caseGroup], this.solids);
     if (record) this.motion.record(this.solids);
     const moved = new Set<Solid>();
     for (const s of this.solids) {
+      if (later?.test(s.id) && this.keys.has(s)) continue;
       if (this.keys.has(s) && s.stateKey !== this.keys.get(s) && this.groups.includes(s.meta.group)) moved.add(s);
       this.keys.set(s, s.stateKey);
     }

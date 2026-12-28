@@ -164,6 +164,7 @@ export const BRIDGE_FACES = {
   alarmTrainBridge: [-1.7, -0.9],
   sonnerieBridge: [3.55, 4.45],
   keylessBridge: [4.45, 5.25],
+  hammerBridge: [5.05, 5.65],
   barrelBridge: [7.918, BARREL_BRIDGE_FACE_Z],
   sonnerieLeverBridge: [8.56, 9.01],
   repeaterPlate: [8.88, 9.5],

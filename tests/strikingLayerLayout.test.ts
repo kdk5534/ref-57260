@@ -3,13 +3,11 @@
 import { describe, it, expect } from 'vitest';
 import { createMaterials } from '../src/scene/materials';
 import { createMovement } from '../src/movement/assembly';
-import {
-  HOUR_SNAIL, QUARTER_SNAIL, MINUTE_SNAIL, RACK_TOOTH, HOUR_SNAIL_OFFSET, QUARTER_SNAIL_OFFSET, MINUTE_SNAIL_OFFSET,
-} from '../src/movement/modules/repeater';
+import { RACKS, HOUR_SNAIL_OFFSET, QUARTER_SNAIL_OFFSET, MINUTE_SNAIL_OFFSET } from '../src/movement/modules/repeater';
+import { HOUR_SNAIL, QUARTER_SNAIL, MINUTE_SNAIL } from '../src/movement/modules/strikeRacks';
 import { collectSolids, updateSolids, auditSolids, type Solid } from './interference/audit';
-import { PoseRig, POSES, REFERENCE_TIME } from './interference/poses';
+import { PoseRig, POSES } from './interference/poses';
 import { runAudit } from './interference/run';
-import { StrikingEngine } from '../src/core/striking';
 
 // 모든 자세로 보기(PowerShell): $env:INTERFERENCE_FULL=1; npx vitest run tests/strikingLayerLayout.test.ts
 const fullMode = import.meta.env.INTERFERENCE_FULL === '1';
@@ -18,12 +16,12 @@ const fullMode = import.meta.env.INTERFERENCE_FULL === '1';
 const partIdOf = (id: string): string => /^hw:[^@]+@([^#]+)#/.exec(id)?.[1] ?? id.split('/')[0].split('#')[0];
 
 /** Q8f 묶음: 타격 층의 모듈 부품과 배럴 브릿지. 쌍의 어느 한쪽이 여기 들면 이 게이트가 본다. */
-const inBundle = (id: string): boolean => /^(repeater|sonnerie|alarm|pr(Movement|Striking|Alarm)|barrelBridge)/.test(partIdOf(id));
+const inBundle = (id: string): boolean => /^(repeater|sonnerie|strike|alarm|pr(Movement|Striking|Alarm)|barrelBridge)/.test(partIdOf(id));
 
 describe('타격 층 묶음', () => {
   it(fullMode ? '모든 자세에서 간섭 쌍이 0이다' : 'P0에서 간섭 쌍이 0이다', () => {
     const run = runAudit({ auditPoses: fullMode });
-    for (const id of ['repeaterHourRack', 'sonneriePinDrum', 'alarmReduction1', 'prMovementSun', 'barrelBridge']) {
+    for (const id of ['repeaterHourRack', 'sonneriePinDrum', 'strikeHourCam', 'alarmReduction1', 'prMovementSun', 'barrelBridge']) {
       expect(run.solids.some((s) => partIdOf(s.id) === id), id).toBe(true);
     }
     const pairs = run.findings
@@ -48,15 +46,15 @@ describe('랙이 스네일에 떨어졌을 때', () => {
   const cases = [
     {
       name: '시', rack: r.hourRack, snail: r.hourSnail, ids: ['repeaterHourRack', 'repeaterHourSnail'],
-      tooth: RACK_TOOTH.hour, offset: HOUR_SNAIL_OFFSET, divisions: HOUR_SNAIL.steps, fallOf: (i: number) => i + 1,
+      tooth: RACKS.hour.tooth, offset: HOUR_SNAIL_OFFSET, divisions: HOUR_SNAIL.steps, fallOf: (i: number) => i + 1,
     },
     {
       name: '쿼터', rack: r.quarterRack, snail: r.quarterSnail, ids: ['repeaterQuarterRack', 'repeaterQuarterSnail'],
-      tooth: RACK_TOOTH.quarter, offset: QUARTER_SNAIL_OFFSET, divisions: QUARTER_SNAIL.steps, fallOf: (i: number) => i,
+      tooth: RACKS.quarter.tooth, offset: QUARTER_SNAIL_OFFSET, divisions: QUARTER_SNAIL.steps, fallOf: (i: number) => i,
     },
     {
       name: '분', rack: r.minuteRack, snail: r.minuteSnail, ids: ['repeaterMinuteRack', 'repeaterMinuteSnail'],
-      tooth: RACK_TOOTH.minute, offset: MINUTE_SNAIL_OFFSET, divisions: MINUTE_SNAIL.lobes * MINUTE_SNAIL.stepsPerLobe,
+      tooth: RACKS.minute.tooth, offset: MINUTE_SNAIL_OFFSET, divisions: MINUTE_SNAIL.lobes * MINUTE_SNAIL.stepsPerLobe,
       fallOf: (i: number) => i % MINUTE_SNAIL.stepsPerLobe,
     },
   ];
@@ -83,34 +81,5 @@ describe('랙이 스네일에 떨어졌을 때', () => {
     }
     c.snail.rotation.z = snail0;
     c.rack.rotation.z = 0;
-  }, 120_000);
-});
-
-describe('소네리가 울리는 동안', () => {
-  it('핀 드럼·리프팅 레버·플라이 트레인·시 랙·팔레트가 움직이는 내내 서로 파고들지 않는다', () => {
-    const movement = createMovement(createMaterials());
-    const rig = new PoseRig(movement);
-    POSES[0].apply(rig);
-    const moving = /^(sonnerie(PinDrum|LiftLever|Fly|DrumFly|Governor|Intermediate|Barrel|Hour)|repeaterHour(Rack|Pallet))/;
-    const solids = collectSolids(movement).filter((s) => s.meta.kind === 'mesh' && moving.test(partIdOf(s.id)));
-    // 12:15 그랑 소네리: 1쿼터 멜로디 4음 뒤에 시 12타가 이어진다.
-    const quarter = new Date(REFERENCE_TIME.getTime() - 162_250);
-    rig.kinematics.triggerSonnerie(new StrikingEngine().update(new Date(quarter.getTime() - 1000), quarter, 'Asia/Seoul'));
-    const found = new Set<string>();
-    let drum = 0;
-    let rack = 0;
-    for (let i = 0; i < 90; i += 1) {
-      rig.settle({
-        now: REFERENCE_TIME, running: true, movementWind: 0.8, strikingWind: 0.6, alarmWind: 0.5, wound: { movement: 0, striking: 0, alarm: 0 },
-        crownPosition: 'winding', sonnerieMode: 'grande', alarmHour: 7, alarmMinute: 0, alarmEnabled: false,
-      }, 1, 0.053);
-      updateSolids([movement.group], solids);
-      drum = Math.max(drum, movement.sonnerie.pinDrum.rotation.z);
-      rack = Math.max(rack, movement.repeater.hourRack.rotation.z);
-      for (const p of auditSolids(solids)) if (partIdOf(p.a.id) !== partIdOf(p.b.id)) found.add(`${p.a.id} | ${p.b.id}`);
-    }
-    expect(drum).toBeGreaterThan(0.5);
-    expect(rack).toBeGreaterThan(0.5);
-    expect([...found]).toEqual([]);
   }, 120_000);
 });

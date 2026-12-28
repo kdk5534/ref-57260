@@ -1,11 +1,9 @@
-// 배럴·태엽·래칫과 해머·공·컬럼 휠 지오메트리의 워터타이트성·면 방향·치수 계약 검증
+// 배럴·태엽·래칫과 공·컬럼 휠 지오메트리의 워터타이트성·면 방향·치수 계약 검증
 import { describe, it, expect, afterEach } from 'vitest';
 import * as THREE from 'three';
 import { createBarrel } from '../src/geometry/mainspring';
-import {
-  createHammer, hammerEyeHalfThickness, createGongs, createColumnWheel, columnWheelSeatFloor, GONG_START,
-} from '../src/geometry/parts';
-import { setPartDetail, PIVOT_EYE_RADIUS, PIVOT_HOLE_RADIUS } from '../src/geometry/flatPart';
+import { createGongs, createColumnWheel, columnWheelSeatFloor, GONG_START } from '../src/geometry/parts';
+import { setPartDetail, PIVOT_HOLE_RADIUS } from '../src/geometry/flatPart';
 import { SCREW_SIZES } from '../src/geometry/hardware';
 import { createMaterials } from '../src/scene/materials';
 import { createMovement } from '../src/movement/assembly';
@@ -272,56 +270,6 @@ describe('태엽 — 두께 있는 리본 솔리드', () => {
   });
 });
 
-describe('타격 해머', () => {
-  afterEach(() => setPartDetail(1));
-  const L = 9;
-
-  for (const detail of [1, 0.5]) {
-    it(`피벗 눈·팔·머리가 한 몸인 닫힌 솔리드다 (품질 배율 ${detail})`, () => {
-      setPartDetail(detail);
-      const hammer = createHammer(L, material);
-      expect(hammer.children).toHaveLength(1);
-      expect(solidDefects((hammer.children[0] as THREE.Mesh).geometry)).toBe('');
-    });
-  }
-
-  it('원점이 피벗이다: 피벗 구멍이 로컬 X축을 따라 뚫려 있고, 눈 옆면에 나사 머리가 앉을 살이 있다', () => {
-    const mesh = createHammer(L, material).children[0] as THREE.Mesh;
-    const raycaster = new THREE.Raycaster();
-    const along = (y: number, z: number): number | null => {
-      raycaster.set(new THREE.Vector3(10, y, z), new THREE.Vector3(-1, 0, 0));
-      const hit = raycaster.intersectObject(mesh)[0];
-      return hit ? hit.point.x : null;
-    };
-    expect(along(0, 0)).toBeNull();
-    const flank = hammerEyeHalfThickness(L);
-    const head = SCREW_SIZES.pivot.headRadius;
-    expect(PIVOT_EYE_RADIUS).toBeGreaterThan(head);
-    for (let k = 0; k < 8; k++) {
-      const a = (k / 8) * Math.PI * 2;
-      for (const r of [(PIVOT_HOLE_RADIUS + head) / 2 + 0.05, head]) {
-        expect(along(r * Math.cos(a), r * Math.sin(a))).toBeCloseTo(flank, 5);
-      }
-    }
-  });
-
-  it('팔은 +Y로 뻗고 머리는 그 끝에서 팔보다 두껍게 불거지며, 타격면은 −Z 쪽이다', () => {
-    const mesh = createHammer(L, material).children[0] as THREE.Mesh;
-    mesh.geometry.computeBoundingBox();
-    const box = mesh.geometry.boundingBox!;
-    expect(box.max.y).toBeCloseTo(L * 1.1, 5);
-    expect(box.min.y).toBeCloseTo(-PIVOT_EYE_RADIUS, 2);
-    // 머리 폭(X)은 팔 두께보다 넓다.
-    expect(box.max.x).toBeCloseTo(L * 0.1, 5);
-    expect(box.max.x).toBeGreaterThan(hammerEyeHalfThickness(L) * 2);
-    // 가장 낮은 점(−Z)은 머리에 있다.
-    const pos = mesh.geometry.getAttribute('position');
-    let lowestY = 0;
-    for (let i = 0; i < pos.count; i++) if (pos.getZ(i) < box.min.z + 1e-6) lowestY = Math.max(lowestY, pos.getY(i));
-    expect(lowestY).toBeGreaterThan(L * 0.9);
-  });
-});
-
 describe('차임 공', () => {
   afterEach(() => setPartDetail(1));
 
@@ -365,7 +313,7 @@ describe('차임 공', () => {
     expect(radial).toBeGreaterThanOrEqual(8);
   });
 
-  it('공 블록은 와이어 뿌리 전부를 물고, 나사 자리 2개는 와이어 열 안팎 끝의 낮은 귀 윗면에 있다', () => {
+  it('공 블록은 와이어 뿌리 전부를 물고, 나사 자리 2개는 바깥쪽 낮은 귀 윗면에 나란히 있다', () => {
     const { group, gongs, blockScrews, blockBottom } = createGongs(5, 33, material, 120);
     const block = group.children[5] as THREE.Mesh;
     group.updateMatrixWorld(true);
@@ -384,9 +332,9 @@ describe('차임 공', () => {
     });
     expect(blockScrews).toHaveLength(2);
     const dims = SCREW_SIZES.gongBlock;
-    const radii = blockScrews.map((s) => Math.hypot(s.x, s.y));
-    expect(Math.min(...radii)).toBeLessThan(33 - 4 * 33 * 0.035 - dims.headRadius);
-    expect(Math.max(...radii)).toBeGreaterThan(33 + dims.headRadius);
+    // 안쪽은 해머의 팔이 지나는 길이라 나사가 모두 와이어 열 바깥에 있다.
+    for (const s of blockScrews) expect(Math.hypot(s.x, s.y)).toBeGreaterThan(33 + dims.headRadius);
+    expect(Math.hypot(blockScrews[0].x - blockScrews[1].x, blockScrews[0].y - blockScrews[1].y)).toBeGreaterThan(dims.headRadius * 2);
     for (const s of blockScrews) {
       // Q8d: 나사는 블록 꼭대기가 아니라 귀 윗면에 앉아, 축부(2.4)가 귀를 지나 밑면 밖(플레이트)으로 나온다.
       // 예전에는 꼭대기에 앉아 축부 끝이 블록 안에서 끝났다.
@@ -468,7 +416,7 @@ describe('무브먼트에 조립된 배럴·타종부·컬럼 휠', () => {
     it(`배럴 4개·해머 5개·공·컬럼 휠 3개의 메시가 전부 닫힌 솔리드다 (품질 배율 ${detail})`, () => {
       const movement = createMovement(createMaterials(), { partDetail: detail, gongSegments: detail === 1 ? 120 : 60 });
       const ids = [
-        'barrelA', 'barrelB', 'strikingBarrel', 'alarmBarrel', 'hammers', 'gongs',
+        'barrelA', 'barrelB', 'strikingBarrel', 'alarmBarrel', 'gongs', ...[0, 1, 2, 3, 4].map((i) => `hammer${i}`),
         'columnWheel0', 'columnWheel1', 'columnWheel2',
       ];
       const batchMeshes = new Set<THREE.Object3D>(movement.hardware.batches.map((b) => b.mesh));
@@ -484,7 +432,8 @@ describe('무브먼트에 조립된 배럴·타종부·컬럼 휠', () => {
         });
       }
       expect(offenders).toEqual([]);
-      expect(checked).toBe(4 * 5 + 5 + 6 + 3);
+      // 해머는 몸과, 핀 드럼·캠이 드는 꼬리들이다.
+      expect(checked).toBe(4 * 5 + (2 + 4 + 2 + 3 + 2) + 6 + 3);
     });
   }
 

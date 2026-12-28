@@ -8,8 +8,6 @@ export const MOVEMENT_MAX_HOURS = 60;
 export const STRIKING_MAX_HOURS = 30;
 /** 알람 배럴 만충 표시 시간(시간). */
 export const ALARM_MAX_HOURS = 24;
-/** 그랑 소네리 1시간 분량에 해당하는 타격 수(쿼터 40타 + 시각 약 26타). */
-export const STRIKING_STRIKES_PER_HOUR = 66;
 /** 알람 1시간 분량에 해당하는 타격 수. */
 export const ALARM_STRIKES_PER_HOUR = 40;
 /** 크라운 1턴이 채우는 파워리저브(시간). 세 배럴 모두 감기 잇수비와 아래 배럴 바퀴 수에서 같은 값이 나온다. */
@@ -21,6 +19,11 @@ export const HOURS_PER_TURN = 1;
 export const MOVEMENT_BARREL_TURNS = MOVEMENT_MAX_HOURS * (10 / 26);
 export const STRIKING_BARREL_TURNS = STRIKING_MAX_HOURS * (10 / 32);
 export const ALARM_BARREL_TURNS = ALARM_MAX_HOURS * (10 / 22) * (13 / 16);
+/**
+ * 가득 감긴 타격 배럴이 타격 트레인을 돌리는 시간(초). 배럴 한 바퀴에 트레인이 198초 돈다(잇수는 strikePlan.ts). 그랑 소네리 한
+ * 시간분(멜로디 열 벌 33초 + 시각 타종 평균 26타 28.6초)으로 나누면 30시간이다.
+ */
+export const STRIKING_RUN_SECONDS = STRIKING_BARREL_TURNS * 198;
 /** 배럴 래칫의 톱니 수. 감기를 멈추면 클릭이 걸리는 톱니까지 되돌아온다. */
 export const RATCHET_TEETH = 24;
 
@@ -202,13 +205,13 @@ export class TimeEngine {
     state.setMs = Math.round(state.setMs);
   }
 
-  /** 타격 횟수만큼 타격 배럴을 소모한다. 잔량이 0이면 외부에서 타격 불가로 판단한다. */
-  consumeStriking(strikeCount: number): void {
-    if (!Number.isFinite(strikeCount) || strikeCount <= 0) return;
-    this.state.strikingHours = Math.max(
-      0,
-      this.state.strikingHours - strikeCount / STRIKING_STRIKES_PER_HOUR,
-    );
+  /** 타격 트레인이 seconds초 도는 만큼 타격 배럴을 푼다. 태엽이 모자라면 남은 만큼만 돈다. 실제로 돈 시간(초)을 돌려준다. */
+  runStriking(seconds: number): number {
+    if (!Number.isFinite(seconds) || seconds <= 0) return 0;
+    const perSecond = STRIKING_MAX_HOURS / STRIKING_RUN_SECONDS;
+    const run = Math.min(seconds, this.state.strikingHours / perSecond);
+    this.state.strikingHours = run < seconds ? 0 : this.state.strikingHours - run * perSecond;
+    return run;
   }
 
   consumeAlarm(strikeCount: number): void {

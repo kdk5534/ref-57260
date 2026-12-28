@@ -1,10 +1,11 @@
-// 무브먼트 공용 부품 제너레이터 (브릿지, 해머, 공, 컬럼 휠)
+// 무브먼트 공용 부품 제너레이터 (브릿지, 공, 컬럼 휠)
 import * as THREE from 'three';
 import {
-  SolidBuilder, pushPlate, pushSeat, pushBoss, seatReach, offsetLoop, circlePoints, boreLoop, ringSteps, detailSteps,
-  createFlatPartGeometry, arcLineTo, defaultChamfer, PIVOT_EYE_RADIUS, PIVOT_HOLE_RADIUS, type PlateSeat,
+  SolidBuilder, pushPlate, pushSeat, pushBoss, seatReach, offsetLoop, circlePoints, ringSteps, detailSteps,
+  createFlatPartGeometry, defaultChamfer, PIVOT_HOLE_RADIUS, type PlateSeat,
 } from './flatPart';
 import { SCREW_SIZES } from './hardware';
+import { mergeSolids } from './cageParts';
 
 export interface BridgeParams {
   /** 외곽 폴리곤 (XY, mm). 시계 반대 방향 */
@@ -136,57 +137,6 @@ export function createMainPlateGeometry(
 }
 
 /**
- * 타격 해머: 피벗 눈·팔·머리가 한 몸인 블랙 폴리시 스틸 솔리드. 원점이 피벗이고 피벗 축은 로컬 X다
- * (키네마틱스가 rotation.x로 흔든다). 팔은 +Y로 뻗고, 머리는 +Y 끝에서 −Z 쪽 타격면으로 공을 친다.
- * 옆모습(YZ 평면)을 그려 X 방향으로 세운 판이라 눈의 피벗 구멍이 X축을 따라 뚫린다.
- */
-export function createHammer(length: number, mat: THREE.Material): THREE.Group {
-  const g = new THREE.Group();
-  const b = new SolidBuilder();
-  // 옆모습 좌표: (u, v) = (로컬 Y, 로컬 Z)
-  const rootHalf = length * 0.036;
-  const tipHalf = length * 0.026;
-  const a = Math.asin(rootHalf / PIVOT_EYE_RADIUS);
-  const arm = new THREE.Shape();
-  arm.moveTo(PIVOT_EYE_RADIUS * Math.cos(a), rootHalf);
-  arcLineTo(arm, 0, 0, PIVOT_EYE_RADIUS, a, Math.PI * 2 - a);
-  arm.lineTo(length * 0.95, -tipHalf);
-  arm.lineTo(length * 0.95, tipHalf);
-  arm.closePath();
-  const armT = hammerEyeHalfThickness(length) * 2;
-  pushPlate(
-    b, { points: arm.getPoints(), chamfer: defaultChamfer(armT) },
-    [{ points: boreLoop(PIVOT_HOLE_RADIUS), chamfer: PIVOT_HOLE_RADIUS * 0.25 }], -armT / 2, armT / 2,
-  );
-  // 머리: 팔보다 두꺼운 덩어리. 아래 앞 모서리를 눕혀 타격면이 공에 먼저 닿는다. 팔 끝이 머리 속에 묻힌다.
-  const head = [
-    [0.88, 0.055], [1.06, 0.08], [1.1, 0.04], [1.1, -0.05], [1.06, -0.08], [0.94, -0.08], [0.88, -0.03],
-  ].map(([u, v]) => new THREE.Vector2(u * length, v * length));
-  const headT = length * 0.2;
-  pushPlate(b, { points: head, chamfer: 0.07 }, [], -headT / 2, headT / 2);
-  const geo = b.build();
-  // 옆모습의 (u, v, 두께)를 로컬 (Y, Z, X)로 세운다.
-  geo.applyMatrix4(new THREE.Matrix4().makeBasis(
-    new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0),
-  ));
-  g.add(new THREE.Mesh(geo, mat));
-  return g;
-}
-
-/** 해머 눈의 옆면(피벗 나사 머리가 앉는 면)이 피벗 축(로컬 X)에서 떨어진 거리. */
-export function hammerEyeHalfThickness(length: number): number {
-  return length * 0.04;
-}
-
-/**
- * 해머 타격면 끝 모서리(머리 밑면과 앞 경사면이 만나는 선, 로컬 X와 나란하다)의 옆모습 좌표 (로컬 Y, 로컬 Z).
- * createHammer 머리 윤곽의 (1.06, −0.08) 꼭짓점이다. 해머가 공 쪽으로 돌면 이 선이 가장 낮아 공에 먼저 닿는다.
- */
-export function hammerStrikeEdge(length: number): { y: number; z: number } {
-  return { y: length * 1.06, z: length * -0.08 };
-}
-
-/**
  * 반지름 r인 원호(a0 → a1, 반시계)를 따라가는 원형 단면 와이어를 양 끝까지 막은 솔리드로 쌓는다.
  * 원호는 z = 0 평면에 놓인다.
  */
@@ -236,29 +186,27 @@ function pushArcWire(
 }
 
 /**
- * 공 와이어가 시작하는 각도(rad). 공 블록(힐)이 이 방향에 놓인다. 뒤 플레이트의 두 창((25, −8)·(27.5, 13.5)) 사이
- * 막힌 살 위(방위 −1.1°)라 블록과 블록 나사가 플레이트에 앉는다(Q8d, 예전 0.35는 오른쪽 위 창 위였다).
+ * 공 와이어가 시작하는 각도(rad). 공 블록(힐)이 이 방향에 놓이고, 그 시계 방향 쪽 열린 자리에 해머의 아버와 핀 드럼이 선다.
  */
-export const GONG_START = -0.02;
+export const GONG_START = (-38.5 * Math.PI) / 180;
 
-/** 공 블록 나사 귀(블록 양끝의 낮은 턱)의 높이(mm). 나사 머리가 여기 앉아 생크 2.4가 블록을 지나 플레이트에 1.2 박힌다. */
+/** 공 블록 나사 귀(블록 바깥쪽의 낮은 턱)의 높이(mm). 나사 머리가 여기 앉아 생크 2.4가 블록을 지나 플레이트에 1.2 박힌다. */
 const GONG_BLOCK_EAR = 1.2;
 
 /**
  * 차임 공(gong) 세트: 무브먼트 둘레를 도는 열린 원호 와이어들.
  * count개가 반지름을 조금씩 달리하며 겹치고, 각 공은 약 320° 원호의 원형 단면 와이어다. 바깥 공일수록 높다
- * (공 i의 z = (count − 1 − i) × 0.018 × baseRadius) — 해머가 안쪽에서 뻗어 나와 위에서 치므로 팔이 지나가는
- * 안쪽 공이 더 낮아야 한다(Q8d에서 계단 방향을 뒤집었다).
+ * (공 i의 z = (count − 1 − i) × 0.018 × baseRadius) — 해머는 제 공의 높이에 누워 와이어를 안쪽에서 바깥으로 치므로, 팔이
+ * 지나가는 안쪽 공이 더 낮아야 한다.
  * 와이어 뿌리는 공 블록(힐) 하나에 모여 박히고, 블록은 나사 2개(SCREW_SIZES.gongBlock)로 고정한다 —
- * 나사 자리(그룹 로컬 좌표, 블록 양끝 귀 윗면의 점)를 blockScrews로 돌려준다. blockBottom은 블록 밑면의 그룹 로컬 z
- * (그룹을 플레이트 면 − blockBottom에 놓으면 블록이 플레이트에 앉는다), wireTop은 와이어 단면 다각형의 꼭대기가
- * 와이어 중심선보다 높은 거리(해머 타격면을 메시에 맞출 때 쓴다), radii는 공마다 원호 반지름이다.
+ * 나사 자리(그룹 로컬 좌표, 바깥쪽 귀 윗면의 점)를 blockScrews로 돌려준다. blockBottom은 블록 밑면의 그룹 로컬 z
+ * (그룹을 플레이트 면 − blockBottom에 놓으면 블록이 플레이트에 앉는다), wireRadius는 와이어 단면 반지름, radii는 공마다 원호 반지름이다.
  */
 export function createGongs(
   count: number, baseRadius: number, mat: THREE.Material, tubeSegments = 120, spans: readonly number[] = [],
 ): {
   group: THREE.Group; gongs: THREE.Mesh[]; blockScrews: Array<{ x: number; y: number; z: number }>;
-  blockBottom: number; wireTop: number; radii: number[];
+  blockBottom: number; wireRadius: number; radii: number[];
 } {
   const group = new THREE.Group();
   const gongs: THREE.Mesh[] = [];
@@ -275,48 +223,57 @@ export function createGongs(
     gongs.push(mesh);
   }
   // 공 블록(힐): 와이어 뿌리 전부를 무는 막대 블록. 로컬 +X가 방사 방향, +Y가 와이어가 뻗어 나가는 방향이다.
-  // 와이어는 블록을 가로질러 박히고 뿌리 끝이 뒷면으로 조금 나온다. 옆모습(방사·높이)은 와이어 열을 무는 높은 몸통과
-  // 그 안팎 끝의 낮은 귀로 된 계단이고, 귀마다 나사 자리가 하나씩 있다. 밑면이 플레이트에 앉는다.
+  // 와이어는 블록을 가로질러 박히고 뿌리 끝이 뒷면으로 조금 나온다. 윗면은 와이어마다 단이 져서, 바깥 공을 치러 가는 해머의
+  // 팔이 안쪽 단 위를 지난다. 바깥쪽에 붙은 낮은 귀에 나사 둘이 나란히 앉는다. 밑면이 플레이트에 앉는다.
   const head = SCREW_SIZES.gongBlock.headRadius;
-  const pad = head * 2 + 0.5;
   const wall = 0.15;
-  const uIn = radiusOf(count - 1) - wireRadius - wall - pad;
-  const uOut = radiusOf(0) + wireRadius + wall + pad;
-  const mid = (uIn + uOut) / 2;
   const back = 0.1;
-  const screwV = back + head + 0.35;
-  const front = screwV + head + 0.35;
   const margin = wireRadius + 0.1;
   const zLow = -margin;
+  const uIn = radiusOf(count - 1) - wireRadius - wall;
+  const uOut = radiusOf(0) + wireRadius + wall;
+  const front = back + head * 2 + 0.7;
+  // 단은 이웃한 두 와이어 사이에서 바깥 와이어 쪽으로 붙는다.
+  const stepAt = (i: number): number => radiusOf(i) - wireRadius - 0.14;
   const zHigh = zOf(0) + margin;
-  const zEar = zLow + GONG_BLOCK_EAR;
   const zc = (zLow + zHigh) / 2;
-  // 옆모습 (u − mid, z − zc)을 그려 두께(front − back)로 세운 뒤, 두께 방향을 로컬 Y(와이어 방향)로 눕힌다.
+  const mid = (uIn + uOut) / 2;
+  // 옆모습(방사·높이)을 그려 두께(front − back)로 세운 뒤, 두께 방향을 로컬 Y(와이어 방향)로 눕힌다.
   const profile = new THREE.Shape();
   const corner = (u: number, z: number): [number, number] => [u - mid, z - zc];
   profile.moveTo(...corner(uIn, zLow));
-  for (const [u, z] of [
-    [uOut, zLow], [uOut, zEar], [uOut - pad, zEar], [uOut - pad, zHigh],
-    [uIn + pad, zHigh], [uIn + pad, zEar], [uIn, zEar],
-  ] as const) profile.lineTo(...corner(u, z));
+  profile.lineTo(...corner(uOut, zLow));
+  profile.lineTo(...corner(uOut, zHigh));
+  for (let i = 0; i + 1 < count; i++) {
+    profile.lineTo(...corner(stepAt(i), zOf(i) + margin));
+    profile.lineTo(...corner(stepAt(i), zOf(i + 1) + margin));
+  }
+  profile.lineTo(...corner(uIn, zOf(count - 1) + margin));
   profile.closePath();
-  const geo = createFlatPartGeometry(profile, front - back);
-  geo.applyMatrix4(new THREE.Matrix4().makeBasis(
+  const body = createFlatPartGeometry(profile, front - back);
+  body.applyMatrix4(new THREE.Matrix4().makeBasis(
     new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, -1, 0),
   ));
-  geo.translate(0, (back + front) / 2, 0);
-  const block = new THREE.Mesh(geo, mat);
+  body.translate(mid, (back + front) / 2, zc);
+  const pad = head * 2 + 0.5;
+  const pitch = head * 2 + 0.4;
+  const earFront = back + pad + pitch;
+  const earIn = uOut - 0.2;
+  const plate = new THREE.Shape();
+  plate.moveTo(earIn, back);
+  for (const [u, v] of [[uOut + pad, back], [uOut + pad, earFront], [earIn, earFront]] as const) plate.lineTo(u, v);
+  plate.closePath();
+  const ear = createFlatPartGeometry(plate, GONG_BLOCK_EAR).translate(0, 0, zLow + GONG_BLOCK_EAR / 2);
+  const block = new THREE.Mesh(mergeSolids([body, ear]), mat);
   const cs = Math.cos(GONG_START);
   const sn = Math.sin(GONG_START);
-  block.position.set(mid * cs, mid * sn, zc);
   block.rotation.z = GONG_START;
   group.add(block);
-  const blockScrews = [uIn + pad / 2, uOut - pad / 2].map((u) => (
-    { x: u * cs - screwV * sn, y: u * sn + screwV * cs, z: zEar }
+  const u = uOut + pad / 2;
+  const blockScrews = [back + pad / 2, back + pad / 2 + pitch].map((v) => (
+    { x: u * cs - v * sn, y: u * sn + v * cs, z: zLow + GONG_BLOCK_EAR }
   ));
-  let wireTop = 0;
-  for (let k = 0; k < radial; k++) wireTop = Math.max(wireTop, wireRadius * Math.sin((k / radial) * Math.PI * 2));
-  return { group, gongs, blockScrews, blockBottom: zLow, wireTop, radii: gongs.map((_, i) => radiusOf(i)) };
+  return { group, gongs, blockScrews, blockBottom: zLow, wireRadius, radii: gongs.map((_, i) => radiusOf(i)) };
 }
 
 /** 컬럼 휠 밑동에 파인 아버 자리의 바닥 높이(휠 밑면 기준, mm). 아버 아래 끝이 여기에 앉는다. */

@@ -123,38 +123,6 @@ describe('StrikingEngine.update', () => {
   });
 });
 
-describe('StrikingEngine.repeater', () => {
-  it('3시 47분은 시 3타 + 쿼터 3회(6음) + 분 2타다', () => {
-    const engine = new StrikingEngine();
-    const events = engine.repeater(3, 47);
-    expect(events).toHaveLength(11);
-    expect(events.filter((e) => e.gong === 0)).toHaveLength(3);
-    expect(events.filter((e) => e.gong === 3)).toHaveLength(3);
-    expect(events.filter((e) => e.gong === 1)).toHaveLength(5);
-    // 마지막 두 타격은 분 타격(고음)이다.
-    expect(events.slice(-2).every((e) => e.gong === 1)).toBe(true);
-  });
-
-  it('정각에는 시각만 친다', () => {
-    const engine = new StrikingEngine();
-    const events = engine.repeater(5, 0);
-    expect(events).toHaveLength(5);
-    expect(events.every((e) => e.gong === 0)).toBe(true);
-  });
-
-  it('12시 59분은 12 + 3쿼터(6음) + 14분이다', () => {
-    const engine = new StrikingEngine();
-    const events = engine.repeater(12, 59);
-    expect(events).toHaveLength(12 + 6 + 14);
-  });
-
-  it('야간 무음 설정과 무관하게 동작한다', () => {
-    const engine = new StrikingEngine();
-    engine.config = { mode: 'silence', nightSilence: true };
-    expect(engine.repeater(23, 30).length).toBeGreaterThan(0);
-  });
-});
-
 describe('AlarmEngine', () => {
   it('비활성 상태에서는 null이다', () => {
     const alarm = new AlarmEngine();

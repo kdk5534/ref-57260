@@ -593,7 +593,8 @@ describe('무브먼트의 하드웨어 배치', () => {
     // Q8h: 새 브릿지 7개의 나사 26이 더해지고, 투르비용 코크·알람 브릿지가 2곳씩, 크로노·타격·트레인·배럴 브릿지의 나사 자리도
     // 기둥을 따라 다시 잡혀 59다. 두께 1.7이 넘는 브릿지 셋은 긴 나사(thickBridge 11)로 기둥까지 닿는다.
     // Q9d: 3시 바늘 핀을 받치는 핸드 코크의 나사 1이 더해져 60이다.
-    expect(screws.length).toBe(16 + 60 + 2);
+    // Q9f: 해머 브릿지의 나사 3이 더해져 63이다.
+    expect(screws.length).toBe(16 + 63 + 2);
     for (const item of screws) {
       const dims = SCREW_SIZES[item.screwSize!];
       const axis = instanceAxis(item);
@@ -652,7 +653,8 @@ describe('무브먼트의 하드웨어 배치', () => {
     // 브릿지의 구멍을 지나 올라가 77이다.
     // Q9d③: 야간 캠이 소네리 앞 브릿지를 떠나 앞 플레이트의 스터드에서 돌아 76이다.
     // Q9e: 크로노 구동 휠이 고정 스터드에서 돌고, 클러치 휠의 축이 캐리어의 스터드가 되어 74다.
-    expect(seated.length).toBe(74);
+    // Q9f: 해머의 세로 아버와 타격 트레인의 축이 뒤 플레이트와 브릿지의 보석에 서서 83이다.
+    expect(seated.length).toBe(83);
     for (const item of seated) {
       const c = instancePosition(item);
       const r = item.diameter / 2;
@@ -687,6 +689,10 @@ describe('무브먼트의 하드웨어 배치', () => {
         const a = (k / 8) * Math.PI * 2;
         const floor = hitZ(outer * 0.9, a);
         if (floor === null || Math.abs(floor - floorZ) > 0.02) report(`자리 바닥(${floorZ.toFixed(3)})`, floor);
+        // Q9f: 해머 아버 셋은 1.76mm 간격이라 이웃 자리의 모따기에 떨어지는 점은 재지 않는다.
+        const [px, py] = [c.x + (outer + 0.15) * Math.cos(a), c.y + (outer + 0.15) * Math.sin(a)];
+        if (seated.some((o) => o !== item && o.mount === item.mount && Math.abs(instancePosition(o).z - c.z) < 0.5
+          && Math.hypot(instancePosition(o).x - px, instancePosition(o).y - py) < o.diameter / 2 + 0.1)) continue;
         const face = hitZ(outer + 0.15, a);
         if (face === null || Math.abs(face - faceZ) > 0.02) report(`자리 둘레 면(${faceZ.toFixed(3)})`, face);
       }
@@ -700,7 +706,7 @@ describe('무브먼트의 하드웨어 배치', () => {
     const screws = hardware.items.filter((i) => i.screwSize === 'pivot');
     expect(screws.length).toBeGreaterThan(30);
     const dims = SCREW_SIZES.pivot;
-    const capBores = new Map<string, number>(['chronoDrivingWheel', 'crownWheel', 'intermediateWindingWheel', 'strikingWindingWheel2', 'settingIdler', 'crownPositionCam', 'sonnerieNightCam']
+    const capBores = new Map<string, number>(['chronoDrivingWheel', 'crownWheel', 'intermediateWindingWheel', 'strikingWindingWheel2', 'settingIdler', 'crownPositionCam', 'sonnerieNightCam', 'strikeTransferA', 'strikeTransferB', 'strikeTransferC']
       .map((id) => [id, (movement.parts.find((p) => p.id === id)!.object as THREE.Mesh).geometry.userData.boreRadius as number]));
     // Q9d②: 날짜 레버는 여러 메시를 묶은 부품이라 몸통에서 보어를 읽는다.
     capBores.set('dateLever', (movement.perpetualCalendar.dateLever.children[0] as THREE.Mesh).geometry.userData.boreRadius as number);
