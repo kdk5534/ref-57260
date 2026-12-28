@@ -31,11 +31,13 @@ import { selectorAngles, selectorGraphState, type SelectorAngles } from './modul
 import { readSonnerieMode, registerStrikeSelectors } from './modules/strikeSelectors';
 import { readDrumHeld, readNightSilence, registerStrikeSilence } from './modules/strikeSilence';
 import { drumSecondsFor, restingStrikeDrive, StrikeTrainDriver, type QuarterIndex, type TimedStrike } from './modules/strikePlan';
-import { HAMMER_LIFT } from './modules/strikeContacts';
-import { ALARM_SWING_KEY, registerHammers } from './modules/hammers';
+import { registerHammers } from './modules/hammers';
 import {
-  registerAlarm, AlarmMechanismDriver, AlarmSettingDriver, readAlarmReleased, readAlarmSettingAngle,
+  registerAlarm, AlarmSettingDriver, readAlarmSettingAngle,
 } from './modules/alarm';
+import { alarmGraphState, AlarmTrainDriver, RESTING_ALARM, type AlarmHold } from './modules/alarmPlan';
+import { alarmSoundAngle, registerAlarmDrum } from './modules/alarmDrum';
+import { readAlarmLifted, registerAlarmRelease } from './modules/alarmRelease';
 import {
   registerPowerReserve, readCarriers, readPowerReserve, type BarrelAngles, type PowerReserveReadout,
 } from './modules/powerReserve';
@@ -44,7 +46,7 @@ import {
 } from './modules/handWorks';
 import { handTargets, type DrivenHands } from '../dials/dialBindings';
 import { Chronograph } from '../core/chronograph';
-import type { SonnerieMode, StrikeSequence, StrikeEvent } from '../core/striking';
+import type { AlarmSound, SonnerieMode, StrikeSequence } from '../core/striking';
 import {
   ALARM_BARREL_TURNS, MOVEMENT_BARREL_TURNS, MOVEMENT_MAX_HOURS, STRIKING_BARREL_TURNS, type BarrelTurns, CrownPosition,
 } from '../core/timeEngine';
@@ -82,14 +84,13 @@ export interface KinematicsInput {
   /** 알람 설정 시각(24시간제). 세팅 디스크 목표각과 릴리즈 위상 판정에 쓴다. */
   alarmHour: number;
   alarmMinute: number;
-  /** 알람 켜짐 여부. 온/오프 레버 표시에 쓴다(실제 발동 억제는 core/striking.ts가 담당). */
+  /** 알람 켜짐 여부와 소리. 온/오프 레버가 거버너를 붙잡았다 놓고, 알람음 셀렉터가 드럼을 올리고 내린다. */
   alarmEnabled: boolean;
+  alarmSound: AlarmSound;
 }
 
 /** 셀렉터를 옮기는 손의 빠르기(1/초). */
 const SELECTOR_RATE = 12;
-/** 알람이 해머를 들었다 놓는 시간(초). */
-const ALARM_SWING_SECONDS = 0.15;
 /** 태엽 지오메트리를 다시 쓰는 최소 변화량. */
 const WIND_EPSILON = 0.0005;
 
@@ -105,8 +106,6 @@ function releasedAngle(woundTurns: number, turns: number, level: number): number
 
 export class MovementKinematics {
   private readonly movement: MovementHandle;
-  /** 해머마다 남은 알람 타격 시간(초). 0이면 서 있다. */
-  private readonly alarmSwing: number[];
   /**
    * 무브먼트 전체의 노드 그래프. 시간을 받는 구동원은 무브먼트 배럴 하나이고, 트레인 → 센터 아버 → 모션 웍스 →
    * 캘린더·히브리력·천문·야간 캠이 전부 물림으로 이어진다. 나머지 구동원은 사용자 손과 타격·알람 태엽이 만드는 상태다.
@@ -141,11 +140,15 @@ export class MovementKinematics {
   private readonly windLevels = new Map<BarrelAssembly, number>();
   /** 알람 설정 시:분 → 세팅 디스크 이징 각도. 기본값(7:00)은 core/striking.ts AlarmEngine 초기값과 같다. */
   private readonly alarmSettingDriver = new AlarmSettingDriver(7, 0);
-  private readonly alarmMechanismDriver = new AlarmMechanismDriver();
+  /** 알람 드럼. 알람 배럴이 풀린 만큼만 돈다. */
+  private readonly alarmDriver = new AlarmTrainDriver();
+  /** 릴리즈 레버와 온/오프 레버가 지금 드럼을 붙잡고 있는 모양. */
+  private alarmHold: AlarmHold = { lifted: true, enabled: false };
+  /** 알람음 셀렉터가 지금 서 있는 각. 첫 프레임에 설정에 맞춰 세운다. */
+  private alarmKnob: number | null = null;
   /** 세 배럴이 가득 감겼을 때의 파워리저브 캐리어 각(rad). 조립할 때(생성자) 한 번 정한다. */
   private readonly carriersAtFull: ReturnType<typeof readCarriers> | null = null;
   private powerReserveValues: PowerReserveReadout = { movement: 1, striking: 1, alarm: 1 };
-  private alarmReleasedValue = false;
   private alarmSettingAngleValue = 0;
   /** 관에 바늘을 끼운 각(rad). 생성할 때 한 번 눈금과 맞추고 바꾸지 않는다. */
   private readonly handMounts: DrivenHands;
@@ -153,7 +156,6 @@ export class MovementKinematics {
 
   constructor(movement: MovementHandle) {
     this.movement = movement;
-    this.alarmSwing = movement.hammerWorks.hammers.map(() => 0);
     this.graph = buildTrainGraph(movement.train);
     this.tourbillonPinion = movement.train.find((g) => g.id === 'tourbillonPinion')!.mesh;
     this.graph.evaluate(0);
@@ -180,7 +182,9 @@ export class MovementKinematics {
     registerAstroWorks(this.graph, movement.astroWorks);
     registerEquationWorks(this.graph, movement.equationWorks);
     registerChronograph(this.graph, movement.chronoWorks);
-    registerAlarm(this.graph, movement.alarm);
+    registerAlarm(this.graph, movement.alarm, movement.alarmRelease.cam);
+    registerAlarmRelease(this.graph, movement.alarmRelease);
+    registerAlarmDrum(this.graph, movement.alarmDrum, movement.alarmRelease, movement.caseExterior.knobs.alarmSound);
     registerPowerReserve(this.graph, movement.powerReserve);
     registerHandWorks(this.graph, movement.handWorks);
 
@@ -188,7 +192,7 @@ export class MovementKinematics {
     this.evaluateGraph(HAND_MOUNT_MS, 0, 0, 0, {
       ...strikeGraphState(restingStrikeDrive()),
       ...selectorGraphState(selectorAngles('grande', true)),
-      [ALARM_SWING_KEY]: this.alarmSwings(0),
+      ...alarmGraphState(RESTING_ALARM, alarmSoundAngle('plain')),
       ...chronoGraphState(new ChronoMechanismDriver().sample(new Chronograph(), 0)),
       ...this.auxState({
         dtSeconds: 0, elapsedSeconds: 0, strikingWind: 1, alarmWind: 1,
@@ -343,9 +347,19 @@ export class MovementKinematics {
     return readSonnerieMode(this.out);
   }
 
-  /** 알람이 해머 하나를 들었다 놓는다. */
-  strikeHammer(gong: 0 | 1 | 2 | 3 | 4): void {
-    this.alarmSwing[gong] = ALARM_SWING_SECONDS;
+  /** 알람 시각을 지나갔다. 배속이 빨라 레버가 떨어져 있는 동안을 건너뛰어도 드럼은 풀린다. */
+  releaseAlarm(): void {
+    this.alarmDriver.release();
+  }
+
+  /** 렌더 시간 dt초 동안 알람 드럼이 돌려는 시간(초). 알람 태엽이 이만큼 풀려야 해머가 움직인다. */
+  alarmDemand(dtSeconds: number): number {
+    return this.alarmDriver.demand(dtSeconds, this.alarmHold);
+  }
+
+  /** horizon초 안에 알람 드럼이 떨어뜨릴 해머. 태엽이 available초치밖에 없으면 그 뒤의 타격은 나오지 않는다. */
+  takeAlarmStrikes(horizon: number, available: number): TimedStrike[] {
+    return this.alarmDriver.takeStrikes(horizon, available, this.alarmHold);
   }
 
   /**
@@ -373,11 +387,12 @@ export class MovementKinematics {
     this.evaluateGraph(releasedMs, input.setMs, zoneMs, secondZoneMs, {
       ...strikeGraphState(strike),
       ...selectorGraphState(this.selectors!),
-      [ALARM_SWING_KEY]: this.alarmSwings(input.dtSeconds),
+      ...this.moveAlarm(input),
       ...chronoGraphState(this.chronoDriver.sample(input.chronograph, input.elapsedSeconds, (input.trainMs - releasedMs) / 1000)),
       ...this.auxState(input),
     });
     this.lockDrum(input);
+    this.alarmHold = { lifted: readAlarmLifted(this.out), enabled: input.alarmEnabled };
     this.movement.moonDisc.rotation.z = this.pipeAngles.moonDisc + this.handMounts.moonDisc;
   }
 
@@ -389,6 +404,15 @@ export class MovementKinematics {
     this.selectors = {
       silence: from.silence + (target.silence - from.silence) * k, strike: from.strike + (target.strike - from.strike) * k,
     };
+  }
+
+  /** 알람 드럼을 배럴이 풀린 만큼 돌리고, 서 있는 드럼이면 알람음 셀렉터를 설정한 자리로 옮긴다. */
+  private moveAlarm(input: KinematicsInput): Record<string, unknown> {
+    const target = alarmSoundAngle(this.alarmDriver.select(input.alarmSound));
+    const from = this.alarmKnob ?? target;
+    this.alarmKnob = from + (target - from) * (1 - Math.exp(-Math.max(0, input.dtSeconds) * SELECTOR_RATE));
+    const released = releasedAngle(input.wound.alarm, ALARM_BARREL_TURNS, input.alarmWind);
+    return alarmGraphState(this.alarmDriver.sample(released, this.alarmHold), this.alarmKnob);
   }
 
   /**
@@ -439,7 +463,6 @@ export class MovementKinematics {
     this.equationValue = readEquation(out);
     this.chronoValues = readChronograph(out);
     if (this.carriersAtFull) this.powerReserveValues = readPowerReserve(out, this.carriersAtFull);
-    this.alarmReleasedValue = readAlarmReleased(out);
     this.alarmSettingAngleValue = readAlarmSettingAngle(out);
     this.pipeAngles = readHandPipes(out);
   }
@@ -474,7 +497,6 @@ export class MovementKinematics {
     'dtSeconds' | 'elapsedSeconds' | 'wound' | 'strikingWind' | 'alarmWind' | 'alarmHour' | 'alarmMinute' | 'alarmEnabled' | 'crownPosition'
   >): Record<string, unknown> {
     const settingAngle = this.alarmSettingDriver.sample(input.dtSeconds, input.alarmHour, input.alarmMinute);
-    const alarmDrive = this.alarmMechanismDriver.sample(input.elapsedSeconds);
     const { wound } = input;
     const barrels: BarrelAngles = {
       movementWound: wound.movement * Math.PI * 2,
@@ -485,7 +507,6 @@ export class MovementKinematics {
       alarmSet: { hour: input.alarmHour, minute: input.alarmMinute },
       alarmSettingAngle: settingAngle,
       alarmEnabled: input.alarmEnabled,
-      alarmDrive,
       crownPosition: input.crownPosition,
       barrels,
     };
@@ -498,23 +519,9 @@ export class MovementKinematics {
     return this.powerReserveValues;
   }
 
-  /** 알람 릴리즈 레버가 지금 노치에 낙하해 있는지. */
-  get alarmReleased(): boolean {
-    return this.alarmReleasedValue;
-  }
-
   /** 알람 세팅 디스크(12h 스네일 캠) 각도(rad). 앞면 알람 설정 바늘 2개가 여기서 읽는다(P10). */
   get alarmSettingRad(): number {
     return this.alarmSettingAngleValue;
-  }
-
-  /**
-   * 알람 해머 트레인 + 소형 거버너를 발동한다.
-   * 타격 시각·수의 단일 출처는 core/striking.ts AlarmEngine.sequence()이고, 여기서는 그 시퀀스의
-   * 총 길이만 받아 경과 시간의 순수 함수로 거버너·감속 기어를 돌린다(P8b 소네리와 같은 패턴).
-   */
-  triggerAlarm(events: readonly StrikeEvent[], elapsedSeconds = this.lastElapsed): boolean {
-    return this.alarmMechanismDriver.trigger(events, elapsedSeconds);
   }
 
   /**
@@ -551,17 +558,5 @@ export class MovementKinematics {
   private updateColumnWheels(): void {
     const { columns } = this.chronoDriver.current;
     this.movement.columnWheels.forEach((wheel, i) => { wheel.rotation.z = columns[i]; });
-  }
-
-  /** 알람이 든 해머의 각(rad). 들림(0~0.4) → 타격(0.4~0.6) → 복귀(0.6~1.0)를 보간한다. */
-  private alarmSwings(dt: number): number[] {
-    return this.movement.hammerWorks.touches.map((touch, i) => {
-      if (this.alarmSwing[i] <= 0) return 0;
-      this.alarmSwing[i] = Math.max(0, this.alarmSwing[i] - Math.max(dt, 0));
-      const p = 1 - this.alarmSwing[i] / ALARM_SWING_SECONDS;
-      if (p < 0.4) return HAMMER_LIFT * (p / 0.4);
-      if (p < 0.6) return THREE.MathUtils.lerp(HAMMER_LIFT, -touch, (p - 0.4) / 0.2);
-      return THREE.MathUtils.lerp(-touch, 0, (p - 0.6) / 0.4);
-    });
   }
 }

@@ -262,6 +262,19 @@ describe('해머를 드는 핀과 캠', () => {
     }
   });
 
+  it('타격 축이 쉬는 동안 알람이 던진 해머가 와이어까지 떨어져도 캠 꼬리가 캠에 닿지 않는다', () => {
+    for (const c of HAMMER_CAMS) {
+      const cam = camOutline(c);
+      const { spine, beak } = camTail(c);
+      const tail = (c.armZ === c.z ? [...pathLoops(spine, CAM_TAIL_WIDTH), beak] : [beak]).flatMap((l) => dense(l, 0.05));
+      for (let lift = -0.027; lift <= HAMMER_LIFT; lift += 0.003) {
+        const gap = Math.min(...turnLoop(tail, camFrame(c) + lift)
+          .map(([x, y]) => loopDistance([x + c.hammer[0] - c.center[0], y + c.hammer[1] - c.center[1]], cam)));
+        expect(gap, `${c.id} ${lift.toFixed(3)}`).toBeGreaterThan(0.01);
+      }
+    }
+  });
+
   it('해머 다섯은 저마다 제 자리에서 돈다', () => {
     for (let i = 0; i < 5; i += 1) for (let j = i + 1; j < 5; j += 1) expect(distance(HAMMER_POS[i], HAMMER_POS[j])).toBeGreaterThan(1.7);
   });

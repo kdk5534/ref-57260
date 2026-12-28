@@ -1,0 +1,221 @@
+// 알람 배럴의 힘으로 한 바퀴 돌며 해머를 치는 알람 드럼의 자리·잇수·박자와, 드럼을 멈춤 턱까지 돌리는 구동기(그룹 H)
+import { westminsterQuarter, type AlarmSound, type GongIndex } from '../../core/striking';
+import { ALARM_BARREL_TURNS, ALARM_RUN_SECONDS } from '../../core/timeEngine';
+import { circleMeet, polar, type Pt } from './planarContact';
+import { liftByPin, pinAzimuth, pinContact, strikeSwing, type PinBarrel, type PinContact } from './strikeContacts';
+import { HAMMER_POS, type TimedStrike } from './strikePlan';
+
+/** 그래프 노드 id. */
+export const ALARM_DRUM_IDS = {
+  first: 'alarmDrumFirst', second: 'alarmDrumSecond', third: 'alarmDrumThird', wheel: 'alarmDrumWheel', stop: 'alarmDrumStop', drum: 'alarmDrum',
+  cam: 'alarmReleaseCam', lever: 'alarmReleaseLever', knob: 'alarmSoundKnob', ring: 'alarmSoundRing',
+} as const;
+
+const TWO_PI = Math.PI * 2;
+const DEG = Math.PI / 180;
+
+// ────────────────────────────────────────────────────────────────────────────
+// 1. 배럴에서 거버너까지
+// ────────────────────────────────────────────────────────────────────────────
+
+/** 대기어와 거기 물린 피니언의 모듈, 그 뒤 모든 단의 모듈(mm). */
+export const ALARM_MODULE = { barrel: 0.28, train: 0.2 } as const;
+export const ALARM_TEETH = {
+  barrelWheel: 24, int1Pinion: 6, int1Wheel: 36, int2Pinion: 6, int2Wheel: 36, governorPinion: 6,
+} as const;
+/** 6잎 피니언의 잎 밑동이 상대 이끝에 닿지 않도록 축간거리를 벌리는 여유(mm). */
+const LEAF_PLAY = 0.02;
+const G = ALARM_TEETH;
+const stage = (from: Pt, module: number, wheel: number, pinion: number): Pt => (
+  polar((module * (wheel + pinion)) / 2 + LEAF_PLAY, -150 * DEG, from)
+);
+const BARREL: Pt = [25, -8];
+const INT1 = stage(BARREL, ALARM_MODULE.barrel, G.barrelWheel, G.int1Pinion);
+const INT2 = stage(INT1, ALARM_MODULE.train, G.int1Wheel, G.int2Pinion);
+/** 알람 배럴(assembly.ts와 같은 값), 감속 기어 둘, 거버너의 축. */
+export const ALARM_TRAIN = {
+  barrel: BARREL, int1: INT1, int2: INT2, governor: stage(INT2, ALARM_MODULE.train, G.int2Wheel, G.governorPinion),
+} as const;
+
+// ────────────────────────────────────────────────────────────────────────────
+// 2. 감속 기어 1의 아버에서 드럼까지 — 이륜 셋이 해머 1과 2의 아버 사이를 지난다
+// ────────────────────────────────────────────────────────────────────────────
+
+/** 감속 기어 1의 아버에 얹은 피니언, 이륜 셋, 드럼 휠의 잇수. 이륜 셋을 지나 드럼은 앞에서 볼 때 시계 방향으로 돈다. */
+export const ALARM_DRUM_TEETH = { output: 10, first: 38, second: 38, third: 10, drum: 28 } as const;
+const T = ALARM_DRUM_TEETH;
+const mesh = (a: number, b: number): number => (ALARM_MODULE.train * (a + b)) / 2;
+
+export const ALARM_DRUM: Pt = [16.755, -29.714];
+const P_FIRST = polar(mesh(T.output, T.first), -88.66 * DEG, INT1);
+const P_THIRD = polar(mesh(T.third, T.drum), 102.55 * DEG, ALARM_DRUM);
+export const ALARM_IDLERS = {
+  first: P_FIRST, second: circleMeet(P_FIRST, mesh(T.first, T.second), P_THIRD, mesh(T.second, T.third), 1), third: P_THIRD,
+} as const;
+
+/** 알람 배럴이 한 바퀴 돌 때 드럼이 도는 바퀴 수. */
+export const DRUM_TURNS_PER_BARREL = (G.barrelWheel / G.int1Pinion) * (T.output / T.drum);
+
+// ────────────────────────────────────────────────────────────────────────────
+// 3. 박자 — 한 번 울리면 드럼이 꼭 한 바퀴 돈다
+// ────────────────────────────────────────────────────────────────────────────
+
+/** 드럼이 한 바퀴 도는 시간(초). */
+export const ALARM_DRUM_SECONDS = 14;
+/** 대기 턱을 떠난 드럼이 첫 타를 치기까지와, 정지 턱에서 대기 턱까지 남겨 두는 시간(초). */
+export const ALARM_LEAD = 1.1;
+export const ALARM_REST = 0.9;
+/** 정지 턱에 걸리는 자리(대기 턱에서 돈 초). */
+export const ALARM_STOP_SECONDS = ALARM_DRUM_SECONDS - ALARM_REST;
+/** 단일 공 알람의 타수와 간격(초). 놓인 해머가 와이어를 치고 돌아온 뒤에야 다음 핀이 꼬리에 닿는 간격이다. */
+const PLAIN = { strikes: 13, interval: 0.95 } as const;
+
+/** 소리마다 드럼에 박힌 핀: 대기 턱에서부터 그 음이 울릴 때까지 드럼이 도는 초가 자리를 정한다. */
+export const ALARM_PINS: Readonly<Record<AlarmSound, readonly TimedStrike[]>> = {
+  plain: Array.from({ length: PLAIN.strikes }, (_, i) => ({ seconds: ALARM_LEAD + i * PLAIN.interval, gong: 0 as GongIndex })),
+  carillon: westminsterQuarter(4).map((e) => ({ seconds: ALARM_LEAD + e.atMs / 1000, gong: e.gong })),
+};
+
+/** 드럼이 1초 도는 동안 알람 배럴이 도는 각(rad). */
+export const ALARM_BARREL_RATE = (TWO_PI * ALARM_BARREL_TURNS) / ALARM_RUN_SECONDS;
+
+// ────────────────────────────────────────────────────────────────────────────
+// 4. 핀이 해머 꼬리를 드는 접촉
+// ────────────────────────────────────────────────────────────────────────────
+
+/** 드럼(mm): 통의 반지름, 핀 끝이 그리는 원, 핀의 반두께(도는 방향). */
+export const ALARM_BARREL_SHAPE = { bodyRadius: 1.75, pinRadius: 2.55, pinHalf: 0.06 } as const;
+/** 해머 꼬리의 z(해머 0부터)와 두께(mm). */
+export const ALARM_TRACK_Z = [0.15, 0.94, 1.76, 2.58, 3.4] as const;
+export const ALARM_TAIL_THICKNESS = 0.26;
+const PINS: PinBarrel = { center: ALARM_DRUM, pinRadius: ALARM_BARREL_SHAPE.pinRadius, pinHalf: ALARM_BARREL_SHAPE.pinHalf };
+/** 해머 0~4의 알람 꼬리와 드럼 핀의 접촉. */
+export const ALARM_CONTACTS: readonly PinContact[] = HAMMER_POS.map((p) => pinContact(PINS, p));
+
+/** 대기 턱에 선 드럼에서 핀이 박힌 방위(월드 각, rad). */
+export const alarmPinAngle = ({ gong, seconds }: TimedStrike): number => pinAzimuth(ALARM_CONTACTS[gong], seconds / ALARM_DRUM_SECONDS);
+
+/** 알람 드럼이 해머를 든 각(rad, 드는 쪽 +). 와이어에 닿는 순간은 −touch다. */
+export function alarmHammerSwing(gong: GongIndex, touch: number, { sound, seconds }: AlarmDrive): number {
+  let lift = 0;
+  for (const pin of ALARM_PINS[sound]) {
+    if (pin.gong === gong) lift = Math.max(lift, liftByPin(ALARM_CONTACTS[gong], ((seconds - pin.seconds) / ALARM_DRUM_SECONDS) * TWO_PI));
+  }
+  if (lift > 0) return lift;
+  for (const pin of ALARM_PINS[sound]) {
+    if (pin.gong !== gong) continue;
+    const swing = strikeSwing(seconds - pin.seconds, touch);
+    if (swing !== null) return swing;
+  }
+  return 0;
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// 5. 구동기
+// ────────────────────────────────────────────────────────────────────────────
+
+/** 그래프 노드가 읽는 알람 드럼의 상태. */
+export interface AlarmDrive {
+  sound: AlarmSound;
+  /** 지금까지 드럼이 돈 시간(초). 배럴에서 드럼까지의 휠이 이만큼 돌아 있다. */
+  turned: number;
+  /** 대기 턱을 떠난 뒤로 드럼이 돈 초(0 이상, 한 바퀴 미만). */
+  seconds: number;
+  /** 서 있다가 움직인 뒤로 돈 시간과 다음 턱까지 남은 시간(초). 멈춰 있으면 남은 시간이 0이다. */
+  running: number;
+  remaining: number;
+}
+
+/** 드럼을 붙잡는 것들: 릴리즈 레버가 캠에 들려 있는지(대기 턱이 막는다)와 온오프 레버가 거버너를 놓았는지. */
+export interface AlarmHold { lifted: boolean; enabled: boolean }
+
+const EPSILON = 1e-6;
+
+/**
+ * 알람 드럼 구동기. 알람 배럴이 풀린 만큼만 드럼을 돌리고, 릴리즈 레버의 두 턱 가운데 막고 있는 쪽에서 세운다.
+ * 레버가 떨어지면 대기 턱이 비켜 거의 한 바퀴를 돌고 정지 턱에 서며, 캠이 레버를 다시 들면 정지 턱에서 대기 턱으로 건너가 다음 날을 기다린다.
+ */
+export class AlarmTrainDriver {
+  private seconds = 0;
+  /** 다 돈 바퀴 수. */
+  private rounds = 0;
+  /** 서 있던 자리에서 돈 시간(초). */
+  private run = 0;
+  private sound: AlarmSound = 'plain';
+  private released: number | null = null;
+  /** 빨리 감은 시간이 레버가 떨어진 동안을 통째로 건너뛰었을 때, 드럼이 대기 턱을 한 번 지나게 한다. */
+  private slipped = false;
+  /** 이번 바퀴에서 이미 알린 타격 수. */
+  private announced = 0;
+
+  /** 막고 있는 턱까지 남은 시간(초). */
+  private toStop({ lifted, enabled }: AlarmHold): number {
+    if (!enabled) return 0;
+    const full = ALARM_DRUM_SECONDS;
+    if (lifted) return this.seconds > EPSILON || this.slipped ? full - this.seconds : 0;
+    const left = ALARM_STOP_SECONDS - this.seconds;
+    return left >= -EPSILON ? Math.max(0, left) : left + full;
+  }
+
+  /** 알람 시각을 지나갔다. 레버가 떨어져 있는 동안 화면이 그려지지 않아도 드럼은 풀린다. */
+  release(): void {
+    this.slipped = this.seconds < EPSILON;
+  }
+
+  /** 셀렉터를 돌린다. 드럼이 두 턱 사이에 있으면 핀이 꼬리에 걸려 드럼이 오르내리지 못하므로 손잡이도 서 있다. 드럼이 울릴 소리를 돌려준다. */
+  select(sound: AlarmSound): AlarmSound {
+    if (this.seconds < EPSILON || Math.abs(this.seconds - ALARM_STOP_SECONDS) < EPSILON) this.sound = sound;
+    return this.sound;
+  }
+
+  /** 렌더 시간 dt초 동안 드럼이 돌 시간(초). 엔진이 이만큼 알람 태엽을 푼다. */
+  demand(dt: number, hold: AlarmHold): number {
+    return Math.max(0, Math.min(dt, this.toStop(hold)));
+  }
+
+  /** 앞으로 horizon초 안에 떨어질 해머를 한 번씩만 알려 준다. 태엽이 available초치밖에 없으면 그 뒤의 타격은 울리지 않는다. */
+  takeStrikes(horizon: number, available: number, hold: AlarmHold): TimedStrike[] {
+    const pins = ALARM_PINS[this.sound];
+    const reach = Math.min(horizon, available, this.toStop(hold));
+    const out: TimedStrike[] = [];
+    while (this.announced < pins.length && reach > 0) {
+      const { seconds, gong } = pins[this.announced];
+      const wait = seconds - this.seconds;
+      if (wait > reach) break;
+      if (wait > -horizon) out.push({ seconds: Math.max(0, wait), gong });
+      this.announced += 1;
+    }
+    return out;
+  }
+
+  /** 알람 배럴의 힘을 내는 축이 돈 각에서 드럼의 자리를 읽는다. 턱에 걸린 드럼은 배럴이 어디에 있든 서 있다. */
+  sample(releasedAngle: number, hold: AlarmHold): AlarmDrive {
+    const turned = Math.max(0, releasedAngle - (this.released ?? releasedAngle)) / ALARM_BARREL_RATE;
+    this.released = releasedAngle;
+    let left = this.toStop(hold);
+    let step = Math.min(left, turned);
+    // 배럴의 각에서 되읽은 시간이 소수점 끝에서 모자라 턱에 덜 닿지 않게 한다.
+    if (left - step < EPSILON) step = left;
+    left -= step;
+    this.seconds += step;
+    this.run = left < EPSILON ? 0 : this.run + step;
+    if (step > 0) this.slipped = false;
+    if (this.seconds > ALARM_DRUM_SECONDS - EPSILON) {
+      this.seconds = Math.max(0, this.seconds - ALARM_DRUM_SECONDS);
+      this.rounds += 1;
+      this.announced = 0;
+    }
+    return {
+      sound: this.sound, turned: this.rounds * ALARM_DRUM_SECONDS + this.seconds, seconds: this.seconds, running: this.run, remaining: left,
+    };
+  }
+}
+
+/** 그래프 상태에서 알람 드럼(AlarmDrive)과 알람음 셀렉터의 각(rad)을 담는 키, 그 상태 조각. */
+export const ALARM_DRIVE_KEY = 'alarmDrive';
+export const ALARM_SOUND_KEY = 'alarmSoundKnob';
+export const alarmGraphState = (drive: AlarmDrive, knob: number): Record<string, unknown> => (
+  { [ALARM_DRIVE_KEY]: drive, [ALARM_SOUND_KEY]: knob }
+);
+/** 움직이기 전의 상태(드럼은 대기 턱에 서 있다). */
+export const RESTING_ALARM: AlarmDrive = { sound: 'plain', turned: 0, seconds: 0, running: 0, remaining: 0 };

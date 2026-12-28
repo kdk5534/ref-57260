@@ -3,8 +3,9 @@ import type { MovementHandle } from '../../src/movement/assembly';
 import { MovementKinematics, type KinematicsInput } from '../../src/movement/kinematics';
 import { createAppState } from '../../src/appState';
 import { applyFrontHands, applyBackHands } from '../../src/dials/dialBindings';
-import { StrikingEngine, AlarmEngine, type GongIndex } from '../../src/core/striking';
-import { STRIKING_RUN_SECONDS } from '../../src/core/timeEngine';
+import { HAMMER_LIFT } from '../../src/movement/modules/strikeContacts';
+import { StrikingEngine } from '../../src/core/striking';
+import { ALARM_RUN_SECONDS, STRIKING_RUN_SECONDS } from '../../src/core/timeEngine';
 
 /** 자세 하나의 입력. now는 엔진에 맞출 시각이다. */
 export type PoseInput = Omit<
@@ -18,6 +19,8 @@ export class PoseRig {
   private elapsed = 100;
   /** 타격 트레인이 지금까지 돈 시간(초). 타격 태엽은 이만큼 더 풀려 있다. */
   private struck = 0;
+  /** 알람 드럼이 지금까지 돈 시간(초). */
+  private rung = 0;
 
   constructor(readonly movement: MovementHandle) {
     this.kinematics = new MovementKinematics(movement);
@@ -30,19 +33,20 @@ export class PoseRig {
     for (let i = 0; i < steps; i++) {
       this.elapsed += dt;
       this.struck += this.kinematics.strikingDemand(dt, this.elapsed);
+      this.rung += this.kinematics.alarmDemand(dt);
       this.kinematics.update({
-        ...input, strikingWind: input.strikingWind - this.struck / STRIKING_RUN_SECONDS, trainMs: engine.trainMs, setMs: engine.setMs, chronograph: this.app.chrono, elapsedSeconds: this.elapsed, dtSeconds: dt,
+        ...input, strikingWind: input.strikingWind - this.struck / STRIKING_RUN_SECONDS,
+        alarmWind: input.alarmWind - this.rung / ALARM_RUN_SECONDS, trainMs: engine.trainMs, setMs: engine.setMs, chronograph: this.app.chrono, elapsedSeconds: this.elapsed, dtSeconds: dt,
         displayTimeZone: this.app.ownerCity.timeZone, secondTimeZone: this.app.secondCity.timeZone,
       });
     }
     this.applyHands();
     this.movement.caseExterior.setPose({
-      crownPosition: input.crownPosition, alarmHatchOpen: this.hatchOpen, alarmSound: this.alarmSound,
+      crownPosition: input.crownPosition, alarmHatchOpen: this.hatchOpen,
     }, Infinity);
   }
 
   hatchOpen = false;
-  alarmSound: 'plain' | 'carillon' = 'plain';
 
   applyHands(): void {
     const k = this.kinematics;
@@ -52,10 +56,15 @@ export class PoseRig {
     });
   }
 
-  /** 캠이나 핀이 들지 않은 해머를 알람 타격의 progress p(0~1) 지점에 세운다(0.4 = 다 들림, 0.6 = 타격). */
-  hammersAt(p: number, input: PoseInput): void {
-    for (const g of [0, 1, 2, 3, 4] as GongIndex[]) this.kinematics.strikeHammer(g);
-    this.settle(input, 1, 0.15 * p);
+  /** 캠이나 핀이 들지 않은 해머를 한 프레임 동안 angle(해머 번호)에 세운다. */
+  hammersAt(angle: (gong: number) => number, input: PoseInput): void {
+    const { graph } = this.kinematics;
+    const nodes = [0, 1, 2, 3, 4].map((gong) => graph.node(`hammer${gong}`)!);
+    nodes.forEach((node, gong) => graph.replace({
+      id: node.id, inputs: node.inputs, object: node.object, evaluate: (ctx) => node.evaluate(ctx) || angle(gong),
+    }));
+    this.settle(input, 1, 0.05);
+    for (const node of nodes) graph.replace(node);
   }
 }
 
@@ -63,7 +72,7 @@ export class PoseRig {
 export const REFERENCE_TIME = new Date('2026-12-14T03:17:42.250Z');
 export const BASE: PoseInput = {
   now: REFERENCE_TIME, running: true, movementWind: 0.8, strikingWind: 0.6, alarmWind: 0.5, wound: { movement: 0, striking: 0, alarm: 0 },
-  crownPosition: 'winding', sonnerieMode: 'grande', nightSilence: true, alarmHour: 7, alarmMinute: 0, alarmEnabled: false,
+  crownPosition: 'winding', sonnerieMode: 'grande', nightSilence: true, alarmHour: 7, alarmMinute: 0, alarmEnabled: false, alarmSound: 'plain',
 };
 const at = (base: Date, seconds: number): Date => new Date(base.getTime() + seconds * 1000);
 
@@ -123,7 +132,7 @@ export const POSES: readonly PoseDef[] = [
   {
     id: 'P3',
     nameKo: '미닛 리피터 도중(해머 타격 순간)',
-    reason: '12시 17분을 치는 리피터가 세 랙을 떨어뜨리고 시 축이 셋째 타를 놓은 순간. 알람 트레인도 돌고, 해머 다섯이 모두 공에 닿는 각에 있다.',
+    reason: '12시 17분을 치는 리피터가 세 랙을 떨어뜨리고 시 축이 셋째 타를 놓은 순간. 알람 드럼도 카리용을 치는 중이고, 해머 다섯이 모두 공에 닿는 각에 있다.',
     apply: (rig) => {
       const c = rig.app.chrono;
       c.stop();
@@ -131,11 +140,11 @@ export const POSES: readonly PoseDef[] = [
       rig.settle(BASE);
       const k = rig.kinematics;
       k.triggerRepeater(1);
-      const alarm = new AlarmEngine();
-      alarm.sound = 'carillon';
-      k.triggerAlarm(alarm.sequence());
-      rig.settle(BASE, 29, 0.105);
-      rig.hammersAt(0.6, BASE);
+      const ringing: PoseInput = { ...BASE, alarmEnabled: true, alarmSound: 'carillon' };
+      rig.settle(ringing, 12, 0.1);
+      k.releaseAlarm();
+      rig.settle(ringing, 29, 0.105);
+      rig.hammersAt((gong) => -rig.movement.hammerWorks.touches[gong], ringing);
     },
   },
   {
@@ -145,7 +154,7 @@ export const POSES: readonly PoseDef[] = [
     apply: (rig) => {
       rig.kinematics.triggerSonnerie(new StrikingEngine().update(at(REFERENCE_TIME, -1000), REFERENCE_TIME, 'Asia/Seoul'));
       rig.settle(BASE, 20, 0.1);
-      rig.hammersAt(0.4, BASE);
+      rig.hammersAt(() => HAMMER_LIFT, BASE);
     },
   },
   {
@@ -153,12 +162,11 @@ export const POSES: readonly PoseDef[] = [
     nameKo: '크라운 당김·알람 해치 열림·셀렉터 반대편',
     reason: '시각 설정 위치(요크·세팅 레버·슬라이딩 클러치 전환, 크라운 1.2mm 당김), 알람 해치 열림(알람 크라운 2.6mm 돌출), 소네리 침묵·쁘띠·카리용 셀렉터, 알람 켜짐 22:30.',
     apply: (rig) => {
-      // 앞 자세의 타종 시퀀스(가장 긴 리피터도 1분 안쪽)가 끝나도록 2분을 흘린 뒤 조작부를 바꾼다.
+      // 앞 자세의 타종 시퀀스(가장 긴 리피터도, 한 바퀴를 도는 알람도 1분 안쪽)가 끝나도록 2분을 흘린 뒤 조작부를 바꾼다.
       rig.settle(BASE, 4, 30);
       rig.hatchOpen = true;
-      rig.alarmSound = 'carillon';
       rig.settle({
-        ...BASE, crownPosition: 'setting', sonnerieMode: 'silence', nightSilence: false, alarmHour: 22, alarmMinute: 30, alarmEnabled: true,
+        ...BASE, crownPosition: 'setting', sonnerieMode: 'silence', nightSilence: false, alarmHour: 22, alarmMinute: 30, alarmEnabled: true, alarmSound: 'carillon',
       }, 40, 0.1);
     },
   },

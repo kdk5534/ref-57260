@@ -119,7 +119,8 @@ export function cliffCam({ center, post, side, spin, phase, base, half, lobes }:
         const flat = Math.max(4, Math.ceil((TWO_PI * (from - start)) / 0.12));
         for (let k = 0; k < flat; k += 1) out.push(at(start + ((from - start) * k) / flat, base));
         for (let k = 0; k < 24; k += 1) out.push(at(from + ((to - from) * k) / 24, base + ((top - base) * k) / 24));
-        out.push(at(to, top), at(cliffs[i].top, top));
+        const dwell = Math.max(1, Math.ceil((TWO_PI * (cliffs[i].top - to)) / 0.12));
+        for (let k = 0; k <= dwell; k += 1) out.push(at(to + ((cliffs[i].top - to) * k) / dwell, top));
       });
       return spin > 0 ? out.reverse() : out;
     },

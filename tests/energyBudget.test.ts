@@ -3,9 +3,14 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { createMaterials } from '../src/scene/materials';
 import { createMovement } from '../src/movement/assembly';
+import { MOVEMENT_BARREL_TURNS, MOVEMENT_MAX_HOURS } from '../src/core/timeEngine';
+import { ALARM_PRESS_SPRING } from '../src/movement/modules/alarmDrum';
 import {
-  ALARM_MAX_HOURS, ALARM_STRIKES_PER_HOUR, MOVEMENT_BARREL_TURNS, MOVEMENT_MAX_HOURS,
-} from '../src/core/timeEngine';
+  ALARM_BARREL_RATE, ALARM_CONTACTS, ALARM_DRUM, ALARM_DRUM_SECONDS, ALARM_PINS, alarmHammerSwing, DRUM_TURNS_PER_BARREL, RESTING_ALARM,
+} from '../src/movement/modules/alarmPlan';
+import {
+  ALARM_LEVER_SPRING, ALARM_LEVER_TRAVEL, alarmPalletLoop, alarmStopPinOutline, ALARM_RELEASE_POST,
+} from '../src/movement/modules/alarmRelease';
 import { HAMMER_SPRING } from '../src/movement/modules/hammers';
 import { HAMMER_FALL, HAMMER_LIFT } from '../src/movement/modules/strikeContacts';
 import { anchorAngle, LOCK_IDS, LOCK_POST } from '../src/movement/modules/strikeLocks';
@@ -336,11 +341,78 @@ describe('타종과 알람', () => {
     }
   });
 
-  it('마지막 한 시간에도 알람 배럴이 해머를 울릴 만큼 든다', () => {
-    const { J, reach } = hammers[0];
-    const blow = 0.5 * J * (HEAD_SPEED / reach) ** 2; // mJ
-    const perStrike = springTorque(movement.alarmBarrel.mainspring, 0) * A.coil
-      * ((TWO_PI * movement.alarmBarrel.turns) / (ALARM_MAX_HOURS * ALARM_STRIKES_PER_HOUR));
-    expect(perStrike * A.mesh ** 3 * 0.5).toBeGreaterThan(blow * 2);
+  it('알람 태엽이 거의 풀렸을 때도 핀마다 해머를 끝까지 들고, 남는 힘을 거버너가 쓴다', () => {
+    const torque = springTorque(movement.alarmBarrel.mainspring, 0) * A.coil;
+    // 배럴에서 드럼까지 다섯 번 물리고, 핀이 꼬리를 민다.
+    const atPin = A.mesh ** 5 * A.sliding;
+    for (const sound of ['plain', 'carillon'] as const) {
+      const pins = ALARM_PINS[sound];
+      const gaps = pins.slice(1).map((p, i) => p.seconds - pins[i].seconds);
+      pins.forEach(({ gong }, i) => {
+        expect(torque * ALARM_BARREL_RATE * Math.min(gaps[i] ?? Infinity, gaps[i - 1] ?? Infinity) * atPin, `${sound} ${i}`).toBeGreaterThan(hammers[gong].lift * 1.2);
+      });
+    }
+    // 핀이 꼬리를 놓기 직전, 스프링이 가장 센 자리에서도 드럼의 토크가 이긴다.
+    ALARM_CONTACTS.forEach((_, i) => {
+      const gong = i as 0 | 1 | 2 | 3 | 4;
+      const sound = gong === 0 ? 'plain' : 'carillon';
+      const pin = ALARM_PINS[sound].find((p) => p.gong === gong)!;
+      const swing = (seconds: number): number => alarmHammerSwing(gong, 0.05, { ...RESTING_ALARM, sound, seconds });
+      const { blade, energy } = hammers[gong];
+      const pull = (energy(HAMMER_LIFT) - energy(HAMMER_LIFT - 1e-4)) / 1e-4;
+      expect(blade.length).toBeGreaterThan(0);
+      let ratio = 0;
+      for (let t = 0.02; t < 0.7; t += 0.01) {
+        ratio = Math.max(ratio, (swing(pin.seconds - t) - swing(pin.seconds - t - 0.01)) / ((TWO_PI * 0.01) / ALARM_DRUM_SECONDS));
+      }
+      expect(ratio, `해머 ${gong}`).toBeGreaterThan(0.5);
+      expect((torque / DRUM_TURNS_PER_BARREL) * atPin, `해머 ${gong}`).toBeGreaterThan(pull * ratio * 1.2);
+    });
+  });
+});
+
+describe('알람 릴리즈 레버와 알람음 링', () => {
+  const blade = movement.alarmRelease.spring.geometry.userData.blade as Blade;
+  const gain = Math.abs(ALARM_LEVER_SPRING.gain);
+  const pull = (lever: number): number => bladeTorque(blade, A.preload + gain * lever) * gain;
+  /** 가득 감긴 드럼이 턱을 누르는 힘이 레버에 내는 마찰 토크(N·mm). 미는 힘 자체는 레버의 축을 지난다. */
+  const drag = (() => {
+    const pin = alarmStopPinOutline(0);
+    const face: [number, number] = [(pin[0][0] + pin[1][0]) / 2, (pin[0][1] + pin[1][1]) / 2];
+    const push = (springTorque(movement.alarmBarrel.mainspring, 1) * A.coil) / DRUM_TURNS_PER_BARREL / distance(ALARM_DRUM, face);
+    return push * (A.polished * distance(ALARM_RELEASE_POST, face) + A.friction * A.pivotRadius);
+  })();
+
+  it('릴리즈 스프링은 가득 감긴 드럼이 대기 턱을 누르는 마찰을 이기고 턱이 핀을 벗어날 때까지 레버를 끌어내린다', () => {
+    const outer = Math.max(...alarmStopPinOutline(0).map((p) => distance(p, ALARM_DRUM)));
+    let lever = ALARM_LEVER_TRAVEL;
+    while (Math.min(...alarmPalletLoop('ready', lever).map((p) => distance(p, ALARM_DRUM))) < outer) lever -= 0.001;
+    expect(lever).toBeGreaterThan(0);
+    expect(pull(lever)).toBeGreaterThan(drag * 1.3);
+    expect(bladeStrain(blade, A.preload + gain * ALARM_LEVER_TRAVEL)).toBeLessThan(0.01);
+  });
+
+  it('캠이 두 시간 반에 걸쳐 레버를 드는 일은 그 사이 동력의 5% 아래다', () => {
+    const work = bladeEnergy(blade, A.preload + gain * ALARM_LEVER_TRAVEL) - bladeEnergy(blade, A.preload) + drag * ALARM_LEVER_TRAVEL;
+    const power = (barrelTorque(0) * TWO_PI * 2.16) / HOURS_PER_BARREL;
+    expect(work / (A.mesh ** 6 * A.sliding)).toBeLessThan(power * 0.05);
+  });
+
+  it('누름 스프링은 드럼의 무게를 넉넉히 이기고, 두 판스프링 모두 변형률 1% 아래다', () => {
+    const force = bladeTorque(ALARM_PRESS_SPRING, A.preload) / ALARM_PRESS_SPRING.length;
+    const box = new THREE.Box3().setFromObject(movement.alarmDrum.drum).getSize(new THREE.Vector3());
+    const weight = box.x * box.y * box.z * 8.5e-6 * 9.8;
+    expect(force).toBeGreaterThan(weight * 3);
+    expect(bladeStrain(ALARM_PRESS_SPRING, A.preload + ALARM_PRESS_SPRING.travel)).toBeLessThan(0.01);
+    const detent = movement.alarmDrum.detent;
+    const angles = Array.from({ length: 80 }, () => {
+      rig.settle({ ...BASE, alarmSound: 'carillon' }, 1, 0.005);
+      return detent.rotation.z;
+    });
+    rig.settle(BASE);
+    const spread = Math.max(...angles) - Math.min(...angles);
+    expect(spread).toBeGreaterThan(0.005);
+    const found = (detent as THREE.Mesh).geometry.userData.blade as Blade;
+    expect(bladeStrain(found, spread + A.preload)).toBeLessThan(0.01);
   });
 });

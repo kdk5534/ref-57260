@@ -140,14 +140,6 @@ export class StrikingEngine {
   }
 }
 
-/** plain 알람의 총 타격 수. */
-const ALARM_PLAIN_STRIKES = 24;
-const ALARM_PLAIN_START_MS = 420;
-const ALARM_PLAIN_END_MS = 150;
-/** carillon 알람이 반복하는 정각 멜로디 횟수. */
-const ALARM_CARILLON_REPEATS = 3;
-const ALARM_CARILLON_GAP_MS = 1600;
-
 const DAY_MS = 86400000;
 
 /** 지정 시간대의 벽시계를 UTC처럼 다룬 밀리초. */
@@ -163,44 +155,18 @@ export class AlarmEngine {
   hour = 7;
   minute = 0;
 
-  /** 설정 시각을 지나갔으면 타격 시퀀스를, 아니면 null을 돌려준다. 한 번의 update에서 최대 1회만 울린다. */
-  update(prev: Date, curr: Date, timeZone: string): StrikeEvent[] | null {
-    if (!this.enabled) return null;
-    if (curr.getTime() <= prev.getTime()) return null;
+  /** 설정 시각을 지나갔는지. 울리는 것은 릴리즈 레버가 놓은 드럼(movement/modules/alarmPlan.ts)이 한다. */
+  update(prev: Date, curr: Date, timeZone: string): boolean {
+    if (!this.enabled) return false;
+    if (curr.getTime() <= prev.getTime()) return false;
     const prevMs = wallMs(prev, timeZone);
     const currMs = wallMs(curr, timeZone);
     const candidates = [this.instantOn(prevMs), this.instantOn(currMs)];
-    const fired = candidates.some((ms) => ms > prevMs && ms <= currMs);
-    if (!fired) return null;
-    return this.sequence();
+    return candidates.some((ms) => ms > prevMs && ms <= currMs);
   }
 
   /** 벽시계 밀리초가 속한 날의 알람 시각(벽시계 밀리초). */
   private instantOn(ms: number): number {
     return Math.floor(ms / DAY_MS) * DAY_MS + (this.hour * 60 + this.minute) * 60000;
-  }
-
-  /** 설정된 소리 종류에 맞는 타격 시퀀스. */
-  sequence(): StrikeEvent[] {
-    if (this.sound === 'carillon') {
-      const events: StrikeEvent[] = [];
-      let offset = 0;
-      for (let i = 0; i < ALARM_CARILLON_REPEATS; i += 1) {
-        const melody = westminsterQuarter(4);
-        events.push(...shift(melody, offset));
-        offset += endOf(melody) + ALARM_CARILLON_GAP_MS;
-      }
-      return events;
-    }
-
-    // plain: 최저음 연타를 점진적으로 가속한다.
-    const events: StrikeEvent[] = [];
-    let t = 0;
-    for (let i = 0; i < ALARM_PLAIN_STRIKES; i += 1) {
-      const ratio = i / (ALARM_PLAIN_STRIKES - 1);
-      events.push({ atMs: t, gong: 0, strength: 0.6 + 0.4 * ratio });
-      t += ALARM_PLAIN_START_MS + (ALARM_PLAIN_END_MS - ALARM_PLAIN_START_MS) * ratio;
-    }
-    return events;
   }
 }

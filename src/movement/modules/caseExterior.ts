@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import type { WatchMaterials } from '../../scene/materials';
 import type { PartEntry } from '../assembly';
 import type { CrownPosition } from '../../core/timeEngine';
-import type { AlarmSound } from '../../core/striking';
 import { detailSteps } from '../../geometry/flatPart';
 import { mergeSolids } from '../../geometry/cageParts';
 import {
@@ -42,7 +41,7 @@ export const CASE_CONTROLS = {
   },
   sonnerie: { theta: deg(240), z: 0, halfLength: 3.2, halfHeight: 0.85, depth: 1.1, positions: [-2, 0, 2], through: { halfLength: 2.6, halfHeight: 0.45 } },
   strikeMode: { theta: deg(256), z: 0, halfLength: 2.2, halfHeight: 0.85, depth: 1.1, positions: [1, -1], through: { halfLength: 1.6, halfHeight: 0.45 } },
-  alarmSound: { theta: deg(284), z: 0, halfLength: 2.2, halfHeight: 0.85, depth: 1.1, positions: [-1, 1] },
+  alarmSound: { theta: deg(284), z: 0, halfLength: 2.2, halfHeight: 0.85, depth: 1.1, positions: [-1, 1], through: { halfLength: 1.6, halfHeight: 0.45 } },
   alarmCrown: { theta: ALARM_STEM_THETA, z: KEYLESS_Z, seat: 3.4, seatDepth: 3.0, hole: 1.0 },
 } as const;
 
@@ -58,7 +57,6 @@ const INDICATOR_OUTER = 48.25;
 export interface CasePoseInput {
   crownPosition: CrownPosition;
   alarmHatchOpen: boolean;
-  alarmSound: AlarmSound;
 }
 
 export interface CaseExteriorHandle {
@@ -70,7 +68,7 @@ export interface CaseExteriorHandle {
   /** 알람 크라운(movement.alarmCrown). 로컬 X 회전 = 스템 각. */
   alarmCrown: THREE.Object3D;
   /** 무브먼트의 기구와 맞물려, 그래프가 돌리는 손잡이. 로컬 Z 회전 = 홈 가운데에서 간 각. */
-  knobs: Readonly<Record<'silence' | 'strike' | 'repeater', THREE.Object3D>>;
+  knobs: Readonly<Record<'silence' | 'strike' | 'repeater' | 'alarmSound', THREE.Object3D>>;
   /** 각인 재질(화이트골드 클론). 브라우저에서 캔버스 맵을 얹는다(scene/engravingTexture.ts). */
   engraving: THREE.MeshPhysicalMaterial;
   /** 조작부 자세를 상태에 맞춘다. dt(초)만큼 부드럽게 따라가고, Infinity면 바로 맞춘다. */
@@ -251,10 +249,10 @@ export function buildCaseExterior(mats: WatchMaterials): CaseExteriorHandle {
     radialOffset(C.strikeMode.theta, 10));
 
   const alarmSoundMount = mount(C.alarmSound.theta, C.alarmSound.z);
-  const alarmSoundKnob = knob(C.alarmSound.depth, 0.6, 0.72, 1);
+  const alarmSoundKnob = knob(C.alarmSound.depth, 0.6, 0.72, 1, [stem(C.alarmSound.depth)]);
   alarmSoundMount.add(alarmSoundKnob);
   add('alarmSoundSelector', alarmSoundMount, '알람음 셀렉터',
-    '5~6시 사이 2단 셀렉터다. N 단일 공, C 웨스트민스터 차임 가운데 알람 소리를 고른다.', radialOffset(C.alarmSound.theta, 10));
+    '5~6시 사이 2단 셀렉터다. N 단일 공, C 웨스트민스터 차임 가운데 알람 소리를 고른다. 심이 밴드를 지나 알람음 선택 링을 돌린다.', radialOffset(C.alarmSound.theta, 10));
 
   const alarmCrownMount = mount(C.alarmCrown.theta, C.alarmCrown.z);
   const alarmCrown = new THREE.Mesh(createAlarmCrownGeometry(), mats.whiteGold);
@@ -271,13 +269,10 @@ export function buildCaseExterior(mats: WatchMaterials): CaseExteriorHandle {
     crown.position.y = toward(crown.position.y, setting ? CROWN_PULL : 0, k);
     indicator.rotation.z = toward(indicator.rotation.z, (setting ? -INDICATOR_PITCH : INDICATOR_PITCH) / INDICATOR_OUTER, k);
     alarmCrown.position.x = toward(alarmCrown.position.x, input.alarmHatchOpen ? ALARM_CROWN_POP : 0, k);
-    alarmSoundKnob.rotation.z = toward(
-      alarmSoundKnob.rotation.z, C.alarmSound.positions[input.alarmSound === 'carillon' ? 1 : 0] / rc, k,
-    );
   };
-  setPose({ crownPosition: 'winding', alarmHatchOpen: false, alarmSound: 'plain' }, Infinity);
+  setPose({ crownPosition: 'winding', alarmHatchOpen: false }, Infinity);
 
-  const knobs = { silence: sonnerieKnob, strike: strikeKnob, repeater: repeaterKnob };
+  const knobs = { silence: sonnerieKnob, strike: strikeKnob, repeater: repeaterKnob, alarmSound: alarmSoundKnob };
   return { group, parts, crown, alarmCrown, knobs, engraving, setPose };
 }
 

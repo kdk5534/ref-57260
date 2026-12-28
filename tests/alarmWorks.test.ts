@@ -1,4 +1,4 @@
-// 알람 기구(그룹 H)의 세팅 디스크 이징·릴리즈 위상 일치·거버너 증속비·배치를 검증하는 테스트.
+// 알람 기구(그룹 H)의 세팅 디스크 이징·릴리즈 시각·두 턱의 주고받기·드럼 구동기·거버너 증속비·배치를 검증하는 테스트.
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { createMaterials } from '../src/scene/materials';
@@ -7,16 +7,25 @@ import { MechanismGraph } from '../src/movement/graph';
 import { AlarmEngine } from '../src/core/striking';
 import { benchHourWheel, wallClockDriveMs } from '../src/movement/modules/motionWorks';
 import {
-  buildAlarm, registerAlarm, readAlarmReleased, readAlarmSettingAngle,
-  alarmSettingAngle, AlarmSettingDriver, alarmReleaseLift,
-  ALARM_RELEASE_WINDOW_HOURS,
-  AlarmMechanismDriver, alarmGovernorLevel, ALARM_GOV_SPINUP,
-  ALARM_GOV_RATIO, ALARM_GOV_TURNS_PER_SEC, ALARM_SHAFT_TURNS_PER_SEC, ALARM_TEETH, ALARM_MODULE,
-  ALARM_IDS, ALARM_POS, ALARM_CAM_RADIUS, ALARM_ONOFF_ANGLES,
+  buildAlarm, registerAlarm, readAlarmSettingAngle, alarmSettingAngle, AlarmSettingDriver, alarmGovernorLevel, ALARM_GOV_SPINUP,
+  ALARM_GOV_RATIO, ALARM_IDS, ALARM_POS, ALARM_CAM_RADIUS, ALARM_ONOFF_ANGLES,
 } from '../src/movement/modules/alarm';
+import {
+  ALARM_BARREL_RATE, ALARM_BARREL_SHAPE, ALARM_CONTACTS, ALARM_DRUM, ALARM_DRUM_IDS, ALARM_DRUM_SECONDS, ALARM_MODULE, ALARM_PINS, ALARM_STOP_SECONDS,
+  ALARM_TEETH, alarmHammerSwing, AlarmTrainDriver, DRUM_TURNS_PER_BARREL, RESTING_ALARM, type AlarmDrive,
+} from '../src/movement/modules/alarmPlan';
+import { buildAlarmDrum, registerAlarmDrum } from '../src/movement/modules/alarmDrum';
+import {
+  ALARM_LEVER_LIFTED, ALARM_LEVER_TRAVEL, alarmLeverAngle, alarmPalletLoop, alarmStopPinOutline, buildAlarmRelease,
+} from '../src/movement/modules/alarmRelease';
+import { convexGap, distance } from '../src/movement/modules/planarContact';
+import { HAMMER_BOUNCE, HAMMER_FALL, HAMMER_LIFT, liftByPin } from '../src/movement/modules/strikeContacts';
 
 const mats = createMaterials();
 const TWO_PI = Math.PI * 2;
+const cam = new THREE.Object3D();
+/** 알람이 07:00이고 드럼이 서 있는 상태. */
+const RESTING = { alarmSet: { hour: 7, minute: 0 }, alarmDrive: RESTING_ALARM, alarmSettingAngle: 0 };
 
 describe('알람 세팅 디스크', () => {
   it('alarmSettingAngle이 12시간 스네일 각도(0~12h → 0~-2π)를 정확히 낸다', () => {
@@ -48,66 +57,159 @@ describe('알람 세팅 디스크', () => {
   });
 });
 
-describe('릴리즈 팔로워 — striking.ts AlarmEngine 발동 시각과 일치', () => {
-  const oracle = new AlarmEngine();
-  oracle.enabled = true;
+describe('릴리즈 레버', () => {
+  const at = (hour: number): number => alarmLeverAngle(((hour - 7.25) / 24) * TWO_PI);
 
-  function firesAt(hour: number, minute: number, atHour: number, atMinute: number): boolean {
-    oracle.hour = atHour;
-    oracle.minute = atMinute;
-    const curr = new Date(Date.UTC(2026, 0, 1, hour, minute, 0, 0));
-    const prev = new Date(curr.getTime() - 60000);
-    return oracle.update(prev, curr, 'UTC') !== null;
-  }
-
-  it('정확히 설정 시각에 릴리즈(낙하)한다', () => {
-    const lift = alarmReleaseLift(7, 7, 0);
-    expect(lift).toBeCloseTo(0, 9);
-  });
-
-  it('설정 시각에서 멀면(창 밖) 캠 마루에 얹혀 있다(lift=1)', () => {
-    const lift = alarmReleaseLift(12, 7, 0);
-    expect(lift).toBe(1);
-  });
-
-  it('24시간(1분 간격 1,440점) 스윕에서 릴리즈 순간이 오라클 발동 시각과 ±점프 창 안에서 일치한다', () => {
-    const alarmHour = 7;
-    const alarmMinute = 15;
-    let sawReleaseNearTarget = false;
-    for (let mm = 0; mm < 24 * 60; mm += 1) {
-      const h = Math.floor(mm / 60);
-      const m = mm % 60;
-      const lift = alarmReleaseLift(h + m / 60, alarmHour, alarmMinute);
-      const released = lift < 0.5;
-      const fires = firesAt(h, m, alarmHour, alarmMinute);
-      if (fires) {
-        // 오라클이 그 분에 발동했다면 우리 팔로워도 그 근방(윈도 안)에서는 낙하해 있어야 한다.
-        expect(released, `${h}:${m} 발동 순간 릴리즈`).toBe(true);
-        sawReleaseNearTarget = true;
-      }
-      if (released) {
-        // 낙하 상태라면 반드시 설정 시각에서 창 이내여야 한다(엉뚱한 시각에 낙하하지 않는다).
-        const target = alarmHour + alarmMinute / 60;
-        const hod = (h + m / 60);
-        const d = Math.min(Math.abs(hod - target), 24 - Math.abs(hod - target));
-        expect(d).toBeLessThanOrEqual(ALARM_RELEASE_WINDOW_HOURS + 1 / 60);
-      }
+  it('캠의 벼랑이 레버를 떨어뜨리는 분은 AlarmEngine이 발동하는 분과 같고, 하루에 한 번뿐이다', () => {
+    const oracle = new AlarmEngine();
+    oracle.enabled = true;
+    oracle.hour = 7;
+    oracle.minute = 15;
+    const dropped: number[] = [];
+    for (let m = 1; m <= 24 * 60; m += 1) {
+      const curr = new Date(Date.UTC(2026, 0, 1, 0, m));
+      const fires = oracle.update(new Date(curr.getTime() - 60000), curr, 'UTC');
+      const drops = at((m - 1) / 60) > ALARM_LEVER_LIFTED && at(m / 60) <= ALARM_LEVER_LIFTED;
+      expect(drops, `${m}분`).toBe(fires);
+      if (drops) dropped.push(m);
     }
-    expect(sawReleaseNearTarget).toBe(true);
+    expect(dropped).toEqual([7 * 60 + 15]);
+  });
+
+  it('드럼을 세우는 두 턱은 핀을 바로 앞에서 받고, 레버가 오가는 동안 적어도 하나는 핀의 길에 있다', () => {
+    const reach = (which: 'ready' | 'stop', lever: number): [number, number] => {
+      const r = alarmPalletLoop(which, lever).map((p) => distance(p, ALARM_DRUM));
+      return [Math.min(...r), Math.max(...r)];
+    };
+    const pin = alarmStopPinOutline(0).map((p) => distance(p, ALARM_DRUM));
+    const [inner, outer] = [Math.min(...pin), Math.max(...pin)];
+    expect(convexGap(alarmPalletLoop('ready', ALARM_LEVER_TRAVEL), alarmStopPinOutline(0))).toBeLessThan(0.02);
+    expect(convexGap(alarmPalletLoop('stop', 0), alarmStopPinOutline(ALARM_STOP_SECONDS))).toBeLessThan(0.04);
+    for (let i = 0; i <= 40; i += 1) {
+      const lever = (ALARM_LEVER_TRAVEL * i) / 40;
+      const ready = outer - reach('ready', lever)[0];
+      const stop = reach('stop', lever)[1] - inner;
+      expect(Math.max(ready, stop), `레버 ${lever.toFixed(3)}`).toBeGreaterThan(0.05);
+      // 막지 않는 턱은 핀의 길에서 나와 있거나, 핀이 서 있는 자리에 닿지 않는다.
+      expect(convexGap(alarmPalletLoop('stop', lever), alarmStopPinOutline(0)), `레버 ${lever.toFixed(3)}`).toBeGreaterThan(0.1);
+      expect(convexGap(alarmPalletLoop('ready', lever), alarmStopPinOutline(ALARM_STOP_SECONDS)), `레버 ${lever.toFixed(3)}`).toBeGreaterThan(0.1);
+    }
+    expect(reach('ready', 0)[0]).toBeGreaterThan(outer + 0.05);
+    expect(reach('stop', ALARM_LEVER_TRAVEL)[1]).toBeLessThan(inner - 0.05);
   });
 });
 
-describe('온/오프 레버 2위상 + 릴리즈 노드 배선', () => {
+describe('알람 드럼', () => {
+  it('놓인 해머가 치고 돌아온 뒤에야 다음 핀이 꼬리에 닿고, 핀마다 해머를 끝까지 들었다 와이어까지 떨어뜨린다', () => {
+    for (const sound of ['plain', 'carillon'] as const) {
+      const pins = ALARM_PINS[sound];
+      expect(pins).toHaveLength(sound === 'plain' ? 13 : 16);
+      pins.forEach((pin, i) => {
+        const next = pins.slice(i + 1).find((p) => p.gong === pin.gong);
+        if (next) {
+          const left = next.seconds - pin.seconds - HAMMER_FALL - HAMMER_BOUNCE;
+          expect(liftByPin(ALARM_CONTACTS[pin.gong], (-left / ALARM_DRUM_SECONDS) * TWO_PI), `${sound} ${i}`).toBe(0);
+        }
+        const swing = (seconds: number): number => alarmHammerSwing(pin.gong, 0.05, { ...RESTING_ALARM, sound, seconds });
+        const near = Array.from({ length: 400 }, (_, k) => swing(pin.seconds - 0.2 + k * 0.001));
+        expect(Math.max(...near), `${sound} ${i}`).toBeCloseTo(HAMMER_LIFT, 2);
+        expect(Math.min(...near), `${sound} ${i}`).toBeCloseTo(-0.05, 3);
+      });
+      for (const seconds of [0, ALARM_STOP_SECONDS]) {
+        for (const gong of [0, 1, 2, 3, 4] as const) expect(alarmHammerSwing(gong, 0.05, { ...RESTING_ALARM, sound, seconds })).toBe(0);
+      }
+    }
+  });
+
+  it('꼬리는 드럼의 통에 닿지 않고 핀에만 닿는다', () => {
+    ALARM_CONTACTS.forEach((c, gong) => {
+      expect(c.distance - c.arm, `해머 ${gong}`).toBeGreaterThan(ALARM_BARREL_SHAPE.bodyRadius + 0.05);
+      expect(c.arm, `해머 ${gong}`).toBeGreaterThan(1.2);
+    });
+  });
+
+  it('배럴이 도는 만큼 이륜 열이 드럼을 시계 방향으로 돌린다', () => {
+    const [alarm, drum, release] = [buildAlarm(mats), buildAlarmDrum(mats), buildAlarmRelease(mats)];
+    const graph = new MechanismGraph().add(benchHourWheel());
+    registerAlarm(graph, alarm, release.cam);
+    registerAlarmDrum(graph, drum, release);
+    const turned = (seconds: number): Map<string, number> => new Map(graph.evaluate(0, {
+      ...RESTING, alarmSoundKnob: 0, alarmDrive: { ...RESTING_ALARM, turned: seconds, seconds: seconds % ALARM_DRUM_SECONDS },
+    }));
+    const [a, b] = [turned(0), turned(ALARM_DRUM_SECONDS)];
+    const by = (id: string): number => (b.get(id)! - a.get(id)!) / TWO_PI;
+    expect(a.get(ALARM_DRUM_IDS.drum)).toBeCloseTo(0, 9);
+    expect(by(ALARM_DRUM_IDS.drum)).toBeCloseTo(-1, 9);
+    expect(by(ALARM_DRUM_IDS.stop)).toBeCloseTo(-1, 9);
+    expect(by(ALARM_IDS.shaft)).toBeCloseTo(1 / DRUM_TURNS_PER_BARREL, 9);
+  });
+});
+
+describe('AlarmTrainDriver', () => {
+  const step = (driver: AlarmTrainDriver, state: { angle: number }, dt: number, hold: { lifted: boolean; enabled: boolean }, available = Infinity): AlarmDrive => {
+    state.angle += Math.min(available, driver.demand(dt, hold)) * ALARM_BARREL_RATE;
+    return driver.sample(state.angle, hold);
+  };
+
+  it('레버가 떨어지면 정지 턱까지 울리고, 다시 들리면 대기 턱으로 건너가 꼭 한 바퀴를 채운다', () => {
+    const driver = new AlarmTrainDriver();
+    const state = { angle: 0 };
+    driver.sample(0, { lifted: true, enabled: true });
+    expect(driver.demand(1, { lifted: true, enabled: true })).toBe(0);
+    const strikes: number[] = [];
+    for (let i = 0; i < 200; i += 1) {
+      strikes.push(...driver.takeStrikes(0.3, Infinity, { lifted: false, enabled: true }).map((s) => s.gong));
+      step(driver, state, 0.1, { lifted: false, enabled: true });
+    }
+    expect(strikes).toEqual(Array(13).fill(0));
+    expect(driver.sample(state.angle, { lifted: false, enabled: true }).seconds).toBeCloseTo(ALARM_STOP_SECONDS, 6);
+    for (let i = 0; i < 20; i += 1) step(driver, state, 0.1, { lifted: true, enabled: true });
+    expect(state.angle / ALARM_BARREL_RATE).toBeCloseTo(ALARM_DRUM_SECONDS, 6);
+    expect(driver.demand(1, { lifted: true, enabled: true })).toBe(0);
+  });
+
+  it('온오프 레버가 거버너를 붙잡으면 레버가 떨어져도 돌지 않고, 태엽이 떨어지면 그 자리에 선다', () => {
+    const driver = new AlarmTrainDriver();
+    const state = { angle: 0 };
+    driver.sample(0, { lifted: true, enabled: false });
+    expect(driver.demand(1, { lifted: false, enabled: false })).toBe(0);
+    for (let i = 0; i < 30; i += 1) step(driver, state, 0.1, { lifted: false, enabled: true });
+    expect(step(driver, state, 0.1, { lifted: false, enabled: true }, 0).seconds).toBeCloseTo(3, 6);
+    expect(driver.takeStrikes(1, 0, { lifted: false, enabled: true })).toEqual([]);
+  });
+
+  it('배속이 레버가 떨어진 동안을 건너뛰어도 release가 드럼을 한 바퀴 푼다', () => {
+    const driver = new AlarmTrainDriver();
+    const state = { angle: 0 };
+    driver.sample(0, { lifted: true, enabled: true });
+    driver.release();
+    for (let i = 0; i < 200; i += 1) step(driver, state, 0.1, { lifted: true, enabled: true });
+    expect(state.angle / ALARM_BARREL_RATE).toBeCloseTo(ALARM_DRUM_SECONDS, 6);
+  });
+
+  it('드럼이 두 턱 사이에 있는 동안 셀렉터는 움직이지 않는다', () => {
+    const driver = new AlarmTrainDriver();
+    const state = { angle: 0 };
+    driver.sample(0, { lifted: true, enabled: true });
+    expect(driver.select('carillon')).toBe('carillon');
+    step(driver, state, 0.5, { lifted: false, enabled: true });
+    expect(driver.select('plain')).toBe('carillon');
+    for (let i = 0; i < 200; i += 1) step(driver, state, 0.1, { lifted: false, enabled: true });
+    expect(driver.select('plain')).toBe('plain');
+  });
+});
+
+describe('온/오프 레버 2위상', () => {
   it('알람 켜짐/꺼짐에 따라 레버가 두 각도 중 하나로 선다', () => {
     const handle = buildAlarm(mats);
     const graph = new MechanismGraph().add(benchHourWheel());
-    registerAlarm(graph, handle);
+    registerAlarm(graph, handle, cam);
 
     const outOn = new Map(graph.evaluate(wallClockDriveMs(12, 0, 0), {
-      alarmSet: { hour: 7, minute: 0 }, alarmEnabled: true, alarmSettingAngle: 0,
+      ...RESTING, alarmEnabled: true,
     }));
     const outOff = new Map(graph.evaluate(wallClockDriveMs(12, 0, 0), {
-      alarmSet: { hour: 7, minute: 0 }, alarmEnabled: false, alarmSettingAngle: 0,
+      ...RESTING, alarmEnabled: false,
     }));
     expect(outOn.get(ALARM_IDS.onOff)).toBeCloseTo(ALARM_ONOFF_ANGLES.true, 12);
     expect(outOff.get(ALARM_IDS.onOff)).toBeCloseTo(ALARM_ONOFF_ANGLES.false, 12);
@@ -116,11 +218,11 @@ describe('온/오프 레버 2위상 + 릴리즈 노드 배선', () => {
   it('꺼짐 자세에서는 레버 옆면이 제동 드럼에 닿고, 켜면 떨어진다', () => {
     const handle = buildAlarm(mats);
     const graph = new MechanismGraph().add(benchHourWheel());
-    registerAlarm(graph, handle);
+    registerAlarm(graph, handle, cam);
     const lever = handle.onOffLever.children[0] as THREE.Mesh;
     /** 드럼 표면(거버너 축에서 1.1)과 레버 사이의 틈. */
     const gap = (alarmEnabled: boolean): number => {
-      graph.evaluate(wallClockDriveMs(12, 0, 0), { alarmSet: { hour: 7, minute: 0 }, alarmEnabled, alarmSettingAngle: 0 });
+      graph.evaluate(wallClockDriveMs(12, 0, 0), { ...RESTING, alarmEnabled });
       handle.group.updateMatrixWorld(true);
       const pos = lever.geometry.getAttribute('position');
       const index = lever.geometry.index!;
@@ -139,69 +241,29 @@ describe('온/오프 레버 2위상 + 릴리즈 노드 배선', () => {
     expect(gap(true)).toBeGreaterThan(0.5);
   });
 
-  it('readAlarmReleased/readAlarmSettingAngle이 그래프 출력을 그대로 되읽는다', () => {
+  it('readAlarmSettingAngle이 그래프 출력을 그대로 되읽는다', () => {
     const handle = buildAlarm(mats);
     const graph = new MechanismGraph().add(benchHourWheel());
-    registerAlarm(graph, handle);
-    const out = graph.evaluate(wallClockDriveMs(7, 0, 0), {
-      alarmSet: { hour: 7, minute: 0 }, alarmEnabled: true, alarmSettingAngle: 1.23,
-    });
-    expect(readAlarmReleased(out)).toBe(true);
-    expect(readAlarmSettingAngle(out)).toBeCloseTo(1.23, 12);
+    registerAlarm(graph, handle, cam);
+    expect(readAlarmSettingAngle(graph.evaluate(wallClockDriveMs(7, 0, 0), { ...RESTING, alarmEnabled: true, alarmSettingAngle: 1.23 }))).toBeCloseTo(1.23, 12);
   });
 });
 
 describe('알람 소형 거버너 증속비(sonnerie 패턴)', () => {
-  it('ALARM_GOV_TURNS_PER_SEC == ALARM_SHAFT_TURNS_PER_SEC × ALARM_GOV_RATIO', () => {
-    expect(ALARM_GOV_TURNS_PER_SEC).toBeCloseTo(ALARM_SHAFT_TURNS_PER_SEC * ALARM_GOV_RATIO, 12);
-    const expectedRatio =
-      (ALARM_TEETH.barrelWheel / ALARM_TEETH.int1Pinion)
-      * (ALARM_TEETH.int1Wheel / ALARM_TEETH.int2Pinion)
-      * (ALARM_TEETH.int2Wheel / ALARM_TEETH.governorPinion);
-    expect(ALARM_GOV_RATIO).toBeCloseTo(expectedRatio, 12);
-  });
-
-  it('실제 기어 체인을 1초 구동하면 거버너 피니언이 2π·ALARM_GOV_TURNS_PER_SEC·1초만큼 돈다', () => {
+  it('배럴이 도는 만큼 거버너 피니언이 증속비만큼 돈다', () => {
     const handle = buildAlarm(mats);
     const graph = new MechanismGraph().add(benchHourWheel());
-    registerAlarm(graph, handle);
-    const drive = { active: true, elapsed: 1, durationSeconds: 5 };
-    const out = graph.evaluate(0, { alarmDrive: drive, alarmSet: { hour: 7, minute: 0 } });
-    const angle = out.get(ALARM_IDS.governor) ?? NaN;
-    // meshedAngle에는 중심선 위상 상수가 더해지므로, 회전량(모듈로 무관)만 비교한다.
-    const shaftAngle = -TWO_PI * ALARM_SHAFT_TURNS_PER_SEC * 1;
-    const expectedMagnitude = Math.abs(shaftAngle) * ALARM_GOV_RATIO;
-    // meshedAngle의 위상항은 시간에 무관한 상수이므로, elapsed=0과 elapsed=1의 차가 곧 순수 회전량이다.
-    const out0 = graph.evaluate(0, {
-      alarmDrive: { active: true, elapsed: 0, durationSeconds: 5 }, alarmSet: { hour: 7, minute: 0 },
-    });
-    const angle0 = out0.get(ALARM_IDS.governor) ?? NaN;
-    expect(Math.abs(angle - angle0)).toBeCloseTo(expectedMagnitude, 6);
+    registerAlarm(graph, handle, cam);
+    const angle = (turned: number): number => graph.evaluate(0, { ...RESTING, alarmDrive: { ...RESTING_ALARM, turned } }).get(ALARM_IDS.governor)!;
+    expect(Math.abs(angle(1) - angle(0))).toBeCloseTo(ALARM_BARREL_RATE * ALARM_GOV_RATIO, 6);
+    expect(ALARM_GOV_RATIO).toBe(144);
   });
 
   it('alarmGovernorLevel이 시작·끝에서 0, 중간에서 1로 올라간다', () => {
-    const drive = { active: true, elapsed: 0, durationSeconds: 2 * ALARM_GOV_SPINUP + 0.5 };
-    expect(alarmGovernorLevel({ ...drive, elapsed: 0 })).toBeCloseTo(0, 6);
-    expect(alarmGovernorLevel({ ...drive, elapsed: drive.durationSeconds })).toBeCloseTo(0, 6);
-    expect(alarmGovernorLevel({ ...drive, elapsed: drive.durationSeconds / 2 })).toBeCloseTo(1, 6);
-  });
-});
-
-describe('AlarmMechanismDriver — 트리거 시각 기준 순수 함수', () => {
-  it('빈 시퀀스는 트리거되지 않는다', () => {
-    const driver = new AlarmMechanismDriver();
-    expect(driver.trigger([], 0)).toBe(false);
-    expect(driver.sample(0).active).toBe(false);
-  });
-
-  it('트리거 후 지속시간 안에서만 active다', () => {
-    const driver = new AlarmMechanismDriver();
-    const events = [{ atMs: 0, gong: 0 as const, strength: 1 }, { atMs: 500, gong: 0 as const, strength: 1 }];
-    driver.trigger(events, 10);
-    expect(driver.sample(10).active).toBe(true);
-    expect(driver.sample(10.5).active).toBe(true);
-    expect(driver.sample(11.5).active).toBe(false);
-    expect(driver.sample(9.9).active).toBe(false);
+    const level = (running: number, remaining: number): number => alarmGovernorLevel({ ...RESTING_ALARM, running, remaining });
+    expect(level(0, 5)).toBe(0);
+    expect(level(5, 0)).toBe(0);
+    expect(level(ALARM_GOV_SPINUP, ALARM_GOV_SPINUP)).toBe(1);
   });
 });
 
@@ -222,9 +284,9 @@ describe('배치·조립', () => {
     return out;
   }
 
-  const int1Tip = (ALARM_TEETH.int1Wheel * ALARM_MODULE) / 2 + ALARM_MODULE;
-  const int2Tip = (ALARM_TEETH.int2Wheel * ALARM_MODULE) / 2 + ALARM_MODULE;
-  const barrelTip = (ALARM_TEETH.barrelWheel * ALARM_MODULE) / 2 + ALARM_MODULE;
+  const int1Tip = (ALARM_TEETH.int1Wheel * ALARM_MODULE.train) / 2 + ALARM_MODULE.train;
+  const int2Tip = (ALARM_TEETH.int2Wheel * ALARM_MODULE.train) / 2 + ALARM_MODULE.train;
+  const barrelTip = (ALARM_TEETH.barrelWheel * ALARM_MODULE.barrel) / 2 + ALARM_MODULE.barrel;
   const govTip = 0.9 + 1.3 + 0.5;
 
   const discs: Array<[string, THREE.Vector2, number]> = [
@@ -258,7 +320,7 @@ describe('배치·조립', () => {
     }
   });
 
-  it('createMovement에 알람 기구 8개(그룹 H)가 등록된다', () => {
+  it('createMovement에 알람 기구(그룹 H)가 등록된다', () => {
     const movement = createMovement(mats);
     const ids = movement.parts.map((p) => p.id);
     for (const id of [
@@ -267,7 +329,8 @@ describe('배치·조립', () => {
     ]) {
       expect(ids).toContain(id);
     }
-    expect(movement.alarm.parts).toHaveLength(7);
-    for (const p of movement.alarm.parts) expect(p.groupId).toBe('H');
+    const parts = [...movement.alarm.parts, ...movement.alarmRelease.parts, ...movement.alarmDrum.parts];
+    expect(parts).toHaveLength(18);
+    for (const p of parts) expect(p.groupId).toBe('H');
   });
 });

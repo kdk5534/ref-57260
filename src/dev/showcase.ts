@@ -46,9 +46,10 @@ import { buildStrikeSelectors, registerStrikeSelectors } from '../movement/modul
 import { buildStrikeSilence, registerStrikeSilence } from '../movement/modules/strikeSilence';
 import { anchorReleases, buildStrikeLocks, readAnchor, registerStrikeLocks } from '../movement/modules/strikeLocks';
 import { BARREL_RATE, StrikeTrainDriver } from '../movement/modules/strikePlan';
-import {
-  buildAlarm, registerAlarm, AlarmSettingDriver, AlarmMechanismDriver,
-} from '../movement/modules/alarm';
+import { buildAlarm, registerAlarm, AlarmSettingDriver } from '../movement/modules/alarm';
+import { ALARM_BARREL_RATE, alarmGraphState, AlarmTrainDriver } from '../movement/modules/alarmPlan';
+import { alarmSoundAngle, buildAlarmDrum, registerAlarmDrum } from '../movement/modules/alarmDrum';
+import { buildAlarmRelease, readAlarmLifted, registerAlarmRelease } from '../movement/modules/alarmRelease';
 import {
   buildPowerReserve, registerPowerReserve, type BarrelAngles,
 } from '../movement/modules/powerReserve';
@@ -58,8 +59,8 @@ import { BRIDGE_FACES, type HardwareSpec } from '../movement/modules/hardware';
 import { MOON_DISC_BORE } from '../movement/modules/handWorks';
 import { DEFAULT_OWNER_CITY } from '../core/cities';
 import { Chronograph } from '../core/chronograph';
-import { StrikingEngine, AlarmEngine } from '../core/striking';
-import { ALARM_BARREL_TURNS, MOVEMENT_BARREL_TURNS, STRIKING_BARREL_TURNS } from '../core/timeEngine';
+import { StrikingEngine } from '../core/striking';
+import { MOVEMENT_BARREL_TURNS, STRIKING_BARREL_TURNS } from '../core/timeEngine';
 
 export function buildShowcase(handle: SceneHandle, variant?: string | null): void {
   if (variant === 'keyless') {
@@ -513,7 +514,7 @@ function buildSonnerieShowcase(handle: SceneHandle): void {
   handle.controls.update();
 }
 
-/** 알람 기구 + 파워리저브 차동 근접 씬. 08:58부터 09:00 알람을 반복 재현하고 리저브를 사인파로 오간다. */
+/** 알람 기구 + 파워리저브 차동 근접 씬. 08:30부터 정오까지를 빨리 돌리며 09:00 알람을 반복 재현하고 리저브를 사인파로 오간다. */
 function buildAlarmShowcase(handle: SceneHandle): void {
   const { scene } = handle;
   const mats = createMaterials();
@@ -522,63 +523,57 @@ function buildAlarmShowcase(handle: SceneHandle): void {
   scene.add(dummyTourbillon);
   const alarm = buildAlarm(mats);
   const powerReserve = buildPowerReserve(mats, dummyTourbillon);
-  scene.add(alarm.group, powerReserve.group);
+  const release = buildAlarmRelease(mats);
+  const drum = buildAlarmDrum(mats);
+  scene.add(alarm.group, release.group, drum.group, powerReserve.group);
 
   const graph = new MechanismGraph().add(benchHourWheel());
-  registerAlarm(graph, alarm);
+  registerAlarm(graph, alarm, release.cam);
+  registerAlarmRelease(graph, release);
+  registerAlarmDrum(graph, drum, release);
   graph.add({ id: 'barrelWheelB', inputs: [], evaluate: () => movementOut });
   registerPowerReserve(graph, powerReserve);
 
-  const alarmEngine = new AlarmEngine();
-  alarmEngine.enabled = true;
-  alarmEngine.hour = 9;
-  alarmEngine.minute = 0;
-
-  const settingDriver = new AlarmSettingDriver(alarmEngine.hour, alarmEngine.minute);
-  const alarmDriver = new AlarmMechanismDriver();
+  const settingDriver = new AlarmSettingDriver(9, 0);
+  const alarmDriver = new AlarmTrainDriver();
+  let hold = { lifted: true, enabled: true };
   // 배럴마다 감긴 바퀴와 풀린 바퀴를 따로 쌓는다.
   const barrels: BarrelAngles = { movementWound: 0, strikingWound: 0, strikingOut: 0, alarmWound: 0, alarmOut: 0 };
   let movementOut = 0;
   let level = 1;
 
-  let simMinutes = 8 * 60 + 58;
-  let prevDate = new Date(Date.UTC(2026, 0, 1, 8, 58, 0, 0));
+  let simMinutes = 8 * 60 + 30;
 
   handle.onFrame((dt, elapsed) => {
-    simMinutes += (dt * 6) / 60;
-    const totalSeconds = Math.floor(simMinutes * 60) % (24 * 3600);
-    const h = Math.floor(totalSeconds / 3600);
-    const m = Math.floor((totalSeconds % 3600) / 60);
-    const s = totalSeconds % 60;
-    const curr = new Date(Date.UTC(2026, 0, 1, h, m, s, 0));
-    const fired = alarmEngine.update(prevDate, curr, 'UTC');
-    if (fired) alarmDriver.trigger(fired, elapsed);
-    prevDate = curr;
+    // 울리는 동안에는 시계를 제 빠르기로, 쉬는 동안에는 1초에 8분씩 돌린다.
+    const ringing = alarmDriver.demand(dt, hold);
+    simMinutes += ringing > 0 ? dt / 60 : dt * 8;
+    if (simMinutes > 12 * 60) simMinutes = 8 * 60 + 30;
 
     // 리저브를 사인파로 오가게 해 세 차동이 감기↔풀림을 번갈아 보여주게 한다.
     const next = 0.5 + 0.5 * Math.cos(elapsed * 0.3);
     const wind = Math.max(next - level, 0) * Math.PI * 2;
-    const release = Math.max(level - next, 0) * Math.PI * 2;
+    const unwind = Math.max(level - next, 0) * Math.PI * 2;
     level = next;
     barrels.movementWound += wind * MOVEMENT_BARREL_TURNS;
-    movementOut += release * MOVEMENT_BARREL_TURNS;
+    movementOut += unwind * MOVEMENT_BARREL_TURNS;
     barrels.strikingWound += wind * STRIKING_BARREL_TURNS;
-    barrels.strikingOut += release * STRIKING_BARREL_TURNS;
-    barrels.alarmWound += wind * ALARM_BARREL_TURNS;
-    barrels.alarmOut += release * ALARM_BARREL_TURNS;
+    barrels.strikingOut += unwind * STRIKING_BARREL_TURNS;
+    barrels.alarmOut += ringing * ALARM_BARREL_RATE;
+    if (ringing === 0) barrels.alarmWound = Math.min(barrels.alarmOut, barrels.alarmWound + dt * Math.PI);
 
-    const settingAngle = settingDriver.sample(dt, alarmEngine.hour, alarmEngine.minute);
-    graph.evaluate(wallClockDriveMs(h, m, s), {
-      alarmSet: { hour: alarmEngine.hour, minute: alarmEngine.minute },
-      alarmSettingAngle: settingAngle,
-      alarmEnabled: alarmEngine.enabled,
-      alarmDrive: alarmDriver.sample(elapsed),
+    const out = graph.evaluate(wallClockDriveMs(Math.floor(simMinutes / 60), Math.floor(simMinutes % 60), (simMinutes * 60) % 60), {
+      alarmSet: { hour: 9, minute: 0 },
+      alarmSettingAngle: settingDriver.sample(dt, 9, 0),
+      alarmEnabled: true,
+      ...alarmGraphState(alarmDriver.sample(barrels.alarmOut, hold), alarmSoundAngle('plain')),
       crownPosition: 'winding',
       barrels,
     });
+    hold = { lifted: readAlarmLifted(out), enabled: true };
   });
 
-  handle.camera.position.set(10, 10, 40);
-  handle.controls.target.set(10, 5, 0);
+  handle.camera.position.set(20, -20, 60);
+  handle.controls.target.set(20, -18, 0);
   handle.controls.update();
 }

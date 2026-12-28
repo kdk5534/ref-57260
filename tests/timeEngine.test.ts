@@ -6,6 +6,7 @@ import {
   MOVEMENT_MAX_HOURS,
   STRIKING_RUN_SECONDS,
   STRIKING_MAX_HOURS,
+  ALARM_RUN_SECONDS,
 } from '../src/core/timeEngine';
 
 const START = new Date('2026-07-25T09:00:00Z');
@@ -132,7 +133,8 @@ describe('TimeEngine 타격·알람 배럴', () => {
 
   it('알람 배럴도 독립적으로 소모·충전된다', () => {
     const e = new TimeEngine(START);
-    e.consumeAlarm(100000);
+    expect(e.runAlarm(100000)).toBeCloseTo(ALARM_RUN_SECONDS, 6);
+    expect(e.runAlarm(1)).toBe(0);
     expect(e.alarmReserve).toBe(0);
     expect(e.strikingReserve).toBe(1);
     e.windAlarm(1000);

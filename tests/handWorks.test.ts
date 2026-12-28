@@ -30,7 +30,7 @@ function settle(steps = 12): void {
       wound: app.engine.wound, chronograph: app.chrono, elapsedSeconds: elapsed, dtSeconds: 0.05,
       displayTimeZone: app.ownerCity.timeZone, secondTimeZone: app.secondCity.timeZone, crownPosition: 'winding', sonnerieMode: lever.mode,
       nightSilence: app.striking.config.nightSilence,
-      alarmHour: app.alarm.hour, alarmMinute: app.alarm.minute, alarmEnabled: lever.alarm,
+      alarmHour: app.alarm.hour, alarmMinute: app.alarm.minute, alarmEnabled: lever.alarm, alarmSound: app.alarm.sound,
     });
   }
 }
@@ -115,7 +115,7 @@ describe('도는 부품이 쓸고 지나는 자리', () => {
   const CHRONO_SWINGS = /^chrono(ClutchCarrier|Brake|Clamp\w+|Isolator|ResetHammer|MainRack|SplitRack|SplitRoller|\w+Jumper|\w+Spring)$/;
 
   /** 무브먼트 중심을 몇 도만 도는 선택 링과 케이스 손잡이. 이들이 오가는 자리는 motionSweepSelectors가 훑는다. */
-  const SELECTORS = /^son(Silence|Strike)(Ring|Knob)$/;
+  const SELECTORS = /^(son(Silence|Strike)|alarmSound)(Ring|Knob)$/;
 
   /** 다각형이 축 (0,0)에서 떨어진 거리의 최솟값과 최댓값. */
   function radii(poly: ReadonlyArray<readonly [number, number]>): [number, number] {

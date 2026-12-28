@@ -124,7 +124,7 @@ describe('실제 조립 — PR 표시가 timeEngine 리저브 비율과 같다(�
       sonnerieMode: 'grande', nightSilence: true,
       alarmHour: 7,
       alarmMinute: 0,
-      alarmEnabled: true,
+      alarmEnabled: true, alarmSound: 'plain',
     });
   }
 

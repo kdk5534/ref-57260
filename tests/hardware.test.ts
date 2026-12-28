@@ -653,8 +653,8 @@ describe('무브먼트의 하드웨어 배치', () => {
     // 브릿지의 구멍을 지나 올라가 77이다.
     // Q9d③: 야간 캠이 소네리 앞 브릿지를 떠나 앞 플레이트의 스터드에서 돌아 76이다.
     // Q9e: 크로노 구동 휠이 고정 스터드에서 돌고, 클러치 휠의 축이 캐리어의 스터드가 되어 74다.
-    // Q9f: 해머의 세로 아버와 타격 트레인의 축이 뒤 플레이트와 브릿지의 보석에 서서 83이다.
-    expect(seated.length).toBe(83);
+    // Q9f: 해머의 세로 아버와 타격 트레인의 축이 뒤 플레이트와 브릿지의 보석에 서서 83이고, 알람 릴리즈 레버와 드럼의 긴 아버가 더해져 85다.
+    expect(seated.length).toBe(85);
     for (const item of seated) {
       const c = instancePosition(item);
       const r = item.diameter / 2;
@@ -707,7 +707,8 @@ describe('무브먼트의 하드웨어 배치', () => {
     expect(screws.length).toBeGreaterThan(30);
     const dims = SCREW_SIZES.pivot;
     const capBores = new Map<string, number>(['chronoDrivingWheel', 'crownWheel', 'intermediateWindingWheel', 'strikingWindingWheel2', 'settingIdler', 'crownPositionCam', 'sonnerieNightCam', 'strikeTransferA', 'strikeTransferB', 'strikeTransferC',
-      'repeaterHourRack', 'repeaterQuarterRack', 'repeaterMinuteRack', 'repeaterSlide', 'repeaterTriggerLever', 'sonnerieModeLever']
+      'repeaterHourRack', 'repeaterQuarterRack', 'repeaterMinuteRack', 'repeaterSlide', 'repeaterTriggerLever', 'sonnerieModeLever',
+      'alarmReleaseCam', 'alarmDrumIdlerA', 'alarmDrumIdlerB', 'alarmDrumIdlerC']
       .map((id) => {
         // 랙은 매단 그룹 안에 판이 들어 있다.
         const { object } = movement.parts.find((p) => p.id === id)!;

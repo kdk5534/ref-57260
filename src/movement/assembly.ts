@@ -33,6 +33,9 @@ import { buildStrikeSelectors, StrikeSelectorsHandle } from './modules/strikeSel
 import { buildStrikeSilence, StrikeSilenceHandle } from './modules/strikeSilence';
 import { buildHammers, HammersHandle } from './modules/hammers';
 import { HAMMER_POS, STRIKE_POS } from './modules/strikePlan';
+import { buildAlarmDrum, AlarmDrumHandle } from './modules/alarmDrum';
+import { ALARM_DRUM } from './modules/alarmPlan';
+import { buildAlarmRelease, AlarmReleaseHandle, ALARM_DRUM_JEWEL_RADIUS, ALARM_RELEASE_POST, RELEASE_JEWEL_RADIUS } from './modules/alarmRelease';
 import { buildAlarm, AlarmHandle, ALARM_JEWEL_RADIUS as ALARM_TRAIN_JEWEL_RADIUS, ALARM_POS, SETTING_DISC_ARBOR_RADIUS } from './modules/alarm';
 import { buildPowerReserve, PowerReserveHandle } from './modules/powerReserve';
 import {
@@ -144,6 +147,8 @@ export interface MovementHandle {
   strikeSilence: StrikeSilenceHandle;
   /** 알람 기구(세팅 디스크·릴리즈 레버·소형 해머 트레인·거버너·온오프 레버). */
   alarm: AlarmHandle;
+  alarmRelease: AlarmReleaseHandle;
+  alarmDrum: AlarmDrumHandle;
   /** 파워리저브 유성 차동 3세트 + 크라운 위치 캠 + 인카블록 2개. */
   powerReserve: PowerReserveHandle;
   /** 기구 축에서 바늘 관까지 가는 기어 열(핸드 웍스). */
@@ -402,6 +407,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     KEYLESS_POS.alarmWindingWheel.x, KEYLESS_POS.alarmWindingWheel.y, ALARM_WINDING_ARBOR * ARBOR_BODY_RATIO + 0.03,
   ];
   const shaftBore = ({ x, y }: { x: number; y: number }): [number, number, number] => [x, y, ARBOR_BODY_RATIO + 0.03];
+  const RELEASE_BORE: [number, number, number] = [...ALARM_RELEASE_POST, RELEASE_JEWEL_RADIUS * ARBOR_BODY_RATIO + 0.03];
   const strikeBore = ([x, y]: readonly [number, number]): [number, number, number] => [x, y, STRIKE_SHAFT_BORE];
   interface BridgeDef {
     id: string; nameKo: string; description: string; z: number; thickness: number;
@@ -565,7 +571,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     },
     {
       id: 'alarmTrainBridge', nameKo: '알람 트레인 브릿지',
-      description: '알람 해머 트레인 네 축의 앞쪽 끝을 받치는 브릿지다. 알람 브릿지 위에 필러 셋을 세워 얹었고, 윗면에 알람 파워리저브 차동과 온/오프 레버가 선다.',
+      description: '알람 트레인 네 축의 앞쪽 끝을 받치는 브릿지다. 알람 브릿지 위에 필러 셋을 세워 얹었고, 윗면에 알람 파워리저브 차동과 온/오프 레버가 선다. 해머 아버 둘 사이를 지나 6시 쪽으로 뻗은 팔이 드럼 이륜 셋과 알람 핀 드럼의 축을 잡는다.',
       // 배럴 2 대기어(이끝이 배럴 축에서 14)와 케이지 사이를 지나 알람 브릿지 위에 선다(Q8h).
       ...slab('alarmTrainBridge'), explode: [18, -8, -4], side: 1,
       screws: [[21.6, -4], [15.2, -17.4], [26.1, -12.3]],
@@ -574,11 +580,14 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
         ALARM_WINDING_BORE, shaftBore(HAND_SHAFTS.alarmReserve), shaftBore(HAND_SHAFTS.alarmOn),
         ...[ALARM_POS.governor, ALARM_POS.barrel]
           .map(({ x, y }): [number, number, number] => [x, y, ALARM_TRAIN_JEWEL_RADIUS * ARBOR_BODY_RATIO + 0.03]),
+        ...[HAMMER_POS[1], HAMMER_POS[2]].map(strikeBore), RELEASE_BORE, [...ALARM_DRUM, ALARM_DRUM_JEWEL_RADIUS * ARBOR_BODY_RATIO + 0.03],
       ],
       outline: [
         [26.4, -7.2], [24.8, -5.6], [23.3, -4.4], [22.8, -2.7], [20.6, -2.6], [20.2, -4.6], [20.4, -7], [18.6, -9.6],
-        [13.6, -12.4], [12.4, -14.6], [13.8, -16], [14, -18.4], [15.6, -19.4], [17.2, -20.8], [17.6, -22.6], [19.2, -24],
-        [20.8, -25], [22.1, -24.2], [22, -22.2], [21.4, -20.2], [22.4, -18], [24.6, -16.8], [26.2, -16.5], [27.5, -15.8], [27.6, -12.2], [26.9, -10],
+        [13.6, -12.4], [12.4, -14.6], [13.8, -16], [14, -18.4], [15.6, -19.4], [16.5, -21], [16.3, -23.2], [15.2, -24.6], [14.5, -25.7],
+        [13.7, -26.4], [13.6, -27.6], [13.9, -28.8], [13.4, -30], [12.6, -31.3], [11.2, -32.1], [9.4, -31.5], [8.1, -31.8], [7.9, -33],
+        [8.6, -34.6], [10.4, -34.5], [13, -33.6], [15.6, -32.5], [17.6, -31.4], [18.7, -30.2], [18.6, -28.6], [18.9, -27.2], [19.3, -25.7],
+        [20.2, -24.9], [21.6, -24.4], [22.9, -23.8], [23.9, -23.3], [24.2, -22.4], [23.6, -21.8], [22.4, -21.6], [21.6, -20.2], [22.4, -18], [24.6, -16.8], [26.2, -16.5], [27.5, -15.8], [27.6, -12.2], [26.9, -10],
       ],
     },
     {
@@ -633,7 +642,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
       ...slab('repeaterPlate'), explode: [14, -16, 16], side: 1,
       bores: [
         shaftBore(SECONDS_ARBOR), shaftBore(HAND_SHAFTS.alarmReserve), shaftBore(HAND_SHAFTS.alarmOn),
-        ...[STRIKE_POS.drum, STRIKE_POS.hour, STRIKE_POS.quarter, STRIKE_POS.minute].map(strikeBore),
+        ...[STRIKE_POS.drum, STRIKE_POS.hour, STRIKE_POS.quarter, STRIKE_POS.minute].map(strikeBore), RELEASE_BORE,
       ],
       holes: [
         [P_FOURTH.x, P_FOURTH.y, 1.75], [P_TOURBILLON.x, P_TOURBILLON.y, 1.1], [-2.36, -20, 0.92], [2.36, -20, 0.92], [11.5, -15.8, 0.8],
@@ -642,7 +651,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
       standoff: FRONT_PLATE_INNER_Z,
       outline: [
         [-3.2, -13.4], [-3.3, -10.2], [-2.6, -8.7], [-1.2, -8.3], [0.2, -8.4], [4, -6], [9, -5], [14, -5.6], [18.6, -5.4], [24, -4.6], [29.4, -0.6],
-        [32.4, -1.4], [32.6, -5], [31, -13.4], [29, -16.2], [24.4, -19.6], [22.6, -22.2], [22.4, -25.4], [23.2, -25.75],
+        [32.4, -1.4], [32.6, -5], [31, -13.4], [29, -16.2], [24.6, -19.6], [24.2, -21.4], [24, -22.9], [22.9, -23.7], [22.4, -25.4], [23.2, -25.75],
         [24.1, -26.2], [24.3, -27], [23.9, -27.8], [23.1, -28.1], [21.6, -28], [17.4, -31.9], [9, -34.2], [5, -33.7], [1.4, -32.8], [-3.6, -32.8], [-6, -33.5], [-7.6, -32.2], [-6.6, -30],
         [-4.6, -26], [-4, -20],
       ],
@@ -1181,11 +1190,15 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     hardware.add(...m.hardware);
   }
 
-  // ── 8-k. 알람 기구 (같은 타격 층, 알람 배럴(25,-8) 인근 + 우상단 세팅/릴리즈 클러스터) ──
+  // ── 8-k. 알람 기구 (알람 배럴(25,-8) 인근의 트레인, 해머 남쪽의 핀 드럼, 드럼에서 앞 플레이트까지 선 릴리즈 레버) ──
   const alarm = buildAlarm(mats);
-  group.add(alarm.group);
-  parts.push(...alarm.parts);
-  hardware.add(...alarm.hardware);
+  const alarmRelease = buildAlarmRelease(mats);
+  const alarmDrum = buildAlarmDrum(mats);
+  for (const m of [alarm, alarmRelease, alarmDrum]) {
+    group.add(m.group);
+    parts.push(...m.parts);
+    hardware.add(...m.hardware);
+  }
 
   // ── 8-l. 파워리저브 유성 차동 3세트 + 크라운 위치 캠 + 인카블록 2개 ──
   const powerReserve = buildPowerReserve(mats, tourbillon.incablocMount);
@@ -1264,7 +1277,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     sonnerie,
     strikeWorks,
     strikeLocks, strikeHooks, repeaterTrigger, strikeSelectors, strikeSilence,
-    alarm,
+    alarm, alarmRelease, alarmDrum,
     powerReserve,
     handWorks,
     keyless,

@@ -2,8 +2,8 @@
 import { AppState } from '../appState';
 import { ChimePlayer } from '../audio/westminster';
 import { MovementKinematics } from '../movement/kinematics';
-import type { QuarterIndex } from '../movement/modules/strikePlan';
-import { STRIKING_RUN_SECONDS } from '../core/timeEngine';
+import type { QuarterIndex, TimedStrike } from '../movement/modules/strikePlan';
+import { ALARM_RUN_SECONDS, STRIKING_RUN_SECONDS } from '../core/timeEngine';
 import { zonedParts } from '../core/timezone';
 
 /** 이 배속을 초과하면 오디오 재생을 생략한다. */
@@ -37,8 +37,9 @@ export class StrikingWiring {
     this.prevNow = curr;
 
     this.pollStriking(prev, curr);
-    this.pollAlarm(prev, curr);
+    if (this.app.alarm.update(prev, curr, this.app.ownerCity.timeZone)) this.kinematics.releaseAlarm();
     this.runStrikingTrain(dtSeconds, elapsedSeconds);
+    this.runAlarmTrain(dtSeconds);
   }
 
   /** 미닛 리피터 트리거. panel의 버튼에서 호출한다. 랙이 떨어지는 깊이와 타격 수는 세 스네일이 정한다. */
@@ -63,27 +64,19 @@ export class StrikingWiring {
   /** 타격 트레인이 이번 프레임에 도는 만큼 태엽을 풀고, 곧 떨어질 해머의 소리를 예약한다. */
   private runStrikingTrain(dtSeconds: number, elapsedSeconds: number): void {
     const { engine } = this.app;
-    const strikes = this.kinematics.takeStrikes(STRIKE_HORIZON, engine.strikingReserve * STRIKING_RUN_SECONDS);
-    if (!this.isHighSpeed()) {
-      this.chime.playSequence(strikes.map(({ seconds, gong }) => ({ atMs: seconds * 1000, gong, strength: 1 })));
-    }
+    this.playStrikes(this.kinematics.takeStrikes(STRIKE_HORIZON, engine.strikingReserve * STRIKING_RUN_SECONDS));
     engine.runStriking(this.kinematics.strikingDemand(dtSeconds, elapsedSeconds));
   }
 
-  private pollAlarm(prev: Date, curr: Date): void {
-    const events = this.app.alarm.update(prev, curr, this.app.ownerCity.timeZone);
-    if (!events || events.length === 0) return;
-    if (this.app.engine.alarmReserve <= 0) return;
+  /** 릴리즈 레버가 놓은 알람 드럼이 이번 프레임에 도는 만큼 알람 태엽을 풀고, 곧 떨어질 해머의 소리를 예약한다. */
+  private runAlarmTrain(dtSeconds: number): void {
+    const { engine } = this.app;
+    this.playStrikes(this.kinematics.takeAlarmStrikes(STRIKE_HORIZON, engine.alarmReserve * ALARM_RUN_SECONDS));
+    engine.runAlarm(this.kinematics.alarmDemand(dtSeconds));
+  }
 
-    // 같은 시퀀스로 알람 해머 트레인·소형 거버너 기구도 함께 돌린다.
-    this.kinematics.triggerAlarm(events);
-
-    if (this.isHighSpeed()) {
-      this.kinematics.strikeHammer(events[0].gong);
-      console.log(`[alarm] 배속 ${this.app.engine.speed}x — 오디오 생략, 해머만 재생`);
-    } else {
-      this.chime.playSequence(events, { onStrike: (gong) => this.kinematics.strikeHammer(gong) });
-    }
-    this.app.engine.consumeAlarm(events.length);
+  private playStrikes(strikes: readonly TimedStrike[]): void {
+    if (this.isHighSpeed()) return;
+    this.chime.playSequence(strikes.map(({ seconds, gong }) => ({ atMs: seconds * 1000, gong, strength: 1 })));
   }
 }

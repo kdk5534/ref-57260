@@ -124,45 +124,26 @@ describe('StrikingEngine.update', () => {
 });
 
 describe('AlarmEngine', () => {
-  it('비활성 상태에서는 null이다', () => {
+  it('비활성 상태에서는 울리지 않는다', () => {
     const alarm = new AlarmEngine();
     alarm.hour = 7;
     alarm.minute = 0;
-    expect(alarm.update(local(2026, 1, 1, 6, 59, 59), local(2026, 1, 1, 7, 0, 0), ZONE)).toBeNull();
+    expect(alarm.update(local(2026, 1, 1, 6, 59, 59), local(2026, 1, 1, 7, 0, 0), ZONE)).toBe(false);
   });
 
-  it('설정 시각을 지나면 plain 시퀀스를 낸다', () => {
+  it('설정 시각을 지나면 발동한다', () => {
     const alarm = new AlarmEngine();
     alarm.enabled = true;
     alarm.hour = 7;
     alarm.minute = 0;
-    const seq = alarm.update(local(2026, 1, 1, 6, 59, 59), local(2026, 1, 1, 7, 0, 0), ZONE);
-    expect(seq).not.toBeNull();
-    expect(seq!.every((e) => e.gong === 0)).toBe(true);
-    expect(seq!.length).toBeGreaterThan(10);
-    // 점진적으로 가속한다.
-    const first = seq![1].atMs - seq![0].atMs;
-    const last = seq![seq!.length - 1].atMs - seq![seq!.length - 2].atMs;
-    expect(last).toBeLessThan(first);
+    expect(alarm.update(local(2026, 1, 1, 6, 59, 59), local(2026, 1, 1, 7, 0, 0), ZONE)).toBe(true);
   });
 
-  it('carillon은 웨스트민스터 멜로디를 반복한다', () => {
-    const alarm = new AlarmEngine();
-    alarm.enabled = true;
-    alarm.sound = 'carillon';
-    alarm.hour = 7;
-    alarm.minute = 30;
-    const seq = alarm.update(local(2026, 1, 1, 7, 29, 59), local(2026, 1, 1, 7, 30, 0), ZONE);
-    expect(seq).not.toBeNull();
-    expect(seq!).toHaveLength(48);
-    expect(seq!.every((e) => e.gong >= 1)).toBe(true);
-  });
-
-  it('설정 시각을 지나지 않으면 null이다', () => {
+  it('설정 시각을 지나지 않으면 울리지 않는다', () => {
     const alarm = new AlarmEngine();
     alarm.enabled = true;
     alarm.hour = 7;
     alarm.minute = 0;
-    expect(alarm.update(local(2026, 1, 1, 7, 0, 1), local(2026, 1, 1, 7, 5, 0), ZONE)).toBeNull();
+    expect(alarm.update(local(2026, 1, 1, 7, 0, 1), local(2026, 1, 1, 7, 5, 0), ZONE)).toBe(false);
   });
 });

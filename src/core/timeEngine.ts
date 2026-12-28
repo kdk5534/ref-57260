@@ -8,8 +8,6 @@ export const MOVEMENT_MAX_HOURS = 60;
 export const STRIKING_MAX_HOURS = 30;
 /** 알람 배럴 만충 표시 시간(시간). */
 export const ALARM_MAX_HOURS = 24;
-/** 알람 1시간 분량에 해당하는 타격 수. */
-export const ALARM_STRIKES_PER_HOUR = 40;
 /** 크라운 1턴이 채우는 파워리저브(시간). 세 배럴 모두 감기 잇수비와 아래 배럴 바퀴 수에서 같은 값이 나온다. */
 export const HOURS_PER_TURN = 1;
 /**
@@ -24,6 +22,8 @@ export const ALARM_BARREL_TURNS = ALARM_MAX_HOURS * (10 / 22) * (13 / 16);
  * 시간분(멜로디 열 벌 36초 + 시각 타종 평균 26타 31.2초)으로 나누면 30시간이다.
  */
 export const STRIKING_RUN_SECONDS = STRIKING_BARREL_TURNS * 216;
+/** 가득 감긴 알람 배럴이 알람 드럼을 돌리는 시간(초). 배럴 한 바퀴에 14초짜리 드럼이 10/7바퀴 돈다(잇수는 alarmPlan.ts). */
+export const ALARM_RUN_SECONDS = ALARM_BARREL_TURNS * 20;
 /** 배럴 래칫의 톱니 수. 감기를 멈추면 클릭이 걸리는 톱니까지 되돌아온다. */
 export const RATCHET_TEETH = 24;
 
@@ -214,12 +214,13 @@ export class TimeEngine {
     return run;
   }
 
-  consumeAlarm(strikeCount: number): void {
-    if (!Number.isFinite(strikeCount) || strikeCount <= 0) return;
-    this.state.alarmHours = Math.max(
-      0,
-      this.state.alarmHours - strikeCount / ALARM_STRIKES_PER_HOUR,
-    );
+  /** 알람 드럼이 seconds초 도는 만큼 알람 배럴을 푼다. 태엽이 모자라면 남은 만큼만 돈다. 실제로 돈 시간(초)을 돌려준다. */
+  runAlarm(seconds: number): number {
+    if (!Number.isFinite(seconds) || seconds <= 0) return 0;
+    const perSecond = ALARM_MAX_HOURS / ALARM_RUN_SECONDS;
+    const run = Math.min(seconds, this.state.alarmHours / perSecond);
+    this.state.alarmHours = run < seconds ? 0 : this.state.alarmHours - run * perSecond;
+    return run;
   }
 
   /**

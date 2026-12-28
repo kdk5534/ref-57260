@@ -29,7 +29,7 @@ function makeRig() {
       trainMs: engine.trainMs, setMs: engine.setMs, running: engine.isRunning, movementWind: engine.movementReserve,
       strikingWind: engine.strikingReserve, alarmWind: engine.alarmReserve, wound: engine.wound, chronograph: app.chrono,
       elapsedSeconds: elapsed, dtSeconds: 0.05, displayTimeZone: app.ownerCity.timeZone, secondTimeZone: app.secondCity.timeZone, crownPosition: engine.crownPosition,
-      sonnerieMode: app.striking.config.mode, nightSilence: app.striking.config.nightSilence, alarmHour: app.alarm.hour, alarmMinute: app.alarm.minute, alarmEnabled: app.alarm.enabled,
+      sonnerieMode: app.striking.config.mode, nightSilence: app.striking.config.nightSilence, alarmHour: app.alarm.hour, alarmMinute: app.alarm.minute, alarmEnabled: app.alarm.enabled, alarmSound: app.alarm.sound,
     });
   };
   step(0);
@@ -94,7 +94,7 @@ describe('감고 풀기', () => {
   });
 
   it('알람 크라운도 돌린 만큼 알람 배럴을 감는다', () => {
-    engine.consumeAlarm(1e6);
+    engine.runAlarm(1e6);
     step(0);
     const from = { crown: movement.alarmCrown.rotation.x, wound: movement.alarmBarrel.wound.rotation.z };
     engine.windAlarm(6);
@@ -107,7 +107,7 @@ describe('감고 풀기', () => {
     const slack0 = barrels.map(([, b, level]) => slack(b, level()));
     let prev = barrels.map(([, b]) => [b.wound.rotation.z, b.output.rotation.z]);
     const acts: Array<() => void> = [
-      () => step(3 * HOUR), () => engine.windMovement(7.3), () => engine.runStriking(120), () => engine.consumeAlarm(77),
+      () => step(3 * HOUR), () => engine.windMovement(7.3), () => engine.runStriking(120), () => engine.runAlarm(77),
       () => engine.windStriking(1.7), () => step(5.5 * HOUR), () => engine.windMovement(100), () => engine.windAlarm(2.2),
       () => engine.runStriking(370), () => engine.windStriking(100),
     ];

@@ -10,8 +10,9 @@ import type { PartEntry } from '../assembly';
 import { jewelSeatZ } from '../hardware';
 import { arborBore, springPins, BACK_PLATE_INNER_Z, BRIDGE_FACES, type HardwareSpec } from './hardware';
 import { direction, distance, polar, turn, turnLoop, type Loop, type Pt } from './planarContact';
+import { ALARM_CONTACTS, ALARM_DRIVE_KEY, ALARM_TAIL_THICKNESS, ALARM_TRACK_Z, alarmHammerSwing, type AlarmDrive } from './alarmPlan';
 import {
-  camFrame, camTail, CAM_TAIL_WIDTH, CAM_THICKNESS, DRUM_TRACK_Z, drumTailAngle, HAMMER_CAMS, hammerSwing, PIN_CONTACTS, TAIL_HALF,
+  camFrame, camTail, CAM_TAIL_WIDTH, CAM_THICKNESS, DRUM_TRACK_Z, HAMMER_CAMS, hammerSwing, PIN_CONTACTS, tailAngle, TAIL_HALF, type PinContact,
 } from './strikeContacts';
 import { HAMMER_POS, type StrikeDrive } from './strikePlan';
 
@@ -88,14 +89,22 @@ function bodyOutline(gong: GongIndex, radius: number, wire: number): { loops: Lo
   };
 }
 
-/** 드럼 핀에 들리는 곧은 꼬리. 끝은 핀이 미끄러져 빠지는 모서리라 둥글리지 않는다. */
-function drumTailLoops(gong: 1 | 2 | 3 | 4): Loop[] {
-  const { arm } = PIN_CONTACTS[gong];
+/**
+ * 드럼 핀에 들리는 꼬리. 끝은 핀이 미끄러져 빠지는 모서리라 둥글리지 않는다. 곧게 가면 이웃 해머의 아버에 닿는 꼬리는 bend만큼 뒤로
+ * 굽혔다가 끝에서만 핀 앞으로 나온다.
+ */
+function drumTailLoops(contact: PinContact, bend = 0): Loop[] {
+  const { arm } = contact;
+  const from = bend > 0 ? arm - 1.05 : 0;
+  const spine: Pt[] = [[0, 0], [0.9, bend], [arm - 1.7, bend], [arm - 0.95, -TAIL_HALF / 2 + TAIL.back / 2]];
   return [
     discLoop([0, 0], TAIL.hub),
-    turnLoop([[0, -TAIL_HALF], [arm, -TAIL_HALF], [arm, TAIL.back], [0, TAIL.back]], drumTailAngle(gong)),
+    ...[[[from, -TAIL_HALF], [arm, -TAIL_HALF], [arm, TAIL.back], [from, TAIL.back]] as Loop, ...(bend > 0 ? pathLoops(spine, 0.3) : [])]
+      .map((l) => turnLoop(l, tailAngle(contact))),
   ];
 }
+/** 알람 드럼 꼬리의 굽힘(mm, 해머 0부터). 3과 4는 해머 2와 3의 아버를 비켜 간다. */
+const ALARM_TAIL_BEND = [0, 0, 0, 0.36, 0.42] as const;
 
 export interface HammersHandle {
   group: THREE.Group;
@@ -112,7 +121,7 @@ export interface HammersHandle {
 
 const NOTE_NAMES = ['최저음', '1번 음', '2번 음', '3번 음', '4번 음'] as const;
 const LIFTED_BY = [
-  '시 축의 캠', '핀 드럼과 쿼터·분 축의 캠', '핀 드럼', '핀 드럼과 쿼터 축의 캠', '핀 드럼',
+  '시 축의 캠과 알람 드럼', '핀 드럼과 알람 드럼, 쿼터·분 축의 캠', '핀 드럼과 알람 드럼', '핀 드럼과 알람 드럼, 쿼터 축의 캠', '핀 드럼과 알람 드럼',
 ] as const;
 
 export function buildHammers(mats: WatchMaterials, gongs: readonly GongWire[]): HammersHandle {
@@ -145,7 +154,8 @@ export function buildHammers(mats: WatchMaterials, gongs: readonly GongWire[]): 
       hammer.add(mesh);
     };
     mount(plate(loops, height), middle);
-    if (gong !== 0) mount(plate(drumTailLoops(gong), TAIL.thickness), DRUM_TRACK_Z[gong]);
+    if (gong !== 0) mount(plate(drumTailLoops(PIN_CONTACTS[gong]), TAIL.thickness), DRUM_TRACK_Z[gong]);
+    mount(plate(drumTailLoops(ALARM_CONTACTS[gong], ALARM_TAIL_BEND[gong]), ALARM_TAIL_THICKNESS), ALARM_TRACK_Z[gong]);
     const cams = HAMMER_CAMS.filter((c) => c.gong === gong);
     for (const c of cams) {
       const { spine, beak } = camTail(c);
@@ -209,18 +219,16 @@ export function buildHammers(mats: WatchMaterials, gongs: readonly GongWire[]): 
 // 그래프 배선
 // ────────────────────────────────────────────────────────────────────────────
 
-/** 그래프 state 키. 알람이 울릴 때 해머마다의 각(rad)이다. */
-export const ALARM_SWING_KEY = 'alarmSwing';
-
-/** 해머. 드럼 핀과 캠이 든 만큼 들리고, 놓이면 와이어까지 떨어졌다 돌아온다. */
+/** 해머. 타격 트레인과 알람 드럼 가운데 더 든 쪽에 얹혀 있고, 둘 다 놓으면 와이어까지 떨어졌다 돌아온다. */
 class HammerNode implements MechanismNode {
   readonly inputs: readonly string[] = [];
 
   constructor(readonly id: string, private readonly gong: GongIndex, private readonly touch: number, readonly object: THREE.Object3D) {}
 
   evaluate(ctx: EvalContext): number {
-    const swing = hammerSwing(this.gong, this.touch, ctx.state.strike as StrikeDrive);
-    return swing !== 0 ? swing : (ctx.state[ALARM_SWING_KEY] as readonly number[])[this.gong];
+    const strike = hammerSwing(this.gong, this.touch, ctx.state.strike as StrikeDrive);
+    const alarm = alarmHammerSwing(this.gong, this.touch, ctx.state[ALARM_DRIVE_KEY] as AlarmDrive);
+    return strike > 0 || alarm > 0 ? Math.max(strike, alarm) : Math.min(strike, alarm);
   }
 }
 

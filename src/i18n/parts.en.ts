@@ -109,7 +109,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   alarmTrainBridge: {
     name: 'Alarm train bridge',
-    description: 'A slender bridge whose jewels carry the front pivots of the four alarm hammer train arbors. It rests on three pillars raised on the alarm bridge.',
+    description: "A slender bridge whose jewels carry the front pivots of the four alarm train arbors. It rests on three pillars raised on the alarm bridge. An arm passing between two hammer arbors toward 6 o'clock holds the three drum idlers and the alarm drum arbor.",
   },
   sonnerieBridge: {
     name: 'Sonnerie bridge',
@@ -193,7 +193,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   hammer0: {
     name: 'Lowest-note hammer',
-    description: 'The hammer that strikes the lowest-note gong from the inside. Tails fixed on its upright arbor are raised slowly by the cam on the hour arbor; once they are let go, a spring throws the head at the wire.',
+    description: 'The hammer that strikes the lowest-note gong from the inside. Tails fixed on its upright arbor are raised slowly by the cam on the hour arbor and by the alarm drum; once they are let go, a spring throws the head at the wire.',
   },
   hammerSpring0: {
     name: 'Lowest-note hammer spring',
@@ -205,7 +205,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   hammer1: {
     name: 'Note 1 hammer',
-    description: 'The hammer that strikes the note 1 gong from the inside. Tails fixed on its upright arbor are raised slowly by the pin drum and by the cams on the quarter and minute arbors; once they are let go, a spring throws the head at the wire.',
+    description: 'The hammer that strikes the note 1 gong from the inside. Tails fixed on its upright arbor are raised slowly by the pin drum, the alarm drum and the cams on the quarter and minute arbors; once they are let go, a spring throws the head at the wire.',
   },
   hammerSpring1: {
     name: 'Note 1 hammer spring',
@@ -217,7 +217,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   hammer2: {
     name: 'Note 2 hammer',
-    description: 'The hammer that strikes the note 2 gong from the inside. Tails fixed on its upright arbor are raised slowly by the pin drum; once they are let go, a spring throws the head at the wire.',
+    description: 'The hammer that strikes the note 2 gong from the inside. Tails fixed on its upright arbor are raised slowly by the pin drum and the alarm drum; once they are let go, a spring throws the head at the wire.',
   },
   hammerSpring2: {
     name: 'Note 2 hammer spring',
@@ -229,7 +229,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   hammer3: {
     name: 'Note 3 hammer',
-    description: 'The hammer that strikes the note 3 gong from the inside. Tails fixed on its upright arbor are raised slowly by the pin drum and by the cam on the quarter arbor; once they are let go, a spring throws the head at the wire.',
+    description: 'The hammer that strikes the note 3 gong from the inside. Tails fixed on its upright arbor are raised slowly by the pin drum, the alarm drum and the cam on the quarter arbor; once they are let go, a spring throws the head at the wire.',
   },
   hammerSpring3: {
     name: 'Note 3 hammer spring',
@@ -241,7 +241,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   hammer4: {
     name: 'Note 4 hammer',
-    description: 'The hammer that strikes the note 4 gong from the inside. Tails fixed on its upright arbor are raised slowly by the pin drum; once they are let go, a spring throws the head at the wire.',
+    description: 'The hammer that strikes the note 4 gong from the inside. Tails fixed on its upright arbor are raised slowly by the pin drum and the alarm drum; once they are let go, a spring throws the head at the wire.',
   },
   hammerSpring4: {
     name: 'Note 4 hammer spring',
@@ -325,7 +325,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   alarmSoundSelector: {
     name: 'Alarm sound selector',
-    description: "A two-position selector between 5 and 6 o'clock choosing the alarm sound: N single gong or C Westminster chime.",
+    description: "A two-position selector between 5 and 6 o'clock choosing the alarm sound: N single gong or C Westminster chime. Its stem passes through the band and turns the alarm sound ring.",
   },
   alarmCrown: {
     name: 'Alarm winding crown',
@@ -1423,7 +1423,51 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   alarmReleaseLever: {
     name: 'Alarm release lever',
-    description: "A lever that drops into a notch and releases the alarm the instant the setting disc's phase matches the current time (hour wheel).",
+    description: 'A lever whose long arbor reads the cam at its upper end and holds the alarm drum at its lower end. It drops at the alarm time and frees the drum for one turn; once lifted again, it lets the drum step back to its waiting position for the next day.',
+  },
+  alarmReleaseCam: {
+    name: 'Alarm release cam',
+    description: 'A cam that turns once every 24 hours. At the alarm time its cliff passes under the beak of the release lever and drops it, then the cam lifts the lever again over two and a half hours.',
+  },
+  alarmReleaseSpring: {
+    name: 'Alarm release spring',
+    description: 'A blade spring that keeps the beak of the release lever on its cam and snatches the waiting pallet away at the cliff, overcoming the friction of the drum on the pallet.',
+  },
+  alarmDrumStop: {
+    name: 'Alarm drum stop disc',
+    description: 'A disc on the drum arbor. The single pin standing on it catches on the two pallets of the release lever, and two pins on its hub drive the drum while letting it slide up and down.',
+  },
+  alarmDrumIdlerA: {
+    name: 'Alarm drum idler 1',
+    description: 'A 38-tooth idler taking power from the pinion on reduction gear 1 and passing it toward the drum.',
+  },
+  alarmDrumIdlerB: {
+    name: 'Alarm drum idler 2',
+    description: 'A 38-tooth idler carrying power to the front of the hammer arbors.',
+  },
+  alarmDrumIdlerC: {
+    name: 'Alarm drum idler 3',
+    description: 'A 10-tooth idler running between the arbors of hammers 1 and 2 to turn the drum wheel.',
+  },
+  alarmDrumWheel: {
+    name: 'Alarm drum wheel',
+    description: 'A 28-tooth wheel at the lower end of the drum arbor. One turn of the alarm barrel gives the drum almost a turn and a half.',
+  },
+  alarmDrum: {
+    name: 'Alarm pin drum',
+    description: 'A cylinder that turns exactly once when the alarm rings, lifting and dropping the hammer tails with its pins. Thirteen pins for the single gong and sixteen for the Westminster chime sit at different heights, so raising or lowering the drum selects the sound.',
+  },
+  alarmSoundRing: {
+    name: 'Alarm sound ring',
+    description: "A sector that turns with the N·C selector on the case. Pushed to C, the wedge at its end slides under the drum's rim and raises the drum to the chime position.",
+  },
+  alarmSoundDetent: {
+    name: 'Alarm sound detent',
+    description: 'A blade spring that drops its nose into one of two notches in the ring to hold the alarm sound selector in place.',
+  },
+  alarmDrumSpring: {
+    name: 'Alarm drum pressure spring',
+    description: "A blade spring that presses the drum down so that it settles back to the single-gong position when the selector's wedge withdraws.",
   },
   alarmOnOffLever: {
     name: 'Alarm on/off lever',
@@ -1435,7 +1479,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   alarmReduction1: {
     name: 'Alarm reduction gear 1',
-    description: 'The first reduction stage, carrying a pinion meshing with the great wheel and a wheel feeding the next stage, on one arbor.',
+    description: 'The first reduction stage, carrying on one arbor a pinion meshing with the great wheel, a wheel feeding the governor side and a pinion sending power to the drum.',
   },
   alarmReduction2: {
     name: 'Alarm reduction gear 2',

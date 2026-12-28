@@ -433,7 +433,7 @@ describe('무브먼트에 조립된 배럴·타종부·컬럼 휠', () => {
       }
       expect(offenders).toEqual([]);
       // 해머는 몸과, 핀 드럼·캠이 드는 꼬리들이다.
-      expect(checked).toBe(4 * 5 + (2 + 4 + 2 + 3 + 2) + 6 + 3);
+      expect(checked).toBe(4 * 5 + (3 + 5 + 3 + 4 + 3) + 6 + 3);
     });
   }
 

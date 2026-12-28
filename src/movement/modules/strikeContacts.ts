@@ -12,7 +12,7 @@ const TWO_PI = Math.PI * 2;
 export const HAMMER_LIFT = 0.2;
 /** 놓인 해머가 와이어에 닿기까지와, 튀어나와 멈춤 핀에 다시 기대기까지의 시간(초). */
 export const HAMMER_FALL = 0.003;
-const HAMMER_BOUNCE = 0.05;
+export const HAMMER_BOUNCE = 0.05;
 
 // ────────────────────────────────────────────────────────────────────────────
 // 1. 핀 드럼
@@ -25,6 +25,9 @@ const HAMMER_BOUNCE = 0.05;
 export const PIN_DRUM = { bodyRadius: 3.7, pinRadius: 4.3, pinHalf: 0.06, pinHeight: 0.16, bottomZ: -8.7, topZ: -2.6 } as const;
 /** 멜로디 해머 1~4의 꼬리가 지나는 핀 트랙의 z(mm). */
 export const DRUM_TRACK_Z: Readonly<Record<1 | 2 | 3 | 4, number>> = { 1: -3.4, 2: -4.9, 3: -6.4, 4: -7.9 };
+/** 핀이 박혀 시계 방향으로 도는 통: 축의 자리, 핀 끝이 그리는 원, 핀의 반두께(mm). */
+export interface PinBarrel { center: Pt; pinRadius: number; pinHalf: number }
+const STRIKE_DRUM: PinBarrel = { center: STRIKE_POS.drum, pinRadius: PIN_DRUM.pinRadius, pinHalf: PIN_DRUM.pinHalf };
 /** 꼬리의 반폭과, 핀과 꼬리 사이에 두는 틈, 꼬리 끝이 핀 원 안으로 들어가는 깊이(mm). */
 export const TAIL_HALF = 0.2;
 const TAIL_CLEARANCE = 0.02;
@@ -35,10 +38,14 @@ const TAIL_OVERLAP = 0.4;
  * 채 핀 폭만큼 지나가면 떨어진다.
  * 각은 드럼 축에서 해머 축 방향을 0으로, 드럼이 도는 방향을 +로 잰다.
  */
-interface PinContact {
+export interface PinContact {
   distance: number;
   arm: number;
   radius: number;
+  /** 통의 축에서 해머 축을 보는 방위(rad). */
+  azimuth: number;
+  /** 핀의 옆면이 꼬리 끝 모서리를 밀 때 핀의 가운데에서 그 모서리까지의 거리(mm). */
+  flank: number;
   /** 핀 끝 반폭이 드럼 축에서 차지하는 각, 꼬리 끝이 핀 끝 원에 올라앉는 각, 꼬리를 놓는 순간의 핀 각, 쉬는 꼬리가 기운 각(rad). */
   pinAngle: number;
   tipAngle: number;
@@ -46,31 +53,35 @@ interface PinContact {
   restTilt: number;
 }
 
-function pinContact(gong: 1 | 2 | 3 | 4): PinContact {
-  const d = distance(STRIKE_POS.drum, HAMMER_POS[gong]);
-  const arm = d - PIN_DRUM.pinRadius + TAIL_OVERLAP;
-  const radius = PIN_DRUM.pinRadius + TAIL_CLEARANCE;
+export function pinContact({ center, pinRadius, pinHalf }: PinBarrel, hammer: Pt): PinContact {
+  const d = distance(center, hammer);
+  const arm = d - pinRadius + TAIL_OVERLAP;
+  const radius = pinRadius + TAIL_CLEARANCE;
   const edge = Math.hypot(arm, TAIL_HALF);
   const tilt = Math.atan2(TAIL_HALF, arm) + Math.acos((d ** 2 + edge ** 2 - radius ** 2) / (2 * d * edge));
   const tipAngle = Math.atan2(
     arm * Math.sin(tilt) - TAIL_HALF * Math.cos(tilt), d - arm * Math.cos(tilt) - TAIL_HALF * Math.sin(tilt),
   );
-  const pinAngle = Math.asin((PIN_DRUM.pinHalf + TAIL_CLEARANCE) / radius);
-  return { distance: d, arm, radius, pinAngle, tipAngle, releaseAngle: tipAngle + pinAngle, restTilt: tilt - HAMMER_LIFT };
+  const flank = pinHalf + TAIL_CLEARANCE;
+  const pinAngle = Math.asin(flank / radius);
+  return {
+    distance: d, arm, radius, azimuth: direction(center, hammer), flank, pinAngle, tipAngle, releaseAngle: tipAngle + pinAngle, restTilt: tilt - HAMMER_LIFT,
+  };
 }
 export const PIN_CONTACTS: Readonly<Record<1 | 2 | 3 | 4, PinContact>> = {
-  1: pinContact(1), 2: pinContact(2), 3: pinContact(3), 4: pinContact(4),
+  1: pinContact(STRIKE_DRUM, HAMMER_POS[1]), 2: pinContact(STRIKE_DRUM, HAMMER_POS[2]),
+  3: pinContact(STRIKE_DRUM, HAMMER_POS[3]), 4: pinContact(STRIKE_DRUM, HAMMER_POS[4]),
 };
 
 /** 핀이 방위 pin(rad)에 있을 때, 꼬리 끝 모서리가 그 옆면에 닿는 꼬리의 기울기(rad). 아직 못 미치면 음의 무한대다. */
 function tiltByFlank(c: PinContact, pin: number): number {
-  const sine = (PIN_DRUM.pinHalf + TAIL_CLEARANCE + c.distance * Math.sin(pin)) / Math.hypot(c.arm, TAIL_HALF);
+  const sine = (c.flank + c.distance * Math.sin(pin)) / Math.hypot(c.arm, TAIL_HALF);
   if (Math.cos(pin) < 0 || sine < -1) return Number.NEGATIVE_INFINITY;
   return Math.asin(Math.min(1, sine)) - pin + Math.atan2(TAIL_HALF, c.arm);
 }
 
 /** 핀이 놓는 자리까지 toRelease(rad, 음수면 아직 못 미침)만큼 왔을 때 해머가 들린 각(rad). */
-function liftByPin(c: PinContact, toRelease: number): number {
+export function liftByPin(c: PinContact, toRelease: number): number {
   const u = Math.atan2(Math.sin(toRelease), Math.cos(toRelease));
   if (u > 1e-6) return 0;
   const corner = c.releaseAngle + u + c.pinAngle;
@@ -93,15 +104,13 @@ export function drumLift(gong: 1 | 2 | 3 | 4, seconds: number): number {
   return lift;
 }
 
-/** 핀이 드럼에 박힌 방위(드럼이 1쿼터 앞에 서 있을 때의 월드 각, rad). 드럼은 앞에서 볼 때 시계 방향으로 돈다. */
-export const drumPinAngle = (gong: 1 | 2 | 3 | 4, seconds: number): number => (
-  direction(STRIKE_POS.drum, HAMMER_POS[gong]) - PIN_CONTACTS[gong].releaseAngle + (seconds / DRUM_SECONDS) * TWO_PI
-);
-
+/** 통이 turns바퀴 돌았을 때 꼬리를 놓는 핀이 박힌 방위(통의 각 0에서 본 월드 각, rad). */
+export const pinAzimuth = (c: PinContact, turns: number): number => c.azimuth - c.releaseAngle + turns * TWO_PI;
 /** 쉬는 꼬리가 해머 축에서 뻗는 방향(rad). */
-export const drumTailAngle = (gong: 1 | 2 | 3 | 4): number => (
-  direction(HAMMER_POS[gong], STRIKE_POS.drum) + PIN_CONTACTS[gong].restTilt
-);
+export const tailAngle = (c: PinContact): number => c.azimuth + Math.PI + c.restTilt;
+
+/** 핀이 드럼에 박힌 방위(드럼이 1쿼터 앞에 서 있을 때의 월드 각, rad). 드럼은 앞에서 볼 때 시계 방향으로 돈다. */
+export const drumPinAngle = (gong: 1 | 2 | 3 | 4, seconds: number): number => pinAzimuth(PIN_CONTACTS[gong], seconds / DRUM_SECONDS);
 
 // ────────────────────────────────────────────────────────────────────────────
 // 2. 달팽이 캠 — 걸음마다 천천히 들어 올렸다가 끝에서 떨어뜨린다
@@ -137,10 +146,10 @@ const cam = (
 });
 export const HAMMER_CAMS: readonly HammerCam[] = [
   // 시 축은 케이스 벽에 가까워, 해머 0의 팔은 캠을 돌아가지 않고 바로 위 층을 곧게 지난다.
-  cam('hour', 'hour', 0, 1, 0.03, 1.42, CAM_Z[0], CAM_Z[1]),
-  cam('quarterDing', 'quarter', 3, 1, 0.02, 1.69, CAM_Z[0]),
+  cam('hour', 'hour', 0, 1, 0.1, 1.42, CAM_Z[0], CAM_Z[1]),
+  cam('quarterDing', 'quarter', 3, 1, 0.07, 1.69, CAM_Z[0]),
   cam('quarterDong', 'quarter', 1, 1, 0.42, 1.6, CAM_Z[1]),
-  cam('minute', 'minute', 1, -1, 0.05, 1.1, CAM_Z[2]),
+  cam('minute', 'minute', 1, -1, 0.1, 1.1, CAM_Z[2]),
 ];
 
 /** 걸음의 s(0~1) 자리에서 캠이 해머를 든 각(rad). 스프링이 세지는 만큼 끝으로 갈수록 천천히 들어 축에 걸리는 힘을 고르게 한다. */
@@ -232,6 +241,13 @@ export function camTail(c: HammerCam): { spine: Pt[]; beak: Loop } {
 
 const fraction = (v: number): number => v - Math.floor(v);
 
+/** 놓인 지 t초가 된 해머의 각(rad). 와이어까지 떨어졌다가 튀어나와 다시 기댄 뒤에는 null이다. */
+export function strikeSwing(t: number, touch: number): number | null {
+  if (t < 0 || t > HAMMER_FALL + HAMMER_BOUNCE) return null;
+  if (t < HAMMER_FALL) return HAMMER_LIFT + (-touch - HAMMER_LIFT) * (t / HAMMER_FALL) ** 2;
+  return -touch * (1 - (t - HAMMER_FALL) / HAMMER_BOUNCE);
+}
+
 /** 타격 트레인이 해머를 든 각(rad, 드는 쪽 +). 와이어에 닿는 순간은 −touch다. */
 export function hammerSwing(gong: GongIndex, touch: number, drive: StrikeDrive): number {
   let lift = gong === 0 ? 0 : drumLift(gong, drive.turned.drum);
@@ -239,10 +255,8 @@ export function hammerSwing(gong: GongIndex, touch: number, drive: StrikeDrive):
   if (lift > 0) return lift;
   for (const s of strikeTimes(drive.fallen, drive.quarter, drive.headStart)) {
     if (s.gong !== gong) continue;
-    const t = drive.struck - s.seconds;
-    if (t < 0 || t > HAMMER_FALL + HAMMER_BOUNCE) continue;
-    if (t < HAMMER_FALL) return HAMMER_LIFT + (-touch - HAMMER_LIFT) * (t / HAMMER_FALL) ** 2;
-    return -touch * (1 - (t - HAMMER_FALL) / HAMMER_BOUNCE);
+    const swing = strikeSwing(drive.struck - s.seconds, touch);
+    if (swing !== null) return swing;
   }
   return 0;
 }
