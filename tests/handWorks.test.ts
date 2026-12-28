@@ -1,0 +1,230 @@
+// 핸드 웍스 검증 — 물림 거리·층, 구동 축의 자리, 관의 각이 어느 시각·도시·크로노 상태에서도 눈금식과 같은지 확인하는 테스트
+import { describe, it, expect } from 'vitest';
+import * as THREE from 'three';
+import { createMaterials } from '../src/scene/materials';
+import { createMovement } from '../src/movement/assembly';
+import { MovementKinematics } from '../src/movement/kinematics';
+import { createAppState } from '../src/appState';
+import { WORLD_CITIES } from '../src/core/cities';
+import { handTargets } from '../src/dials/dialBindings';
+import { HAND_MODULE, HAND_SHAFTS, HAND_WHEEL_THICKNESS, SEATS, TRAINS, type PipeKey } from '../src/movement/modules/handWorks';
+
+const TWO_PI = Math.PI * 2;
+const movement = createMovement(createMaterials());
+const kinematics = new MovementKinematics(movement);
+const app = createAppState();
+let elapsed = 0;
+
+/** 지금 앱 상태로 기구를 몇 번 갱신해 레버와 클러치까지 자리를 잡힌다. */
+function settle(steps = 12): void {
+  for (let i = 0; i < steps; i++) {
+    elapsed += 0.05;
+    kinematics.update({
+      trainMs: app.engine.trainMs, setMs: app.engine.setMs, running: true, movementWind: 0.8, strikingWind: 0.6, alarmWind: 0.5,
+      wound: app.engine.wound, chronograph: app.chrono, elapsedSeconds: elapsed, dtSeconds: 0.05,
+      displayTimeZone: app.ownerCity.timeZone, crownPosition: 'winding', sonnerieMode: 'grande',
+      alarmHour: app.alarm.hour, alarmMinute: app.alarm.minute, alarmEnabled: false,
+    });
+  }
+}
+
+/** 기어 열이 낸 각이 눈금식과 0.01° 넘게 다른 바늘·디스크. */
+function mismatches(label: string): string[] {
+  const now = app.engine.now;
+  const target = handTargets({
+    hands: kinematics.regulatorHands, chrono: kinematics.chronoReadout, astro: kinematics.astroReadout, hebrew: kinematics.hebrewReadout,
+    calendar: kinematics.calendarReadout, alarmSettingRad: kinematics.alarmSettingRad,
+    utcHours: (now.getTime() % 86400000) / 3600000,
+  });
+  const driven = kinematics.drivenHands;
+  return (Object.keys(target) as PipeKey[]).flatMap((key) => {
+    const gap = Math.abs(driven[key] - target[key]) % TWO_PI;
+    const deg = (Math.min(gap, TWO_PI - gap) * 180) / Math.PI;
+    return deg > 0.01 ? [`${label} ${key}: ${deg.toFixed(3)}°`] : [];
+  });
+}
+
+describe('기어 열의 물림', () => {
+  const runs = TRAINS.flatMap((t) => t.runs);
+
+  it('이웃한 두 휠은 같은 층에서 피치 반지름 합만큼 떨어져 물린다', () => {
+    const bad: string[] = [];
+    for (const run of runs) {
+      let prev = { x: run.from.x, y: run.from.y, wheel: run.from.wheel };
+      const mesh = (x: number, y: number, wheel: readonly [number, number], label: string): void => {
+        const gap = Math.hypot(x - prev.x, y - prev.y) - ((prev.wheel[0] + wheel[0]) * HAND_MODULE) / 2;
+        if (Math.abs(gap) > 0.003) bad.push(`${label} 축간거리 ${gap.toFixed(4)}`);
+        if (wheel[1] !== prev.wheel[1]) bad.push(`${label} 층 ${prev.wheel[1]} → ${wheel[1]}`);
+      };
+      run.idlers.forEach((a, i) => {
+        mesh(a.x, a.y, a.wheels[0], `${run.key}/${i + 1}`);
+        prev = { x: a.x, y: a.y, wheel: a.wheels[1] ?? a.wheels[0] };
+      });
+      mesh(run.to.x, run.to.y, run.to.wheel, `${run.key}/끝`);
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('첫 휠은 구동 부품의 축 위에 있다', () => {
+    const nodes = new Map(kinematics.graph.sorted().map((n) => [n.id, n as { object?: THREE.Object3D }]));
+    movement.group.updateMatrixWorld(true);
+    const bad: string[] = [];
+    let seen = 0;
+    for (const run of runs) {
+      const object = nodes.get(run.driver)?.object;
+      if (!object) continue;
+      seen += 1;
+      const p = object.getWorldPosition(new THREE.Vector3());
+      const off = Math.hypot(p.x - run.from.x, p.y - run.from.y);
+      if (off > 0.006) bad.push(`${run.key} ← ${run.driver}: ${off.toFixed(3)}`);
+    }
+    expect(bad).toEqual([]);
+    expect(seen).toBeGreaterThan(20);
+  });
+
+  it('바늘·디스크 22개의 관이 모두 무브먼트 배럴이나 사람이 맞춘 부품(알람 세팅·크로노 랙)까지 거슬러 올라간다', () => {
+    const nodes = new Map(kinematics.graph.sorted().map((n) => [n.id, n]));
+    const pipes = [...nodes.keys()].filter((id) => id.startsWith('handPipe:'));
+    expect(pipes).toHaveLength(22);
+    for (const id of pipes) {
+      const chain: string[] = [];
+      for (let at: string | undefined = id; at !== undefined; at = nodes.get(at)?.inputs[0]) chain.push(at);
+      expect(chain.length, id).toBeGreaterThan(1);
+    }
+  });
+});
+
+describe('도는 부품이 쓸고 지나는 자리', () => {
+  /** 한 바퀴를 다 돌지 않는 부품(레버·랙·점퍼·해머)의 노드. 이들의 자리는 자세별 간섭 감사가 본다. */
+  const SWINGS = /HebrewIndex|Lever|Follower|Jumper|Rack|Hammer|Pallet|Spring|Slide|Value|Weight/;
+
+  /** 다각형이 축 (0,0)에서 떨어진 거리의 최솟값과 최댓값. */
+  function radii(poly: ReadonlyArray<readonly [number, number]>): [number, number] {
+    let min = Infinity;
+    let max = 0;
+    let inside = 0;
+    poly.forEach(([x0, y0], i) => {
+      const [x1, y1] = poly[(i + 1) % poly.length];
+      const [dx, dy] = [x1 - x0, y1 - y0];
+      const len = dx * dx + dy * dy;
+      const u = len > 0 ? Math.min(1, Math.max(0, -(x0 * dx + y0 * dy) / len)) : 0;
+      min = Math.min(min, Math.hypot(x0 + u * dx, y0 + u * dy));
+      max = Math.max(max, Math.hypot(x0, y0));
+      inside += Math.sign(x0 * y1 - x1 * y0);
+    });
+    return [Math.abs(inside) === poly.length ? 0 : min, max];
+  }
+
+  /** 삼각형을 z0~z1 층으로 자른다. */
+  function clip(tri: THREE.Vector3[], z0: number, z1: number): Array<[number, number]> {
+    let poly = tri;
+    for (const [z, keep] of [[z0, 1], [z1, -1]] as const) {
+      const next: THREE.Vector3[] = [];
+      poly.forEach((a, i) => {
+        const b = poly[(i + 1) % poly.length];
+        const [da, db] = [(a.z - z) * keep, (b.z - z) * keep];
+        if (da >= 0) next.push(a);
+        if (da * db < 0) next.push(a.clone().lerp(b, da / (da - db)));
+      });
+      poly = next;
+    }
+    return poly.map((p) => [p.x, p.y]);
+  }
+
+  it('살·핑거·이빨이 한 바퀴 도는 동안 핸드 웍스의 축과 휠을 치지 않는다', () => {
+    // 핸드 웍스의 몸체: 축과 휠마다 자리·반지름·높이. 구동 부품에 이미 있는 휠(bore 없음)과의 물림은 뺀다.
+    const bodies: Array<{ label: string; x: number; y: number; r: number; z0: number; z1: number; mate?: { x: number; y: number } }> = [];
+    for (const run of TRAINS.flatMap((t) => t.runs)) {
+      const disc = (label: string, x: number, y: number, [teeth, z]: readonly [number, number], mate?: { x: number; y: number }): void => {
+        bodies.push({ label, x, y, r: HAND_MODULE * (teeth / 2 + 1), z0: z, z1: z + HAND_WHEEL_THICKNESS + 0.03, mate });
+      };
+      run.idlers.forEach((a, i) => {
+        const label = `${run.key}/${i + 1}`;
+        const { face, dir } = SEATS[a.seat];
+        const zs = a.wheels.map(([, z]) => z);
+        const [z0, z1] = dir > 0 ? [face + 0.01, Math.max(...zs) + 0.27] : [Math.min(...zs) - 0.1, face - 0.01];
+        bodies.push({ label: `${label} 축`, x: a.x, y: a.y, r: a.bare ? 0.53 : 0.6, z0, z1 });
+        for (const wheel of a.wheels) disc(label, a.x, a.y, wheel, i === 0 && run.from.bore === undefined ? run.from : undefined);
+      });
+      disc(`${run.key}/끝`, run.to.x, run.to.y, run.to.wheel);
+    }
+    for (const [key, { x, y }] of Object.entries(HAND_SHAFTS)) {
+      const rear = ['weekday', 'month', 'week'].includes(key);
+      bodies.push({ label: `관통축 ${key}`, x, y, r: 0.35, z0: rear ? -16 : -14, z1: rear ? 14 : 16 });
+    }
+
+    movement.group.updateMatrixWorld(true);
+    const bad = new Set<string>();
+    let rotors = 0;
+    for (const node of kinematics.graph.sorted()) {
+      const { object } = node as { object?: THREE.Object3D };
+      if (!object || node.id.startsWith('hand') || SWINGS.test(node.constructor.name)) continue;
+      rotors += 1;
+      const axis = object.getWorldPosition(new THREE.Vector3());
+      const near = bodies.map((b) => ({ ...b, d: Math.hypot(b.x - axis.x, b.y - axis.y) })).filter((b) => b.d > 0.01);
+      object.traverse((o) => {
+        if (!(o instanceof THREE.Mesh)) return;
+        const pos = o.geometry.getAttribute('position');
+        const index = o.geometry.getIndex();
+        const v = Array.from({ length: pos.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).sub(new THREE.Vector3(axis.x, axis.y, 0)));
+        let [reach, lo, hi] = [0, Infinity, -Infinity];
+        for (const p of v) { reach = Math.max(reach, Math.hypot(p.x, p.y)); lo = Math.min(lo, p.z); hi = Math.max(hi, p.z); }
+        for (const b of near) {
+          if (b.d - b.r > reach || b.z0 > hi || b.z1 < lo || (b.mate && Math.hypot(b.mate.x - axis.x, b.mate.y - axis.y) < 0.01)) continue;
+          const count = index ? index.count : pos.count;
+          for (let i = 0; i < count; i += 3) {
+            const tri = [0, 1, 2].map((k) => v[index ? index.getX(i + k) : i + k]);
+            if (Math.max(tri[0].z, tri[1].z, tri[2].z) < b.z0 || Math.min(tri[0].z, tri[1].z, tri[2].z) > b.z1) continue;
+            const poly = clip(tri, b.z0, b.z1);
+            if (poly.length < 2) continue;
+            const [min, max] = radii(poly);
+            if (min < b.d + b.r && max > b.d - b.r) { bad.add(`${b.label} | ${node.id}`); break; }
+          }
+        }
+      });
+    }
+    expect(rotors).toBeGreaterThan(80);
+    expect([...bad]).toEqual([]);
+  });
+});
+
+describe('바늘의 각은 눈금식과 같다', () => {
+  const TIMES = [
+    '2020-02-29T23:59:30.000Z', '2026-12-14T03:17:42.250Z', '2027-03-30T13:48:13.400Z', '2028-10-01T05:00:00.000Z', '2031-07-09T18:33:07.700Z',
+  ];
+
+  it('시각과 오너 도시를 어떻게 바꿔도 22개 모두 0.01° 안에서 맞는다', () => {
+    const bad: string[] = [];
+    app.alarm.hour = 5;
+    app.alarm.minute = 37;
+    for (const name of ['Seoul', 'New York', 'Dhaka', 'Sydney']) {
+      const city = WORLD_CITIES.find((c) => c.name === name)!;
+      app.ownerCity = city;
+      kinematics.setOwnerCity(city);
+      for (const t of TIMES) {
+        app.engine.setTime(new Date(t));
+        settle();
+        bad.push(...mismatches(`${city.name} ${t}`));
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('크로노가 돌고, 갈리고, 멈추고, 돌아가는 동안에도 맞는다', () => {
+    const bad: string[] = [];
+    const chrono = app.chrono;
+    const look = (label: string): void => { settle(); bad.push(...mismatches(label)); };
+    chrono.start();
+    chrono.tick(1897.3);
+    look('작동');
+    chrono.split();
+    chrono.tick(47.9);
+    look('스플릿');
+    chrono.tick(8 * 3600 + 11);
+    chrono.stop();
+    look('정지');
+    chrono.reset();
+    look('리셋');
+    expect(bad).toEqual([]);
+  });
+});

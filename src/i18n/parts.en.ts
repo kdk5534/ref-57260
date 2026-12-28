@@ -105,7 +105,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   chronoWheelBridge: {
     name: 'Chronograph wheel bridge',
-    description: 'A bridge whose jewels carry the upper pivots of the chronograph center, the clutch, the minute and hour counters and the two retrograde racks. The split-seconds clamps and the isolator lever also hang from its underside.',
+    description: 'A bridge that carries the upper pivots of the chronograph center and the clutch in jewels, and the arbors of the minute and hour counters and the two retrograde racks in plain bores. The split-seconds clamps and the isolator lever also hang from its underside.',
   },
   alarmTrainBridge: {
     name: 'Alarm train bridge',
@@ -141,15 +141,15 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   dayWheel: {
     name: 'Day wheel',
-    description: 'A display wheel coaxial with the 7-tooth day-of-week star. The date finger advances it one step each midnight along with the date.',
+    description: 'A 27-tooth wheel coaxial with the 7-tooth day-of-week star. The date finger pushes it one step each midnight, and the gear train passes that step on to the day-of-week hand on the back.',
   },
   monthWheel: {
     name: 'Month wheel',
-    description: 'A display wheel coaxial with the 12-step month star. The same arbor carries the 12-month snail cam and the 48-month cam advance finger.',
+    description: 'An 18-tooth wheel coaxial with the 12-step month star. It drives the gear train to the month hand on the back, and the same arbor carries the 12-month snail cam and the 48-month cam advance finger.',
   },
   hebrewWheel: {
     name: 'Hebrew calendar wheel',
-    description: "A wheel that turns according to the Hebrew calendar's month lengths (29/30 days). It drives the Hebrew perpetual calendar display of the Ref. 57260.",
+    description: "A 53-tooth wheel fixed to the end of the Hebrew date star's arbor, turning according to the Hebrew calendar's month lengths (29/30 days). It drives the gear train to the Hebrew date hand at 6 o'clock.",
   },
   moonDisc: {
     name: 'Moon phase disc',
@@ -295,7 +295,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   // ── src/movement/modules/motionWorks.ts ───────────────────────────────
   cannonPinion: {
     name: 'Cannon pinion',
-    description: 'A 10-tooth pinion pressed onto the end of the center arbor. It turns once per hour and drives the minute hand directly. When the time is set it turns together with the center arbor, while the friction-coupled center wheel stays put.',
+    description: 'A 10-tooth pinion pressed onto the end of the center arbor. It turns once per hour and drives the minute hand through the minute hand post set on top. When the time is set it turns with the center arbor while the center wheel, coupled by friction, stays put.',
   },
   minuteWheel: {
     name: 'Minute wheel',
@@ -307,7 +307,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   hourWheel: {
     name: 'Hour wheel',
-    description: "A 32-tooth wheel fitted coaxially over the cannon pinion's pipe. It turns once every 12 hours, driving the hour hand.",
+    description: 'A 32-tooth wheel fitted coaxially on the cannon pinion pipe. It turns once every 12 hours and drives the calendar transfer wheel.',
   },
 
   // ── src/movement/modules/keyless.ts ───────────────────────────────────
@@ -809,7 +809,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   astroMoonPinion1: {
     name: 'Moon phase drive pinion',
-    description: 'A 14-tooth pinion coaxial with the mean solar day wheel. From here, four stages down to the moon disc produce one revolution per 59.0611562 days.',
+    description: 'A 14-tooth pinion coaxial with the mean solar day wheel. Two reductions lead to the moon transfer arbor, and the gear train under the front dial brings the moon disc to one revolution per 59.0611562 days.',
   },
   astroMoonReductionWheel: {
     name: 'Moon phase reduction wheel',
@@ -817,23 +817,121 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   astroMoonTransferArbor: {
     name: 'Moon phase transfer arbor',
-    description: 'A transfer shaft running 28 mm from the back astronomical layer up to the front calendar layer. At radius 27 it is the only vertical path that clears the chime gongs (innermost 28.1), barrels, and bridges.',
+    description: 'A transfer shaft running 31 mm from the back astronomical layer through both main plates to just under the front dial. At radius 27 it is the only vertical path that clears the chime gongs (innermost 28.1), barrels, and bridges.',
   },
-  astroMoonIdler1: {
-    name: 'Moon phase idler 1',
-    description: 'A 48-tooth idler wheel driven by the pinion on the moon transfer arbor. It has no effect on the gear ratio and carries the motion along the edge of the barrel bridge.',
+
+  // ── src/movement/modules/handWorks.ts ─────────────────────────────────
+  handCock: {
+    name: "3 o'clock hand cock",
+    description: "A small cock spanning the Hebrew 24-hour wheel. The fixed pin on which the two hand pipes of the 3 o'clock sub-dial turn stands on it.",
   },
-  astroMoonIdler2: {
-    name: 'Moon phase idler 2',
-    description: 'A 32-tooth idler wheel between the first and third moon idlers. It has no effect on the gear ratio.',
+  handHourTrain: {
+    name: 'Hour hand train',
+    description: "A gear train that branches off the calendar transfer arbor, which turns 3.2 times in 24 hours, and runs to the pipe of the hour hand at 12 o'clock. Six idlers bring it to two turns a day.",
   },
-  astroMoonIdler3: {
-    name: 'Moon phase idler 3',
-    description: 'A 32-tooth idler wheel that drives the moon ring. With three idlers the moon disc turns the same way as it did with one.',
+  handWorldTrain: {
+    name: 'World time train',
+    description: 'A gear train carrying one turn a day from the calendar transfer arbor to the pipe of the central world time disc. The last wheel grips the pipe by friction, so when the owner city changes the disc stays on UTC and only the wheel slips.',
   },
-  astroMoonRing: {
-    name: 'Moon ring gear',
-    description: 'A 60-tooth spoked wheel fitted on the moon-disc arbor. It carries the rotation received from the idler up the arbor to the moon-phase disc under the dial.',
+  handSecondsTrain: {
+    name: 'Seconds hand train',
+    description: "The fourth wheel drives an 8-tooth pinion alongside the tourbillon pinion. Its arbor rises to the front plate, and this train passes the one turn per minute on to the pipe of the small seconds at 6 o'clock.",
+  },
+  handAlarmTrain: {
+    name: 'Alarm setting hands train',
+    description: "A gear train that passes the angle of the alarm setting disc 1:1 to the alarm hour hand at 12 o'clock and steps it up 12 times to turn the alarm minute hand. The two hands read back exactly the time that was set.",
+  },
+  handMoonTrain: {
+    name: 'Moon phase train',
+    description: "A gear train carrying the rotation of the moon transfer arbor, which rises from the back astronomical layer, to 12 o'clock. It splits in two at the end and turns the moon disc once in 59 days and the moon age hand once in 29.5 days.",
+  },
+  handGoldenTrain: {
+    name: 'Golden number train',
+    description: "A gear train that passes the angle of the golden number star, which turns once in 19 years, 1:1 to the inner pipe of the 3 o'clock sub-dial. Its last two idlers turn separately on the upper part of the chronograph hour train's studs.",
+  },
+  handHebrewDateTrain: {
+    name: 'Hebrew date train',
+    description: "A 1:1 gear train from the Hebrew calendar wheel (on the date star's arbor) to the Hebrew date hand at 6 o'clock. The first idler turns separately on the upper part of the world time train's stud.",
+  },
+  handYomKippurTrain: {
+    name: 'Yom Kippur train',
+    description: "A gear train that passes the angle of the Yom Kippur countdown pointer 1:1 to the retrograde hand at 6 o'clock.",
+  },
+  handChronoHourTransfer: {
+    name: 'Chronograph hour train (back)',
+    description: 'The rear gear train from the arbor of the chronograph 12-hour counter star to a through shaft at the edge. The through shaft passes both plates and brings the rotation to the front.',
+  },
+  handChronoHourTrain: {
+    name: 'Chronograph hour train (front)',
+    description: "The front gear train that carries the 12-hour counter's rotation from the through shaft to the pipe of the chronograph hand at 3 o'clock.",
+  },
+  handSplitTransfer: {
+    name: 'Split-seconds train (back)',
+    description: 'The rear gear train from the arbor of the split-seconds retrograde rack to a through shaft at the edge.',
+  },
+  handSplitTrain: {
+    name: 'Split-seconds train (front)',
+    description: 'The front gear train that passes the rack angle 1:1 from the through shaft to the pipe of the central split retrograde seconds hand. It shares three studs with the chronograph seconds train and turns on the layer below it.',
+  },
+  handChronoSecondsTransfer: {
+    name: 'Chronograph seconds train (back)',
+    description: 'The rear gear train from the arbor of the chronograph retrograde seconds rack to a through shaft at the edge.',
+  },
+  handChronoSecondsTrain: {
+    name: 'Chronograph seconds train (front)',
+    description: 'The front gear train that passes the rack angle 1:1 from the through shaft to the pipe of the central chronograph retrograde seconds hand.',
+  },
+  handChronoMinuteTransfer: {
+    name: 'Chronograph minute train (back)',
+    description: 'The rear gear train from the arbor of the chronograph 60-minute counter star to a through shaft at the edge.',
+  },
+  handChronoMinuteTrain: {
+    name: 'Chronograph minute train (front)',
+    description: "The front gear train that carries the 60-minute counter's rotation from the through shaft to the pipe of the chronograph hand at 9 o'clock. Two of its middle idlers turn at the very top of the chronograph seconds train's studs.",
+  },
+  handWeekdayTransfer: {
+    name: 'Day-of-week train (front)',
+    description: 'The gear train from the day wheel in the front calendar layer to a through shaft at the edge. The through shaft brings the rotation to the back.',
+  },
+  handWeekdayTrain: {
+    name: 'Day-of-week train (back)',
+    description: "A gear train that passes the star's step 1:1 from the through shaft to the pipe of the day-of-week hand on the back.",
+  },
+  handMonthTransfer: {
+    name: 'Month train (front)',
+    description: 'The gear train from the month wheel in the front calendar layer to a through shaft at the edge.',
+  },
+  handMonthTrain: {
+    name: 'Month train (back)',
+    description: "A gear train that passes the star's step 1:1 from the through shaft to the pipe of the month hand on the back.",
+  },
+  handWeekTransfer: {
+    name: 'ISO week train (front)',
+    description: 'The gear train from the arbor of the 53-tooth week star in the front calendar layer to a through shaft at the edge.',
+  },
+  handWeekTrain: {
+    name: 'ISO week train (back)',
+    description: "A gear train that passes the star's step 1:1 from the through shaft to the pipe of the ISO week hand on the back.",
+  },
+  handAnnualTrain: {
+    name: 'Annual hand train',
+    description: 'A 1:1 gear train from the arbor of the annual wheel, which turns once per tropical year, to the pipe of the central annual hand on the back.',
+  },
+  handStarTrain: {
+    name: 'Star disc train',
+    description: "A gear train from the arbor of the sidereal day wheel to the pipe of the central star disc on the back. The last wheel grips the pipe by friction, so only the disc slips when it is set to the owner city's longitude.",
+  },
+  handSiderealMinuteTrain: {
+    name: 'Sidereal minute train',
+    description: "A gear train from the arbor of the wheel that turns once per sidereal hour to the pipe of the sidereal minute hand at 12 o'clock on the back.",
+  },
+  handSiderealHourTrain: {
+    name: 'Sidereal hour train',
+    description: "A gear train that carries one turn per sidereal day from the arbor of the sidereal day wheel to the pipe of the sidereal hour hand at 12 o'clock on the back.",
+  },
+  handMinutePost: {
+    name: 'Minute hand post',
+    description: 'A slender post pressed onto the end of the center arbor. It passes through the middle of the pipes stacked at the center and turns the minute hand on top together with the cannon pinion.',
   },
 
   // ── src/movement/modules/equation.ts ──────────────────────────────────
@@ -1121,7 +1219,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   frontMoonAgeHand: {
     name: 'Moon age hand',
-    description: "Points to the outer track (0 to 29.5 days) of the 12 o'clock sub-dial. Reads the moon age (astro.moonAgeDays) taken back from the astronomical moon ring gear.",
+    description: "Points to the outer track (0 to 29.5 days) of the 12 o'clock sub-dial. A gear train from the moon transfer arbor of the astronomical works turns it once every 29.5 days.",
   },
   frontAlarmMinuteHand: {
     name: 'Alarm minute hand',

@@ -12,7 +12,7 @@ export const CASE_DIMENSIONS = {
   pebbleRadius: 60,
   pebbleCenter: -11,
   /** 밴드와 베젤이 만나는 이음면 z. */
-  jointZ: 17.6,
+  jointZ: 18.6,
   /** 밴드 안쪽 보어 반지름과 보어가 끝나는 |z|. */
   boreRadius: 37.6,
   boreHalfZ: 14.85,
@@ -21,7 +21,7 @@ export const CASE_DIMENSIONS = {
   ledgeTopZ: 15.4,
   /** 다이얼 받침 링 안쪽 반지름과 다이얼이 앉는 면 z. */
   seatRadius: 37.0,
-  dialSeatZ: 16.65,
+  dialSeatZ: 17.65,
   /** 다이얼 자리 벽 반지름. */
   dialRecessRadius: 40.3,
   /** 베젤 보어(다이얼 개구부) 반지름. */
@@ -303,8 +303,8 @@ const ROW_MARGIN = 0.3;
 
 /** 밴드 앞쪽 이음면·베젤 스냅 홈·다이얼 자리·무브먼트 턱 윤곽(바깥 이음 모서리 다음부터 보어 위 끝 전까지). */
 const BAND_FRONT_FACE: readonly ProfilePoint[] = [
-  [45.1, 17.6], [45.1, 16.3], [43.7, 16.3], [43.7, 17.6],
-  [40.3, 17.6], [40.3, 16.65], [37.0, 16.65], [37.0, 15.4], [35.3, 15.4], [35.3, 14.85],
+  [45.1, 18.6], [45.1, 17.3], [43.7, 17.3], [43.7, 18.6],
+  [40.3, 18.6], [40.3, 17.65], [37.0, 17.65], [37.0, 15.4], [35.3, 15.4], [35.3, 14.85],
 ];
 
 interface FootPoint {
@@ -712,7 +712,7 @@ export function createCaseBandGeometry(features: readonly BandFeature[], segment
 /**
  * 앞 베젤(뒤 베젤은 같은 지오메트리를 X축으로 180° 돌려 쓴다). 바깥 윗면은 밴드 이음면의 기울기를 그대로 이어
  * 올라가 립 안쪽으로 말려 내려가는 베지에 한 줄이고, 안쪽에 사파이어 플랜지를 무는 홈, 아래에 밴드 스냅 홈에
- * 들어가는 스커트가 있다. 치수는 케이스 좌표(z ≈ 16.35 ~ 20.9) 그대로다.
+ * 들어가는 스커트가 있다. 치수는 케이스 좌표(z ≈ 17.35 ~ 21.9) 그대로다.
  */
 export function createBezelGeometry(segments: number): THREE.BufferGeometry {
   const D = CASE_DIMENSIONS;
@@ -721,23 +721,23 @@ export function createBezelGeometry(segments: number): THREE.BufferGeometry {
   const slope = -D.jointZ / Math.sqrt(D.pebbleRadius ** 2 - D.jointZ ** 2);
   const tl = Math.hypot(slope, 1);
   const p1: ProfilePoint = [p0[0] + (2.2 * slope) / tl, p0[1] + 2.2 / tl];
-  const lip: ProfilePoint = [39.95, 20.3];
-  const top = bezier(p0, p1, [40.6, 21.3], lip, detailSteps(20, 12));
+  const lip: ProfilePoint = [39.95, 21.3];
+  const top = bezier(p0, p1, [40.6, 22.3], lip, detailSteps(20, 12));
   const profile: ProfilePoint[] = [
     p0, ...top,
-    [39.95, 19.8], [41.0, 19.8], [41.0, 19.0], [D.dialOpeningRadius, 19.0], [D.dialOpeningRadius, D.jointZ],
-    [43.75, D.jointZ], [43.75, 16.35], [45.05, 16.35], [45.05, D.jointZ],
+    [39.95, 20.8], [41.0, 20.8], [41.0, 20.0], [D.dialOpeningRadius, 20.0], [D.dialOpeningRadius, D.jointZ],
+    [43.75, D.jointZ], [43.75, 17.35], [45.05, 17.35], [45.05, D.jointZ],
   ];
   return revolveSolid(profile, { segments });
 }
 
 /**
- * 박스·돔 사파이어(앞, 뒤는 X축 180° 회전). 두께 1.0이 일정한 껍질이다 — 바깥 돔(구 반지름 200)과 어깨 필렛
- * (1.6), 세로 벽, 베젤 홈에 앉는 플랜지, 같은 중심의 안쪽 필렛(0.6)·안쪽 돔(199). 곡률은 가정이다.
+ * 박스·돔 사파이어(앞, 뒤는 X축 180° 회전). 두께 1.0이 일정한 껍질이다 — 바깥 돔(구 반지름 280)과 어깨 필렛
+ * (1.6), 세로 벽, 베젤 홈에 앉는 플랜지, 같은 중심의 안쪽 필렛(0.6)·안쪽 돔(279). 곡률은 가정이다.
  */
 export function createCrystalGeometry(segments: number): THREE.BufferGeometry {
   const D = CASE_DIMENSIONS;
-  const domeR = 200;
+  const domeR = 280;
   const fillet = 1.6;
   const thick = 1.0;
   const wallR = 39.85;
@@ -760,7 +760,7 @@ export function createCrystalGeometry(segments: number): THREE.BufferGeometry {
   outerDome[outerDome.length - 1] = [0, D.crystalApexZ];
   const innerDome = dome(domeR - thick, 0, alphaT).slice(0, -1);
   const profile: ProfilePoint[] = [
-    [wallR - thick, 19.02], [40.96, 19.02], [40.96, 19.78], [wallR, 19.78],
+    [wallR - thick, 20.02], [40.96, 20.02], [40.96, 20.78], [wallR, 20.78],
     ...arcPoints(ax, az, fillet, 0, tangent, fSteps, true),
     ...outerDome,
     [0, D.crystalApexZ - thick],

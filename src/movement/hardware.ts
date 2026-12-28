@@ -97,7 +97,7 @@ function axisOf(spec: { axis?: Axis; back?: boolean }): THREE.Vector3 {
 interface ArborEnd {
   owner: string;
   groupId?: GroupId;
-  setting: JewelSetting;
+  setting: JewelSetting | 'plain';
 }
 
 interface MergedArbor {
@@ -136,7 +136,7 @@ function mergeArbors(specs: readonly ArborSpec[]): MergedArbor[] {
       const inOrder = [...cluster].sort((a, b) => a.order - b.order).map((c) => c.spec);
       const zTop = Math.max(...inOrder.map(hi));
       const zBottom = Math.min(...inOrder.map(lo));
-      const endOf = (atEnd: (s: ArborSpec) => boolean, pick: (s: ArborSpec) => JewelSetting | false | undefined): ArborEnd | null => {
+      const endOf = (atEnd: (s: ArborSpec) => boolean, pick: (s: ArborSpec) => ArborSpec['top']): ArborEnd | null => {
         const s = inOrder.find((c) => atEnd(c) && pick(c) !== false);
         return s ? { owner: s.owner, groupId: s.groupId, setting: (pick(s) || {}) } : null;
       };
@@ -233,21 +233,23 @@ export function resolveHardware(
     const r = Math.min(a.r, span * JEWEL_RADIUS_PER_SPAN);
     const bodyRadius = a.arborRadius ?? r * ARBOR_BODY_RATIO;
     const [owner, ...coOwners] = a.owners.map(partOf);
-    const dims = { length: span, jewelRadius: r, bodyRadius };
+    const plainTop = a.top?.setting === 'plain';
+    const plainBottom = a.bottom?.setting === 'plain';
+    const dims = { length: span, jewelRadius: r, bodyRadius, plainTop, plainBottom };
     out.push({
       kind: 'arbor', diameter: 2 * bodyRadius, length: span,
       groupId: a.groupId ?? owner.groupId, owner, mount: owner, coOwners,
       material: a.material ?? 'pinion',
-      geometryKey: `arbor:${span.toFixed(3)}:${r.toFixed(3)}:${bodyRadius.toFixed(3)}`,
+      geometryKey: `arbor:${span.toFixed(3)}:${r.toFixed(3)}:${bodyRadius.toFixed(3)}:${plainTop}:${plainBottom}`,
       createGeometry: (segments) => createArborGeometry(dims, segments),
       position: new THREE.Vector3(a.x, a.y, (a.zTop + a.zBottom) / 2),
       axis: new THREE.Vector3(0, 0, 1), spin: 0, scale: 1, pullOut: 0,
     });
-    if (a.top) {
+    if (a.top && a.top.setting !== 'plain') {
       pushJewel({ x: a.x, y: a.y, z: a.zTop, r, axis: new THREE.Vector3(0, 0, 1), owner: a.top.owner, groupId: a.top.groupId },
         a.top.setting);
     }
-    if (a.bottom) {
+    if (a.bottom && a.bottom.setting !== 'plain') {
       pushJewel({ x: a.x, y: a.y, z: a.zBottom, r, axis: new THREE.Vector3(0, 0, -1), owner: a.bottom.owner, groupId: a.bottom.groupId },
         a.bottom.setting);
     }

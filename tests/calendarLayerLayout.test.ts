@@ -19,11 +19,11 @@ const fullMode = import.meta.env.INTERFERENCE_FULL === '1';
 
 const partIdOf = (id: string): string => /^hw:[^@]+@([^#]+)#/.exec(id)?.[1] ?? id.split('/')[0].split('#')[0];
 const movement = createMovement(createMaterials());
-/** Q8g 묶음: 네 모듈의 부품 전부와 표시 휠·문 아이들러·센터 튜브·앞 플레이트. */
+/** Q8g 묶음: 네 모듈의 부품 전부와 표시 휠·캘린더 층을 지나는 기어 열·센터 튜브·앞 플레이트. */
 const bundle = new Set([
   ...[movement.perpetualCalendar, movement.hebrewCalendar, movement.equationWorks, movement.motionWorks]
     .flatMap((m) => m.parts.map((p) => p.id)),
-  'dateWheel', 'dayWheel', 'monthWheel', 'hebrewWheel', 'astroMoonIdler1', 'astroMoonIdler2', 'astroMoonIdler3', 'centerTube', 'frontPlate',
+  'dateWheel', 'dayWheel', 'monthWheel', 'hebrewWheel', 'handWeekdayTransfer', 'handMonthTransfer', 'handWeekTransfer', 'centerTube', 'frontPlate',
 ]);
 const inBundle = (id: string): boolean => bundle.has(partIdOf(id));
 

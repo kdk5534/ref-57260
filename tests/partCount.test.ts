@@ -84,10 +84,12 @@ describe('물리 부품 수 집계', () => {
   // 한 축에 겹쳐 있던 아버·보석이 스터드로 바뀌어 빠져 A 143, B 67, C 62, D 92, F 110, G 151, H 45, I 66이다(822 → 949).
   // Q9b: 세 배럴을 감는 길. 전환 요크와 그 멈춤 핀 2개, 무브먼트·타격 쪽 피니언과 휠 6개, 타격 감기 휠의 스터드·캡 나사와 래칫에 조이는
   // 나사 2개로 I가 66 → 79, 알람 피니언·감기 휠(메시 2개)·배럴 위 휠과 아버 1개·나사 2개로 H가 45 → 52다(949 → 969).
+  // Q9d: 바늘·디스크 관 22개를 돌리는 기어 열. 휠과 관 메시, 아이들러의 고정 스터드와 빠짐 방지 와셔, 관통축과 그 칼라가 각 바늘의
+  // 기능 그룹에 더해지고(A 185, B 141, C 105, D 147, F 221, H 61, I 81), 핸드 코크와 그 나사·필러로 base가 161 → 164다(969 → 1308).
   const EXPECTED_BY_GROUP: Record<GroupId, number> = {
-    A: 143, B: 67, C: 62, D: 92, E: 7, F: 110, G: 151, H: 52, I: 79, case: 45, base: 161,
+    A: 185, B: 141, C: 105, D: 147, E: 7, F: 221, G: 151, H: 61, I: 81, case: 45, base: 164,
   };
-  const EXPECTED_TOTAL = 969;
+  const EXPECTED_TOTAL = 1308;
 
   it('그룹별 물리 부품 수가 실측값과 일치한다', () => {
     const rows = GROUP_ORDER.map((g) => `${g}: ${byGroup.get(g)}`).join(', ');
@@ -167,12 +169,14 @@ describe('물리 부품 수 집계', () => {
     // Q8h: 받칠 판이 한쪽뿐이라 끝이 떠 있던 축을 고정 스터드로 바꿔 보석 137 → 102, 아버 74 → 61이다. 나사는 새 브릿지 고정 나사와
     // 스터드에 박는 캡·피벗 나사가 더해져 148 → 187이다.
     // Q9b: 나사 187 → 192(타격·알람 감기 휠의 래칫 나사 4, 타격 감기 휠 2의 캡 나사 1), 아버 61 → 62(알람 감기 휠).
-    expect(jewels).toBe(102);
+    // Q9d: 바늘 열로 축을 뽑아낸 아버(크로노 랙·카운터, 연간·항성시, 문 전달)와 문 아이들러의 끝 보석이 빠져 보석 102 → 90이다. 이 축들은
+    // 판의 구멍을 지나가므로 끝을 덮는 보석을 둘 자리가 없다. 관통축 7개와 초침 피니언 축이 더해지고 문 아이들러 축이 빠져 아버 62 → 66이다.
+    expect(jewels).toBe(90);
     expect(chatons).toBe(9);
     expect(screws).toBe(192);
-    expect(arbors).toBe(62);
+    expect(arbors).toBe(66);
     // 목표 범위: 실물 칼리버 3750은 보석 242개다. 나사는 Q8에서 브릿지·코크와 함께 크게 늘 예정이라 상한을 넉넉히 둔다.
-    expect(jewels).toBeGreaterThanOrEqual(100);
+    expect(jewels).toBeGreaterThanOrEqual(80);
     expect(jewels).toBeLessThanOrEqual(260);
     expect(screws).toBeGreaterThanOrEqual(80);
     expect(screws).toBeLessThanOrEqual(800);

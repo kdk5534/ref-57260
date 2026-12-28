@@ -6,16 +6,20 @@ import {
 } from './flatPart';
 import {
   DIAL_RADIUS, DIAL_THICKNESS, DIAL_CHAMFER, WINDOW_DEPTH, CANVAS_HALF, CHAPTER_RING, ROMAN_APPLIQUE, WORLD_ROSE, STAR_CHART,
-  MOON_DISC, type DialLayout, type DialWindow,
+  MOON_DISC, handPipe, type DialLayout, type DialWindow,
 } from '../dials/dialLayout';
 
 /** 꼭짓점이 이보다 작게 꺾이면 매끈하게 잇는다(원·둥근 모서리). */
 const SMOOTH_COS = Math.cos((40 * Math.PI) / 180);
-/** 피벗 구멍 반지름 — 바늘 축(Q8)이 지날 자리. 허브 파이프보다 좁다. */
-export const DIAL_PIVOT_HOLE = 0.4;
 /** 창·서브다이얼 가장자리 모따기 폭. */
 const POCKET_CHAMFER = 0.06;
 const HOLE_CHAMFER = 0.04;
+
+/** 피벗 구멍 반지름: 다이얼을 지나는 맨 바깥 바늘 관에 맞춘다. 앞면 중앙은 세계시 디스크의 관이 한 겹 더 지난다. */
+export function pivotHoleRadius(layout: DialLayout, key: string): number {
+  const pipes = layout.hands.filter((h) => h.pivot === key).length + (layout.side === 'front' && key === 'center' ? 1 : 0);
+  return handPipe(pipes - 1).dialHole;
+}
 
 function ccw(points: readonly THREE.Vector2[]): THREE.Vector2[] {
   const pts = points.map((p) => p.clone());
@@ -194,9 +198,10 @@ export function createDialPlateGeometry(layout: DialLayout): THREE.BufferGeometr
   const top: THREE.Vector2[][] = [];
   const bottom: THREE.Vector2[][] = [];
   const plateHoles: PlateLoop[] = [];
-  const pivotHole = (x: number, y: number): PocketHole => ({
-    points: circlePoints(DIAL_PIVOT_HOLE, ringSteps(DIAL_PIVOT_HOLE), x, y), chamfer: HOLE_CHAMFER, exitChamfer: HOLE_CHAMFER,
-  });
+  const pivotHole = (key: string, x: number, y: number): PocketHole => {
+    const r = pivotHoleRadius(layout, key);
+    return { points: circlePoints(r, ringSteps(r), x, y), chamfer: HOLE_CHAMFER, exitChamfer: HOLE_CHAMFER };
+  };
   const inside = (x: number, y: number, p: { x: number; y: number; r: number }): boolean =>
     Math.hypot(x - p.x, y - p.y) < p.r;
 
@@ -207,7 +212,7 @@ export function createDialPlateGeometry(layout: DialLayout): THREE.BufferGeometr
   // 오목 서브다이얼: 바닥에 그 자리 피벗 구멍과 그 안의 관통 창이 뚫린다.
   for (const p of layout.pockets) {
     const holes: PocketHole[] = [];
-    for (const pv of layout.pivots) if (inside(pv.x, pv.y, p)) holes.push(pivotHole(pv.x, pv.y));
+    for (const pv of layout.pivots) if (inside(pv.x, pv.y, p)) holes.push(pivotHole(pv.key, pv.x, pv.y));
     for (const w of layout.windows) {
       if (w.kind === 'through' && w.inPocket === p.key) {
         holes.push({ points: windowLoop(w), chamfer: POCKET_CHAMFER, exitChamfer: HOLE_CHAMFER });
@@ -242,7 +247,7 @@ export function createDialPlateGeometry(layout: DialLayout): THREE.BufferGeometr
       chamfer: 0, floor: STAR_CHART.pocketCeiling, side: -1,
       holes: [
         { points: starWindowLoop(), chamfer: 0.03, exitChamfer: DIAL_CHAMFER },
-        pivotHole(0, 0),
+        pivotHole('center', 0, 0),
       ],
     }, z0, z1);
     bottom.push(r.open);
@@ -256,7 +261,7 @@ export function createDialPlateGeometry(layout: DialLayout): THREE.BufferGeometr
   }
   for (const pv of layout.pivots) {
     const inPocket = layout.pockets.some((p) => inside(pv.x, pv.y, p)) || (starWindow && pv.key === 'center');
-    if (!inPocket) plateHoles.push({ points: circlePoints(DIAL_PIVOT_HOLE, ringSteps(DIAL_PIVOT_HOLE), pv.x, pv.y), chamfer: HOLE_CHAMFER });
+    if (!inPocket) plateHoles.push({ points: pivotHole(pv.key, pv.x, pv.y).points, chamfer: HOLE_CHAMFER });
   }
   pushPlate(b, { points: circlePoints(DIAL_RADIUS, ringSteps(DIAL_RADIUS)), chamfer: DIAL_CHAMFER }, plateHoles, z0, z1, {
     top, bottom,
@@ -328,11 +333,10 @@ export function createSunMarkerGeometry(radius = 0.5, thickness = 0.04): THREE.B
 
 /**
  * 앞면 문페이즈 디스크(판 밑면 자리 안): 블루 스틸 원판 한 장과 그 윗면에 얹은 180° 간격 금 달 인레이 2개.
- * 원점은 디스크 축, z는 다이얼 로컬이다. bore는 디스크를 끼우는 아버에 맞춘 보어 반지름(userData.boreRadius에 남긴다).
- * inlayRad는 달을 박는 각도(0이면 로컬 ±Y, 반시계 +)로, 디스크를 도는 문 링의 기준각과 마운트 위상을 맞춘다.
+ * 원점은 디스크 축, z는 다이얼 로컬이다. bore는 디스크를 끼우는 관에 맞춘 보어 반지름(userData.boreRadius에 남긴다).
  */
 export function createMoonDisc(
-  discMaterial: THREE.Material, moonMaterial: THREE.Material, bore: number, inlayRad: number,
+  discMaterial: THREE.Material, moonMaterial: THREE.Material, bore: number,
 ): THREE.Group {
   const disc = new THREE.Group();
   const top = MOON_DISC.z0 + MOON_DISC.thickness;
@@ -345,8 +349,7 @@ export function createMoonDisc(
   for (const sign of [1, -1]) {
     const moon = new THREE.Mesh(moonGeo, moonMaterial);
     moon.name = 'moonDiscMoon';
-    const r = sign * MOON_DISC.moonOffset;
-    moon.position.set(-r * Math.sin(inlayRad), r * Math.cos(inlayRad), top);
+    moon.position.set(0, sign * MOON_DISC.moonOffset, top);
     disc.add(moon);
   }
   return disc;

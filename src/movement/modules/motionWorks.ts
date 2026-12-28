@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { WatchMaterials } from '../../scene/materials';
 import { createGearGeometry } from '../../geometry/involuteGear';
 import { jewelSeatZ } from '../hardware';
-import { arborBore, studAxles, CENTER_ARBOR_RADIUS, DIAL_STUD_RADIUS, FRONT_PLATE_OUTER_Z, type HardwareSpec } from './hardware';
+import { arborBore, stopWashers, studAxles, CENTER_ARBOR_RADIUS, DIAL_STUD_RADIUS, FRONT_PLATE_OUTER_Z, type HardwareSpec } from './hardware';
 import { MechanismGraph, SourceNode, GearNode, meshedAngle, rational, CENTER_ARBOR_ID } from '../graph';
 import type { PartEntry } from '../assembly';
 
@@ -102,8 +102,7 @@ export interface MotionWorksHandle {
 }
 
 /**
- * 모션 웍스 층 z 띠(앞 플레이트 상단 14.8 ~ 앞 다이얼 하단 16.65, P2 노트). top은 다이얼 쪽 피벗 끝 자리다:
- * 보석 없이 피벗(끝 +0.06)만 두어 다이얼 밑면에서 0.02 떨어지고, 축 끝 유격은 다이얼이 막는다.
+ * 모션 웍스 층 z 띠(앞 플레이트 상단 14.8 ~ 핸드 웍스 휠 층 16.7). top은 센터 아버와 미닛 휠 스터드의 다이얼 쪽 끝이고,
  * bottom은 앞 플레이트 바깥 면에 박힌 미닛 휠 아버 보석이다.
  */
 export const MOTION_WORKS_Z_BAND = { top: 16.57, bottom: jewelSeatZ(FRONT_PLATE_OUTER_Z, 1, 1.0) } as const;
@@ -130,7 +129,7 @@ export function buildMotionWorks(mats: WatchMaterials): MotionWorksHandle {
   // 앞 플레이트의 스터드에 끼우는 휠·피니언의 보어.
   const bore = arborBore({ arborRadius: DIAL_STUD_RADIUS });
 
-  // 캐논 피니언: 센터 휠 아버(assembly.ts가 트레인 브릿지에서 여기까지 세운다)에 압입되는 긴 피니언. 분침을 직접 물고 돈다.
+  // 캐논 피니언: 센터 휠 아버(assembly.ts가 트레인 브릿지에서 여기까지 세운다)에 압입되는 긴 피니언. 위 끝에 압입한 분침 축(핸드 웍스)으로 분침을 돌린다.
   const cannonPinion = makeGear(MOTION_WORKS_TEETH.cannonPinion, 1.6, mats.pinion, { bore: arborBore({ arborRadius: CENTER_ARBOR_RADIUS }) });
   cannonPinion.position.set(c.x, c.y, MOTION_WORKS_Z.cannonPinion);
 
@@ -154,19 +153,20 @@ export function buildMotionWorks(mats: WatchMaterials): MotionWorksHandle {
   };
 
   add(MOTION_WORKS_IDS.cannonPinion, cannonPinion, '캐논 피니언',
-    '센터 아버 끝에 압입된 10날 피니언이다. 1시간에 한 바퀴 돌며 분침을 직접 구동한다. 시각을 맞출 때는 센터 아버째로 돌고, 마찰로 물린 센터 휠은 그대로 서 있는다.',
+    '센터 아버 끝에 압입된 10날 피니언이다. 1시간에 한 바퀴 돌며 위에 박힌 분침 축으로 분침을 구동한다. 시각을 맞출 때는 센터 아버째로 돌고, 마찰로 물린 센터 휠은 그대로 서 있는다.',
     [0, 0, 14]);
   add(MOTION_WORKS_IDS.minuteWheel, minuteWheel, '미닛 휠',
     '캐논 피니언에 맞물리는 30날 휠이다. 여기서 3분의 1로 감속된다.', [0, 8, 12]);
   add(MOTION_WORKS_IDS.minutePinion, minutePinion, '미닛 피니언',
     '미닛 휠과 동축인 8날 피니언이다. 아워 휠을 밀어 다시 4분의 1로 감속한다.', [0, 12, 10]);
   add(MOTION_WORKS_IDS.hourWheel, hourWheel, '아워 휠',
-    '캐논 피니언 파이프에 동축으로 끼워진 32날 휠이다. 12시간에 한 바퀴 돌며 시침을 구동한다.', [0, -6, 12]);
+    '캐논 피니언 파이프에 동축으로 끼워진 32날 휠이다. 12시간에 한 바퀴 돌며 캘린더 전달 휠을 구동한다.', [0, -6, 12]);
 
-  // 미닛 휠·피니언은 앞 플레이트에 박힌 스터드에서 돌고 다이얼이 위를 막는다. 캐논 피니언과 아워 휠은 센터 아버가 싣는다.
-  const hardware = studAxles(
-    { [MOTION_WORKS_IDS.minuteWheel]: m }, FRONT_PLATE_OUTER_Z, MOTION_WORKS_Z_BAND.top, DIAL_STUD_RADIUS, false,
-  );
+  // 미닛 휠·피니언은 앞 플레이트에 박힌 스터드에서 돌고 끝의 와셔가 막는다. 캐논 피니언과 아워 휠은 센터 아버가 싣는다.
+  const hardware = [
+    ...studAxles({ [MOTION_WORKS_IDS.minuteWheel]: m }, FRONT_PLATE_OUTER_Z, MOTION_WORKS_Z_BAND.top, DIAL_STUD_RADIUS, false),
+    ...stopWashers({ [MOTION_WORKS_IDS.minuteWheel]: m }, MOTION_WORKS_Z.minuteWheel + 0.33),
+  ];
 
   return { group, parts, cannonPinion, minuteWheel, minutePinion, hourWheel, hardware };
 }

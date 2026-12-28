@@ -165,8 +165,8 @@ if (location.search.includes('showcase')) {
       alarmMinute: appState.alarm.minute,
       alarmEnabled: appState.alarm.enabled,
     });
-    frontDial.update(appState, dt, kinematics.regulatorHands, kinematics.calendarReadout, kinematics.chronoReadout, kinematics.astroReadout, kinematics.equationMinutes, kinematics.hebrewReadout, kinematics.powerReserveReadout, kinematics.alarmSettingRad);
-    backDial.update(appState, dt, kinematics.regulatorHands, kinematics.calendarReadout, kinematics.chronoReadout, kinematics.astroReadout, kinematics.equationMinutes, kinematics.hebrewReadout, kinematics.powerReserveReadout, kinematics.alarmSettingRad);
+    frontDial.update(appState, dt, kinematics.drivenHands, kinematics.calendarReadout, kinematics.astroReadout, kinematics.equationMinutes, kinematics.hebrewReadout, kinematics.powerReserveReadout);
+    backDial.update(appState, dt, kinematics.drivenHands, kinematics.calendarReadout, kinematics.astroReadout, kinematics.equationMinutes, kinematics.hebrewReadout, kinematics.powerReserveReadout);
     // 케이스 조작부는 기존 상태만 따른다(크라운 당김·위치 창, 알람 해치, 소네리·그랑/쁘띠·알람음 셀렉터).
     movement.caseExterior.setPose({
       crownPosition: engine.crownPosition,

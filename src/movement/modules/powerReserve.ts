@@ -178,6 +178,7 @@ function buildDifferential(mats: WatchMaterials, thickness: number): Differentia
 // ────────────────────────────────────────────────────────────────────────────
 // 4. 배치 — 배럴 브릿지 윗면(9.55)과 표시 휠 밑면(10.30) 사이. 아버 아래 보석이 배럴 브릿지에 박힌다. 허브(원점 반지름 8.75)와
 //    투르비용(0,−19, 여유 5)을 피하고, 무브먼트 세트는 분 랙·팔레트 쪽을 비우려고 10° 위로 올렸다(Q8f).
+//    타격 세트는 요일 바늘로 가는 기어 열이 지나는 자리를 비켜 왼쪽으로 옮겼다(Q9d).
 // ────────────────────────────────────────────────────────────────────────────
 
 export const PR_Z = { sun: 9.72, carrier: 9.90, ring: 10.08 } as const;
@@ -188,7 +189,7 @@ const PR_ARBOR_TOP_Z = 10.24;
 
 export const PR_CENTERS = {
   movement: polar(0, 0, 22, 10),
-  striking: polar(0, 0, 22, 45),
+  striking: polar(0, 0, 23.4, 159),
   alarm: polar(0, 0, 22, 125),
 } as const;
 

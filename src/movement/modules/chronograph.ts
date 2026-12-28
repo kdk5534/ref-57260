@@ -1288,14 +1288,19 @@ export function buildChronographWorks(mats: WatchMaterials): ChronographHandle {
       { chronoTransmissionA: P.transmissionA, chronoTransmissionC: P.transmissionC, chronoTransmissionD: P.transmissionD },
       TRAIN_BRIDGE_SEAT_Z, CHRONO_BOTTOM_JEWEL_Z,
     ).map((a): HardwareSpec => ({ ...a, top: { mount: 'trainBridge' }, bottom: { mount: 'backPlate' } })),
-    // 클러치·크로노 센터·분/시 카운터·역행 랙 둘: 밑 보석은 뒤 플레이트(Q8d), 위 보석은 크로노 휠 브릿지에 박힌다(Q8h).
+    // 클러치·크로노 센터: 밑 보석은 뒤 플레이트(Q8d), 위 보석은 크로노 휠 브릿지에 박힌다(Q8h).
     ...arborJewels(
-      {
-        chronoClutchWheel: P.clutchWheel, chronoCenterWheel: P.chronoCenter, chronoMainRack: P.mainRack,
-        chronoSplitRack: P.splitRack, chronoMinuteStar: P.minuteCounter, chronoHourStar: P.hourCounter,
-      },
+      { chronoClutchWheel: P.clutchWheel, chronoCenterWheel: P.chronoCenter },
       CHRONO_TOP_JEWEL_Z, CHRONO_BOTTOM_JEWEL_Z,
     ).map((a): HardwareSpec => ({ ...a, top: { mount: 'chronoWheelBridge' }, bottom: { mount: 'backPlate' } })),
+    // 역행 랙 둘과 카운터 스타 둘의 축은 크로노 휠 브릿지의 구멍(베어링)을 지나, 위 끝에 바늘로 가는 휠(핸드 웍스)을 싣는다.
+    ...([
+      ['chronoMainRack', P.mainRack, -9.41], ['chronoSplitRack', P.splitRack, -7.14],
+      ['chronoMinuteStar', P.minuteCounter, -8.24], ['chronoHourStar', P.hourCounter, -8.71],
+    ] as const).map(([owner, p, zTop]): HardwareSpec => ({
+      kind: 'arbor', owner, x: p.x, y: p.y, zTop, zBottom: CHRONO_BOTTOM_JEWEL_Z, r: CHRONO_JEWEL_RADIUS,
+      top: 'plain', bottom: { mount: 'backPlate' },
+    })),
     ...studAxles(
       { chronoDrivingWheel: P.drivingArbor }, BACK_PLATE_INNER_Z, S.s5 + CHRONO_THICKNESS / 2 + 0.02, DRIVING_STUD_RADIUS,
     ),

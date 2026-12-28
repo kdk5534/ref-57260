@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { WatchMaterials } from '../../scene/materials';
 import { createGearGeometry } from '../../geometry/involuteGear';
 import { armGeometry, camGeometry, weightArmGeometry } from '../../geometry/flatPart';
+import { ARBOR_BODY_RATIO } from '../../geometry/hardware';
 import {
   MechanismGraph, GearNode, StateLeverNode, requireInput, smoothStep,
   type EvalContext, type MechanismNode,
@@ -285,7 +286,10 @@ const TH = 0.16;
 const P_CAM = new THREE.Vector2(2, 20);
 /** 세팅 디스크 아버의 보석 반지름과, 디스크 바로 위에서 끝나는 위 끝 z(mm). 배럴 브릿지 안에서 두 군데로 잡힌다. */
 const SETTING_DISC_JEWEL_RADIUS = 0.54;
-const SETTING_DISC_ARBOR_TOP_Z = 10.1;
+/** 세팅 디스크 아버의 몸통 반지름. 앞 플레이트 구멍도 이 굵기에 맞춘다. */
+export const SETTING_DISC_ARBOR_RADIUS = SETTING_DISC_JEWEL_RADIUS * ARBOR_BODY_RATIO;
+/** 아버는 앞 플레이트를 지나 다이얼 밑까지 올라가 알람 바늘 열의 첫 휠(z 15.1)을 싣는다. */
+const SETTING_DISC_ARBOR_TOP_Z = 15.26;
 export const ALARM_CAM_RADIUS = 3.4;
 const P_RELEASE = polar(P_CAM.x, P_CAM.y, ALARM_CAM_RADIUS + 3.4, 0);
 const RELEASE_ARM = 2.6;
@@ -449,7 +453,7 @@ export function buildAlarm(mats: WatchMaterials): AlarmHandle {
       .map((s) => ({ ...s, top: { mount: 'alarmTrainBridge' }, bottom: false as const })),
     ...overhungArbors(
       { alarmSettingDisc: P_CAM }, 'barrelBridge', BRIDGE_FACES.barrelBridge[0], SETTING_DISC_ARBOR_TOP_Z, SETTING_DISC_JEWEL_RADIUS,
-    ),
+    ).map((s): HardwareSpec => ({ ...s, top: 'plain' })),
     // 릴리즈·온오프 레버: 배럴 브릿지 윗면에 선 스터드에 나사로 건다.
     ...studScrews(parts, ['alarmReleaseLever', 'alarmOnOffLever'], TH / 2, BARREL_BRIDGE_FACE_Z),
   ];

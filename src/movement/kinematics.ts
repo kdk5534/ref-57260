@@ -16,7 +16,7 @@ import {
 } from './modules/chronograph';
 import {
   registerAstroWorks, setAstroOwnerCity, readAstro, initialAstroReadout,
-  ASTRO_ANCHOR_MS, ASTRO_SETTING_KEY, AstroReadout,
+  siderealMount, ASTRO_ANCHOR_MS, ASTRO_SETTING_KEY, AstroReadout,
 } from './modules/astro';
 import { registerEquationWorks, readEquation } from './modules/equation';
 import {
@@ -32,6 +32,10 @@ import {
 import {
   registerPowerReserve, readPowerReserve, PowerReserveDriver, type PowerReserveState, type PowerReserveReadout,
 } from './modules/powerReserve';
+import {
+  registerHandWorks, readHandPipes, WORLD_SLIP_KEY, SIDEREAL_SLIP_KEY, SIDEREAL_MINUTE_SLIP_KEY, type PipeKey,
+} from './modules/handWorks';
+import { handTargets, type DrivenHands } from '../dials/dialBindings';
 import { Chronograph } from '../core/chronograph';
 import type { SonnerieMode, StrikeSequence, StrikeEvent } from '../core/striking';
 import { type BarrelTurns, CrownPosition } from '../core/timeEngine';
@@ -86,6 +90,8 @@ const WIND_EPSILON = 0.0005;
 const DEG2RAD = Math.PI / 180;
 /** 센터 아버(1시간에 시계 방향 한 바퀴)가 1밀리초에 도는 각(rad). */
 const CENTER_RAD_PER_MS = -(Math.PI * 2) / 3600000;
+/** 바늘과 디스크를 관에 끼우는 시각(UTC, trainMs). 어느 표시도 넘어가는 중이 아닌 한낮이다. */
+const HAND_MOUNT_MS = Date.UTC(2020, 0, 1, 12);
 
 interface HammerState {
   /** 남은 애니메이션 시간(초). 0이면 정지. */
@@ -135,6 +141,9 @@ export class MovementKinematics {
   private powerReserveValues: PowerReserveReadout = { movement: 1, striking: 1, alarm: 1 };
   private alarmReleasedValue = false;
   private alarmSettingAngleValue = 0;
+  /** 관에 바늘을 끼운 각(rad). 생성할 때 한 번 눈금과 맞추고 바꾸지 않는다. */
+  private readonly handMounts: DrivenHands;
+  private pipeAngles: DrivenHands = readHandPipes(new Map());
 
   constructor(movement: MovementHandle) {
     this.movement = movement;
@@ -157,11 +166,32 @@ export class MovementKinematics {
     registerHebrewCalendar(this.graph, movement.hebrewCalendar, {
       hebrewWheel: movement.calendarWheels.hebrewWheel,
     });
-    registerAstroWorks(this.graph, movement.astroWorks, { moonDisc: movement.moonDisc });
+    registerAstroWorks(this.graph, movement.astroWorks);
     registerEquationWorks(this.graph, movement.equationWorks);
     registerChronograph(this.graph, movement.chronoWorks);
     registerAlarm(this.graph, movement.alarm);
     registerPowerReserve(this.graph, movement.powerReserve);
+    registerHandWorks(this.graph, movement.handWorks);
+
+    this.evaluateGraph(HAND_MOUNT_MS, 0, 0, {
+      ...repeaterGraphState(new RepeaterMechanismDriver().sample(0)),
+      ...sonnerieGraphState(new SonnerieMechanismDriver().sample(0), 'grande'),
+      ...chronoGraphState(new ChronoMechanismDriver().sample(new Chronograph(), 0)),
+      ...this.auxState({
+        dtSeconds: 0, elapsedSeconds: 0, movementWind: 1, strikingWind: 1, alarmWind: 1,
+        alarmHour: 7, alarmMinute: 0, alarmEnabled: false, crownPosition: 'winding',
+      }),
+    });
+    const targets = handTargets({
+      hands: this.handAngles, chrono: this.chronoValues, astro: this.astroValues, hebrew: this.hebrewValues,
+      calendar: this.calendarValues, alarmSettingRad: this.alarmSettingAngleValue, utcHours: 12,
+    });
+    this.handMounts = this.mapPipes((key) => targets[key] - this.pipeAngles[key]);
+  }
+
+  private mapPipes(angle: (key: PipeKey) => number): Record<PipeKey, number> {
+    const keys = Object.keys(this.pipeAngles) as PipeKey[];
+    return Object.fromEntries(keys.map((key) => [key, angle(key)])) as Record<PipeKey, number>;
   }
 
   update(input: KinematicsInput): void {
@@ -177,6 +207,11 @@ export class MovementKinematics {
   /** 노드별 회전각(rad). 다음 update에서 덮어써진다. */
   get angles(): ReadonlyMap<string, number> {
     return this.out;
+  }
+
+  /** 기어 열이 관째로 돌린 바늘·디스크의 회전각(rad). 관의 각에 끼울 때 맞춘 각을 더한 값이라 눈금식을 거치지 않는다. */
+  get drivenHands(): DrivenHands {
+    return this.mapPipes((key) => this.pipeAngles[key] + this.handMounts[key]);
   }
 
   /**
@@ -294,13 +329,26 @@ export class MovementKinematics {
     const zoneMs = this.zoneOffsetMs(input);
     const sonnerie = this.sonnerieDriver.sample(input.elapsedSeconds);
     this.sonnerieModeValue = input.sonnerieMode;
-    this.out = this.graph.evaluate(releasedMs, {
-      [TIME_SETTING_KEY]: CENTER_RAD_PER_MS * (input.setMs + zoneMs),
-      [ASTRO_SETTING_KEY]: -CENTER_RAD_PER_MS * (zoneMs + ASTRO_ANCHOR_MS),
+    this.evaluateGraph(releasedMs, input.setMs, zoneMs, {
       ...repeaterGraphState(this.repeaterDriver.sample(input.elapsedSeconds)),
       ...sonnerieGraphState(sonnerie, input.sonnerieMode),
       ...chronoGraphState(this.chronoDriver.sample(input.chronograph, input.elapsedSeconds)),
       ...this.auxState(input),
+    });
+    this.movement.moonDisc.rotation.z = this.pipeAngles.moonDisc + this.handMounts.moonDisc;
+  }
+
+  /** 트레인 시간 releasedMs에서 그래프를 평가하고 기구의 표시값과 바늘 관의 각을 되읽는다. */
+  private evaluateGraph(releasedMs: number, setMs: number, zoneMs: number, state: Record<string, unknown>): void {
+    const mount = siderealMount(this.ownerCity);
+    this.out = this.graph.evaluate(releasedMs, {
+      [TIME_SETTING_KEY]: CENTER_RAD_PER_MS * (setMs + zoneMs),
+      [ASTRO_SETTING_KEY]: -CENTER_RAD_PER_MS * (zoneMs + ASTRO_ANCHOR_MS),
+      // 세계시 디스크는 UTC에, 항성시 표시는 오너 도시의 경도에 맞춰 관이 끝 휠에서 미끄러져 있다.
+      [WORLD_SLIP_KEY]: (CENTER_RAD_PER_MS / 24) * zoneMs,
+      [SIDEREAL_SLIP_KEY]: -mount,
+      [SIDEREAL_MINUTE_SLIP_KEY]: -mount * 24,
+      ...state,
     });
 
     const out = this.out;
@@ -320,6 +368,7 @@ export class MovementKinematics {
     this.powerReserveValues = readPowerReserve(out);
     this.alarmReleasedValue = readAlarmReleased(out);
     this.alarmSettingAngleValue = readAlarmSettingAngle(out);
+    this.pipeAngles = readHandPipes(out);
   }
 
   /** 오너 도시 벽시계가 UTC보다 앞선 시간(ms). */
@@ -348,7 +397,10 @@ export class MovementKinematics {
    * 파워리저브 3세트는 timeEngine이 매 프레임 주는 리저브 비율(input.movementWind 등, engine.xxxReserve와 같은 값)의
    * 변화를 관찰해 감기/풀림 누적각을 쌓고, 링 기어 각도가 그 비율을 정확히 되돌려주는 것이 단일 출처다.
    */
-  private auxState(input: KinematicsInput): Record<string, unknown> {
+  private auxState(input: Pick<
+    KinematicsInput,
+    'dtSeconds' | 'elapsedSeconds' | 'movementWind' | 'strikingWind' | 'alarmWind' | 'alarmHour' | 'alarmMinute' | 'alarmEnabled' | 'crownPosition'
+  >): Record<string, unknown> {
     const settingAngle = this.alarmSettingDriver.sample(input.dtSeconds, input.alarmHour, input.alarmMinute);
     const alarmDrive = this.alarmMechanismDriver.sample(input.elapsedSeconds);
     const mv = this.prMovementDriver.sample(input.movementWind);

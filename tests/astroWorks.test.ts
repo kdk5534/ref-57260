@@ -7,7 +7,7 @@ import { MechanismGraph } from '../src/movement/graph';
 import {
   buildAstroWorks, registerAstroWorks, setAstroOwnerCity, readAstro, astroDriveMs,
   ASTRO_ANCHOR_MS, ASTRO_TEETH, ASTRO_POS, ASTRO_SLICE_Z, ASTRO_MODULE, ASTRO_CENTER_MODULE, ASTRO_SIDMIN_MODULE,
-  MOON_RING_MODULE, MOON_RED_MODULE, MOON_TRANSFER_MODULE, MOON_RING_Z, MOON_RING_THICKNESS,
+  MOON_RED_MODULE, MOON_TRANSFER_MODULE,
   SIDEREAL_RATIO, TROPICAL_YEAR_DAYS, MOON_DISC_PERIOD_DAYS,
   siderealTrainRatio, annualTrainPeriodDays, moonTrainPeriodDays, meanMoonAge,
   ZODIAC_BOUNDARY_PHASES, solarLongitudeAtPhase,
@@ -36,7 +36,7 @@ function makeRig(city = SEOUL): Rig {
   const handle = buildAstroWorks(mats, city);
   const equation = buildEquationWorks(mats);
   const graph = new MechanismGraph().add(benchCenterArbor());
-  registerAstroWorks(graph, handle, { moonDisc: new THREE.Object3D() });
+  registerAstroWorks(graph, handle);
   registerEquationWorks(graph, equation);
   return { handle, graph };
 }
@@ -255,7 +255,8 @@ describe('기구 배치·조립', () => {
   const movement = createMovement(mats);
 
   it('신규 부품이 그룹 D/E로 등록되고 총합이 144개다', () => {
-    expect(movement.astroWorks.parts).toHaveLength(27);
+    // Q9d: 문 아이들러 3개와 문 링이 핸드 웍스의 문 열로 바뀌어 27 → 23이다.
+    expect(movement.astroWorks.parts).toHaveLength(23);
     for (const p of movement.astroWorks.parts) expect(p.groupId).toBe('D');
     expect(movement.equationWorks.parts).toHaveLength(3);
     for (const p of movement.equationWorks.parts) expect(p.groupId).toBe('E');
@@ -270,11 +271,12 @@ describe('기구 배치·조립', () => {
     // Q8g에서 문 아이들러가 1개에서 3개가 되고 센터 튜브와 골든 넘버 점퍼 스프링이 더해져 288이다.
     // Q8h에서 받침이 없던 축을 잡는 브릿지 7개가 더해져 295다.
     // Q9b에서 세 배럴을 감는 전환 요크·피니언·휠 10개가 더해져 305다.
-    expect(movement.parts).toHaveLength(305);
+    // Q9d에서 바늘·디스크를 돌리는 기어 열 26개와 분침 축, 핸드 코크가 더해지고 문 아이들러 3개·문 링이 빠져 329다.
+    expect(movement.parts).toHaveLength(329);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
     for (const id of ['astroCenterPinion', 'astroSolarDayWheel', 'astroSiderealDayWheel',
-      'astroAnnualWheel', 'astroSunriseCam', 'astroSunsetCam', 'astroMoonRing',
+      'astroAnnualWheel', 'astroSunriseCam', 'astroSunsetCam', 'astroMoonTransferArbor',
       'equationKidneyCam', 'equationFollower']) {
       expect(ids.has(id)).toBe(true);
     }
@@ -297,10 +299,6 @@ describe('기구 배치·조립', () => {
       ['annual2→annual', P.annual2, P.annual, T.annPinion3, T.annualWheel, M],
       ['solarDay→moonRed', P.solarDay, P.moonRed, T.moonPinion1, T.moonRedWheel, MOON_RED_MODULE],
       ['moonRed→moonArbor', P.moonRed, P.moonArbor, T.moonPinion2, T.moonTransferWheel, MOON_TRANSFER_MODULE],
-      ['moonArbor→idler1', P.moonArbor, P.moonIdler1, T.moonTopPinion, T.moonIdler1, MOON_RING_MODULE],
-      ['idler1→idler2', P.moonIdler1, P.moonIdler2, T.moonIdler1, T.moonIdler2, MOON_RING_MODULE],
-      ['idler2→idler3', P.moonIdler2, P.moonIdler3, T.moonIdler2, T.moonIdler3, MOON_RING_MODULE],
-      ['idler3→moonRing', P.moonIdler3, P.moonDisc, T.moonIdler3, T.moonRing, MOON_RING_MODULE],
     ];
     for (const [name, a, b, z1, z2, m] of pairs) {
       expect(a.distanceTo(b), name).toBeCloseTo(((z1 + z2) * m) / 2, 9);
@@ -317,18 +315,6 @@ describe('기구 배치·조립', () => {
     }
     // Q8c: 휠을 겹치지 않게 다시 놓아 슬라이스 12장 → 5장(−14.95 ~ −15.47)으로 줄이고, 그 밑에 천문 브릿지를 둔다.
     expect(ASTRO_SLICE_Z).toHaveLength(5);
-  });
-
-  it('문 링은 문 디스크 아버에 끼운 살 휠이고, 배럴 브릿지와 날짜 링 기어 사이 평면에서 돈다', () => {
-    // Q7: 문 디스크는 다이얼 판 밑면 자리로 올라갔고, 링은 그 아버(배럴 브릿지 → 디스크)에 끼워 회전을 올린다.
-    // 아버 보어 맞춤은 tests/hardware.test.ts의 보어 테스트가 본다.
-    const box = (id: string): THREE.Box3 => new THREE.Box3().setFromObject(movement.parts.find((p) => p.id === id)!.object);
-    const ring = box('astroMoonRing');
-    expect(ring.min.z).toBeGreaterThan(box('barrelBridge').max.z);
-    expect(ring.max.z).toBeLessThanOrEqual(box('dateWheel').min.z);
-    // 링 평면은 캘린더 슬라이스 s1 아랫면(11.71) 아래.
-    expect(MOON_RING_Z + MOON_RING_THICKNESS / 2).toBeLessThanOrEqual(11.71);
-    expect(box('moonDisc').min.z).toBeGreaterThan(ring.max.z);
   });
 
   // Q8b: 투르비용 축이 (0,-20)으로 옮겨지고 뒤 플레이트의 투르비용 컷아웃이 r13 → r10이 됐다.

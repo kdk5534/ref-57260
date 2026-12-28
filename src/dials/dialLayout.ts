@@ -7,8 +7,8 @@ import { handReach, type HandStyle } from '../geometry/hands';
  */
 export const DIAL_RADIUS = 40;
 export const DIAL_THICKNESS = 0.7;
-/** 다이얼 두께 중심의 월드 |z|. 케이스 다이얼 자리(CASE_DIMENSIONS.dialSeatZ = 16.65)에 밑면이 앉는다. */
-export const DIAL_Z = 17;
+/** 다이얼 두께 중심의 월드 |z|. 케이스 다이얼 자리(CASE_DIMENSIONS.dialSeatZ = 17.65)에 밑면이 앉는다. */
+export const DIAL_Z = 18;
 /** 다이얼 윗면(로컬 z). */
 export const DIAL_TOP = DIAL_THICKNESS / 2;
 /** 판 둘레·창 테두리 모따기 폭(mm). */
@@ -17,10 +17,25 @@ export const DIAL_CHAMFER = 0.07;
 export const SUBDIAL_DEPTH = 0.15;
 export const WINDOW_DEPTH = 0.25;
 /** 사파이어 안쪽 면의 가장 낮은 월드 z(Q6 크리스털 플랜지). 바늘은 여기서 0.1mm 아래까지만 쓴다. */
-export const SAPPHIRE_INNER_Z = 19.0;
+export const SAPPHIRE_INNER_Z = 20.0;
 export const HAND_CEILING = SAPPHIRE_INNER_Z - DIAL_Z - 0.1;
 /** 캔버스가 담는 절반 폭(mm) — 다이얼 반지름보다 살짝 크다. */
 export const CANVAS_HALF = 44;
+
+/** 바늘 관 벽 두께와, 포개진 관·바늘 보어·다이얼 구멍 사이의 반지름 틈(mm). */
+const PIPE = { innermost: 0.18, wall: 0.1, gap: 0.03, handFit: 0.01, dialGap: 0.08 } as const;
+/** 관 속에 서서 맨 안쪽 관의 축이 되는 고정 핀의 반지름(mm). */
+export const HAND_PIN_RADIUS = PIPE.innermost - PIPE.gap;
+
+/**
+ * 한 피벗에 포갠 바늘 관. level 0이 맨 안쪽(맨 위 바늘)이고, 한 겹 바깥으로 갈 때마다 한 칸 아래 바늘·디스크를 싣는다.
+ * bore는 그 관에 끼우는 바늘·디스크의 보어, dialHole은 그 관까지 지나는 다이얼 구멍의 반지름이다.
+ */
+export function handPipe(level: number): { inner: number; outer: number; bore: number; dialHole: number } {
+  const inner = PIPE.innermost + level * (PIPE.wall + PIPE.gap);
+  const outer = inner + PIPE.wall;
+  return { inner, outer, bore: outer + PIPE.handFit, dialHole: outer + PIPE.dialGap };
+}
 
 /** 앞면 챕터 링(분 트랙·아라비아 숫자를 얹은 고리). */
 export const CHAPTER_RING = { inner: 36.3, outer: 39.75, thickness: 0.15 } as const;
@@ -28,12 +43,12 @@ export const CHAPTER_RING = { inner: 36.3, outer: 39.75, thickness: 0.15 } as co
 export const ROMAN_APPLIQUE = { radius: 7.8, height: 1.5, thickness: 0.2 } as const;
 /** 앞면 중앙 세계시 로즈: 회전 24시 디스크가 오목 자리에 앉고, 고정 도시 약자를 그 둘레에 찍는다. */
 export const WORLD_ROSE = {
-  pocketRadius: 7.7, pocketDepth: 0.2, discInner: 1.3, discOuter: 7.5, discThickness: 0.17,
+  pocketRadius: 7.7, pocketDepth: 0.2, discInner: handPipe(3).bore, discOuter: 7.5, discThickness: 0.17,
   cityRadius: 8.75,
 } as const;
 /** 뒷면 별자리 디스크: 판 밑면의 오목 자리(천장 z)에 들어앉고 위 반원 창으로 보인다. */
 export const STAR_CHART = {
-  radius: 10.7, hole: 1.2, thickness: 0.16, z0: -0.27,
+  radius: 10.7, hole: handPipe(3).bore, thickness: 0.16, z0: -0.27,
   pocketRadius: 11.0, pocketCeiling: -0.03,
   windowRadius: 10.2, windowChordY: 1.8,
   /** 지평선(적위 경계)까지를 디스크 반지름 안에 투영한다. */
@@ -89,8 +104,6 @@ export interface Pivot {
   obstacleTop?: number;
   /** 바늘 판(블레이드) 두께. */
   bladeThickness: number;
-  /** 맨 아래 바늘의 허브 보스 반지름. 위로 갈수록 0.08씩 줄인다. */
-  hubRadius: number;
 }
 
 export interface HandSpec {
@@ -166,25 +179,25 @@ export const FRONT_LAYOUT: DialLayout = {
     { key: 'hebrewYear', shape: 'rect', x: 0, y: -31.6, w: 7.6, h: 2.6, corner: 0.5, kind: 'blind' },
   ],
   pivots: [
-    { key: 'center', x: 0, y: 0, base: DIAL_TOP, bladeThickness: 0.11, hubRadius: 0.85 },
-    { key: 'hour', x: 0, y: 25, base: FLOOR, obstacleTop: FLOOR + ROMAN_APPLIQUE.thickness, bladeThickness: 0.08, hubRadius: 0.62 },
-    { key: 'chronoHour', x: 20, y: 0, base: FLOOR, bladeThickness: 0.08, hubRadius: 0.55 },
-    { key: 'chronoMinute', x: -20, y: 0, base: FLOOR, bladeThickness: 0.08, hubRadius: 0.55 },
-    { key: 'seconds', x: 0, y: -20, base: FLOOR, bladeThickness: 0.08, hubRadius: 0.55 },
-    { key: 'flankL', ...FRONT_SECTORS.flankL, base: DIAL_TOP, bladeThickness: 0.08, hubRadius: 0.45 },
-    { key: 'flankR', ...FRONT_SECTORS.flankR, base: DIAL_TOP, bladeThickness: 0.08, hubRadius: 0.45 },
-    { key: 'movementReserve', ...FRONT_SECTORS.movementReserve, base: DIAL_TOP, bladeThickness: 0.08, hubRadius: 0.45 },
+    { key: 'center', x: 0, y: 0, base: DIAL_TOP, bladeThickness: 0.11 },
+    { key: 'hour', x: 0, y: 25, base: FLOOR, obstacleTop: FLOOR + ROMAN_APPLIQUE.thickness, bladeThickness: 0.08 },
+    { key: 'chronoHour', x: 20, y: 0, base: FLOOR, bladeThickness: 0.08 },
+    { key: 'chronoMinute', x: -20, y: 0, base: FLOOR, bladeThickness: 0.08 },
+    { key: 'seconds', x: 0, y: -20, base: FLOOR, bladeThickness: 0.08 },
+    { key: 'flankL', ...FRONT_SECTORS.flankL, base: DIAL_TOP, bladeThickness: 0.08 },
+    { key: 'flankR', ...FRONT_SECTORS.flankR, base: DIAL_TOP, bladeThickness: 0.08 },
+    { key: 'movementReserve', ...FRONT_SECTORS.movementReserve, base: DIAL_TOP, bladeThickness: 0.08 },
   ],
   // 피벗마다 아래 → 위 순서. 마지막 바늘이 캡을 쓴다.
   hands: [
-    { key: 'moonAge', display: 37, side: 'front', pivot: 'hour', style: 'arrow', length: 9.5, width: 0.55, tail: 1.6, material: 'polishedSteel', group: 'D', nameKo: '월령 바늘', description: '12시 서브다이얼 바깥 트랙(0~29.5일)을 가리킨다. 천문 기구 문 링 기어에서 되읽은 월령(astro.moonAgeDays)을 읽는다.' },
+    { key: 'moonAge', display: 37, side: 'front', pivot: 'hour', style: 'arrow', length: 9.5, width: 0.55, tail: 1.6, material: 'polishedSteel', group: 'D', nameKo: '월령 바늘', description: '12시 서브다이얼 바깥 트랙(0~29.5일)을 가리킨다. 천문 기구의 문 전달 아버에서 이어진 기어 열이 29.5일에 한 바퀴 돌린다.' },
     { key: 'alarmMinute', display: 25, side: 'front', pivot: 'hour', style: 'baton', length: 8.5, width: 0.45, tail: 1.4, material: 'polishedGold', group: 'H', nameKo: '알람 분 바늘', description: '알람 세팅 디스크(12h 스네일 캠) 각도에서 분을 되읽는다. 실물에는 없는 모델 전용 분해능 바늘이다.' },
     { key: 'alarmHour', display: 24, side: 'front', pivot: 'hour', style: 'leaf', length: 5.0, width: 0.95, tail: 1.2, material: 'polishedGold', group: 'H', nameKo: '알람 시 바늘', description: '시침과 동축인 옐로 골드 알람 바늘. 알람 세팅 디스크 각도(alarmSettingRad)를 그대로 읽는다.' },
     { key: 'hour', display: 1, side: 'front', pivot: 'hour', style: 'leaf', length: 6.4, width: 1.15, tail: 1.4, material: 'bluedSteel', group: 'A', nameKo: '시침', description: '12시 레귤레이터 시 서브다이얼의 열처리 블루 스틸 리프 시침. 모션 웍스 아워 휠 각도를 그대로 받는다.' },
 
-    { key: 'minute', display: 2, side: 'front', pivot: 'center', style: 'leaf', length: 37.6, width: 1.6, tail: 5.0, material: 'bluedSteel', group: 'A', nameKo: '분침', description: '중앙 블루 스틸 리프 분침. 캐논 피니언 각도를 그대로 받는다.' },
     { key: 'chronoSeconds', display: 18, side: 'front', pivot: 'center', style: 'retrograde', length: 34.8, width: 0.5, tail: 6.0, material: 'bluedSteel', group: 'F', frameDeg: RETRO_SCALE.frameDeg, nameKo: '크로노 역행 초침', description: '왼쪽 세로 스케일(0~60초)을 달리는 역행 크로노 초침. 역행 랙 각도(chrono.secondRad)를 그대로 받고, 60초에서 플라이백한다.' },
     { key: 'splitSeconds', display: 19, side: 'front', pivot: 'center', style: 'retrograde', length: 34.8, width: 0.5, tail: 6.0, material: 'polishedSteel', group: 'F', frameDeg: RETRO_SCALE.frameDeg, nameKo: '스플릿 역행 초침', description: '오른쪽 세로 스케일을 달리는 라트라팡트 역행 초침. 스플릿 랙 각도(chrono.splitRad)를 그대로 받는다.' },
+    { key: 'minute', display: 2, side: 'front', pivot: 'center', style: 'leaf', length: 37.6, width: 1.6, tail: 5.0, material: 'bluedSteel', group: 'A', nameKo: '분침', description: '중앙 블루 스틸 리프 분침. 캐논 피니언 각도를 그대로 받는다.' },
 
     { key: 'goldenNumber', display: 14, side: 'front', pivot: 'chronoHour', style: 'needle', length: 5.0, width: 0.45, tail: 1.2, material: 'polishedGold', group: 'C', nameKo: '골든 넘버 바늘', description: '3시 서브다이얼 안쪽 동심 눈금(메톤 주기 1~19)을 가리킨다. 히브리력 골든 스타 출력(hebrew.goldenNumber)을 읽는다.' },
     { key: 'chronoHour', display: 17, side: 'front', pivot: 'chronoHour', style: 'needle', length: 8.2, width: 0.6, tail: 1.6, material: 'polishedSteel', group: 'F', nameKo: '크로노 12시간 바늘', description: '3시 크로노 12시간 레지스터의 폴리시드 스틸 바늘. 시 카운터 스타 각도(chrono.hourRad)를 그대로 받는다.' },
@@ -244,12 +257,12 @@ export const BACK_LAYOUT: DialLayout = {
     { key: 'year', shape: 'rect', x: 0, y: -31.4, w: 7.6, h: 2.4, corner: 0.5, kind: 'blind' },
   ],
   pivots: [
-    { key: 'center', x: 0, y: 0, base: DIAL_TOP, bladeThickness: 0.11, hubRadius: 0.85 },
-    { key: 'sidereal', x: 0, y: 24, base: FLOOR, bladeThickness: 0.08, hubRadius: 0.5 },
-    { key: 'right', x: 24, y: 4, base: FLOOR, bladeThickness: 0.08, hubRadius: 0.5 },
-    { key: 'left', x: -24, y: 4, base: FLOOR, bladeThickness: 0.08, hubRadius: 0.55 },
-    { key: 'sunrise', x: -18.5, y: -19, base: FLOOR, bladeThickness: 0.08, hubRadius: 0.45 },
-    { key: 'sunset', x: 18.5, y: -19, base: FLOOR, bladeThickness: 0.08, hubRadius: 0.45 },
+    { key: 'center', x: 0, y: 0, base: DIAL_TOP, bladeThickness: 0.11 },
+    { key: 'sidereal', x: 0, y: 24, base: FLOOR, bladeThickness: 0.08 },
+    { key: 'right', x: 24, y: 4, base: FLOOR, bladeThickness: 0.08 },
+    { key: 'left', x: -24, y: 4, base: FLOOR, bladeThickness: 0.08 },
+    { key: 'sunrise', x: -18.5, y: -19, base: FLOOR, bladeThickness: 0.08 },
+    { key: 'sunset', x: 18.5, y: -19, base: FLOOR, bladeThickness: 0.08 },
   ],
   hands: [
     { key: 'equation', display: 41, side: 'back', pivot: 'center', style: 'needle', length: 9.3, width: 0.5, tail: 1.8, material: 'polishedGold', group: 'E', frameDeg: BACK_RINGS.equation.frameDeg, nameKo: '시간방정식 바늘', description: '투르비용 바로 위 부채꼴(−16~+16분)을 가리킨다. 키드니 캠 팔로워 출력(equationMinutes)을 읽는다.' },
@@ -295,12 +308,16 @@ export interface HandStack {
   bladeTop: number;
   /** 허브(보스·캡) 꼭대기. */
   top: number;
+  /** 이 바늘을 싣는 관의 번호(handPipe). */
+  level: number;
   hubRadius: number;
   /** 맨 위 바늘이면 캡을 씌운다. */
   cap: boolean;
 }
 
 const HUB_HEIGHT = 0.03;
+/** 보어 둘레의 허브 보스 폭. */
+const HUB_WALL = 0.2;
 const CAP_HEIGHT = 0.1;
 const STACK_GAP = 0.03;
 const MIN_PIPE = 0.03;
@@ -322,10 +339,10 @@ export function computeHandStacks(layout: DialLayout): Map<string, HandStack> {
   const stackPivot = (pivot: Pivot, start: number): number => {
     const hands = layout.hands.filter((h) => h.pivot === pivot.key);
     let cursor = pivot.base + BASE_CLEARANCE;
-    let hub = pivot.hubRadius;
     let top = cursor;
     hands.forEach((h, i) => {
       const cap = i === hands.length - 1;
+      const level = hands.length - 1 - i;
       const bladeBottom = Math.max(
         cursor + MIN_PIPE,
         (pivot.obstacleTop ?? -Infinity) + OBSTACLE_CLEARANCE,
@@ -333,9 +350,8 @@ export function computeHandStacks(layout: DialLayout): Map<string, HandStack> {
       );
       const bladeTop = bladeBottom + pivot.bladeThickness;
       top = bladeTop + HUB_HEIGHT + (cap ? CAP_HEIGHT : 0);
-      out.set(h.key, { pipeBottom: cursor, bladeBottom, bladeTop, top, hubRadius: hub, cap });
+      out.set(h.key, { pipeBottom: cursor, bladeBottom, bladeTop, top, level, hubRadius: handPipe(level).bore + HUB_WALL, cap });
       cursor = top + STACK_GAP;
-      hub -= 0.08;
     });
     return top;
   };

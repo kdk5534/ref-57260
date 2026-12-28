@@ -592,7 +592,8 @@ describe('무브먼트의 하드웨어 배치', () => {
     // Q8c: 천문 브릿지 나사 5가 더해져 22 → 27이다.
     // Q8h: 새 브릿지 7개의 나사 26이 더해지고, 투르비용 코크·알람 브릿지가 2곳씩, 크로노·타격·트레인·배럴 브릿지의 나사 자리도
     // 기둥을 따라 다시 잡혀 59다. 두께 1.7이 넘는 브릿지 셋은 긴 나사(thickBridge 11)로 기둥까지 닿는다.
-    expect(screws.length).toBe(16 + 59 + 2);
+    // Q9d: 3시 바늘 핀을 받치는 핸드 코크의 나사 1이 더해져 60이다.
+    expect(screws.length).toBe(16 + 60 + 2);
     for (const item of screws) {
       const dims = SCREW_SIZES[item.screwSize!];
       const axis = instanceAxis(item);
@@ -645,7 +646,8 @@ describe('무브먼트의 하드웨어 배치', () => {
     // 파워리저브 차동 3축과 알람 세팅 디스크의 아래 끝을 배럴 브릿지에(+4) 앉혀 61이다.
     // Q8g: 캘린더 축과 표시 휠 축, 문 아이들러 3개를 배럴 브릿지 윗면(+8)과 앞 플레이트(+9)에 앉혀 78이다.
     // Q8h: 배럴 두 개의 아래 끝을 크로노그래프 브릿지에 앉히고, 리피터·소네리·크로노·알람·문 아이들러 축을 새 브릿지 7개로 옮겼다. 94다.
-    expect(seated.length).toBe(94);
+    // Q9d: 바늘 열로 뽑아낸 축은 브릿지·플레이트의 구멍을 지나가 그 끝의 보석이 빠지고, 문 아이들러 3축이 없어져 82다.
+    expect(seated.length).toBe(82);
     for (const item of seated) {
       const c = instancePosition(item);
       const r = item.diameter / 2;
@@ -839,7 +841,8 @@ describe('무브먼트의 하드웨어 배치', () => {
     );
     expect(mountOf('dayWheel', (z) => z < 10.5)).toEqual(['jewel:barrelBridge']);
     expect(mountOf('hebrewWheel', (z) => z < 10.5)).toEqual(['jewel:barrelBridge']);
-    expect(mountOf('moonDisc', (z) => z < 10.5)).toEqual(['jewel:barrelBridge']);
+    // Q9d: 문 디스크는 제 축이 없고, 문 열의 관에 끼워져 돈다.
+    expect(mountOf('moonDisc', () => true)).toEqual([]);
     // 컬럼 휠: 크로노그래프 브릿지 밑면에 매달린 스터드 1 + 밑에서 받치는 숄더 나사 1(owner·mount 모두 컬럼 휠).
     expect(mountOf('columnWheel0', () => true)).toEqual(['screw:columnWheel0', 'stud:columnWheel0']);
     // Q8g: 센터 아버는 센터 휠 브릿지와 배럴 브릿지의 구멍을 지나 모션 웍스까지 올라가고, 앞 플레이트의 센터 튜브 안에서 돈다(위 보석 없음).

@@ -16,7 +16,7 @@ import {
 } from './dialLayout';
 import type { DialStructure } from './dialStructure';
 import { starWindowLoop } from '../geometry/dialParts';
-import { applyBackHands, backLiveContent, starProject, HORIZON_DEC } from './dialBindings';
+import { applyBackHands, backLiveContent, starProject, HORIZON_DEC, type DrivenHands } from './dialBindings';
 import { DialHandle, DIAL_CANVAS_PX } from './frontDial';
 
 const STAR_PX = 2048;
@@ -276,13 +276,12 @@ export function createBackDial(dial: DialStructure, app: AppState, canvasScale =
   atlas.paint(content(), true);
 
   function update(
-    appState: AppState, _dt: number, _hands: unknown, readout: CalendarReadout,
-    _chrono: unknown, astroReadout: AstroReadout, eqMinutes: number,
+    appState: AppState, _dt: number, driven: DrivenHands, readout: CalendarReadout, astroReadout: AstroReadout, eqMinutes: number,
   ): void {
     calendar = readout;
     astro = astroReadout;
     equationMinutes = eqMinutes;
-    secondZoneIsDay = applyBackHands(dial, { app: appState, calendar, astro, equationMinutes });
+    secondZoneIsDay = applyBackHands(dial, { app: appState, driven, calendar, astro, equationMinutes });
     atlas.paint(content());
   }
 

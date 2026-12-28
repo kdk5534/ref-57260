@@ -20,15 +20,16 @@ import {
 } from '../src/dials/dialLayout';
 import { buildDialStructures, type DialStructures } from '../src/dials/dialStructure';
 import { createMoonDisc } from '../src/geometry/dialParts';
-import { arborBore } from '../src/movement/modules/hardware';
+import { MOON_DISC_BORE } from '../src/movement/modules/handWorks';
 import { MechanismGraph } from '../src/movement/graph';
 import {
-  registerAstroWorks, astroDriveMs, readAstro, ASTRO_ANCHOR_MS, MOON_DISC_INLAY_RAD,
+  registerAstroWorks, astroDriveMs, readAstro, ASTRO_ANCHOR_MS,
 } from '../src/movement/modules/astro';
 import { DEFAULT_OWNER_CITY } from '../src/core/cities';
 import { SYNODIC_MONTH } from '../src/core/astronomy';
 import {
-  applyFrontHands, applyBackHands, frontLiveContent, backLiveContent, alarmHours12, solarRaDec, starProject,
+  applyFrontHands, applyBackHands, frontLiveContent, backLiveContent, alarmHours12, handTargets, solarRaDec, starProject,
+  type DrivenHands,
 } from '../src/dials/dialBindings';
 
 const D2R = Math.PI / 180;
@@ -126,10 +127,16 @@ function baseInputs(): Inputs {
   };
 }
 
+/** 기어 열이 눈금식대로 바늘을 세운 상태. 실제 기어 열이 이 각을 내는지는 tests/handWorks.test.ts가 본다. */
+function driven(inp: Inputs): Inputs & { driven: DrivenHands } {
+  const now = inp.app.engine.now;
+  return { ...inp, driven: handTargets({ ...inp, utcHours: now.getUTCHours() + now.getUTCMinutes() / 60 + now.getUTCSeconds() / 3600 }) };
+}
+
 /** 표시마다 관찰되는 값(바늘 각도·디스크 자세·값 글자)을 문자열로 뜬다. */
 function snapshot(d: DialStructures, inp: Inputs): Map<string, string> {
-  applyFrontHands(d.front, inp);
-  const isDay = applyBackHands(d.back, inp);
+  applyFrontHands(d.front, driven(inp));
+  const isDay = applyBackHands(d.back, driven(inp));
   const out = new Map<string, string>();
   for (const s of [d.front, d.back]) {
     for (const [k, h] of Object.entries(s.hands)) out.set(`${s.side}:hand:${k}`, h.mesh.rotation.z.toFixed(6));
@@ -262,8 +269,8 @@ describe('57개 표시 전수', () => {
 describe('바인딩 — 기존 각도식 불변', () => {
   const d = buildDialStructures(mats);
   const i = baseInputs();
-  applyFrontHands(d.front, i);
-  applyBackHands(d.back, i);
+  applyFrontHands(d.front, driven(i));
+  applyBackHands(d.back, driven(i));
   const rz = (deg: number): number => -deg * D2R;
   const f = d.front.hands;
   const b = d.back.hands;
@@ -318,7 +325,7 @@ describe('눈금 정합 — 바늘 끝이 인쇄 눈금 위를 달린다', () =>
       const i = baseInputs();
       i.chrono.secondRad = -(135 + rack) * D2R;
       i.chrono.splitRad = -(315 + rack) * D2R;
-      applyFrontHands(d.front, i);
+      applyFrontHands(d.front, driven(i));
       expect(clockDeg(d.front.hands.chronoSeconds)).toBeCloseTo(225 + rack, 6);
       expect(clockDeg(d.front.hands.splitSeconds)).toBeCloseTo((45 + rack) % 360, 6);
     }
@@ -333,7 +340,7 @@ describe('눈금 정합 — 바늘 끝이 인쇄 눈금 위를 달린다', () =>
     for (const eq of [-EQUATION_RANGE_MIN, 0, EQUATION_RANGE_MIN]) {
       const i = baseInputs();
       i.equationMinutes = eq;
-      applyBackHands(d.back, i);
+      applyBackHands(d.back, driven(i));
       expect(clockDeg(d.back.hands.equation)).toBeCloseTo(180 + (eq / EQUATION_RANGE_MIN) * 60, 6);
     }
     const eqLen = d.back.hands.equation.spec.length;
@@ -342,7 +349,7 @@ describe('눈금 정합 — 바늘 끝이 인쇄 눈금 위를 달린다', () =>
     for (const [day, deg] of [[1, 270], [31, 90]] as const) {
       const i = baseInputs();
       i.calendar.day = day;
-      applyBackHands(d.back, i);
+      applyBackHands(d.back, driven(i));
       expect(clockDeg(d.back.hands.gregorianDate)).toBeCloseTo(deg, 6);
     }
     const dateLen = d.back.hands.gregorianDate.spec.length;
@@ -414,7 +421,7 @@ describe('바늘 스택 — 어느 각도에서도 부딪치지 않는다', () =
     }
   });
 
-  it('실제 앞 사파이어 안쪽 면은 다이얼 개구부 안에서 z 19.0 아래로 내려오지 않는다', () => {
+  it('실제 앞 사파이어 안쪽 면은 다이얼 개구부 안에서 z 20.0 아래로 내려오지 않는다', () => {
     const glass = movement.parts.find((p) => p.id === 'frontSapphire')!.object as THREE.Mesh;
     glass.updateMatrixWorld(true);
     const pos = glass.geometry.getAttribute('position');
@@ -498,9 +505,8 @@ describe('문페이즈 창 — 창 너머에는 문 디스크만 보인다', () 
     const bad: string[] = [];
     for (const a of angles) {
       withDiscAt(a, () => {
-        // 그룹 각도 a에서 달 중심(디스크 로컬 (0, ±4.4)을 박은 각도만큼 돌린 자리).
-        const t = a + MOON_DISC_INLAY_RAD;
-        const moons = [1, -1].map((s) => new THREE.Vector2(-Math.sin(t) * s * 4.4, Math.cos(t) * s * 4.4).add(c));
+        // 그룹 각도 a에서 달 중심(디스크 로컬 (0, ±4.4)).
+        const moons = [1, -1].map((s) => new THREE.Vector2(-Math.sin(a) * s * 4.4, Math.cos(a) * s * 4.4).add(c));
         for (const s of samples) {
           const d = Math.min(...moons.map((m) => m.distanceTo(s.p)));
           if (Math.abs(d - 2.4) < 0.08) continue; // 윤곽 다각형 근사·모따기 폭 안은 건너뛴다.
@@ -521,9 +527,10 @@ describe('문페이즈 창 — 창 너머에는 문 디스크만 보인다', () 
 
   it('기구가 도는 대로 그믐에는 창에 달이 없고 보름에는 두 창이 달로 가득 찬다(월령 바늘 readout과 같은 위상)', () => {
     const graph = new MechanismGraph().add(benchCenterArbor());
-    registerAstroWorks(graph, movement.astroWorks, { moonDisc: movement.moonDisc });
+    registerAstroWorks(graph, movement.astroWorks);
     const prev = movement.moonDisc.rotation.z;
-    const ageAt = (ms: number): number => readAstro(graph.evaluate(astroDriveMs(new Date(ms))), movement.astroWorks, DEFAULT_OWNER_CITY).moonAgeDays;
+    const astroAt = (ms: number): AstroReadout => readAstro(graph.evaluate(astroDriveMs(new Date(ms))), movement.astroWorks, DEFAULT_OWNER_CITY);
+    const ageAt = (ms: number): number => astroAt(ms).moonAgeDays;
     // 앵커에서 한 삭망월을 6시간 간격으로 훑어 그믐·보름에 가장 가까운 시각을 찾는다.
     const steps = Array.from({ length: 125 }, (_, k) => ASTRO_ANCHOR_MS + k * 6 * 3600000);
     const nearest = (target: number): number => steps.reduce((best, ms) => {
@@ -531,7 +538,7 @@ describe('문페이즈 창 — 창 너머에는 문 디스크만 보인다', () 
       return d(ageAt(ms)) < d(ageAt(best)) ? ms : best;
     });
     const goldShare = (ms: number): number => {
-      ageAt(ms);
+      movement.moonDisc.rotation.z = astroAt(ms).moonDiscRad;
       movement.group.updateMatrixWorld(true);
       return samples.filter((s) => firstHit(s.p)?.object.name === 'moonDiscMoon').length / samples.length;
     };
@@ -570,20 +577,19 @@ describe('문페이즈 창 — 창 너머에는 문 디스크만 보인다', () 
     }
   });
 
-  it('문 디스크 아버는 배럴 브릿지에서 디스크 윗면까지 올라오고 위 끝에 보석이 없다', () => {
-    const at = (i: { mesh: THREE.InstancedMesh; index: number }): THREE.Vector3 => {
-      const mat = new THREE.Matrix4();
-      i.mesh.getMatrixAt(i.index, mat);
-      return new THREE.Vector3().setFromMatrixPosition(mat);
-    };
-    const onAxis = movement.hardware.items.filter((i) => {
-      const p = at(i);
-      return Math.hypot(p.x - MOON_DISC.x, p.y - MOON_DISC.y) < 1e-3;
-    });
-    const arbor = onAxis.find((i) => i.kind === 'arbor')!;
-    expect(arbor.owner.id).toBe('moonDisc');
-    expect(at(arbor).z + arbor.length / 2).toBeCloseTo(DIAL_Z + MOON_DISC.z0 + MOON_DISC.thickness, 6);
-    expect(onAxis.filter((i) => i.kind === 'jewel').map((i) => at(i).z).every((z) => z < 11)).toBe(true);
+  it('문 디스크는 제 축 없이 문 열의 관에 끼워지고, 관은 디스크 윗면까지 온다', () => {
+    expect(movement.hardware.items.filter((i) => i.owner.id === 'moonDisc')).toEqual([]);
+    const pipe = movement.handWorks.objects.get('handPipe:moonDisc') as THREE.Mesh;
+    pipe.geometry.computeBoundingBox();
+    expect([pipe.position.x, pipe.position.y]).toEqual([MOON_DISC.x, MOON_DISC.y]);
+    const top = DIAL_Z + MOON_DISC.z0 + MOON_DISC.thickness;
+    expect(pipe.position.z + pipe.geometry.boundingBox!.max.z).toBeCloseTo(top, 6);
+    // 디스크 윗면 바로 밑에서 관 바깥과 디스크 보어 사이 틈.
+    const pos = pipe.geometry.getAttribute('position');
+    let outer = 0;
+    for (let k = 0; k < pos.count; k++) if (pipe.position.z + pos.getZ(k) > top - 1e-4) outer = Math.max(outer, Math.hypot(pos.getX(k), pos.getY(k)));
+    expect(MOON_DISC_BORE - outer).toBeGreaterThan(0);
+    expect(MOON_DISC_BORE - outer).toBeLessThan(0.03);
   });
 });
 
@@ -630,7 +636,7 @@ describe('다이얼 부품 등록과 솔리드 무결성', () => {
       }
       // 판 밑면 자리에 앉는 문 디스크(원판 + 금 달 2개).
       setPartDetail(detail);
-      const moon = createMoonDisc(mats.bluedSteel, mats.polishedGold, arborBore({ r: 1.0 }), MOON_DISC_INLAY_RAD);
+      const moon = createMoonDisc(mats.bluedSteel, mats.polishedGold, MOON_DISC_BORE);
       setPartDetail(1);
       moon.traverse((o) => {
         const mesh = o as THREE.Mesh;

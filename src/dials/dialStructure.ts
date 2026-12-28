@@ -8,7 +8,7 @@ import {
   createSunMarkerGeometry, createRomanGlyphGeometry, romanGlyphPlacements, windowLoop, type RomanGlyph,
 } from '../geometry/dialParts';
 import {
-  DIAL_LAYOUTS, DIAL_Z, FRONT_POCKETS, STAR_CHART, SUBDIAL_DEPTH, DIAL_TOP, computeHandStacks,
+  DIAL_LAYOUTS, DIAL_Z, FRONT_POCKETS, STAR_CHART, SUBDIAL_DEPTH, DIAL_TOP, computeHandStacks, handPipe,
   type DialSide, type HandSpec, type HandStack, type LivePrintRegion,
 } from './dialLayout';
 
@@ -258,7 +258,7 @@ function buildDial(side: DialSide, mats: WatchMaterials): DialStructure {
     const params = {
       style: spec.style, length: spec.length, width: spec.width, tailLength: spec.tail,
       thickness: stack.bladeTop - stack.bladeBottom, hubRadius: stack.hubRadius,
-      pipeDepth: stack.bladeBottom - stack.pipeBottom, cap: stack.cap,
+      boreRadius: handPipe(stack.level).bore, pipeDepth: stack.bladeBottom - stack.pipeBottom, cap: stack.cap,
     };
     const mesh = new THREE.Mesh(createHandGeometry(params), mats[spec.material]);
     mesh.name = `${spec.key}Hand`;

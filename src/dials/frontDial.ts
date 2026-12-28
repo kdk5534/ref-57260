@@ -2,9 +2,7 @@
 import * as THREE from 'three';
 import { AppState } from '../appState';
 import { getLang, type Lang } from '../core/i18n';
-import { RegulatorAngles } from '../movement/modules/motionWorks';
 import type { CalendarReadout } from '../movement/modules/perpetualCalendar';
-import type { ChronoReadout } from '../movement/modules/chronograph';
 import type { AstroReadout } from '../movement/modules/astro';
 import { initialHebrewReadout, type HebrewReadout } from '../movement/modules/hebrewCalendar';
 import type { PowerReserveReadout } from '../movement/modules/powerReserve';
@@ -20,7 +18,7 @@ import {
 import type { DialStructure } from './dialStructure';
 import {
   applyFrontHands, frontLiveContent, LOWER_SECTOR_DEG, MOVEMENT_RESERVE_DEG, ALARM_MODE_DEG, MONTHS_IN_YEAR_DEG,
-  YOM_KIPPUR_DEG,
+  YOM_KIPPUR_DEG, type DrivenHands,
 } from './dialBindings';
 
 export interface DialHandle {
@@ -28,18 +26,15 @@ export interface DialHandle {
   group: THREE.Group;
   /**
    * 매 프레임 호출. 바늘은 매번 돌리고, 값 글자 아틀라스는 내용이 바뀐 칸만 다시 그린다.
-   * hands는 모션 웍스가 만든 레귤레이터 시/분침 회전각(rad)이다 — 뒷면 다이얼은 쓰지 않는다.
+   * driven은 기어 열이 바늘 관을 돌린 각이다 — 관에 끼운 바늘과 디스크가 이 각에 선다.
    * calendar는 퍼페추얼 캘린더 스타 휠 각도에서 되읽은 표시값이다 — 앞면 다이얼은 쓰지 않는다.
-   * chrono는 크로노그래프 기구(역행 랙·카운터 스타)가 만든 바늘 각도다 — 뒷면 다이얼은 쓰지 않는다.
-   * astro/equationMinutes는 천문·시간방정식 기구 출력이다(앞면은 월령만 읽는다).
+   * astro/equationMinutes는 천문·시간방정식 기구 출력이다 — 앞면 다이얼은 쓰지 않는다.
    * hebrew는 235슬롯 메토닉 프로그램 휠이 만든 히브리력 표시값이다 — 뒷면 다이얼은 쓰지 않는다.
    * powerReserve는 파워리저브 유성 차동 3세트의 링 기어 출력이다(값 자체는 timeEngine.xxxReserve와 같다).
-   * alarmSettingRad는 알람 세팅 디스크(12h 스네일 캠) 각도(rad)다 — 알람 설정 바늘 2개가 여기서 읽는다.
    */
   update(
-    app: AppState, dtSeconds: number, hands: RegulatorAngles, calendar: CalendarReadout,
-    chrono: ChronoReadout, astro: AstroReadout, equationMinutes: number,
-    hebrew: HebrewReadout, powerReserve: PowerReserveReadout, alarmSettingRad: number,
+    app: AppState, dtSeconds: number, driven: DrivenHands, calendar: CalendarReadout,
+    astro: AstroReadout, equationMinutes: number, hebrew: HebrewReadout, powerReserve: PowerReserveReadout,
   ): void;
   /** 언어·도시 변경처럼 값 키로 잡히지 않는 변경 뒤에 인쇄를 다시 그린다(정적 인쇄는 언어가 바뀐 때만). */
   forceRedraw(): void;
@@ -307,16 +302,12 @@ export function createFrontDial(dial: DialStructure, app: AppState, canvasScale 
   atlas.paint(content(), true);
 
   function update(
-    appState: AppState, _dt: number, hands: RegulatorAngles,
-    _calendar: CalendarReadout, chrono: ChronoReadout,
-    astro: AstroReadout, _equationMinutes: number, hebrewReadout: HebrewReadout,
-    powerReserveReadout: PowerReserveReadout, alarmSettingRad: number,
+    appState: AppState, _dt: number, driven: DrivenHands, _calendar: CalendarReadout,
+    _astro: AstroReadout, _equationMinutes: number, hebrewReadout: HebrewReadout, powerReserveReadout: PowerReserveReadout,
   ): void {
     hebrew = hebrewReadout;
     powerReserve = powerReserveReadout;
-    applyFrontHands(dial, {
-      app: appState, hands, chrono, astro, hebrew, powerReserve, alarmSettingRad,
-    });
+    applyFrontHands(dial, { app: appState, driven, hebrew, powerReserve });
     atlas.paint(content());
   }
 

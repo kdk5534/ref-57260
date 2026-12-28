@@ -11,7 +11,7 @@ import { ARBOR_BODY_RATIO, ARBOR_FIT_CLEARANCE, SCREW_SIZES } from '../../geomet
 import { meshedAngle } from '../graph';
 import type { PartEntry } from '../assembly';
 import {
-  arborBore, springPins, studAxles, studScrews, BRIDGE_FACES, DIAL_STUD_RADIUS, FRONT_PLATE_OUTER_Z, type HardwareSpec, type ScrewSpec,
+  arborBore, springPins, stopWashers, studAxles, studScrews, BRIDGE_FACES, DIAL_STUD_RADIUS, FRONT_PLATE_OUTER_Z, type HardwareSpec, type ScrewSpec,
 } from './hardware';
 import { MOTION_WORKS_TEETH, MOTION_WORKS_MODULE, MOTION_WORKS_MINUTE_ARBOR } from './motionWorks';
 
@@ -123,7 +123,7 @@ const P_ALARM_WINDING = (() => {
   return u.multiplyScalar(P_ALARM_RATCHET.dot(u) + Math.sqrt(d * d - P_ALARM_RATCHET.cross(u) ** 2));
 })();
 const P_SETTING_IDLER = new THREE.Vector2(STEM_X, 24.89);
-/** 세팅 휠 1의 긴 아버는 앞 플레이트 12시 창(중심 (0, 25), 반지름 9) 안, 문 링(이끝 7.75) 밖을 지난다. */
+/** 세팅 휠 1의 긴 아버는 앞 플레이트 12시 창(중심 (0, 25), 반지름 9) 안을 지난다. */
 const P_SETTING_WHEEL_1 = (() => {
   const d = pitchRadius(KEYLESS_TEETH.settingIdler, SETTING_MODULE) + pitchRadius(KEYLESS_TEETH.settingWheel1, SETTING_MODULE);
   const a = (148.7 * Math.PI) / 180;
@@ -448,7 +448,7 @@ const ROCKER = {
   tail: { angle: 0, length: 7.7, half: 0.35 },
   pin: { radius: 0.3, distance: 7.2 },
 } as const;
-/** 보석 없이 끝나는 다이얼 쪽 피벗 자리 z(motionWorks·hebrewCalendar와 같은 값). */
+/** 보석 없이 끝나는 다이얼 쪽 축 끝의 z(motionWorks·hebrewCalendar와 같은 값). */
 const DIAL_PIVOT_Z = 16.57;
 
 /** 스템에 끼우는 부품의 보어 반지름(mm). */
@@ -1100,12 +1100,15 @@ export function buildKeylessWorks(
     ...studAxles(
       { settingIdler: P.settingIdler }, BRIDGE_FACES.keylessBridge[0], SETTING_Z - SETTING_WHEEL_THICKNESS / 2 - 0.05, WINDING_STUD_RADIUS,
     ),
-    // 세팅 휠 1의 긴 아버는 키리스 브릿지와 앞 플레이트의 구멍 둘이 잡고, 세팅 휠 2는 앞 플레이트 바깥 면의 스터드에서 돈다.
+    // 세팅 휠 1의 긴 아버는 키리스 브릿지와 앞 플레이트의 구멍 둘이 잡고, 앞 플레이트 위의 칼라가 밑으로 빠지지 않게 막는다.
+    // 세팅 휠 2는 앞 플레이트 바깥 면의 스터드에서 돌고, 끝의 와셔가 막는다.
     {
       kind: 'arbor', owner: 'settingWheel1', x: P.settingWheel1.x, y: P.settingWheel1.y,
       zTop: DIAL_PIVOT_Z, zBottom: SETTING_Z - 0.6, r: 1.0, top: false, bottom: false,
     },
+    ...stopWashers({ settingWheel1: P.settingWheel1 }, FRONT_PLATE_OUTER_Z + 0.02),
     ...studAxles({ settingWheel2: P.settingWheel2 }, FRONT_PLATE_OUTER_Z, DIAL_PIVOT_Z, DIAL_STUD_RADIUS, false),
+    ...stopWashers({ settingWheel2: P.settingWheel2 }, SETTING_UPPER_Z + 0.33),
     // 요크는 크로노그래프 브릿지에 선 스터드에, 세팅 레버는 키리스 브릿지에 매달린 스터드에 건다.
     ...studScrews(parts, ['yoke'], LEVER_THICKNESS / 2, BRIDGE_FACES.chronoBridge[1]),
     ...studScrews(parts, ['settingLever'], LEVER_THICKNESS / 2, BRIDGE_FACES.keylessBridge[0]),

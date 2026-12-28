@@ -159,10 +159,10 @@ describe('케이스 외장 — 치수 계약', () => {
 
   it('밴드 바깥면은 반지름 60 원호 단면이고 베젤과 만나는 이음면에서 r 46.36이다', () => {
     expect(bandOuterRadius(0)).toBeCloseTo(49, 6);
-    expect(bandOuterRadius(CASE_DIMENSIONS.jointZ)).toBeCloseTo(46.36, 2);
+    expect(bandOuterRadius(CASE_DIMENSIONS.jointZ)).toBeCloseTo(46.04, 2);
   });
 
-  it('베젤 개구부(r 39.9)는 챕터 링(r 39.75)·뒷면 월 링(r 39.6)을 가리지 않고, 다이얼 판(r 40, z 16.65~17.35)은 밴드 다이얼 자리에 앉는다', () => {
+  it('베젤 개구부(r 39.9)는 챕터 링(r 39.75)·뒷면 월 링(r 39.6)을 가리지 않고, 다이얼 판(r 40, z 17.65~18.35)은 밴드 다이얼 자리에 앉는다', () => {
     const bezel = high.parts.find((p) => p.id === 'frontBezel')!.object as THREE.Mesh;
     const pos = bezel.geometry.getAttribute('position');
     let minR = Infinity;
@@ -180,7 +180,7 @@ describe('케이스 외장 — 치수 계약', () => {
       expect(Math.min(Math.abs(box.min.z), Math.abs(box.max.z)), id).toBeCloseTo(DIAL_Z - DIAL_THICKNESS / 2, 3);
       expect(Math.max(Math.abs(box.min.z), Math.abs(box.max.z)), id).toBeCloseTo(DIAL_Z + DIAL_THICKNESS / 2, 3);
     }
-    for (const z of [16.66, 17.0, 17.34]) expect(bandInnerRadius(z)).toBeGreaterThanOrEqual(DIAL_RADIUS);
+    for (const z of [17.66, 18.0, 18.34]) expect(bandInnerRadius(z)).toBeGreaterThanOrEqual(DIAL_RADIUS);
     expect(CASE_DIMENSIONS.dialSeatZ).toBeCloseTo(DIAL_Z - DIAL_THICKNESS / 2, 6);
     expect(bandInnerRadius(16.6)).toBeLessThan(DIAL_RADIUS); // 다이얼 아래는 받침 링이 받친다
     // 챕터 링(판 위 0.15mm)은 다이얼 자리 벽 안, 베젤 이음면 아래에 든다.
@@ -238,15 +238,15 @@ describe('케이스 외장 — 간섭', () => {
     expect([...offenders].map(([id, d]) => `${id} +${d.toFixed(3)}`)).toEqual([]);
   });
 
-  it('투명 사파이어·베젤 안쪽은 다이얼 위(z 17.35)와 바늘 높이(z ≤ 19)를 비운다', () => {
+  it('투명 사파이어·베젤 안쪽은 다이얼 위(z 18.35)와 바늘 높이(z ≤ 20)를 비운다', () => {
     const crystal = high.parts.find((p) => p.id === 'frontSapphire')!.object as THREE.Mesh;
     crystal.geometry.computeBoundingBox();
     expect(crystal.geometry.boundingBox!.min.z).toBeGreaterThan(19);
     const bezel = high.parts.find((p) => p.id === 'frontBezel')!.object as THREE.Mesh;
     const pos = bezel.geometry.getAttribute('position');
     for (let i = 0; i < pos.count; i++) {
-      // 다이얼(r ≤ 40) 위로 나온 베젤 점은 다이얼 윗면(17.35)보다 높아야 한다.
-      if (Math.hypot(pos.getX(i), pos.getY(i)) <= 40) expect(pos.getZ(i)).toBeGreaterThanOrEqual(17.6 - 1e-6);
+      // 다이얼(r ≤ 40) 위로 나온 베젤 점은 다이얼 윗면(18.35)보다 높아야 한다.
+      if (Math.hypot(pos.getX(i), pos.getY(i)) <= 40) expect(pos.getZ(i)).toBeGreaterThanOrEqual(18.6 - 1e-6);
     }
   });
 

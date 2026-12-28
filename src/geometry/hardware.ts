@@ -270,6 +270,9 @@ export interface ArborDims {
   jewelRadius: number;
   /** 몸통 반지름(mm). */
   bodyRadius: number;
+  /** 피벗 없이 몸통 굵기 그대로 끝나는 끝(휠을 압입한 끝). */
+  plainTop?: boolean;
+  plainBottom?: boolean;
 }
 
 /** 아버 기본 몸통 반지름 = 보석 반지름 × 이 값. 휠 보어·허브를 아버에 맞출 때 쓴다. */
@@ -293,11 +296,14 @@ export function createArborGeometry(dims: ArborDims, baseSegments = DEFAULT_HARD
   const rsh = Math.max(rb * 0.62, Math.min(rb, rp * 1.6));
   // 굵고 짧은 아버는 원추가 몸통을 다 먹지 않게 줄인다.
   const cone = Math.min(rb - rsh, zs * 0.8);
-  const profile: RZ[] = [
+  const half = dims.length / 2;
+  const profile: RZ[] = dims.plainBottom ? [[0, -half], [rb - tipChamfer, -half], [rb, -half + tipChamfer]] : [
     [0, -zt], [rp - tipChamfer, -zt], [rp, -zt + tipChamfer], [rp, -zs], [rsh, -zs],
   ];
-  if (cone > 1e-6) profile.push([rb, -zs + cone], [rb, zs - cone]);
-  profile.push([rsh, zs], [rp, zs], [rp, zt - tipChamfer], [rp - tipChamfer, zt], [0, zt]);
+  if (cone > 1e-6 && !dims.plainBottom) profile.push([rb, -zs + cone]);
+  if (cone > 1e-6 && !dims.plainTop) profile.push([rb, zs - cone]);
+  if (dims.plainTop) profile.push([rb, half - tipChamfer], [rb - tipChamfer, half], [0, half]);
+  else profile.push([rsh, zs], [rp, zs], [rp, zt - tipChamfer], [rp - tipChamfer, zt], [0, zt]);
   const out: number[] = [];
   pushRevolved(out, profile, ringSegments(rb, baseSegments));
   return finish(out);

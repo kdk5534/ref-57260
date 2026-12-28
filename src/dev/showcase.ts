@@ -30,7 +30,7 @@ import {
   buildChronographWorks, buildChronographGraph, ChronoMechanismDriver, chronoGraphState,
 } from '../movement/modules/chronograph';
 import {
-  buildAstroWorks, registerAstroWorks, astroDriveMs, readAstro, ASTRO_ANCHOR_MS, MOON_DISC_INLAY_RAD,
+  buildAstroWorks, registerAstroWorks, astroDriveMs, readAstro, ASTRO_ANCHOR_MS,
 } from '../movement/modules/astro';
 import { buildEquationWorks, registerEquationWorks, readEquation } from '../movement/modules/equation';
 import {
@@ -51,7 +51,8 @@ import {
 } from '../movement/modules/powerReserve';
 import { MechanismGraph } from '../movement/graph';
 import { HardwareRegistry } from '../movement/hardware';
-import { arborBore, BRIDGE_FACES, type HardwareSpec } from '../movement/modules/hardware';
+import { BRIDGE_FACES, type HardwareSpec } from '../movement/modules/hardware';
+import { MOON_DISC_BORE } from '../movement/modules/handWorks';
 import { DEFAULT_OWNER_CITY } from '../core/cities';
 import { Chronograph } from '../core/chronograph';
 import { StrikingEngine, AlarmEngine } from '../core/striking';
@@ -365,13 +366,13 @@ function buildAstroShowcase(handle: SceneHandle): void {
   const equation = buildEquationWorks(mats);
   scene.add(astro.group, equation.group);
 
-  // 문 디스크는 조립과 같은 형상·좌표(다이얼 판 밑면 자리)로 세워 문 링과 동축임을 확인한다.
-  const moonDisc = createMoonDisc(mats.bluedSteel, mats.polishedGold, arborBore({ r: 1.0 }), MOON_DISC_INLAY_RAD);
+  // 문 디스크는 조립과 같은 형상·좌표(다이얼 판 밑면 자리)로 세우고, 문 전달 아버에서 되읽은 각으로 돌린다.
+  const moonDisc = createMoonDisc(mats.bluedSteel, mats.polishedGold, MOON_DISC_BORE);
   moonDisc.position.set(MOON_DISC.x, MOON_DISC.y, DIAL_Z);
   scene.add(moonDisc);
 
   const graph = new MechanismGraph().add(benchCenterArbor());
-  registerAstroWorks(graph, astro, { moonDisc });
+  registerAstroWorks(graph, astro);
   registerEquationWorks(graph, equation);
 
   const DAY_MS = 86400000;
@@ -380,7 +381,7 @@ function buildAstroShowcase(handle: SceneHandle): void {
     // 1초 = 하루. 1분이면 두 달치 캠 회전을 볼 수 있다.
     const now = new Date(ASTRO_ANCHOR_MS + elapsed * DAY_MS);
     const out = graph.evaluate(astroDriveMs(now));
-    void readAstro(out, astro, DEFAULT_OWNER_CITY);
+    moonDisc.rotation.z = readAstro(out, astro, DEFAULT_OWNER_CITY).moonDiscRad;
     void readEquation(out);
   });
 

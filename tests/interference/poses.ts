@@ -45,11 +45,10 @@ export class PoseRig {
   applyHands(): void {
     const k = this.kinematics;
     applyFrontHands(this.movement.dials.front, {
-      app: this.app, hands: k.regulatorHands, chrono: k.chronoReadout, astro: k.astroReadout, hebrew: k.hebrewReadout,
-      powerReserve: k.powerReserveReadout, alarmSettingRad: k.alarmSettingRad,
+      app: this.app, driven: k.drivenHands, hebrew: k.hebrewReadout, powerReserve: k.powerReserveReadout,
     });
     applyBackHands(this.movement.dials.back, {
-      app: this.app, calendar: k.calendarReadout, astro: k.astroReadout, equationMinutes: k.equationMinutes,
+      app: this.app, driven: k.drivenHands, calendar: k.calendarReadout, astro: k.astroReadout, equationMinutes: k.equationMinutes,
     });
   }
 

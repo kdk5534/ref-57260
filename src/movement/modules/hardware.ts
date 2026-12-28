@@ -68,9 +68,12 @@ export interface ArborSpec extends SpecBase {
   r: number;
   /** 아버 몸통 반지름(mm). 생략하면 보석 반지름 × 0.42. */
   arborRadius?: number;
-  /** 위(+Z)·아래 끝의 보석 세팅. false면 그 끝은 보석 없이 피벗만 남는다(플레이트에 직접 도는 플레인 베어링). */
-  top?: JewelSetting | false;
-  bottom?: JewelSetting | false;
+  /**
+   * 위(+Z)·아래 끝의 보석 세팅. false면 그 끝은 보석 없이 피벗만 남는다(플레이트에 직접 도는 플레인 베어링).
+   * 'plain'이면 피벗도 없이 몸통 굵기 그대로 끝난다(판 구멍을 지나 나와 끝에 휠을 압입한 축).
+   */
+  top?: JewelSetting | false | 'plain';
+  bottom?: JewelSetting | false | 'plain';
 }
 
 /**
@@ -151,6 +154,7 @@ export const ALARM_BRIDGE_FACE_Z = -3.156;
  *   sonnerieTopBridge: 문 전달 기어 윗면(10.55)과 날짜 링 밑면(11.9) 사이.
  * - keylessBridge: 크라운 위치 캠(윗면 3.3)과 배럴 브릿지 밑면 사이.
  * - repeaterPlate: 투르비용 브릿지 윗면(8.84)과 리피터 맨 아래 슬라이스(밑면 9.64) 사이.
+ * - handCock: 히브리 24시간 휠 윗면(16.28)과 3시 바늘의 맨 아래 휠(16.9) 사이. 3시 바늘 핀이 여기에 선다.
  */
 export const BRIDGE_FACES = {
   chronoWheelBridge: [-11.4, -10.62],
@@ -164,6 +168,7 @@ export const BRIDGE_FACES = {
   sonnerieLeverBridge: [8.56, 9.01],
   repeaterPlate: [8.88, 9.5],
   sonnerieTopBridge: [10.7, 11.6],
+  handCock: [16.35, 16.65],
 } as const;
 
 /** 앞 메인 플레이트의 안쪽 면(캘린더 층 쪽)과 바깥 면(다이얼 쪽) z(mm). */
@@ -171,6 +176,8 @@ export const FRONT_PLATE_INNER_Z = 13.2;
 export const FRONT_PLATE_OUTER_Z = 14.8;
 /** 뒤 메인 플레이트의 안쪽 면 z(mm). 브릿지 필러와 크로노 축의 밑 보석이 여기에 선다. */
 export const BACK_PLATE_INNER_Z = -13.2;
+/** 뒤 메인 플레이트의 바깥 면 z. */
+export const BACK_PLATE_OUTER_Z = -14.8;
 
 /** 센터 아버(트레인 브릿지 → 캐논 피니언)의 몸통 반지름과 보석 반지름(mm). 센터 휠·리피터 구동 휠·캐논 피니언이 여기에 끼워진다. */
 export const CENTER_ARBOR_RADIUS = 0.9;
@@ -263,6 +270,15 @@ export function springPins(
 
 /** 앞 플레이트 바깥 면에 박혀 다이얼 밑 휠을 싣는 스터드의 반지름(mm). */
 export const DIAL_STUD_RADIUS = ARBOR_BODY_RATIO;
+
+/** 스터드 끝에 압입해 휠이 빠지지 않게 막는 와셔. z는 휠 쪽 면이다. */
+export function stopWashers(
+  sites: Readonly<Record<string, Vec2Like>>, z: number, r = DIAL_STUD_RADIUS, back = false,
+): HardwareSpec[] {
+  return Object.entries(sites).map(([owner, p]) => (
+    { kind: 'washer', owner, x: p.x, y: p.y, z, rInner: r, rOuter: r + 0.18, thickness: 0.08, back }
+  ));
+}
 
 /** 레버 피벗 스터드 반지름(mm). 피벗 나사 생크(0.22)가 속에 박히고 나사 머리(0.5)보다 가늘다. */
 const LEVER_STUD_RADIUS = 0.4;
