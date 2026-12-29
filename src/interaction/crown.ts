@@ -4,6 +4,7 @@ import { SceneHandle } from '../scene/scene';
 import { MovementHandle } from '../movement/assembly';
 import { TimeEngine } from '../core/timeEngine';
 import { KEYLESS_TEETH, MINUTES_PER_CROWN_TURN } from '../movement/modules/keyless';
+import { BATCHED_LAYER } from '../scene/meshBatch';
 
 /** 휠 한 노치당 감기 턴 수(winding 모드). */
 const WIND_TURNS_PER_NOTCH = 0.5;
@@ -44,6 +45,7 @@ export class CrownController {
     this.movement = movement;
     this.engine = engine;
     this.container = container;
+    this.raycaster.layers.enable(BATCHED_LAYER);
 
     // 캡처 단계에서 컨테이너(캔버스의 조상)에 걸어 OrbitControls의 휠 줌보다 먼저 가로챈다.
     container.addEventListener('wheel', this.onWheel, { capture: true, passive: false });

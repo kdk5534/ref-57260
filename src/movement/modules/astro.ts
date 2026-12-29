@@ -536,9 +536,12 @@ function returnSpringGeometry(
 
 /** 오너 도시의 일출·일몰 샘플로 연간 캠 형상을 만든다(외형은 롤러 포락선). */
 function sunCamGeometry(samples: readonly number[], geom: FollowerGeometry): THREE.BufferGeometry {
-  return camGeometry(
+  const geometry = camGeometry(
     followerEnvelopeProfile(annualCamProfile(samples, geom.pivotAngle), geom), ASTRO_THICKNESS, ASTRO_ARBOR_BORE, 240,
   );
+  // 도시가 바뀌면 통째로 갈아 끼운다(묶어 그리기에서 빠진다 — scene/meshBatch.ts).
+  (geometry.getAttribute('position') as THREE.BufferAttribute).setUsage(THREE.DynamicDrawUsage);
+  return geometry;
 }
 
 /**

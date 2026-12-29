@@ -123,8 +123,10 @@ export class MainspringGeometry {
     indices.push(wall + 4, wall + 5, wall + 6, wall + 4, wall + 6, wall + 7);
 
     const count = wall + 8;
-    this.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
-    this.geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+    // 감김이 바뀔 때마다 정점을 다시 쓴다(묶어 그리기에서도 빠진다 — scene/meshBatch.ts).
+    for (const name of ['position', 'normal']) {
+      this.geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    }
     this.geometry.setIndex(indices);
     // 태엽은 어느 감김 상태에서도 배럴 안쪽 원기둥을 벗어나지 않는다 — 경계 구를 고정해 갱신마다 다시 구하지 않는다.
     this.geometry.boundingSphere = new THREE.Sphere(

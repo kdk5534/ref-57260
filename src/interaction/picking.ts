@@ -6,6 +6,7 @@ import type { HardwareItem, HardwareRegistry } from '../movement/hardware';
 import { partName, partDescription } from '../i18n/parts';
 import { hardwareName, hardwareDescription } from '../i18n/hardware';
 import type { FinishedMaterial } from '../scene/materials';
+import { BATCHED_LAYER } from '../scene/meshBatch';
 
 /** pointermove 레이캐스트 스로틀 간격(ms). */
 const HOVER_THROTTLE_MS = 50;
@@ -143,6 +144,7 @@ export class PartPicker {
     this.tooltip.style.display = 'none';
     document.body.appendChild(this.tooltip);
 
+    this.raycaster.layers.enable(BATCHED_LAYER);
     container.addEventListener('pointermove', this.onPointerMove);
     container.addEventListener('pointerleave', this.onPointerLeave);
     container.addEventListener('click', this.onClick);
@@ -210,9 +212,13 @@ export class PartPicker {
 
     if (isHardware(target)) {
       // 배치 재질을 바꾸면 같은 배치의 인스턴스가 전부 물든다. 맞은 인스턴스 하나만 같은 지오메트리·행렬의
-      // 인스턴스 1개짜리 메시로 겹쳐 그린다(원본과 같은 인스턴싱 셰이더 경로라 깊이가 정확히 일치한다).
+      // 인스턴스 1개짜리 메시로 겹쳐 그린다. 원본은 묶어 그려(scene/meshBatch.ts) 깊이의 끝자리가 다를 수 있어 조금 당긴다.
       const src = target.mesh;
-      const mesh = new THREE.InstancedMesh(src.geometry, tintClone(src.material as THREE.Material), 1);
+      const tint = tintClone(src.material as THREE.Material);
+      tint.polygonOffset = true;
+      tint.polygonOffsetFactor = -1;
+      tint.polygonOffsetUnits = -1;
+      const mesh = new THREE.InstancedMesh(src.geometry, tint, 1);
       mesh.renderOrder = src.renderOrder + 1;
       mesh.frustumCulled = false;
       mesh.receiveShadow = src.receiveShadow;

@@ -37,6 +37,7 @@ if (location.search.includes('showcase')) {
   const { CutawayController } = await import('./interaction/cutaway');
   const { GroupSoloController } = await import('./interaction/groupSolo');
   const { StencilCapController, collectStencilCapTargets } = await import('./interaction/stencilCap');
+  const { MeshBatcher } = await import('./scene/meshBatch');
   const { Panel } = await import('./ui/panel');
   const { StrikingWiring } = await import('./striking/wiring');
   const { ChimePlayer } = await import('./audio/westminster');
@@ -75,6 +76,10 @@ if (location.search.includes('showcase')) {
   const wiring = new StrikingWiring(appState, chime, kinematics);
   const groupSolo = new GroupSoloController(movement.parts, movement.hardware);
 
+  // 재질이 같은 부품을 묶어 그린다. 재질·층만 바꾸므로 위의 조작부는 원본 씬 그래프를 그대로 다룬다.
+  const batcher = new MeshBatcher([movement.group, movement.caseGroup]);
+  handle.scene.add(batcher.group);
+
   // 단면 클리핑 대상(applyClippingPlanes와 같은 팔레트 파생 목록). 저품질 폴백에서 원래 side로
   // 복원하려면 켜기 전 값을 먼저 기억해 둬야 한다.
   const clipMats = [...clippedMaterials(mats), ...movement.dials.front.capMaterials, ...movement.dials.back.capMaterials];
@@ -103,7 +108,7 @@ if (location.search.includes('showcase')) {
     const capMats = [...cappedMaterials(mats), ...movement.dials.front.capMaterials, ...movement.dials.back.capMaterials];
     const capRoots = [movement.group, movement.caseGroup];
     stencilCaps = new StencilCapController(
-      handle.scene, cutaway.plane, collectStencilCapTargets(capRoots, capMats),
+      handle.scene, cutaway.plane, collectStencilCapTargets(capRoots, capMats), batcher.batches,
     );
     // 화이트골드는 케이스만 쓴다(stencilCap.test) — 케이스를 흐리면 케이스 단면 캡도 같이 흐린다.
     const caps = stencilCaps;
@@ -179,10 +184,15 @@ if (location.search.includes('showcase')) {
     panel.update();
   });
 
+  handle.onBeforeRender(() => {
+    batcher.update();
+    stencilCaps?.update();
+  });
+
   // 콘솔에서 조작·검증할 수 있게 전역으로 노출한다.
   (window as unknown as Record<string, unknown>).__watch = {
     engine, chronograph, movement, kinematics, app: appState, frontDial, backDial,
-    view, picker, crown, chime, panel, quality, cutaway, groupSolo, stencilCaps,
+    view, picker, crown, chime, panel, quality, cutaway, groupSolo, stencilCaps, batcher,
     // 성능 측정용(P10) — renderer.info.render로 드로우콜 확인.
     renderer: handle.renderer,
   };

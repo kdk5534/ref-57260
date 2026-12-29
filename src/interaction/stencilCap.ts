@@ -1,6 +1,7 @@
 // 단면 절단면을 스텐실 3패스로 채우는 컨트롤러 (품질 high 전용) — three.js 공식 예제
 // webgl_clipping_stencil의 back/front 스텐실 누적 + 캡 평면 패턴을 따른다.
 import * as THREE from 'three';
+import { MeshBatch } from '../scene/meshBatch';
 
 export interface StencilCapTarget {
   /** 캡 색상을 맞출 원본 재질 (color가 있으면 사용, 없으면 회색 기본값). */
@@ -29,7 +30,7 @@ function clampCapOutput(shader: THREE.WebGLProgramParametersWithUniforms): void 
 interface CapEntry {
   /** 캡 색을 따온 원본 재질(setMaterialOpacity의 열쇠). */
   material: THREE.Material;
-  /** back/front 스텐실 기록용 메시(대상 메시마다 2개, 대상 메시의 자식으로 붙여 변환을 상속받는다). */
+  /** back/front 스텐실 기록용 메시(배치 2개, 배치되지 않은 대상은 메시마다 2개씩 그 자식으로 붙여 변환을 상속받는다). */
   stencilMeshes: THREE.Object3D[];
   /** 클리핑 평면과 정렬돼 단면을 막는 캡 평면. */
   capMesh: THREE.Mesh;
@@ -77,12 +78,18 @@ export function collectStencilCapTargets(
  */
 export class StencilCapController {
   private readonly entries: CapEntry[] = [];
+  /** 재질별 배치와 같은 원본을 스텐실 재질로 그리는 배치들. 정점 버퍼는 원본 배치와 나눠 쓰고, 단면을 처음 켤 때 만든다. */
+  private readonly twins: MeshBatch[] = [];
+  private readonly buildTwins: Array<() => void> = [];
+  /** 배치되지 않은 대상 메시의 자식으로 붙인 스텐실 메시들. */
+  private readonly children: THREE.Mesh[] = [];
   private active = false;
 
   constructor(
     private readonly scene: THREE.Scene,
     private readonly plane: THREE.Plane,
     targets: StencilCapTarget[],
+    batches: readonly MeshBatch[] = [],
   ) {
     targets.forEach((target, i) => {
       const order = i + 1;
@@ -108,7 +115,23 @@ export class StencilCapController {
       frontMat.stencilZPass = THREE.DecrementWrapStencilOp;
 
       const stencilMeshes: THREE.Object3D[] = [];
+      const batch = batches.find((b) => b.material === target.material);
+      const batched = new Set<THREE.Object3D>(batch?.slots.map((s) => s.source));
+      if (batch) {
+        const targeted = new Set<THREE.Object3D>(target.meshes);
+        this.buildTwins.push(() => {
+          for (const mat of [backMat, frontMat]) {
+            const twin = new MeshBatch(batch.slots.map((s) => s.source), mat, batch);
+            for (const slot of twin.slots) if (!targeted.has(slot.source)) twin.show(slot, false);
+            twin.renderOrder = order;
+            this.scene.add(twin);
+            this.twins.push(twin);
+            stencilMeshes.push(twin);
+          }
+        });
+      }
       for (const mesh of target.meshes) {
+        if (batched.has(mesh)) continue;
         if ((mesh as THREE.InstancedMesh).isInstancedMesh) {
           const src = mesh as THREE.InstancedMesh;
           const back = new THREE.InstancedMesh(src.geometry, backMat, src.count);
@@ -123,6 +146,7 @@ export class StencilCapController {
           back.visible = false;
           front.visible = false;
           mesh.add(back, front);
+          this.children.push(back, front);
           stencilMeshes.push(back, front);
         } else {
           const back = new THREE.Mesh(mesh.geometry, backMat);
@@ -132,6 +156,7 @@ export class StencilCapController {
           back.visible = false;
           front.visible = false;
           mesh.add(back, front);
+          this.children.push(back, front);
           stencilMeshes.push(back, front);
         }
       }
@@ -164,6 +189,7 @@ export class StencilCapController {
 
   setEnabled(enabled: boolean): void {
     this.active = enabled;
+    if (enabled) for (const build of this.buildTwins.splice(0)) build();
     for (const entry of this.entries) this.applyVisibility(entry);
     if (enabled) this.sync();
   }
@@ -197,6 +223,14 @@ export class StencilCapController {
     const visible = this.active && entry.opacity > 0;
     for (const m of entry.stencilMeshes) m.visible = visible;
     entry.capMesh.visible = visible;
+  }
+
+  /** 단면이 켜진 동안, 월드 행렬이 갱신된 뒤 그리기 직전에 매 프레임 불러 스텐실 메시를 원본에 맞춘다. */
+  update(): void {
+    if (!this.active) return;
+    for (const twin of this.twins) twin.syncSources();
+    // 도시를 바꾸면 일출·일몰 캠의 형상이 새것으로 바뀐다.
+    for (const m of this.children) m.geometry = (m.parent as THREE.Mesh).geometry;
   }
 
   /** 클리핑 평면이 이동·회전할 때마다 호출해 캡 평면 위치/방향을 맞춘다. */

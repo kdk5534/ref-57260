@@ -103,7 +103,7 @@ class WatchGTAOPass extends GTAOPass {
 
     this.scene.traverseVisible((o) => {
       const mesh = o as THREE.Mesh;
-      if (!mesh.isMesh) return;
+      if (!mesh.isMesh || !mesh.layers.test(this.camera.layers)) return;
       const mat = mesh.material as MaterialSlot;
       const list = Array.isArray(mat) ? mat : [mat];
       if (list.some((m) => m.transparent)) {

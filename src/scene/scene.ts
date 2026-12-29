@@ -12,6 +12,8 @@ export interface SceneHandle {
   controls: OrbitControls;
   /** 매 프레임 호출되는 콜백 등록 (dt: 초, elapsed: 초) */
   onFrame(cb: (dt: number, elapsed: number) => void): void;
+  /** 그 프레임의 월드 행렬이 모두 갱신된 뒤, 그리기 직전에 부르는 콜백 등록 */
+  onBeforeRender(cb: () => void): void;
   start(): void;
 }
 
@@ -51,6 +53,8 @@ function syncShadowFlags(root: THREE.Object3D): void {
 
 export function createScene(container: HTMLElement, quality: QualityConfig): SceneHandle {
   const scene = new THREE.Scene();
+  // 패스마다 다시 갱신하지 않도록 루프에서 프레임당 한 번만 갱신한다.
+  scene.matrixWorldAutoUpdate = false;
   scene.background = createBackdropTexture(quality.postProcessing ? TONE_MAPPING_EXPOSURE : undefined);
 
   const camera = new THREE.PerspectiveCamera(
@@ -135,6 +139,7 @@ export function createScene(container: HTMLElement, quality: QualityConfig): Sce
   });
 
   const frameCallbacks: Array<(dt: number, elapsed: number) => void> = [];
+  const renderCallbacks: Array<() => void> = [];
   const clock = new THREE.Clock();
 
   // 탭이 백그라운드에 있는 동안 쌓인 경과 시간을 버려, 복귀 시 다음 프레임에 몰리지 않게 한다
@@ -153,6 +158,9 @@ export function createScene(container: HTMLElement, quality: QualityConfig): Sce
     onFrame(cb) {
       frameCallbacks.push(cb);
     },
+    onBeforeRender(cb) {
+      renderCallbacks.push(cb);
+    },
     start() {
       renderer.setAnimationLoop(() => {
         const dt = Math.min(clock.getDelta(), 0.1);
@@ -161,6 +169,8 @@ export function createScene(container: HTMLElement, quality: QualityConfig): Sce
         controls.update();
         renderer.info.reset();
         syncStudioToCamera();
+        scene.updateMatrixWorld();
+        for (const cb of renderCallbacks) cb();
         if (shadowsOn) {
           syncShadowFlags(scene);
           renderer.shadowMap.needsUpdate = true;

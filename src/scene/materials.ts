@@ -194,8 +194,11 @@ function injectFinish(shader: THREE.WebGLProgramParametersWithUniforms, f: Finis
     .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvFinPos = transformed;')
     .replace('#include <project_vertex>', /* glsl */ `#include <project_vertex>
   {
-    // 로컬 X·Y축의 뷰 공간 방향(인스턴스 행렬 포함) — 그레인 방향을 셰이딩 공간으로 옮길 때 쓴다.
+    // 로컬 X·Y축의 뷰 공간 방향(배치·인스턴스 행렬 포함) — 그레인 방향을 셰이딩 공간으로 옮길 때 쓴다.
     mat3 finM = mat3( modelViewMatrix );
+    #ifdef USE_BATCHING
+      finM = finM * mat3( batchingMatrix );
+    #endif
     #ifdef USE_INSTANCING
       finM = finM * mat3( instanceMatrix );
     #endif
@@ -225,16 +228,17 @@ function injectFinish(shader: THREE.WebGLProgramParametersWithUniforms, f: Finis
     vec3 finB = vFinAxX * finGroove.x + vFinAxY * finGroove.y;
     finB -= normal * dot( normal, finB );
     float finBL = length( finB );
-    if ( finBL > 1e-5 ) {
-      finB /= finBL;
-      material.anisotropy = clamp( finAniso, 0.0, 1.0 );
-      material.alphaT = mix( pow2( material.roughness ), 1.0, pow2( material.anisotropy ) );
-      material.anisotropyB = finB;
-      material.anisotropyT = cross( finB, normal );
-    } else {
-      material.anisotropy = 0.0;
-      material.alphaT = pow2( material.roughness );
+    if ( finBL < 1e-5 ) {
+      // 결이 법선과 나란한 벽: 이방성 없이, 0으로 나누지 않게 접평면의 아무 방향이나 쓴다.
+      finB = cross( normal, abs( normal.x ) < 0.5 ? vec3( 1.0, 0.0, 0.0 ) : vec3( 0.0, 1.0, 0.0 ) );
+      finBL = length( finB );
+      finAniso = 0.0;
     }
+    finB /= finBL;
+    material.anisotropy = clamp( finAniso, 0.0, 1.0 );
+    material.alphaT = mix( pow2( material.roughness ), 1.0, pow2( material.anisotropy ) );
+    material.anisotropyB = finB;
+    material.anisotropyT = cross( finB, normal );
   }` : '#include <lights_physical_fragment>';
 
   shader.fragmentShader = shader.fragmentShader

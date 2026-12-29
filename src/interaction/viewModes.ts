@@ -52,16 +52,16 @@ export class OpacityFader {
   /** @param skip 지정하면 이 집합에 든 오브젝트는 건드리지 않는다(다른 페이더가 맡는 메시). */
   constructor(root: THREE.Object3D, skip?: ReadonlySet<THREE.Object3D>) {
     root.traverse((o) => {
-      if (isDrawable(o) && !skip?.has(o)) this.meshes.push(o);
+      if (!isDrawable(o) || skip?.has(o)) return;
+      this.meshes.push(o);
+      // 흐리는 순간이 아니라 처음에 기억한다 — 부품 안에 든 부품은 바깥 부품의 페이더가 먼저 흐려 놓기 때문이다.
+      this.originals.set(o, o.material);
     });
   }
 
   apply(opacity: number): void {
     const clamped = THREE.MathUtils.clamp(opacity, 0, 1);
     for (const obj of this.meshes) {
-      const current = obj.material;
-      if (!current) continue;
-      if (!this.originals.has(obj)) this.originals.set(obj, current);
       const orig = this.originals.get(obj)!;
 
       if (clamped >= 0.999) {
