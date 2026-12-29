@@ -93,7 +93,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   strikingBridge: {
     name: 'Striking bridge',
-    description: 'A bridge covering the striking barrel and the sonnerie rack lever. It is the starting point of the striking train that leads to the gongs.',
+    description: 'A bridge covering the striking barrel. The barrel arbor passes through its bore to the great wheel above, the starting point of the striking train that leads to the gongs.',
   },
   chronoBridge: {
     name: 'Chronograph bridge',
@@ -113,7 +113,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   sonnerieBridge: {
     name: 'Sonnerie bridge',
-    description: 'A bridge that steadies the great wheel arbor rising from the striking barrel in a bore and carries the fixed stud of the intermediate wheel. It rests on four pillars raised on the striking bridge.',
+    description: 'A bridge that steadies the great wheel arbor rising from the striking barrel in a bore and carries the arbor of the intermediate wheel. It rests on four pillars raised on the striking bridge, and two idlers stand on the arm that reaches under the tourbillon.',
   },
   keylessBridge: {
     name: 'Keyless bridge',
@@ -293,7 +293,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   crown: {
     name: 'Winding crown',
-    description: "The fluted crown at the 12 o'clock position. In the winding position it winds the three barrels; pulled out, it switches to time setting.",
+    description: "The fluted crown at the 12 o'clock position. In the winding position it winds the two going barrels one way and the striking barrel the other way; pulled out, it switches to time setting.",
   },
   monopusher: {
     name: 'Monopusher',
@@ -321,7 +321,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   strikeModeSelector: {
     name: 'Grande/petite sonnerie selector',
-    description: "A two-position selector between 6 and 7 o'clock: G grande sonnerie (hours at every quarter), P petite sonnerie (quarters only). Its stem passes through the band and turns the grande/petite selector ring.",
+    description: "A two-position selector between 6 and 7 o'clock: G grande sonnerie (hours at every quarter), P petite sonnerie (hours only on the hour). Its stem passes through the band and turns the grande/petite selector ring.",
   },
   alarmSoundSelector: {
     name: 'Alarm sound selector',
@@ -345,7 +345,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   clickAlarm: {
     name: 'Alarm barrel click',
-    description: "A click that engages the alarm barrel's ratchet. The alarm barrel is wound separately from the crown, but the click mechanism is the same.",
+    description: "A click that engages the alarm barrel's ratchet. The alarm barrel is wound by its own crown at 4 o'clock, but the click mechanism is the same.",
   },
 
   // ── src/movement/modules/motionWorks.ts ───────────────────────────────
@@ -429,7 +429,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   strikingWindingWheel2: {
     name: 'Striking winding wheel 2',
-    description: 'A small wheel hanging from the underside of the striking bridge. It is the idler that gives the striking barrel the right winding direction.',
+    description: 'A small wheel fixed to an arbor that turns in a bore of the striking bridge. It gives the striking barrel the right winding direction, and the pinion at the top of the arbor reports the amount wound to the power reserve differential.',
   },
   strikingRatchetWheel: {
     name: 'Striking barrel winding wheel',
@@ -965,7 +965,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   // ── src/movement/modules/astro.ts ─────────────────────────────────────
   astroCenterArbor: {
     name: 'Astronomical transfer arbor',
-    description: "Extends the rear pivot of the center wheel's arbor beyond the train bridge. Carries the one-revolution-per-hour drive straight through to the back astronomical layer.",
+    description: "A transfer arbor that extends the rear pivot of the center wheel's arbor, thinned down, beyond the train bridge jewel. Carries the one-revolution-per-hour drive straight through to the back astronomical layer.",
   },
   astroCenterPinion: {
     name: 'Astronomical drive pinion',
@@ -1729,35 +1729,35 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   frontAlarmMinuteHand: {
     name: 'Alarm minute hand',
-    description: 'Reads the minutes of the alarm time set with the crown. A model-only resolution hand not found on the real watch.',
+    description: 'Points to the minutes of the alarm time set with the crown. It is geared up 12:1 from the alarm hour hand pipe. A model-only resolution hand not found on the real watch.',
   },
   frontAlarmHourHand: {
     name: 'Alarm hour hand',
-    description: 'A yellow-gold alarm hand coaxial with the hour hand. Shows the alarm time set with the crown (alarmSettingRad).',
+    description: 'A yellow-gold alarm hand coaxial with the hour hand. A gear train carries the angle of the alarm differential ring up to it, so it points to the alarm time set with the crown.',
   },
   frontHourHand: {
     name: 'Hour hand',
-    description: "The heat-blued steel leaf hour hand of the 12 o'clock regulator hour sub-dial. Takes the motion-works hour wheel angle directly.",
+    description: "The heat-blued steel leaf hour hand of the 12 o'clock regulator hour sub-dial. A gear train branching off the calendar transfer arbor, which the hour wheel drives, turns it twice a day.",
   },
   frontMinuteHand: {
     name: 'Minute hand',
-    description: 'The central blued-steel leaf minute hand. Takes the cannon pinion angle directly.',
+    description: 'The central blued-steel leaf minute hand. It sits on the minute post pressed into the end of the center arbor and turns once an hour with the cannon pinion.',
   },
   frontChronoSecondsHand: {
     name: 'Retrograde chronograph seconds hand',
-    description: 'Runs along the left vertical scale (0 to 60 s). Takes the retrograde rack angle (chrono.secondRad) directly and flies back at 60 s.',
+    description: 'Runs along the left vertical scale (0 to 60 s). The pinion of the main retrograde rack turns this hand through a gear train, and it flies back to 0 when the rack drops off the snail wall at 60 s.',
   },
   frontSplitSecondsHand: {
     name: 'Retrograde split-seconds hand',
-    description: 'The rattrapante retrograde hand running along the right vertical scale. Takes the split rack angle (chrono.splitRad) directly.',
+    description: 'The rattrapante retrograde hand running along the right vertical scale. The pinion of the split retrograde rack turns this hand through a gear train.',
   },
   frontGoldenNumberHand: {
     name: 'Golden number hand',
-    description: "Points to the inner concentric scale (Metonic cycle 1 to 19) of the 3 o'clock sub-dial. Reads the Hebrew calendar golden star output (hebrew.goldenNumber).",
+    description: "Points to the inner concentric scale (Metonic cycle 1 to 19) of the 3 o'clock sub-dial. The arbor of the golden number star turns this hand through a pair of wheels.",
   },
   frontChronoHourHand: {
     name: 'Chronograph 12-hour hand',
-    description: "The polished steel hand of the 3 o'clock 12-hour chronograph register. Takes the hour counter star angle (chrono.hourRad) directly.",
+    description: "The polished steel hand of the 3 o'clock 12-hour chronograph register. The arbor of the 12-hour counter turns this hand through a gear train.",
   },
   frontMonthsInYearHand: {
     name: 'Hebrew 12/13-month hand',
@@ -1765,19 +1765,19 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   frontChronoMinuteHand: {
     name: 'Chronograph 60-minute hand',
-    description: "The hand of the 9 o'clock 60-minute chronograph register. Takes the minute counter star angle (chrono.minuteRad) directly.",
+    description: "The hand of the 9 o'clock 60-minute chronograph register. The arbor of the 60-minute counter turns this hand through a gear train.",
   },
   frontYomKippurHand: {
     name: 'Yom Kippur retrograde hand',
-    description: "Points to the date of the next Yom Kippur on the fan from 10 September to 20 October in the lower part of the 6 o'clock sub-dial. The lever that reads the Yom Kippur cam turns it (hebrew.kippurDay), and it moves to the following year's date on 1 Heshvan.",
+    description: "Points to the date of the next Yom Kippur on the fan from 10 September to 20 October in the lower part of the 6 o'clock sub-dial. The lever that reads the Yom Kippur cam turns it through a gear train, and it moves to the following year's date on 1 Heshvan.",
   },
   frontHebrewDateHand: {
     name: 'Hebrew date hand',
-    description: "Points to the 1 to 30 scale on the middle ring of the 6 o'clock sub-dial. Reads the Hebrew date star output (hebrew.day).",
+    description: "Points to the 1 to 30 scale on the middle ring of the 6 o'clock sub-dial. The wheel fixed to the arbor of the Hebrew date star turns this hand through a gear train.",
   },
   frontSecondsHand: {
     name: 'Small seconds hand',
-    description: "The 6 o'clock small seconds hand. Reads the seconds of the owner city time.",
+    description: "The 6 o'clock small seconds hand. The arbor of the 6-tooth pinion driven by the fourth wheel turns it once a minute through a gear train.",
   },
   frontSonnerieModeHand: {
     name: 'Sonnerie mode hand',
@@ -1785,19 +1785,19 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   frontStrikingReserveHand: {
     name: 'Striking power reserve hand',
-    description: "Points to the lower-left fan at 12 o'clock. Reads the striking barrel reserve differential output (powerReserve.striking).",
+    description: "Points to the remaining striking power on the fan at 8 o'clock. The planetary differential of the striking barrel turns this hand through a gear train.",
   },
   frontAlarmOnHand: {
     name: 'Alarm S/R hand',
-    description: "Points to the upper-right fan at 12 o'clock (S = off, R = ring). Reads the alarm on/off state (the meaning of S/R is an assumption).",
+    description: "Points to the fan at 4 o'clock (S = off, R = ring). The on/off lever that holds the alarm governor turns this hand through a gear train (the meaning of S/R is an assumption).",
   },
   frontAlarmReserveHand: {
     name: 'Alarm power reserve hand',
-    description: "Points to the lower-right fan at 12 o'clock. Reads the alarm barrel reserve differential output (powerReserve.alarm).",
+    description: "Points to the remaining alarm power on the fan at 4 o'clock. The planetary differential of the alarm barrel turns this hand through a gear train.",
   },
   frontMovementReserveHand: {
     name: 'Movement power reserve hand',
-    description: 'Points to the fan at half past 7. Reads the going barrel reserve differential output (powerReserve.movement); the position is an assumption.',
+    description: "Points to the remaining going power on the fan at the lower right of 12 o'clock. The carrier of the planetary differential, which subtracts the unwound angle from the wound angle, turns this hand through a gear train (the position is an assumption).",
   },
   backDialPlate: {
     name: 'Back dial plate',
@@ -1817,27 +1817,27 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   backAnnualHand: {
     name: 'Annual (zodiac) hand',
-    description: 'A central yellow-gold hand with a small sun counterweight. Points to the month, zodiac and season rings on the edge and takes the annual wheel phase (yearPhase) directly.',
+    description: 'A central yellow-gold hand with a small sun counterweight. Points to the month, zodiac and season rings on the edge. The annual wheel, which turns once a tropical year, drives it through a gear train.',
   },
   backSiderealHourHand: {
     name: 'Sidereal hour hand',
-    description: "The hour hand of the 12 o'clock sidereal sub-dial (24 hours). Takes the sidereal day wheel angle (siderealDiscRad) directly.",
+    description: "The hour hand of the 12 o'clock sidereal sub-dial (24 hours). The sidereal day wheel turns it once a sidereal day through a gear train.",
   },
   backSiderealMinuteHand: {
     name: 'Sidereal minute hand',
-    description: 'The sidereal minute hand. Takes the sidereal time wheel angle (siderealMinuteRad) directly.',
+    description: 'The sidereal minute hand. The sidereal time wheel turns it once a sidereal hour through a gear train.',
   },
   backIsoWeekHand: {
     name: 'ISO week hand',
-    description: 'Points to the inner 1 to 53 week scale of the right sub-dial. Reads the ISO week (isoWeek) of the calendar works.',
+    description: 'Points to the inner 1 to 53 week scale of the right sub-dial. The arbor of the 53-tooth week star turns this hand through a gear train that crosses from the front on a through-arbor.',
   },
   backMonthHand: {
     name: 'Month hand',
-    description: 'Points to the outer 12-month scale of the right sub-dial. Reads the month star output (calendar.month).',
+    description: 'Points to the outer 12-month scale of the right sub-dial. The month wheel turns this hand through a gear train that crosses from the front on a through-arbor.',
   },
   backWeekdayHand: {
     name: 'Day of week hand',
-    description: 'Points to the outer 7-day scale of the left sub-dial. Reads the day-of-week star output (calendar.dayOfWeek).',
+    description: 'Points to the outer 7-day scale of the left sub-dial. The day wheel turns this hand through a gear train that crosses from the front on a through-arbor.',
   },
   backSecondZoneHourHand: {
     name: 'Second time zone hour hand',

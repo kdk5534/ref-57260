@@ -193,7 +193,7 @@ export function buildCaseExterior(mats: WatchMaterials): CaseExteriorHandle {
     '밴드 구멍과 펜던트 보어에 박힌 관이다. 스템이 그 속을 지나고 크라운이 그 위를 미끄러지며 감기·세팅 위치를 오간다.',
     [0, 18, 0]);
   add('crown', crownMount, '와인딩 크라운',
-    '12시 방향 플루트 크라운이다. 감기 위치에서 세 배럴을 감고, 당기면 시각 세팅으로 바뀐다.', [0, 26, 0], 'I');
+    '12시 방향 플루트 크라운이다. 감기 위치에서 한쪽으로 돌리면 무브먼트 배럴 둘을, 반대쪽으로 돌리면 타격 배럴을 감고, 당기면 시각 세팅으로 바뀐다.', [0, 26, 0], 'I');
   add('monopusher', monopusher, '모노푸셔',
     '크라운 중앙의 동축 푸셔다. 가는 대가 크라운과 스템 속을 지나 무브먼트 안의 크라운 레버를 누르고, 누를 때마다 크로노그래프를 시작 → 정지 → 귀령시킨다. 크라운을 당긴 동안에는 대가 레버에 닿지 않는다.', [0, 6, 0]);
   add('bow', bow, '보우',
@@ -253,7 +253,7 @@ export function buildCaseExterior(mats: WatchMaterials): CaseExteriorHandle {
   const strikeKnob = knob(C.strikeMode.depth, 0.6, 0.72, 1, [stem(C.strikeMode.depth)]);
   strikeMount.add(strikeKnob);
   add('strikeModeSelector', strikeMount, '그랑/쁘띠 소네리 셀렉터',
-    '6~7시 사이 2단 셀렉터다. G 그랑 소네리(쿼터마다 시도 친다), P 쁘띠 소네리(쿼터만 친다)를 고른다. 심이 밴드를 지나 그랑/쁘띠 선택 링을 돌린다.',
+    '6~7시 사이 2단 셀렉터다. G 그랑 소네리(쿼터마다 시도 친다), P 쁘띠 소네리(시는 정시에만 친다)를 고른다. 심이 밴드를 지나 그랑/쁘띠 선택 링을 돌린다.',
     radialOffset(C.strikeMode.theta, 10));
 
   const alarmSoundMount = mount(C.alarmSound.theta, C.alarmSound.z);

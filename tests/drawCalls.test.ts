@@ -17,7 +17,7 @@ describe('드로우콜 근사 회귀 테스트 (P10)', () => {
     const movement = createMovement(createMaterials());
     const roots = [movement.group, movement.caseGroup];
     // 메시(인스턴스 배치 하나 = 메시 하나)는 1150개다. 패스마다 하나씩 그리면 브라우저 실측(high, 1512×1538) 정면 3,461,
-    // 단면 8,071 드로우콜이었고, 재질마다 BatchedMesh 하나로 묶어(Q10) 110과 260이 되었다.
+    // 단면 8,071 드로우콜이었고, 재질마다 BatchedMesh 하나로 묶어(Q10) 116과 274가 되었다.
     expect(drawnMeshes(...roots)).toBeGreaterThan(1000);
     const batcher = new MeshBatcher(roots);
     batcher.update();

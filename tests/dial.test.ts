@@ -270,6 +270,16 @@ describe('57개 표시 전수', () => {
     expect(dead).toEqual([]);
     expect(frontLiveContent(baseInputs(), 'ko').alarmText[0]).toBe('ALARME');
   });
+
+  it('영어 다이얼의 값 글자에는 한국어가 없다', () => {
+    for (const running of [false, true]) {
+      const i = baseInputs();
+      if (running) i.app.chrono.press();
+      i.powerReserve.alarm = 0;
+      const live = { ...frontLiveContent(i, 'en'), ...backLiveContent(i, 'en', true) };
+      expect(Object.entries(live).filter(([, lines]) => /[가-힣]/.test(lines.join('')))).toEqual([]);
+    }
+  });
 });
 
 describe('바인딩 — 기존 각도식 불변', () => {

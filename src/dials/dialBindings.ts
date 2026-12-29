@@ -220,8 +220,8 @@ export function frontLiveContent(input: Omit<FrontInputs, 'driven'>, lang: Lang)
     hebrewMonth: [en ? hebrew.monthName : hebrew.monthNameKo],
     hebrewMonthLength: [en ? `${hebrew.monthLength}d` : `${hebrew.monthLength}일`],
     hebrewYear: [`${hebrew.year}`],
-    // [20-23] 크로노 상태 글자는 이전 다이얼과 같은 문자열이다(언어 정책 그대로).
-    chronoState: [app.chrono.running ? '작동' : '대기', app.chrono.splitLocked ? '● SPLIT' : ''],
+    // [20-23] 크로노 상태.
+    chronoState: [app.chrono.running ? (en ? 'RUN' : '작동') : (en ? 'READY' : '대기'), app.chrono.splitLocked ? '● SPLIT' : ''],
     crownPosition: [app.engine.crownPosition === 'winding' ? 'W' : 'S'],
     alarmText: [
       'ALARME', app.alarm.sound === 'carillon' ? 'CARILLON' : 'PLAIN',

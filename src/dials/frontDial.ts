@@ -249,7 +249,7 @@ function paintFrontCell(c: DialCanvas, r: { key: string; x: number; y: number; w
   const [a = '', b = '', d = ''] = lines;
   switch (r.key) {
     case 'chronoState': {
-      const running = a === '작동';
+      const running = a === '작동' || a === 'RUN';
       fitText(c, r.x - (b ? 1.4 : 0), r.y, a, 0.95, 3.4, { color: running ? PRINT.red : PRINT.soft });
       if (b) fitText(c, r.x + 1.9, r.y, b, 0.6, 2.8, { color: PRINT.red });
       break;

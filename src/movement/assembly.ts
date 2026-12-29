@@ -511,7 +511,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     },
     {
       id: 'strikingBridge', nameKo: '타격 브릿지',
-      description: '타격 배럴과 소네리 랙 레버를 덮는 브릿지다. 공으로 이어지는 타격 트레인의 기점이다.',
+      description: '타격 배럴을 덮는 브릿지다. 배럴 아버가 이 구멍을 지나, 공으로 이어지는 타격 트레인의 기점인 위쪽 대기어로 올라간다.',
       // 밑면(−3.6) 밑으로 래칫·클릭과 타격 배럴 감기 휠(윗면 −3.8)이 돈다.
       z: -2.65, thickness: 1.4, explode: [-14, -6, -14], side: 1,
       // 드럼(반지름 9) 밖 네 귀를 뒤 플레이트에 선 필러에 조인다(Q8h).
@@ -1119,7 +1119,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     },
     {
       id: 'clickAlarm', nameKo: '알람 배럴 클릭',
-      description: '알람 배럴의 래칫을 무는 클릭이다. 알람 배럴은 크라운이 아닌 별도 감기지만 클릭 기구는 같다.',
+      description: '알람 배럴의 래칫을 무는 클릭이다. 알람 배럴은 4시의 알람 크라운으로 따로 감지만 클릭 기구는 같다.',
       center: P_ALARM_BARREL, radius: 3.85, z: alarmBarrel.ratchet.position.z + ALARM_BARREL_Z, teeth: RATCHET_TEETH,
       bearing: 3.55, face: BRIDGE_FACES.alarmBridge[0], groupId: 'H',
     },
