@@ -12,7 +12,7 @@ import { CASE_CONTROLS } from './caseExterior';
 import { arborBore, springPins, stopWashers, studAxles, BRIDGE_FACES, FRONT_PLATE_INNER_Z, SLEEVE_GAP, type HardwareSpec } from './hardware';
 import { direction, distance, polar, type Loop, type Pt } from './planarContact';
 import { REP_THICKNESS } from './repeater';
-import { sideSpring } from './repeaterTrigger';
+import { sideSpring } from './sideSpring';
 import {
   DETENT, DETENT_NOSE, detentAngle, MODE_ANGLES, MODE_GEAR, MODE_NOSE, MODE_NOSE_AT, MODE_POST, MODE_STEP, modeLeverAngle, RING, RING_Z,
   ringCorners, ringEdge, SELECTOR_IDS, SELECTOR_KEY, type SelectorAngles, type SelectorRing,

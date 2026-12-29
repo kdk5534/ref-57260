@@ -32,6 +32,16 @@ class Bench {
     }
   }
 
+  /** 시각도 함께 흘리며 감사한다. */
+  flow(label: string, start: number, seconds: number, dt: number): void {
+    const steps = Math.ceil(seconds / dt);
+    for (let i = 1; i <= steps; i += 1) {
+      this.input = { ...BASE, now: new Date(start + i * dt * 1000) };
+      this.sweep.rig.settle(this.input, 1, dt);
+      this.sweep.look(`${label} ${(i * dt).toFixed(2)}초`, i % 25 === 0, i % 25 === 0 ? undefined : GEARS);
+    }
+  }
+
   get kinematics() { return this.sweep.rig.kinematics; }
 }
 
@@ -40,6 +50,15 @@ describe('타격 기구가 도는 내내 부딪히는 부품이 없다', () => {
     const b = new Bench('2026-12-14T03:59:20Z');
     expect(b.kinematics.triggerRepeater()).toBe(true);
     b.run('리피터', 23, 0.047);
+    expect(b.sweep.collisions()).toEqual([]);
+  }, 300_000);
+
+  // 스네일의 벽이 떨어져 있는 쿼터·분 부리를 옆에서 밀고, 시 스타는 랙이 다 올라올 때까지 기다렸다가 튄다.
+  it.each([['정각', '2026-12-14T03:59:45Z', 24], ['쿼터', '2026-12-14T03:14:50Z', 18]] as const)('리피터가 치는 도중에 지나가는 %s', (label, at, seconds) => {
+    const start = new Date(at).getTime();
+    const b = new Bench(at);
+    expect(b.kinematics.triggerRepeater()).toBe(true);
+    b.flow(label, start, seconds, 0.05);
     expect(b.sweep.collisions()).toEqual([]);
   }, 300_000);
 

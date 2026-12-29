@@ -3,7 +3,7 @@ import { capsuleLoop, discLoop, pathLoops } from '../../geometry/outlineUnion';
 import { followerAngle, camRadiusFromFollower, followerEnvelopeProfile, steppedCamProfile, type CamProfile } from '../graph';
 import { CAL_AXIS, CAM_RISE, datePitch, placed } from './calendarLayout';
 import { direction, distance, loopDistance, polar, settle, turn, turnLoop, type Pt } from './planarContact';
-import { sideSpring, sideSpringSwing, type SideSpring } from './repeaterTrigger';
+import { sideSpring, sideSpringSwing, type SideSpring } from './sideSpring';
 
 const DEG = Math.PI / 180;
 const TWO_PI = Math.PI * 2;

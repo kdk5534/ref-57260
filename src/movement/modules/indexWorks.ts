@@ -2,7 +2,7 @@
 import type * as THREE from 'three';
 import { requireInput, type EvalContext, type MechanismNode } from '../graph';
 import { circleMeet, convexGap, direction, distance, polar, settle, turn, turnLoop, type Loop, type Pt } from './planarContact';
-import { sideSpring, type SideSpring } from './repeaterTrigger';
+import { sideSpring, type SideSpring } from './sideSpring';
 import { BLADE_WIDTH, PIVOT_EYE_RADIUS } from '../../geometry/flatPart';
 import { capsuleLoop, discLoop } from '../../geometry/outlineUnion';
 
@@ -93,14 +93,22 @@ export function solveJumper(star: IndexStar, center: Pt, pivot: Pt, side: 1 | -1
     seat = [-2, -1, 0, 1, 2].map((i) => seat + (i * span) / 2).reduce((a, b) => (land(b) < land(a) - 1e-9 ? b : a));
   }
   const base = land(seat);
-  const table = Array.from({ length: LIFT_SAMPLES + 1 }, (_, i) => Math.max(0, land(seat + (spin * p * i) / LIFT_SAMPLES) - base));
-  const peak = table.indexOf(Math.max(...table)) / LIFT_SAMPLES;
+  const raised = (progress: number): number => Math.max(0, land(seat + spin * p * progress) - base);
+  const table = Array.from({ length: LIFT_SAMPLES + 1 }, (_, i) => raised(i / LIFT_SAMPLES));
+  // 부리가 이끝을 넘는 자리는 뾰족해서 표 사이를 곧게 이으면 깎인다. 그 자리를 따로 찾아 둔다.
+  let peak = table.indexOf(Math.max(...table)) / LIFT_SAMPLES;
+  for (let span = 1 / LIFT_SAMPLES; span > 1e-4; span *= 0.5) {
+    peak = [-1, 0, 1].map((k) => peak + (k * span) / 2).reduce((a, b) => (raised(b) > raised(a) ? b : a));
+  }
+  const summit = raised(peak);
   return {
     star, center, pivot, spin, arm, rest, azimuth, seat, away, peak,
     beak: turnLoop(beak, away * base), elbow: turn(at(top, 0), away * base),
     lift: (progress) => {
       const t = (progress - Math.floor(progress)) * LIFT_SAMPLES;
       const i = Math.min(Math.floor(t), LIFT_SAMPLES - 1);
+      const k = peak * LIFT_SAMPLES - i;
+      if (k > 0 && k < 1) return t - i < k ? table[i] + ((summit - table[i]) * (t - i)) / k : summit + ((table[i + 1] - summit) * (t - i - k)) / (1 - k);
       return table[i] + (table[i + 1] - table[i]) * (t - i);
     },
   };

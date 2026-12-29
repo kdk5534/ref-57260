@@ -95,8 +95,8 @@ describe('배치', () => {
     expect(movement.chronoWorks.parts).toHaveLength(42);
     expect(new Set(movement.chronoWorks.parts.map((p) => p.id))).toEqual(new Set(Object.values(CHRONO_IDS)));
     for (const p of movement.chronoWorks.parts) expect(p.groupId).toBe('F');
-    // 부품 28개이던 크로노그래프를 실제로 맞닿아 움직이는 42개로 다시 짜(Q9e) 355에서 369, 타격 트레인과 잠금·셀렉터를 더해(Q9f) 410, 알람 드럼까지 421, 알람 차동까지 430, 다시 짠 달력으로 437이 됐다.
-    expect(movement.parts).toHaveLength(437);
+    // 부품 28개이던 크로노그래프를 실제로 맞닿아 움직이는 42개로 다시 짜(Q9e) 355에서 369, 타격 트레인과 잠금·셀렉터를 더해(Q9f) 410, 알람 드럼까지 421, 알람 차동까지 430, 다시 짠 달력으로 437, 시 스타 점퍼 스프링까지 438이 됐다.
+    expect(movement.parts).toHaveLength(438);
     expect(new Set(movement.parts.map((p) => p.id)).size).toBe(movement.parts.length);
   });
 });

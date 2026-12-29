@@ -43,7 +43,7 @@ import {
 } from './hebrewYears';
 import { clearOfTeeth, IndexStarNode, jumperLoops, jumperSpring, pushStar, readTable, StarJumperNode } from './indexWorks';
 import { convexGap, direction, polar, type Loop, type Pt } from './planarContact';
-import { sideBlade, type SideSpring } from './repeaterTrigger';
+import { sideBlade, type SideSpring } from './sideSpring';
 
 const TWO_PI = Math.PI * 2;
 const MS_PER_DAY = 86400000;

@@ -75,8 +75,11 @@ const FINGER_TIP = 3.72;
 const NOTCH_FLOOR = 3.68;
 /** 손가락의 폭: 끝, 원판의 테, 뿌리에서(드럼 축에서 잰 반지름과 폭, mm). */
 const FINGER = [[FINGER_TIP, 0.12], [DISC_RADIUS, 0.18], [4.35, 0.26]] as const;
-/** 홈의 막는 벽과 손가락 사이의 틈, 반대쪽 벽에 두는 여유(mm). */
-const NOTCH = { face: 0.005, play: 0.05 } as const;
+/**
+ * 홈의 막는 벽과 손가락 사이의 틈, 반대쪽 벽에 두는 여유(mm). 막는 벽의 틈은 앵커의 안쪽 턱이 핀에서 떨어진 틈보다 넓어, 턱이 드럼을
+ * 받치고 있는 동안에는 손가락이 짐 없이 드나든다.
+ */
+export const NOTCH = { face: 0.02, play: 0.05 } as const;
 
 /** 손가락의 자리. 여기서 원판이 미는 힘이 기둥을 지나므로, 드럼이 아무리 밀어도 레버가 밀려나지 않는다. */
 const FINGER_RADIUS = (FINGER_TIP + DISC_RADIUS) / 2;
@@ -99,8 +102,8 @@ export const SILENCE_TRAVEL = 0.066;
 /** 손가락이 이만큼 들어가면 드럼이 홈의 벽에 걸려 서 있다(rad). */
 const HELD = SILENCE_TRAVEL * 0.6;
 
-/** 드럼의 각에서, 원판의 홈이 손가락 앞에 와 있는 여덟 자리(정지 넷과 대기 넷, rad). */
-const NOTCH_ANGLES = QUARTERS.flatMap((q) => [0, DRUM_WARNING].map((warned) => -(TWO_PI * (drumSecondsBefore(q) + warned)) / DRUM_SECONDS));
+/** 드럼의 각에서, 원판의 홈이 손가락 앞에 와 있는 네 자리(rad). 드럼이 안쪽 턱에서 쿼터를 기다리는 자리다. */
+const NOTCH_ANGLES = QUARTERS.map((q) => -(TWO_PI * (drumSecondsBefore(q) + DRUM_WARNING)) / DRUM_SECONDS);
 
 /** 홈의 왼쪽 벽이 막는 면에서 떨어진 거리(mm). 손가락과 나란히 벌어진다. */
 const notchWidth = (r: number): number => {
@@ -108,7 +111,7 @@ const notchWidth = (r: number): number => {
   return w0 + ((w1 - w0) * (r - r0)) / (r1 - r0) + NOTCH.play;
 };
 
-/** 드럼 각 0에서 본 원판의 윤곽(드럼 축이 원점, 반시계). 홈 여덟이 테를 자른다. */
+/** 드럼 각 0에서 본 원판의 윤곽(드럼 축이 원점, 반시계). 홈 넷이 테를 자른다. */
 export function discOutline(): Pt[] {
   const seat = (r: number, d: number): Pt => {
     const p = onFinger(r, d);
@@ -226,7 +229,7 @@ export function nightLeverAngle(cam: CamProfile, camAngle: number, silenceRing: 
 
 /**
  * 침묵 레버의 각(rad, 빠진 자세 0). 야간 레버의 결합 스프링이 미는 만큼 들어가다가, C 링의 단이나 원판의 테에 막히면 거기서
- * 기다린다. 도는 원판의 테를 타던 손가락은 다음 정지 자리의 홈에 떨어진다.
+ * 기다린다. 원판의 테를 타던 손가락은 드럼이 다음 대기 자리에 오면 홈에 떨어진다.
  */
 export function silenceLeverAngle(night: number, silenceRing: number, drum: number): number {
   const to = Math.min(night, SILENCE_TRAVEL);

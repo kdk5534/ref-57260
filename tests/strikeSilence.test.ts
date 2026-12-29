@@ -5,8 +5,11 @@ import { createMovement } from '../src/movement/assembly';
 import type { SonnerieMode } from '../src/core/striking';
 import {
   clearsRing, detentAngle, holdsDrum, MODE_ANGLES, modeLeverAngle, NIGHT_TRAVEL, nightLeverAngle, RING, selectorAngles, SILENCE_TRAVEL,
-  silenceLeverAngle, type SelectorRing,
+  silenceLeverAngle, DISC_RADIUS, NOTCH, type SelectorRing,
 } from '../src/movement/modules/selectorLayout';
+import { anchorAngle, anchorCatches, LOCK_POST, palletLoop, stopPinOutline } from '../src/movement/modules/strikeLocks';
+import { distance } from '../src/movement/modules/planarContact';
+import { QUARTER_ARBOR_PHASE } from '../src/movement/modules/repeater';
 import { NIGHT_FOLLOWER, nightCamProfile } from '../src/movement/modules/sonnerie';
 import { HOOK_FREE, HOOK_IDS, heldLift } from '../src/movement/modules/strikeHooks';
 import { DRUM_SECONDS, DRUM_WARNING, drumSecondsBefore, drumSecondsFor, QUARTERS } from '../src/movement/modules/strikePlan';
@@ -53,16 +56,27 @@ describe('선택 링', () => {
 });
 
 describe('침묵 레버', () => {
-  it('정지 자리와 대기 자리에서 홈에 끝까지 들어가고, 멜로디 도중에는 원판의 테를 탄다', () => {
+  it('안쪽 턱에서 쿼터를 기다리는 자리에서만 홈에 끝까지 들어가고, 나머지 자리에서는 원판의 테를 탄다', () => {
     for (const q of QUARTERS) {
-      for (const seconds of [0, DRUM_WARNING]) {
-        expect(silenceLeverAngle(NIGHT_TRAVEL, SETTINGS.G.silence, drumAt(q, seconds)), `${q}쿼터 ${seconds}`).toBeCloseTo(SILENCE_TRAVEL, 9);
-      }
-      for (let t = DRUM_WARNING + 0.3; t < drumSecondsFor(q) - 0.3; t += 0.1) {
+      expect(silenceLeverAngle(NIGHT_TRAVEL, SETTINGS.G.silence, drumAt(q, DRUM_WARNING)), `${q}쿼터`).toBeCloseTo(SILENCE_TRAVEL, 9);
+      for (const t of [0, ...Array.from({ length: 400 }, (_, i) => DRUM_WARNING + 0.3 + i * 0.1).filter((s) => s < drumSecondsFor(q) - 0.3)]) {
         const riding = silenceLeverAngle(NIGHT_TRAVEL, SETTINGS.G.silence, drumAt(q, t));
         expect(holdsDrum(riding), `${q}쿼터 ${t.toFixed(1)}초`).toBe(false);
       }
     }
+  });
+
+  it('손가락에 기댄 드럼은 앵커가 들릴 때 안쪽 턱의 비탈에 되밀려 손가락에서 떨어진다', () => {
+    // 손가락에 기대어 선 드럼의 핀은 턱의 면을 조금 지나 있지만, 비탈이 받아 낼 만큼만 지나 있다.
+    const lean = (NOTCH.face / DISC_RADIUS / TWO_PI) * DRUM_SECONDS;
+    const pin = Math.min(...stopPinOutline(2, drumAt(2, DRUM_WARNING + lean)).map((p) => distance(p, LOCK_POST)));
+    const [tip, flat] = palletLoop('inner', 0).slice(2, 4).map((p) => distance(p, LOCK_POST));
+    expect(pin).toBeLessThan(flat);
+    expect(pin).toBeGreaterThan(tip);
+    expect(anchorCatches(0)).toBe(false);
+    // 쿼터가 지나고 6분이면 턱이 넘겨받고, 그대로 다음 쿼터까지 받치고 있다.
+    const lever = (minute: number): number => anchorAngle(QUARTER_ARBOR_PHASE + (minute / 60) * TWO_PI);
+    for (const q of [0, 15, 30, 45]) for (let m = 6; m < 14.9; m += 0.5) expect(anchorCatches(lever(q + m)), `${q + m}분`).toBe(true);
   });
 
   it('C의 단은 야간 레버가 넘어가 있어도 침묵 레버를 빼 둔다', () => {
@@ -91,8 +105,9 @@ describe('무브먼트에 얹은 셀렉터', () => {
   const movement = createMovement(createMaterials());
   const engine = new StrikingEngine();
   const setting = (mode: SonnerieMode, nightSilence: boolean, now: string) => ({ ...BASE, sonnerieMode: mode, nightSilence, now: new Date(now) });
-  const NOON = '2026-12-14T03:17:42Z';
-  const NIGHT = '2026-12-14T14:17:42Z';
+  // 드럼이 안쪽 턱에 나서 있는 쿼터 직전이다.
+  const NOON = '2026-12-14T03:28:42Z';
+  const NIGHT = '2026-12-14T14:28:42Z';
 
   it.each([
     ['낮 G·N', 'grande', true, NOON, false], ['밤 G·N', 'grande', true, NIGHT, true], ['밤 G·C', 'grande', false, NIGHT, false],
@@ -120,9 +135,30 @@ describe('무브먼트에 얹은 셀렉터', () => {
       rig.settle(silent, 1);
       expect(readDrumHeld(rig.kinematics.angles), `${t.toFixed(2)}초`).toBe(false);
     }
+    // 드럼이 다음 쿼터를 기다리는 자리에 나설 때까지는 테 위에서 기다린다.
     rig.settle(silent, 30);
-    expect(readDrumHeld(rig.kinematics.angles)).toBe(true);
+    expect(readDrumHeld(rig.kinematics.angles)).toBe(false);
+    rig.settle({ ...silent, now: new Date(now.getTime() + 11 * 60_000) }, 30);
     expect(rig.kinematics.angles.get(SILENCE_IDS.silence)).toBeCloseTo(SILENCE_TRAVEL, 6);
+  });
+
+  it('쿼터에 놓인 드럼이 기대고 있는 손가락은 N으로 옮겨도 앵커가 드럼을 넘겨받은 뒤에 빠지고, C의 단은 바로 밀어낸다', () => {
+    const quarter = new Date('2026-12-14T05:45:00Z').getTime();
+    const held = (selector: 'N' | 'C', minutes: readonly number[]): boolean[] => {
+      const rig = new PoseRig(movement);
+      const at = (mode: SonnerieMode, minute: number): void => (
+        rig.settle(setting(mode, selector === 'N', new Date(quarter + minute * 60_000).toISOString()), 30));
+      rig.kinematics.mountStrikingDrum(3);
+      at('silence', -1);
+      at('silence', 0.5);
+      expect(readDrumHeld(rig.kinematics.angles)).toBe(true);
+      return minutes.map((m) => {
+        at('grande', m);
+        return readDrumHeld(rig.kinematics.angles);
+      });
+    };
+    expect(held('N', [0.6, 3, 6, 10])).toEqual([true, true, false, false]);
+    expect(held('C', [0.6])).toEqual([false]);
   });
 
   it('아침 8시의 멜로디는 손가락이 먼저 빠져 제때 나온다', () => {

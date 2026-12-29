@@ -4,7 +4,7 @@ import { CAL_AXIS, CAM_RISE, CAL_STAR, datePitch, placed } from './calendarLayou
 import { fingerLoop, starPitch } from './indexWorks';
 import { pawlArmLoops } from './monthEnd';
 import { direction, distance, loopDistance, polar, settle, turn, turnLoop, type Pt } from './planarContact';
-import { sideSpring, type SideSpring } from './repeaterTrigger';
+import { sideSpring, type SideSpring } from './sideSpring';
 import { BLADE_WIDTH } from '../../geometry/flatPart';
 import { capsuleLoop, discLoop, pathLoops } from '../../geometry/outlineUnion';
 

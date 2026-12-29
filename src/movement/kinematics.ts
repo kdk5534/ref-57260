@@ -420,14 +420,14 @@ export class MovementKinematics {
   }
 
   /**
-   * 앵커가 드럼을 놓는지 읽어 구동기에 알린다. 침묵 레버가 원판을 붙잡고 있으면 드럼이 아예 나서지 않는다. 이미 나선 드럼을 침묵이 붙잡고 있었으면
-   * 풀리는 순간 앵커가 내려와 있는 한 밀린 멜로디를 바로 친다.
+   * 앵커가 드럼을 놓는지 읽어 구동기에 알린다. 침묵 레버가 붙잡고 있던 드럼을 C의 단이 억지로 놓게 하면, 앵커가 내려와 있는 한 밀린
+   * 멜로디를 바로 친다.
    */
   private lockDrum(input: KinematicsInput): void {
     const driver = this.strikeDriver;
     const silent = readDrumHeld(this.out);
     const lifted = anchorReleases(readAnchor(this.out), driver.waitingQuarter);
-    driver.anchor(lifted && !silent);
+    driver.anchor(lifted);
     if (this.drumSilenced && !silent && !lifted && driver.drumReady) {
       const quarter = driver.waitingQuarter;
       const hour = quarter === 4 || input.sonnerieMode === 'grande' ? this.repeaterValues.hour : 0;

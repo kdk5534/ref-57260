@@ -1,8 +1,8 @@
 // 타격 수를 스네일에서 읽는 랙 셋과 그 래칫, 그것을 거두는 팔레트·막음 별의 자리, 윤곽, 맞닿는 각(순수 함수)
 import * as THREE from 'three';
-import { capsuleLoop, discLoop, pathLoops, unionShape } from '../../geometry/outlineUnion';
+import { capsuleLoop, discLoop, loopShape, pathLoops, unionShape } from '../../geometry/outlineUnion';
 import { detailSteps } from '../../geometry/flatPart';
-import { direction, distance, polar, turnLoop, type Loop, type Pt } from './planarContact';
+import { convexGap, direction, distance, polar, settle, turnLoop, type Loop, type Pt } from './planarContact';
 import { PALLET_ARMS, STEP_GATHER, STRIKE_POS, type StrikeSection } from './strikePlan';
 
 const TWO_PI = Math.PI * 2;
@@ -44,19 +44,20 @@ const RACK_REST_RADIUS: Readonly<Record<StrikeSection, number>> = {
  * 범위의 가운데에서, rad)와 그 스프링의 길이. 랙끼리와 축·기둥을 모두 비켜 가는 배치를 탐색해 얻은 값이다(context-notes Q9f).
  */
 const SITES: Readonly<Record<StrikeSection, {
-  contact: number; arm: number; side: 1 | -1; steps: number; drop: number; sectorWeb: number;
+  contact: number; arm: number; side: 1 | -1; steps: number; drop: number; rise: number; sectorWeb: number;
+  /** web은 막는 테의 어디를 살로 잇는지다(0~1). 끝(1)에 두면 살의 꼭짓점이 테의 변 위에 정확히 놓인다. */
   guards: ReadonlyArray<{ on: 'quarter' | 'minute'; web: number }>; spring: { heel: number; length: number };
 }>> = {
   hour: {
-    contact: 0.58408, arm: 6.97843, side: -1, steps: RACK_TEETH.hour + 1, drop: HOUR_SNAIL.dropPerStep, sectorWeb: 0,
-    guards: [{ on: 'quarter', web: 1 }, { on: 'minute', web: 1 }], spring: { heel: -Math.PI / 2, length: 4.5 },
+    contact: 0.58408, arm: 6.97843, side: -1, steps: RACK_TEETH.hour + 1, drop: HOUR_SNAIL.dropPerStep, rise: 0.35, sectorWeb: 0,
+    guards: [{ on: 'quarter', web: 0.98 }, { on: 'minute', web: 0.98 }], spring: { heel: -Math.PI / 2, length: 4.5 },
   },
   quarter: {
-    contact: 0.49373, arm: 10, side: -1, steps: RACK_TEETH.quarter, drop: QUARTER_SNAIL.dropPerStep, sectorWeb: 0.83,
-    guards: [{ on: 'minute', web: 1 }], spring: { heel: 0, length: 5 },
+    contact: 0.49373, arm: 10, side: -1, steps: RACK_TEETH.quarter, drop: QUARTER_SNAIL.dropPerStep, rise: 1.2, sectorWeb: 0.83,
+    guards: [{ on: 'minute', web: 0.98 }], spring: { heel: 0, length: 5 },
   },
   minute: {
-    contact: 4.03511, arm: 7.20577, side: 1, steps: RACK_TEETH.minute, drop: MINUTE_SNAIL.dropPerStep, sectorWeb: 1, guards: [],
+    contact: 4.03511, arm: 7.20577, side: 1, steps: RACK_TEETH.minute, drop: MINUTE_SNAIL.dropPerStep, rise: 1.2, sectorWeb: 1, guards: [],
     spring: { heel: (-75 * Math.PI) / 180, length: 4.5 },
   },
 };
@@ -146,6 +147,24 @@ export function snailEdgeShift(section: 'quarter' | 'minute', step: number, radi
   return Math.max(...corners(step - 1), ...corners(step)) + BEAK_PLAY / radius;
 }
 
+/**
+ * 랙이 fallen(rad)만큼 떨어져 있을 때, 첫 계단의 벼랑이나 그와 나란한 서프라이즈 피스의 턱이 옆에서 밀어 휘는 부리의 각(rad). ahead는
+ * 벼랑이 짚는 자리까지 남은 각이다(지났으면 음수). 스네일이 반시계로 돌아 부리 끝도 그쪽으로 밀리므로 부리는 뿌리 둘레를 시계 방향으로 돈다.
+ */
+export function beakFlex(section: BladeSection, fallen: number, ahead: number): number {
+  if (fallen <= 0 || Math.abs(ahead) > 0.08) return 0;
+  const { side, pivot, rest } = rackLayout(section, [0, 0]);
+  const { root, blade } = beakParts(section);
+  const { baseRadius } = section === 'quarter' ? QUARTER_SNAIL : MINUTE_SNAIL;
+  const edge = SITES[section].contact + snailEdgeShift(section, 0, baseRadius) - ahead;
+  const deep = baseRadius - SITES[section].steps * SITES[section].drop - 0.3;
+  const wall = [polar(deep, edge - 0.09), polar(baseRadius, edge - 0.09), polar(baseRadius, edge), polar(deep, edge)];
+  const placed = (flex: number): Pt[] => (
+    turnLoop(turnLoop(blade, -flex).map(([x, y]): Pt => [x + root[0], y + root[1]]), rest - side * fallen).map(([x, y]): Pt => [x + pivot[0], y + pivot[1]])
+  );
+  return settle(0.25, 0, (flex) => convexGap(placed(flex), wall) > 0);
+}
+
 // ────────────────────────────────────────────────────────────────────────────
 // 4. 팔레트가 톱니를 미는 접촉
 // ────────────────────────────────────────────────────────────────────────────
@@ -207,20 +226,53 @@ function band(r0: number, r1: number, a0: number, a1: number): Pt[] {
 }
 
 /**
- * 부리 팔과 부리. 부리 끝은 (arm, 0)이고 스네일은 −Y 쪽이다. 팔은 가장 깊은 계단에 떨어져도 이웃 계단을 넘도록 바깥으로 들려
- * 가고, 부리는 스네일의 벼랑이 선 쪽을 비켜 내려온다.
+ * 부리 팔이 부리 끝보다 바깥으로 들려 가는 높이(mm). 가장 깊은 계단에 떨어져도 이웃 계단을 rise만큼 넘는다. 쿼터·분 랙의 날은 옆에서
+ * 밀려 휘므로, 벼랑의 위 모서리가 뿌리에서 멀리 닿도록 더 길다.
  */
+const beakLift = ({ steps, drop, rise }: { steps: number; drop: number; rise: number }): number => Math.max(1.3, steps * drop + rise);
+
+/** 부리 팔과 시 랙의 부리. 부리 끝은 (arm, 0)이고 스네일은 −Y 쪽이다. 부리는 스네일의 벼랑이 선 쪽을 비켜 내려온다. */
 function beakLoops(section: StrikeSection): Pt[][] {
-  const { arm, side, steps, drop } = SITES[section];
-  const lift = Math.max(1.3, steps * drop + 0.35);
-  const mid = (steps * drop) / arm / 2;
-  const shoulder = side > 0 ? arm - (Math.tan(mid) + 0.02) * lift - 0.3 : arm - 0.35;
+  const { arm } = SITES[section];
+  const lift = beakLift(SITES[section]);
+  if (section !== 'hour') return pathLoops([[0.3, 0.15], [3, lift], [beakRoot(section)[0] - 0.02, lift]], BEAK_ARM);
   // 부리의 윗변은 팔의 가운데 줄에서 조금 비켜, 팔 끝 반원의 꼭짓점과 겹치지 않는다.
   const top = lift - 0.03;
-  const leg: Pt[] = side > 0
-    ? [[arm - RACK_BEAK_TIP, 0], [arm, 0], [arm - (Math.tan(mid) + 0.02) * top, top], [arm - (Math.tan(mid) + 0.17) * top - RACK_BEAK_TIP, top]]
-    : [[arm - RACK_BEAK_TIP, 0], [arm, 0], [arm - 0.24, top], [arm - 0.24 - RACK_BEAK_TIP - 0.05 * top, top]];
-  return [...pathLoops([[0.3, 0.15], [3, lift], [shoulder, lift]], BEAK_ARM), leg];
+  const leg: Pt[] = [[arm - RACK_BEAK_TIP, 0], [arm, 0], [arm - 0.24, top], [arm - 0.24 - RACK_BEAK_TIP - 0.05 * top, top]];
+  return [...pathLoops([[0.3, 0.15], [3, lift], [arm - 0.35, lift]], BEAK_ARM), leg];
+}
+
+/**
+ * 쿼터·분 랙의 부리는 얇은 날이라 옆으로 휜다. 다 치기 전에 쿼터가 넘어가면 스네일의 벼랑이 떨어져 있는 부리를 옆에서 미는데, 스네일은
+ * 무브먼트가 돌리므로 멈출 수 없다. width는 뿌리의 폭, eye와 pin은 날을 팔 끝에 붙드는 눈과 핀의 반지름, pad는 스네일의 층까지
+ * 두꺼운 끝의 길이다(mm).
+ */
+export const BEAK_BLADE = { width: 0.08, eye: 0.2, pin: 0.1, pad: 0.5 } as const;
+export type BladeSection = Exclude<StrikeSection, 'hour'>;
+/** 날이 바깥으로 갈수록 피벗 쪽으로 기우는 비율. 가장 깊이 떨어진 자세에서도 이웃 계단의 벽을 비킨다. */
+const beakLean = (section: BladeSection): number => {
+  const { arm, side, steps, drop } = SITES[section];
+  return side > 0 ? Math.tan((steps * drop) / arm / 2) + 0.02 : 0.24 / beakLift(SITES[section]);
+};
+/** 날의 뿌리(피벗이 원점, +X가 쉬는 팔, 떨어지는 쪽이 −Y). */
+function beakRoot(section: BladeSection): Pt {
+  const lift = beakLift(SITES[section]);
+  return [SITES[section].arm - beakLean(section) * lift - BEAK_BLADE.width / 2, lift];
+}
+/** 끝에서 height까지의 날. */
+function beakBlade(section: BladeSection, height: number): Pt[] {
+  const { arm } = SITES[section];
+  const front = arm - beakLean(section) * height;
+  const width = RACK_BEAK_TIP + ((BEAK_BLADE.width - RACK_BEAK_TIP) * height) / beakLift(SITES[section]);
+  return [[arm - RACK_BEAK_TIP, 0], [arm, 0], [front, height], [front - width, height]];
+}
+/** 랙의 좌표로 그린 고리를 그 랙이 실제로 놓인 쪽으로 뒤집는다. */
+const handed = (section: StrikeSection, loop: Loop): Loop => (SITES[section].side > 0 ? loop : loop.map(([x, y]): Pt => [x, -y]).reverse());
+/** 날의 뿌리를 원점으로 옮긴 조각들과, 피벗에서 본 뿌리의 자리(쉬는 팔이 +X), 뿌리에서 끝까지의 길이(mm). */
+export function beakParts(section: BladeSection): { root: Pt; blade: Loop; pad: Loop; length: number } {
+  const [root] = handed(section, [beakRoot(section)]);
+  const own = (height: number): Loop => handed(section, beakBlade(section, height)).map(([x, y]): Pt => [x - root[0], y - root[1]]);
+  return { root, blade: own(beakLift(SITES[section])), pad: own(BEAK_BLADE.pad), length: distance(root, [SITES[section].arm, 0]) };
 }
 
 /** 톱니 부채꼴과, 그 앞에서 쉬는 갈래를 받는 턱. at은 팔레트 방위다. */
@@ -304,14 +356,15 @@ export function rackLoops(rack: RackLayout): Loop[] {
 /** 랙이 fallen(rad)만큼 떨어졌을 때의 조각들(월드 좌표). */
 export function rackOutline(rack: RackLayout, fallen: number): Loop[] {
   return rackLoops(rack).map((loop) => {
-    const own = rack.side > 0 ? loop : loop.map(([x, y]): Pt => [x, -y]).reverse();
-    return turnLoop(own, rack.rest - rack.side * fallen).map(([x, y]): Pt => [x + rack.pivot[0], y + rack.pivot[1]]);
+    return turnLoop(handed(rack.section, loop), rack.rest - rack.side * fallen).map(([x, y]): Pt => [x + rack.pivot[0], y + rack.pivot[1]]);
   });
 }
 
-/** 랙 판의 Shape. 원점이 피벗, +X가 쉬는 팔이고, 스네일이 놓인 쪽은 랙마다 다르다(side). */
+/** 랙 판의 Shape. 원점이 피벗, +X가 쉬는 팔이고, 스네일이 놓인 쪽은 랙마다 다르다(side). 쿼터·분 랙의 팔 끝에는 부리의 핀 구멍이 있다. */
 export function rackShape(rack: RackLayout): THREE.Shape {
-  return unionShape(rackLoops(rack).map((loop) => (rack.side > 0 ? loop : loop.map(([x, y]): Pt => [x, -y]).reverse())));
+  const shape = unionShape(rackLoops(rack).map((loop) => handed(rack.section, loop)));
+  if (rack.section !== 'hour') shape.holes.push(loopShape(discLoop(beakParts(rack.section).root, BEAK_BLADE.pin + 0.01)));
+  return shape;
 }
 
 // ────────────────────────────────────────────────────────────────────────────

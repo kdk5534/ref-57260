@@ -18,14 +18,15 @@ import {
 import { SUN_WEIGHT } from '../src/movement/modules/powerReserve';
 import { HAMMER_SPRING } from '../src/movement/modules/hammers';
 import { HAMMER_FALL, HAMMER_LIFT } from '../src/movement/modules/strikeContacts';
-import { anchorAngle, LOCK_IDS, LOCK_POST } from '../src/movement/modules/strikeLocks';
+import { anchorAngle, anchorCatches, LOCK_IDS, LOCK_POST, PALLET_LEAD, palletLoop } from '../src/movement/modules/strikeLocks';
 import { distance, polar } from '../src/movement/modules/planarContact';
+import { HOUR_JUMP_LEAD } from '../src/movement/modules/hourIndex';
 import { QUARTER_ARBOR_PHASE, RACKS, REP_IDS } from '../src/movement/modules/repeater';
 import { SLIDE_TRAVEL, triggerAngle, TRIGGER_IDS, TRIGGER_TRAVEL } from '../src/movement/modules/repeaterTrigger';
 import { heldLift, HOLD_PIN, HOOK_FREE, HOOK_IDS, triggerLift } from '../src/movement/modules/strikeHooks';
 import { BARREL_RATE, DRUM_SECONDS, DRUM_STOP, HAMMER_POS, STRIKE_POS, STEP_SECONDS, STEP_STRIKES } from '../src/movement/modules/strikePlan';
 import { RACK_TEETH, RATCHETS } from '../src/movement/modules/strikeRacks';
-import { DETENT, DETENT_NOSE, detentAngle, FINGER_LOOP, KNOB_G, MODE_STEP, NIGHT_TRAVEL, SELECTOR_IDS, SILENCE_POST } from '../src/movement/modules/selectorLayout';
+import { DETENT, DETENT_NOSE, detentAngle, KNOB_G, MODE_STEP, NIGHT_TRAVEL, SELECTOR_IDS } from '../src/movement/modules/selectorLayout';
 import { COUPLING, SILENCE_IDS } from '../src/movement/modules/strikeSilence';
 import { KEYLESS_TEETH as T } from '../src/movement/modules/keyless';
 import { BEAT_HZ } from '../src/geometry/escapement';
@@ -202,16 +203,116 @@ describe('랙 훅과 리피터 트리거', () => {
   });
 });
 
+describe('시 스타와 랙의 부리', () => {
+  const { hourJumperSpring, beaks } = movement.repeater;
+  const { nightSpring, coupling } = movement.strikeSilence;
+  const bladeOf = (mesh: THREE.Mesh): Blade => mesh.geometry.userData.blade as Blade;
+  const settle = (ms: number, dt = 0.05): void => rig.settle({ ...BASE, now: new Date(ms) }, 1, dt);
+  const arbor = (): number => rig.kinematics.angles.get(REP_IDS.quarterArbor)!;
+  /** 정각에 스타와 함께 움직이는 판스프링 셋에 든 에너지(mJ). 처음 것이 점퍼다. */
+  const bent = (() => {
+    settle(Date.parse('2026-12-14T11:30:00Z'));
+    const rest = [hourJumperSpring, nightSpring, coupling].map((m) => m.rotation.z);
+    return (): number[] => [hourJumperSpring, nightSpring, coupling].map((m, i) => bladeEnergy(bladeOf(m), A.preload + Math.abs(m.rotation.z - rest[i])));
+  })();
+  const HOURS = [['여느 정각', '2026-12-14T12:00:00Z'], ['밤 10시', '2026-12-14T13:00:00Z'], ['아침 8시', '2026-12-14T23:00:00Z']] as const;
+
+  it.each(HOURS)('%s, 핑거가 스타를 이끝까지 미는 1분 남짓에도 밸런스가 180° 넘게 떤다', (_, at) => {
+    const hour = Date.parse(at);
+    let peak = 0;
+    settle(hour - 110_000);
+    let [last, angle] = [bent(), arbor()];
+    for (let s = -106; s < -HOUR_JUMP_LEAD - 1; s += 4) {
+      settle(hour + s * 1000);
+      const [now, turned] = [bent(), arbor()];
+      // 핑거가 이를 밀고, 야간 레버는 거기서 다시 캠을 탄다.
+      const work = Math.max(0, now[0] - last[0]) + Math.max(0, now[1] + now[2] - last[1] - last[2]) / A.sliding;
+      peak = Math.max(peak, work / A.sliding / Math.abs(turned - angle));
+      [last, angle] = [now, turned];
+    }
+    expect(peak).toBeGreaterThan(0);
+    expect(amplitude(0, { ...timing, friction: timing.friction + (peak * HOURS_PER_BARREL) / A.mesh ** 4 }, A.qLow)).toBeGreaterThan(180);
+  });
+
+  it.each(HOURS)('%s, 이끝을 넘긴 점퍼는 혼자서 스타와 야간 레버를 끝까지 옮긴다', (_, at) => {
+    const hour = Date.parse(at);
+    settle(hour - (HOUR_JUMP_LEAD + 1) * 1000);
+    const before = bent();
+    settle(hour - (HOUR_JUMP_LEAD - 1) * 1000);
+    const after = bent();
+    const lifted = after[1] + after[2] - before[1] - before[2];
+    expect((before[0] - after[0]) * A.sliding).toBeGreaterThan(Math.max(0, lifted) * 1.1);
+  });
+
+  it.each([
+    ['정각', '2026-12-14T03:59:53Z'], ['쿼터', '2026-12-14T03:14:59Z'],
+  ])('리피터가 치는 도중에 지나가는 %s, 벽이 부리를 휘는 힘은 밸런스를 멈추지 않고 날도 상하지 않는다', (_, at) => {
+    const start = Date.parse(at);
+    settle(start);
+    settle(start);
+    rig.settle({ ...BASE, now: new Date(start) }, 20);
+    expect(rig.kinematics.triggerRepeater()).toBe(true);
+    const state = (): { energy: number; racks: number; angle: number } => ({
+      energy: (['quarter', 'minute'] as const).reduce((sum, s) => sum + bladeEnergy(bladeOf(beaks[s]), Math.abs(beaks[s].rotation.z)), 0),
+      racks: rig.kinematics.angles.get(REP_IDS.quarterRack)! + rig.kinematics.angles.get(REP_IDS.minuteRack)!, angle: arbor(),
+    });
+    let [peak, strain] = [0, 0];
+    let last = state();
+    for (let t = 0.4; t < 24; t += 0.4) {
+      settle(start + t * 1000, 0.4);
+      const now = state();
+      // 랙이 거둬지는 동안에는 타격 트레인이 휘므로 뺀다.
+      if (now.racks === last.racks) peak = Math.max(peak, (now.energy - last.energy) / Math.abs(now.angle - last.angle));
+      for (const s of ['quarter', 'minute'] as const) strain = Math.max(strain, bladeStrain(bladeOf(beaks[s]), Math.abs(beaks[s].rotation.z)));
+      last = now;
+    }
+    expect(strain).toBeGreaterThan(0.0005);
+    expect(strain).toBeLessThan(0.01);
+    expect(amplitude(0, { ...timing, friction: timing.friction + (peak * HOURS_PER_BARREL) / A.mesh ** 2 }, A.qLow)).toBeGreaterThan(180);
+  });
+
+  it('스네일을 누르는 랙 스프링의 힘에 부리의 날이 꺾이지 않는다', () => {
+    for (const section of ['quarter', 'minute'] as const) {
+      const spring = bladeOf(movement.repeater.rackSprings[section]);
+      const gain = Math.abs((rig.kinematics.graph.node(`${REP_IDS[`${section}Rack`]}Spring`) as unknown as { gain: number }).gain);
+      const push = (bladeTorque(spring, A.preload + gain * RACK_TEETH[section] * RACKS[section].tooth) * gain) / RACKS[section].arm;
+      const { length, width, thickness } = bladeOf(beaks[section]);
+      const buckles = (Math.PI ** 2 * A.young * ((thickness * width ** 3) / 12)) / (4 * length ** 2);
+      expect(buckles, section).toBeGreaterThan(push * 1.5);
+    }
+  });
+});
+
 describe('침묵 레버와 선택 링', () => {
   const { nightSpring, coupling } = movement.strikeSilence;
   const bladeOf = (mesh: THREE.Mesh): Blade => mesh.geometry.userData.blade as Blade;
   const gainOf = (id: string): number => Math.abs((rig.kinematics.graph.node(id) as unknown as { gain: number }).gain);
 
-  it('아침의 되돌림 스프링은 가득 감긴 드럼이 손가락을 누르는 마찰을 이기고 손가락을 끝까지 뺀다', () => {
-    const face = FINGER_LOOP.map((p) => ({ r: distance(STRIKE_POS.drum, p), arm: distance(SILENCE_POST, p) })).sort((a, b) => a.r - b.r)[0];
-    const drag = (anchor.drum / face.r) * (A.polished * face.arm + A.friction * A.pivotRadius);
-    const gain = gainOf(`${SILENCE_IDS.night}Spring`);
-    expect(bladeTorque(bladeOf(nightSpring), A.preload) * gain).toBeGreaterThan(drag * 1.3);
+  it('침묵 레버의 손가락에 기댄 드럼을 앵커의 안쪽 턱이 되미는 동안에도 밸런스가 180° 넘게 떤다', () => {
+    const [flat, tip] = [0, PALLET_LEAD.length].map((back) => palletLoop('inner', 0).map((p) => distance(p, STRIKE_POS.drum)).reduce((a, b) => Math.max(a, b)) - back);
+    expect(flat).toBeGreaterThan(tip);
+    // 비탈의 기울기와 마찰로, 가득 감긴 드럼이 핀을 미는 힘을 앵커를 드는 토크로 바꾼다.
+    const slope = Math.atan(PALLET_LEAD.depth / PALLET_LEAD.length) + 2 * Math.atan(A.polished);
+    const radial = (anchor.drum / DRUM_STOP.radius) * Math.tan(slope);
+    const at = (minute: number): number => anchorAngle(QUARTER_ARBOR_PHASE + (minute / 60) * TWO_PI);
+    // 턱의 끝이 드럼 축에서 멀어지는 만큼이 비탈을 따라 가는 길이다.
+    const reach = (minute: number): number => Math.max(...palletLoop('inner', at(minute)).map((p) => distance(p, STRIKE_POS.drum)));
+    let peak = 0;
+    for (let m = 1; !anchorCatches(at(m)); m += 0.02) {
+      const step = (TWO_PI * 0.02) / 60;
+      peak = Math.max(peak, (radial * (reach(m + 0.02) - reach(m)) + (at(m) - at(m + 0.02)) * anchor.pull(at(m))) / step);
+    }
+    expect(peak).toBeGreaterThan(0);
+    expect(amplitude(0, { ...timing, friction: timing.friction + (peak * HOURS_PER_BARREL) / A.mesh ** 2 }, A.qLow)).toBeGreaterThan(180);
+  });
+
+  it('되돌림 스프링은 짐을 벗은 손가락과 두 레버의 마찰을 넉넉히 이긴다', () => {
+    const pull = bladeTorque(bladeOf(nightSpring), A.preload) * gainOf(`${SILENCE_IDS.night}Spring`);
+    const levers = [movement.strikeSilence.nightLever, movement.strikeSilence.silenceLever];
+    const drag = frictionLoad(movement.group, rho, (q) => levers.forEach((o) => { o.rotation.z = q; }), 0, 0.01, A.friction * A.pivotRadius);
+    expect(drag).toBeGreaterThan(0);
+    // 결합 스프링이 손가락을 도로 미는 힘은 두 레버가 핀으로 이어져 있어 안에서 비긴다.
+    expect(pull).toBeGreaterThan(drag * 3);
   });
 
   it('밤 10시에 캠이 야간 레버를 넘기는 일은 한 시간치 동력의 5% 아래다', () => {

@@ -4,18 +4,18 @@ import { WatchMaterials } from '../../scene/materials';
 import { createFlatPartGeometry, slabGeometry, SPRING_PIN_RADIUS } from '../../geometry/flatPart';
 import { mergeSolids } from '../../geometry/cageParts';
 import { capsuleLoop, discLoop, loopShape, pathLoops, unionShape } from '../../geometry/outlineUnion';
-import { LeverSpringNode, SolvedLeverNode, type MechanismGraph } from '../graph';
+import { LeverSpringNode, requireInput, SolvedLeverNode, type EvalContext, type MechanismGraph, type MechanismNode } from '../graph';
 import type { PartEntry } from '../assembly';
 import { springPins, stopWashers, studAxles, FRONT_PLATE_INNER_Z, SLEEVE_GAP, type HardwareSpec } from './hardware';
 import { direction, distance, polar, turn, turnLoop, type Loop, type Pt } from './planarContact';
 import { REP_THICKNESS } from './repeater';
-import { sideBlade, sideSpring, type SideSpring } from './repeaterTrigger';
+import { sideBlade, sideSpring, type SideSpring } from './sideSpring';
 import {
   FINGER_LOOP, holdsDrum, NIGHT_PIN, NIGHT_TRAVEL, nightLeverAngle, RING_PIN, RING_Z, SELECTOR_IDS, SILENCE_PIN, SILENCE_POST, SILENCE_TRAVEL,
   silenceLeverAngle,
 } from './selectorLayout';
 import { NIGHT_FOLLOWER, NIGHT_LEVER_ANGLES, nightCamProfile, SON_IDS, SON_Z } from './sonnerie';
-import { LOCK_IDS, LOCK_Z } from './strikeLocks';
+import { anchorCatches, LOCK_IDS, LOCK_Z } from './strikeLocks';
 
 const TH = REP_THICKNESS;
 const POST = SILENCE_POST;
@@ -47,8 +47,11 @@ export const COUPLING: SideSpring = (() => {
   const length = distance(root, tip);
   return { root, angle: direction(root, tip), length, width, flip: true, gain: -CARRY.spring / length };
 })();
-/** 야간 레버의 롤러를 캠에 붙이는 스프링. 앞 플레이트에 박혀 팔의 왼쪽을 민다. */
-const RETURN = sideSpring(POST, ARM, 0.6, 4.6, [1.2, -33.4], 0.2, NIGHT_TRAVEL);
+/**
+ * 야간 레버의 롤러를 캠에 붙이는 스프링. 앞 플레이트에 박혀 팔의 왼쪽을 민다. 밤 열 시에 시 스타가 이 스프링을 넘겨야 하므로 가늘다.
+ * 드럼이 기대고 있는 손가락은 이 힘으로 빠지지 않고, 앵커의 안쪽 턱이 드럼을 넘겨받을 때까지 기다린다.
+ */
+const RETURN = sideSpring(POST, ARM, 0.6, 4.6, [1.2, -33.4], 0.1, NIGHT_TRAVEL);
 
 const fromPost = (p: Pt): Pt => [p[0] - POST[0], p[1] - POST[1]];
 
@@ -74,6 +77,24 @@ export function silenceLeverLoops(): Loop[] {
 
 /** 그래프 노드 id. */
 export const SILENCE_IDS = { night: 'sonNightLever', silence: 'sonSilenceLever' } as const;
+
+/** 야간 레버. 쿼터에 놓인 드럼이 손가락에 기대고 있으면, 캠과 링이 물러나도 손가락에 걸려 함께 기다린다. */
+class NightLeverNode implements MechanismNode {
+  readonly id = SILENCE_IDS.night;
+  readonly inputs = [SON_IDS.nightCam, SELECTOR_IDS.silenceRing, LOCK_IDS.disc, LOCK_IDS.anchor];
+  /** 직전에 손가락이 드럼을 붙잡고 있었는지. */
+  private held = false;
+
+  constructor(readonly object: THREE.Object3D) {}
+
+  evaluate(ctx: EvalContext): number {
+    const [cam, ring, drum, anchor] = this.inputs.map((id) => requireInput(ctx, id, this.id));
+    const pushed = nightLeverAngle(nightCamProfile, cam, ring);
+    const lever = this.held && !anchorCatches(anchor) ? Math.max(pushed, SILENCE_TRAVEL) : pushed;
+    this.held = holdsDrum(silenceLeverAngle(lever, ring, drum));
+    return lever;
+  }
+}
 
 // ────────────────────────────────────────────────────────────────────────────
 // 3. 부품 조립
@@ -119,10 +140,10 @@ export function buildStrikeSilence(mats: WatchMaterials): StrikeSilenceHandle {
   add('sonnerieNightLever', nightLever, group, POST, Z.night, '야간 침묵 감지 레버',
     '루비 롤러로 24시간 캠의 높낮이를 읽는 레버다. 밤 열 시에 캠이 밀어 올리거나 셀렉터의 S가 꼬리를 밀면 젖혀지며, 결합 스프링으로 침묵 레버를 드럼 쪽으로 민다.',
     [4, -34, 26]);
-  const coupling = add('sonnerieNightCoupling', sideBlade(COUPLING, mats.springSteel), nightLever, COUPLING.root, Z.silence - Z.night, '침묵 결합 스프링',
+  const coupling = add('sonnerieNightCoupling', sideBlade(COUPLING, mats.springSteel, TH), nightLever, COUPLING.root, Z.silence - Z.night, '침묵 결합 스프링',
     '야간 레버의 팔에 달려 침묵 레버를 미는 판스프링이다. 드럼이 도는 중이거나 셀렉터의 C가 막고 있으면 휘며 기다린다.', [-3, 2, 5]);
-  const nightSpring = add('sonnerieNightLeverSpring', sideBlade(RETURN, mats.springSteel), group, RETURN.root, Z.night, '야간 침묵 레버 스프링',
-    '감지 레버의 롤러를 캠에 붙여 두는 가는 판스프링이다. 아침 여덟 시에 캠이 낮아지면 레버 둘을 함께 되돌려 드럼을 놓아 준다.', [-2, -36, 24]);
+  const nightSpring = add('sonnerieNightLeverSpring', sideBlade(RETURN, mats.springSteel, TH), group, RETURN.root, Z.night, '야간 침묵 레버 스프링',
+    '감지 레버의 롤러를 캠에 붙여 두는 가는 판스프링이다. 아침 여덟 시 직전에 캠이 낮아지면 레버 둘을 함께 되돌려 드럼을 놓아 준다. 그때 드럼은 앵커의 턱이 받치고 있어 약한 힘으로도 손가락이 빠진다.', [-2, -36, 24]);
 
   const silenceGeometry = mergeSolids([
     createFlatPartGeometry(unionShape(silenceLeverLoops()), TH, { bore: POST_BORE, chamfer: 0.012 }),
@@ -130,7 +151,7 @@ export function buildStrikeSilence(mats: WatchMaterials): StrikeSilenceHandle {
   ]);
   silenceGeometry.userData.boreRadius = POST_BORE;
   const silenceLever = add('sonnerieSilenceLever', new THREE.Mesh(silenceGeometry, mats.leverSteel), group, POST, Z.silence, '침묵 레버',
-    '손가락을 드럼 멈춤 원판의 홈에 넣어 자동 타격을 막는 레버다. 드럼이 멜로디를 치는 중이면 원판의 테를 타다가 다음 정지 자리의 홈에 들어가므로, 치던 멜로디는 끝까지 친다.',
+    '손가락을 드럼 멈춤 원판의 홈에 넣어 자동 타격을 막는 레버다. 드럼이 멜로디를 치는 중이면 원판의 테를 타다가, 드럼이 다음 쿼터를 기다리는 자리에 서면 홈에 들어간다. 그래서 치던 멜로디는 끝까지 친다.',
     [8, -36, 28]);
 
   const at = { sonnerieSilenceLever: { x: POST[0], y: POST[1] } };
@@ -149,11 +170,10 @@ export function buildStrikeSilence(mats: WatchMaterials): StrikeSilenceHandle {
   return { group, parts, nightLever, silenceLever, nightSpring, coupling, hardware };
 }
 
-/** 야간 레버는 24시간 캠과 S·N·C 링에, 침묵 레버는 야간 레버와 링과 멈춤 원판에 얹혀 선다. */
+/** 야간 레버는 24시간 캠과 S·N·C 링과 드럼이 기댄 손가락에, 침묵 레버는 야간 레버와 링과 멈춤 원판에 얹혀 선다. */
 export function registerStrikeSilence(graph: MechanismGraph, handle: StrikeSilenceHandle): void {
   const { night, silence } = SILENCE_IDS;
-  graph.add(new SolvedLeverNode(night, [SON_IDS.nightCam, SELECTOR_IDS.silenceRing], handle.nightLever, (cam, ring) => (
-    nightLeverAngle(nightCamProfile, cam, ring))));
+  graph.add(new NightLeverNode(handle.nightLever));
   graph.add(new SolvedLeverNode(silence, [night, SELECTOR_IDS.silenceRing, LOCK_IDS.disc], handle.silenceLever, silenceLeverAngle));
   graph.add(new LeverSpringNode({
     id: `${night}Spring`, leverId: night, leverRest: 0, object: handle.nightSpring, gain: RETURN.gain,

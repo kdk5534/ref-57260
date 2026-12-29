@@ -2,7 +2,7 @@
 import { followerEnvelopeProfile, type CamProfile } from '../graph';
 import { CAL_AXIS, FLICK, FLICK_START } from './calendarLayout';
 import { polar, type Pt } from './planarContact';
-import { sideSpring, type SideSpring } from './repeaterTrigger';
+import { sideSpring, type SideSpring } from './sideSpring';
 
 const DEG = Math.PI / 180;
 const TWO_PI = Math.PI * 2;

@@ -37,10 +37,10 @@ describe('랙이 스네일에 떨어졌을 때', () => {
   const roots = [movement.group, movement.caseGroup];
   POSES[0].apply(new PoseRig(movement));
   updateSolids(roots, solids);
-  const solid = (id: string): Solid => {
-    const s = solids.find((o) => o.meta.kind === 'mesh' && partIdOf(o.id) === id);
-    expect(s, id).toBeDefined();
-    return s!;
+  const solidsOf = (id: string): Solid[] => {
+    const found = solids.filter((o) => o.meta.kind === 'mesh' && partIdOf(o.id) === id);
+    expect(found.length, id).toBeGreaterThan(0);
+    return found;
   };
   const r = movement.repeater;
   const cases = [
@@ -60,7 +60,7 @@ describe('랙이 스네일에 떨어졌을 때', () => {
   ];
 
   it.each(cases)('$name 랙 부리가 계단마다 스네일 면 바로 위에 선다(파고들지 않고, 한 계단보다 멀지 않다)', (c) => {
-    const pair = new Set(c.ids.map(solid));
+    const pair = new Set(c.ids.flatMap(solidsOf));
     // 스네일을 계단 가운데로 돌려 놓고(노드와 같은 위상) 그 계단 수만큼 랙을 떨어뜨린다.
     const deep = (extra: number): number => {
       c.rack.rotation.z += extra;

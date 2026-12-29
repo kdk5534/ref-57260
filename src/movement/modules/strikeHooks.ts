@@ -10,7 +10,8 @@ import { cliffCam, type CamLobe } from './cliffCam';
 import { arborBore, springPins, FRONT_PLATE_INNER_Z, SLEEVE_GAP, type HardwareSpec } from './hardware';
 import { circleMeet, direction, distance, loopDistance, polar, settle, turn, type Loop, type Pt } from './planarContact';
 import { HOOK_Z, RACKS, REP_IDS, REP_THICKNESS } from './repeater';
-import { NOSE_RADIUS, sideBlade, sideSpring, TRIGGER_IDS, TRIGGER_TRAVEL, triggerNose, type SideSpring } from './repeaterTrigger';
+import { NOSE_RADIUS, TRIGGER_IDS, TRIGGER_TRAVEL, triggerNose } from './repeaterTrigger';
+import { sideBlade, sideSpring, type SideSpring } from './sideSpring';
 import { KNOB_G, RING, SELECTOR_IDS } from './selectorLayout';
 import { SON_JEWEL_RADIUS } from './sonnerie';
 import { LOCK_POST } from './strikeLocks';
@@ -324,7 +325,7 @@ export function buildStrikeHooks(mats: WatchMaterials): StrikeHooksHandle {
   } as const;
 
   const spring = (id: string, spec: SideSpring, z: number, nameKo: string, description: string, ex: [number, number, number]): THREE.Mesh => (
-    add(id, sideBlade(spec, mats.springSteel), spec.root, z, nameKo, description, ex)
+    add(id, sideBlade(spec, mats.springSteel, TH), spec.root, z, nameKo, description, ex)
   );
   const springs = {
     repeater: spring('repeaterRackHookSpring', SPRINGS.repeater, Z.minute, '쿼터·분 랙 훅 스프링',

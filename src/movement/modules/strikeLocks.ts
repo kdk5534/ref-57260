@@ -61,6 +61,11 @@ const PALLETS = {
   outer: { inner: DRUM_STOP.radius - 0.08, reach: 4.85, width: 0.15 },
   inner: { inner: 2.75, reach: DRUM_STOP.radius - 0.24, width: 0.3 },
 } as const;
+/**
+ * 안쪽 턱의 끝에서 받는 면을 비스듬히 물린 길이와 깊이(mm). 침묵 레버의 손가락에 기대어 선 드럼은 핀이 이 면보다 조금 더 가 있다.
+ * 캠이 앵커를 들면 비탈이 핀을 되밀며 턱이 드럼을 넘겨받아 손가락의 짐을 덜어 준다.
+ */
+export const PALLET_LEAD = { length: 0.08, depth: 0.03 } as const;
 
 /** 쿼터 q를 치기 앞서 바깥 턱에 걸리는 핀의 방위(rad, 드럼 각 0). 드럼은 시계 방향으로 돈다. */
 export const stopPinAngle = (quarter: QuarterIndex): number => (
@@ -83,18 +88,22 @@ const pinReach = (seconds: number): number => {
   return Math.min(...Array.from({ length: 13 }, (_, i) => distance(LOCK_POST, [a[0] + ((b[0] - a[0]) * i) / 12, a[1] + ((b[1] - a[1]) * i) / 12])));
 };
 /**
- * 턱의 윤곽. 핀을 받는 면은 기둥을 중심으로 한 호라서, 앵커가 들리고 내려오는 동안 드럼을 되밀지 않는다. face는 그 호의 반지름이다.
+ * 턱의 윤곽. 핀을 받는 면은 기둥을 중심으로 한 호라서, 앵커가 들리고 내려오는 동안 드럼을 되밀지 않는다. face는 그 호의 반지름이고,
+ * lead는 끝에 두는 비탈이다.
  */
-const palletFrom = (face: number, inner: number, reach: number, width: number): Loop => {
+const palletFrom = (face: number, inner: number, reach: number, width: number, lead = { length: 0, depth: 0 }): Loop => {
   // 드럼 축에서 r만큼 떨어지고 기둥에서 d만큼 떨어진 점.
   const at = (r: number, d: number): Pt => circleMeet(DRUM, r, LOCK_POST, d, 1);
-  const steps = [0, 1, 2, 3, 4, 5, 6].map((i) => inner + ((reach - inner) * i) / 6);
-  return [...steps.map((r) => at(r, face)), at(reach, face - width), at(inner, face - width)].reverse();
+  const flat = reach - lead.length;
+  const steps = [0, 1, 2, 3, 4, 5, 6].map((i) => inner + ((flat - inner) * i) / 6);
+  return [
+    ...steps.map((r) => at(r, face)), ...(lead.length > 0 ? [at(reach, face - lead.depth)] : []), at(reach, face - width), at(inner, face - width),
+  ].reverse();
 };
 const FACES = { outer: pinReach(0) - STOP_GAP, inner: pinReach(DRUM_WARNING) - STOP_GAP } as const;
 const PALLET_LOOPS = {
   outer: palletFrom(FACES.outer, PALLETS.outer.inner, PALLETS.outer.reach, PALLETS.outer.width),
-  inner: palletFrom(FACES.inner, PALLETS.inner.inner, PALLETS.inner.reach, PALLETS.inner.width),
+  inner: palletFrom(FACES.inner, PALLETS.inner.inner, PALLETS.inner.reach, PALLETS.inner.width, PALLET_LEAD),
 } as const;
 /** 앵커가 lever만큼 돌아갔을 때 두 턱의 윤곽(월드). 0이 내려온 자세이고 들리면 음수다. */
 export const palletLoop = (which: keyof typeof PALLET_LOOPS, lever: number): Loop => turnLoop(PALLET_LOOPS[which], lever, LOCK_POST);
@@ -103,6 +112,11 @@ export const palletLoop = (which: keyof typeof PALLET_LOOPS, lever: number): Loo
 export function anchorReleases(lever: number, quarter: QuarterIndex): boolean {
   return Math.min(...palletLoop('outer', lever).map((p) => distance(DRUM, p))) > pinOuter(quarter);
 }
+
+/** 앵커가 lever만큼 들렸을 때 안쪽 턱의 비탈이 핀을 다 지나, 대기하는 드럼을 턱이 받치고 있는지. */
+export const anchorCatches = (lever: number): boolean => (
+  Math.max(...palletLoop('inner', lever).map((p) => distance(DRUM, p))) - PALLET_LEAD.length > STOP_PIN.inner
+);
 
 // ────────────────────────────────────────────────────────────────────────────
 // 3. 릴리즈 캠 — 쿼터 아버에 실려 한 시간에 한 바퀴 돈다

@@ -24,7 +24,7 @@ import {
 } from './hardware';
 import { convexGap, direction, distance, polar, type Loop, type Pt } from './planarContact';
 import { clearOfTeeth, IndexStarNode, jumperLoops, jumperSpring, pushStar, StarJumperNode } from './indexWorks';
-import { sideBlade, type SideSpring } from './repeaterTrigger';
+import { sideBlade, type SideSpring } from './sideSpring';
 import {
   CAL_AXIS, CAL_JUMPER, CAL_LAYER, CAL_SPIN, CAL_STAR, CAL_THICKNESS, CAM_RISE, FLICK, FLICK_START, JUMPER_SPRING, MONTH_FINGER_ANGLE,
   dateFingerLoop, datePitch, monthFingerLoop, placed, type CalStar,

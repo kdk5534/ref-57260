@@ -1175,23 +1175,27 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   repeaterHourIndexPinion: {
     name: 'Hour index pinion',
-    description: 'A 16-tooth pinion coaxial with the quarter arbor. It passes rotation to the hour index wheel, reversing the direction.',
+    description: "A 16-tooth pinion riding loosely on the quarter arbor. Two pins make it one body with the surprise piece, so it follows as the slots in the snails push those pins, and it turns the hour index wheel.",
   },
   repeaterHourIndexWheel: {
     name: 'Hour index wheel',
-    description: 'A 16-tooth wheel that turns once per hour. A finger set into it advances the hour snail star one step at every hour on the hour.',
+    description: 'A 16-tooth wheel that turns once per hour. A finger set into it advances the hour snail star one step each hour. When the star jumps it shoves the finger back, sending the pinion and surprise piece ahead.',
   },
   repeaterHourIndexFinger: {
     name: 'Hour index finger',
-    description: 'An advance finger riveted to the hour index wheel. Every hour on the hour it advances the 12-tooth star one step, moving the hour snail forward.',
+    description: "An advance finger riveted to the hour index wheel. A little over a minute before the hour it starts pushing a tooth of the 12-tooth star, and six seconds before the hour the jumper passes the tooth tip and the star jumps. The following tooth then strikes the finger's back and sends the surprise piece out.",
   },
   repeaterHourStar: {
     name: 'Hour snail star',
-    description: 'A 12-tooth star wheel carrying the hour snail. It jumps one step at every hour on the hour, so the snail always presents the correct hour step to the rack.',
+    description: 'A 12-tooth star wheel carrying the hour snail. The index finger pushes it nearly half a step and the jumper pulls it the rest of the way just before the hour. If a dropped rack has not come back up yet, the star waits until it has.',
   },
   repeaterHourStarJumper: {
     name: 'Hour star jumper',
-    description: "A jumper and leaf spring that press into the 12-tooth star's valleys, seating the snail exactly on each step. It prevents the snail from stopping mid-step.",
+    description: "A jumper that presses into the 12-tooth star's valleys, seating the snail exactly on each step. The moment its beak passes a tooth tip, it pulls the star to the next valley in one go.",
+  },
+  repeaterHourStarJumperSpring: {
+    name: 'Hour star jumper spring',
+    description: "A leaf spring that presses the jumper into the star's valleys. The force it stores while the finger pushes the star makes the star jump and carries the night-silence wheel along with it.",
   },
   repeaterHourSnail: {
     name: 'Hour snail',
@@ -1207,7 +1211,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   repeaterSurprisePiece: {
     name: 'Surprise piece',
-    description: "A small piece riding on top of the minute snail. It jumps along with the quarter's changeover, covering the 14-minute step so the minute rack cannot misread the old value just before the boundary.",
+    description: 'Two plates joined by pins, with the quarter and minute snails between them. When the hour star jumps six seconds before the hour, its force sends the piece 3° ahead, and its lips cover the deep steps where the two snails still show 45 and 14 minutes. Whenever it strikes, the new hour never comes with the old quarter and minutes.',
   },
   repeaterHourRack: {
     name: 'Hour rack',
@@ -1215,11 +1219,11 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   repeaterQuarterRack: {
     name: 'Quarter rack',
-    description: 'A rack that drops onto the quarter snail, recording how many times the two-note ding-dong should sound. It has at most 3 teeth.',
+    description: 'A rack that drops onto the quarter snail, recording how many times the two-note ding-dong should sound. It has at most 3 teeth. Its beak is a thin blade that bends sideways when the hour passes mid-strike and the wall of the snail pushes it.',
   },
   repeaterMinuteRack: {
     name: 'Minute rack',
-    description: 'A rack that drops onto the minute snail, recording the minutes elapsed since the last quarter (0-14). With 14 teeth, it is the finest-pitched rack in the repeater.',
+    description: 'A rack that drops onto the minute snail, recording the minutes elapsed since the last quarter (0-14). With 14 teeth, it is the finest-pitched rack in the repeater. Its beak is a thin blade that bends sideways when a quarter passes mid-strike and the wall of the snail pushes it.',
   },
   repeaterHourRackSpring: {
     name: 'Hour rack spring',
@@ -1437,7 +1441,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   sonnerieNightLeverSpring: {
     name: 'Night silence lever return spring',
-    description: 'A flat spring that keeps the roller of the sensing lever on the cam. When the cam drops at eight in the morning it draws both levers back and frees the drum.',
+    description: 'A flat spring that keeps the roller of the sensing lever on the cam. When the cam drops just before eight in the morning it draws both levers back and frees the drum. The anchor pallet is carrying the drum at that moment, so even a light spring can pull the finger out.',
   },
   sonnerieNightCoupling: {
     name: 'Silence coupling spring',
@@ -1445,7 +1449,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   sonnerieSilenceLever: {
     name: 'Silence lever',
-    description: 'A lever that drops its finger into a notch of the drum locking disc to stop automatic striking. If a melody is under way the finger rides the rim and falls into the next stopping notch, so the melody always finishes.',
+    description: 'A lever that drops its finger into a notch of the drum locking disc to stop automatic striking. If a melody is under way the finger rides the rim and falls into a notch once the drum stands waiting for the next quarter, so the melody always finishes.',
   },
 
   // ── src/movement/modules/alarmSetting.ts ──────────────────────────────

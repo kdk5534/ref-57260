@@ -9,7 +9,7 @@ import {
 import { HEB_AXIS, HEB_LAYER, HEB_THICKNESS, RING_CENTER, RING_SLOTS } from './hebrewLayout';
 import { HEBREW_CYCLE_YEARS, LEAP_GOLDEN_NUMBERS, YOM_KIPPUR_DAYS } from './hebrewProgram';
 import { circleMeet, direction, distance, polar, type Pt } from './planarContact';
-import { sideSpring, type SideSpring } from './repeaterTrigger';
+import { sideSpring, type SideSpring } from './sideSpring';
 
 const DEG = Math.PI / 180;
 const TWO_PI = Math.PI * 2;

@@ -13,7 +13,7 @@ import { cliffCam } from './cliffCam';
 import { arborBore, springPins, BRIDGE_FACES, FRONT_PLATE_INNER_Z, type HardwareSpec } from './hardware';
 import { circleMeet, direction, distance, turnLoop, type Loop, type Pt } from './planarContact';
 import { LOCK_Z } from './strikeLocks';
-import { sideBlade, sideSpring } from './repeaterTrigger';
+import { sideBlade, sideSpring } from './sideSpring';
 import { REP_THICKNESS } from './repeater';
 
 const TWO_PI = Math.PI * 2;
@@ -223,7 +223,7 @@ export function buildAlarmRelease(mats: WatchMaterials): AlarmReleaseHandle {
     '긴 아버의 위 끝에서 캠을 읽고 아래 끝에서 알람 드럼을 붙잡는 레버다. 알람 시각에 떨어지면 대기 턱이 비켜 드럼이 한 바퀴 돌고, 다시 들리면 정지 턱이 핀을 놓아 다음 날의 대기 자리로 보낸다.',
     [22, -18, 24]);
 
-  const spring = add('alarmReleaseSpring', sideBlade(ALARM_LEVER_SPRING, mats.springSteel), ALARM_LEVER_SPRING.root, UPPER_Z, '알람 릴리즈 스프링',
+  const spring = add('alarmReleaseSpring', sideBlade(ALARM_LEVER_SPRING, mats.springSteel, TH), ALARM_LEVER_SPRING.root, UPPER_Z, '알람 릴리즈 스프링',
     '레버의 부리를 캠에 붙여 두고, 벼랑에서 대기 턱을 재빨리 빼는 판스프링이다. 드럼이 턱을 누르는 마찰을 이긴다.', [16, -12, 30]);
   spring.rotation.z = ALARM_LEVER_SPRING.angle;
 

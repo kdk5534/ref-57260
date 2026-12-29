@@ -33,18 +33,31 @@ describe('셀렉터를 옮기는 내내 부딪히는 부품이 없다', () => {
     expect(sweep('그랑/쁘띠', [{ now: day }, { now: day, sonnerieMode: 'petite' }, { now: day }])).toEqual([]);
   }, 300_000);
 
-  // 정각 6초 앞부터 시 스타가 넘어가며 야간 캠을 함께 돌린다. 점퍼는 아직 스타를 타고 넘지 않아 뺀다.
-  it.each([['22시', '2026-12-14T12:59:51Z'], ['8시', '2026-12-14T22:59:51Z']] as const)('야간 캠이 넘어가는 %s', (label, from) => {
-    const start = new Date(from).getTime();
+  // 이송 핑거가 1분 남짓 스타를 밀며 야간 캠을 함께 돌리고, 정각 6초 앞에 점퍼가 0.03초 동안 나머지를 넘긴다.
+  it.each([['22시', '2026-12-14T13:00:00Z'], ['8시', '2026-12-14T23:00:00Z']] as const)('야간 캠이 넘어가는 %s', (label, at) => {
+    const hour = new Date(at).getTime();
     const s = new Sweep(['G', 'case']);
     s.rig.kinematics.mountStrikingDrum(4);
-    s.rig.settle({ ...BASE, now: new Date(start) }, 40);
+    s.rig.settle({ ...BASE, now: new Date(hour - 110_000) }, 40);
     s.look('준비', true);
-    for (let i = 1; i <= 30; i += 1) {
-      s.rig.settle({ ...BASE, now: new Date(start + i * 290) }, 6);
-      s.look(`${label} ${(i * 0.29).toFixed(2)}초`, true);
+    for (let t = -105; t <= -10; t += 5) {
+      s.rig.settle({ ...BASE, now: new Date(hour + t * 1000) }, 2);
+      s.look(`${label} ${t}초`, true);
     }
-    expect(s.collisions().filter((c) => !c.includes('repeaterHourStarJumper'))).toEqual([]);
+    for (let ms = -6010; ms <= -5960; ms += 2.5) {
+      s.at(hour + ms);
+      s.look(`${label} ${ms}ms`, true);
+    }
+    for (let t = -5.8; t <= 1; t += 0.4) {
+      s.rig.settle({ ...BASE, now: new Date(hour + t * 1000) }, 6);
+      s.look(`${label} ${t.toFixed(1)}초`, true);
+    }
+    // 빠져나가는 핑거가 새로 앉은 스타를 조금 더 밀었다 놓는다.
+    for (let t = 20; t <= 260; t += 15) {
+      s.rig.settle({ ...BASE, now: new Date(hour + t * 1000) }, 2);
+      s.look(`${label} ${t}초`, true);
+    }
+    expect(s.collisions()).toEqual([]);
   }, 300_000);
 
   it('리피터 손잡이', () => {

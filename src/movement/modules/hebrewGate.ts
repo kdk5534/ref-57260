@@ -5,7 +5,7 @@ import { HEB_AXIS, hebDatePitch, hebMonthPitch, RING_CENTER, RING_SLOTS } from '
 import { PROGRAM_MONTH_LENGTHS, WINDOW_YEAR_MONTHS } from './hebrewProgram';
 import { pawlArmLoops } from './monthEnd';
 import { circleMeet, direction, loopDistance, polar, settle, turn, turnLoop, type Pt } from './planarContact';
-import { sideSpring, type SideSpring } from './repeaterTrigger';
+import { sideSpring, type SideSpring } from './sideSpring';
 import { BLADE_WIDTH } from '../../geometry/flatPart';
 
 const DEG = Math.PI / 180;
