@@ -7,7 +7,7 @@ import { createMovement, type MovementHandle, type PartEntry } from '../src/move
 import {
   CASE_DIMENSIONS, bandOuterRadius, bandInnerRadius, createCaseBandGeometry, type BandFeature,
 } from '../src/geometry/caseParts';
-import { CASE_CONTROLS, CROWN_PULL, ALARM_CROWN_POP, type CasePoseInput } from '../src/movement/modules/caseExterior';
+import { CASE_CONTROLS, ALARM_CROWN_POP } from '../src/movement/modules/caseExterior';
 import { KEYLESS_Z } from '../src/movement/modules/keyless';
 import { DIAL_RADIUS, DIAL_THICKNESS, DIAL_Z, CHAPTER_RING, BACK_RINGS } from '../src/dials/dialLayout';
 
@@ -108,7 +108,7 @@ function triangleCount(meshes: THREE.Mesh[]): number {
 
 const NEW_CASE_PARTS = [
   'crownTube', 'monopusher', 'crownPositionIndicator', 'rattrapantePusher', 'repeaterBandSlide',
-  'sonnerieSelector', 'strikeModeSelector', 'alarmSoundSelector', 'alarmCrown',
+  'sonnerieSelector', 'strikeModeSelector', 'alarmSoundSelector', 'alarmSwitch', 'alarmCrown',
 ];
 
 describe('케이스 외장 — 닫힌 솔리드', () => {
@@ -269,7 +269,7 @@ describe('케이스 외장 — 간섭', () => {
         if (l.t > 0 && rho <= c.hole + 1e-3) return false;
         if (l.t > 0 && rho <= c.seat + 1e-3 && l.t >= rc - c.seatDepth - 1e-3) return false;
       }
-      for (const c of [C.repeater, C.sonnerie, C.strikeMode, C.alarmSound]) {
+      for (const c of [C.repeater, C.sonnerie, C.strikeMode, C.alarmSound, C.alarmSwitch]) {
         const l = local(c.theta);
         if ('through' in c && Math.abs(l.s) <= c.through.halfLength + 1e-3 && Math.abs(p.z - c.z) <= c.through.halfHeight + 1e-3) return false;
         if (Math.abs(l.s) <= c.halfLength + 1e-3 && Math.abs(p.z - c.z) <= c.halfHeight + 1e-3
@@ -277,7 +277,7 @@ describe('케이스 외장 — 간섭', () => {
       }
       return true;
     };
-    const ids = ['rattrapantePusher', 'repeaterBandSlide', 'sonnerieSelector', 'strikeModeSelector', 'alarmSoundSelector', 'alarmCrown'];
+    const ids = ['rattrapantePusher', 'repeaterBandSlide', 'sonnerieSelector', 'strikeModeSelector', 'alarmSoundSelector', 'alarmSwitch', 'alarmCrown'];
     const offenders: string[] = [];
     for (const id of ids) {
       let worst = 0;
@@ -301,25 +301,15 @@ describe('케이스 외장 — 부품 등록과 자세', () => {
     expect(high.parts.find((p) => p.id === 'crown')!.groupId).toBe('I');
   });
 
-  it('기존 상태만 읽어 크라운 당김·위치 창·알람 크라운 자세를 맞춘다', () => {
+  it('알람 크라운은 해치 상태를 따라 튀어나오고, 시간이 짧으면 목표 쪽으로 일부만 움직인다', () => {
     const mv = createMovement(mats);
-    const ce = mv.caseExterior;
-    const obj = (id: string): THREE.Object3D => mv.parts.find((p) => p.id === id)!.object.children[0];
-    const base: CasePoseInput = { crownPosition: 'winding', alarmHatchOpen: false };
-    ce.setPose(base, Infinity);
-    expect(mv.crown.position.y).toBe(0);
-    expect(obj('alarmCrown').position.x).toBe(0);
-    const winding = obj('crownPositionIndicator').rotation.z;
-
-    ce.setPose({ ...base, crownPosition: 'setting', alarmHatchOpen: true }, Infinity);
-    expect(mv.crown.position.y).toBeCloseTo(CROWN_PULL, 6);
-    expect(obj('alarmCrown').position.x).toBeCloseTo(ALARM_CROWN_POP, 6);
-    expect(obj('crownPositionIndicator').rotation.z).toBeLessThan(winding);
-
-    ce.setPose(base, Infinity);
-    // 시간이 짧으면 목표 쪽으로 일부만 움직인다.
-    ce.setPose({ ...base, crownPosition: 'setting' }, 0.01);
-    expect(mv.crown.position.y).toBeGreaterThan(0);
-    expect(mv.crown.position.y).toBeLessThan(CROWN_PULL);
+    const crown = mv.parts.find((p) => p.id === 'alarmCrown')!.object.children[0];
+    mv.caseExterior.setPose({ alarmHatchOpen: false }, Infinity);
+    expect(crown.position.x).toBe(0);
+    mv.caseExterior.setPose({ alarmHatchOpen: true }, 0.01);
+    expect(crown.position.x).toBeGreaterThan(0);
+    expect(crown.position.x).toBeLessThan(ALARM_CROWN_POP);
+    mv.caseExterior.setPose({ alarmHatchOpen: true }, Infinity);
+    expect(crown.position.x).toBeCloseTo(ALARM_CROWN_POP, 6);
   });
 });

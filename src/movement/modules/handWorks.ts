@@ -11,7 +11,8 @@ import {
 } from '../../dials/dialLayout';
 import { MechanismGraph, GearNode, SlipNode } from '../graph';
 import type { PartEntry } from '../assembly';
-import { ALARM_IDS, ALARM_POS, ONOFF_TOP_Z } from './alarm';
+import { ALARM_IDS, ALARM_POS } from './alarm';
+import { ALARM_ON_SHAFT, ONOFF_TEETH } from './alarmSwitch';
 import { ALARM_SETTING_IDS, ALARM_SETTING_POS, ALARM_SETTING_SLOTS, ALARM_SETTING_TEETH } from './alarmSetting';
 import { ASTRO_BRIDGE_FACE_Z, ASTRO_IDS, ASTRO_JEWEL_RADIUS, ASTRO_POS } from './astro';
 import { CHRONO_IDS, CHRONO_POS } from './chronograph';
@@ -119,7 +120,7 @@ export const HAND_SHAFTS = {
   weekday: { x: 29.6, y: 18.3 }, date: { x: -18.6, y: -29.2 }, month: { x: -34.3, y: 3.4 }, week: { x: -32.7, y: 11.8 },
   chronoHour: { x: 26, y: 23 }, split: { x: -29.9084, y: 16.6503 }, chronoSeconds: { x: -22, y: 26.9 }, chronoMinute: { x: -9.6, y: 33.4 },
   movementReserve: { x: 20.9819, y: 24.2009, foot: 'chronoBridge' }, strikingReserve: { x: -20.6523, y: -21.569, foot: 'strikingBridge' },
-  alarmSetting: { x: 2, y: 20, foot: 'barrelBridge' }, alarmReserve: { x: 19.7413, y: -19.4016, foot: 'alarmTrainBridge' }, alarmOn: { x: 20.9868, y: -23.6831, foot: 'alarmTrainBridge' },
+  alarmSetting: { x: 2, y: 20, foot: 'barrelBridge' }, alarmReserve: { x: 19.7413, y: -19.4016, foot: 'alarmTrainBridge' }, alarmOn: { x: ALARM_ON_SHAFT[0], y: ALARM_ON_SHAFT[1], foot: 'alarmTrainBridge' },
 } as const satisfies Record<string, HandShaft>;
 /**
  * 4번 휠에서 초침을 끌어내는 6날 피니언의 축. 축이 한 달에 한 번 도는 월 이송 핑거(가운데에서 9.42)의 밖에 서야 하고, 피니언은
@@ -658,16 +659,15 @@ export const TRAINS: readonly Train[] = [
   },
   {
     id: 'handAlarmOnTrain', nameKo: '알람 S/R 전달 열', groupId: 'H', explode: [10, -16, 8],
-    description: '알람 조속기를 붙들거나 놓는 온/오프 레버의 각을 세 배로 키워 관통축으로 올리고, 4시 S/R 바늘을 돌리는 기어 열이다.',
+    description: '온/오프 레버의 부채꼴 이가 관통축의 피니언을 바로 돌려, 레버의 7°를 60°로 키워 4시 S/R 바늘까지 올리는 기어 열이다.',
     runs: [
       {
-        key: 'alarmOnInner', driver: ALARM_IDS.onOff, from: { ...ALARM_POS.onOff, wheel: [34, 0.4], bore: STUD_BORE, sleeveFrom: ONOFF_TOP_Z + 0.01 },
-        idlers: [axle(18.7457, -21.7495, 'alarmTrainBridge', [20, 0.4])],
-        to: { ...HAND_SHAFTS.alarmOn, wheel: [17, 0.4] },
+        key: 'alarmOnInner', driver: ALARM_IDS.onOff, from: { ...ALARM_POS.onOff, wheel: [ONOFF_TEETH.sector, 0.4] },
+        idlers: [], to: { ...HAND_SHAFTS.alarmOn, wheel: [ONOFF_TEETH.pinion, 0.4] },
       },
       {
-        key: 'alarmOnFront', driver: onShaft('alarmOnInner'), from: { ...HAND_SHAFTS.alarmOn, wheel: [37, 15.6], bore: PLATE_ARBOR_BORE },
-        idlers: [], to: { x: 23.5, y: -19.5, wheel: [24, 15.6] }, pipe: 'alarmOn',
+        key: 'alarmOnFront', driver: onShaft('alarmOnInner'), from: { ...HAND_SHAFTS.alarmOn, wheel: [ONOFF_TEETH.front[0], 15.6], bore: PLATE_ARBOR_BORE },
+        idlers: [], to: { x: 23.5, y: -19.5, wheel: [ONOFF_TEETH.front[1], 15.6] }, pipe: 'alarmOn',
       },
     ],
   },

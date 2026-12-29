@@ -52,6 +52,7 @@ import { BARREL_RATE, StrikeTrainDriver } from '../movement/modules/strikePlan';
 import { buildAlarm, registerAlarm } from '../movement/modules/alarm';
 import { ALARM_BARREL_RATE, alarmGraphState, AlarmTrainDriver } from '../movement/modules/alarmPlan';
 import { alarmSoundAngle, buildAlarmDrum, registerAlarmDrum } from '../movement/modules/alarmDrum';
+import { alarmSwitchAngle } from '../movement/modules/alarmSwitch';
 import { ALARM_HOURS_KEY, buildAlarmSetting, registerAlarmSetting } from '../movement/modules/alarmSetting';
 import { buildAlarmRelease, readAlarmLifted, registerAlarmRelease } from '../movement/modules/alarmRelease';
 import {
@@ -566,9 +567,7 @@ function buildAlarmShowcase(handle: SceneHandle): void {
 
     const out = graph.evaluate(wallClockDriveMs(Math.floor(simMinutes / 60), Math.floor(simMinutes % 60), (simMinutes * 60) % 60), {
       [ALARM_HOURS_KEY]: 9,
-      alarmEnabled: true,
-      ...alarmGraphState(alarmDriver.sample(barrels.alarmOut, hold, dt), alarmSoundAngle('plain')),
-      crownPosition: 'winding',
+      ...alarmGraphState(alarmDriver.sample(barrels.alarmOut, hold, dt), alarmSoundAngle('plain'), alarmSwitchAngle(true)),
       barrels,
     });
     hold = { lifted: readAlarmLifted(out), enabled: true };

@@ -33,9 +33,10 @@ import { readSonnerieMode, registerStrikeSelectors } from './modules/strikeSelec
 import { readDrumHeld, readNightSilence, registerStrikeSilence } from './modules/strikeSilence';
 import { drumSecondsFor, restingStrikeDrive, StrikeTrainDriver, type QuarterIndex, type TimedStrike } from './modules/strikePlan';
 import { registerHammers } from './modules/hammers';
-import { registerAlarm } from './modules/alarm';
+import { registerAlarm, ALARM_IDS } from './modules/alarm';
 import { alarmGraphState, AlarmTrainDriver, RESTING_ALARM, type AlarmHold } from './modules/alarmPlan';
 import { alarmSoundAngle, registerAlarmDrum } from './modules/alarmDrum';
+import { alarmSwitchAngle, brakesGovernor } from './modules/alarmSwitch';
 import {
   ALARM_HOURS_KEY, ALARM_SETTING_IDS, AlarmSettingDriver, readAlarmSettingAngle, registerAlarmSetting,
 } from './modules/alarmSetting';
@@ -86,7 +87,7 @@ export interface KinematicsInput {
   /** 알람 설정 시각(24시간제). 알람 크라운이 차동의 링을 여기까지 돌린다. */
   alarmHour: number;
   alarmMinute: number;
-  /** 알람 켜짐 여부와 소리. 온/오프 레버가 거버너를 붙잡았다 놓고, 알람음 셀렉터가 드럼을 올리고 내린다. */
+  /** 알람 켜짐 여부와 소리. 케이스의 켬/끔 셀렉터가 온/오프 레버로 거버너를 붙잡았다 놓고, 알람음 셀렉터가 드럼을 올리고 내린다. */
   alarmEnabled: boolean;
   alarmSound: AlarmSound;
 }
@@ -146,8 +147,8 @@ export class MovementKinematics {
   private readonly alarmDriver = new AlarmTrainDriver();
   /** 릴리즈 레버와 온/오프 레버가 지금 드럼을 붙잡고 있는 모양. */
   private alarmHold: AlarmHold = { lifted: true, enabled: false };
-  /** 알람음 셀렉터가 지금 서 있는 각. 첫 프레임에 설정에 맞춰 세운다. */
-  private alarmKnob: number | null = null;
+  /** 알람음 셀렉터와 켬/끔 셀렉터가 지금 서 있는 각. 첫 프레임에 설정에 맞춰 세운다. */
+  private alarmKnobs: { sound: number; onOff: number } | null = null;
   /** 세 배럴이 가득 감겼을 때의 파워리저브 캐리어 각(rad). 조립할 때(생성자) 한 번 정한다. */
   private readonly carriersAtFull: ReturnType<typeof readCarriers> | null = null;
   private powerReserveValues: PowerReserveReadout = { movement: 1, striking: 1, alarm: 1 };
@@ -184,7 +185,7 @@ export class MovementKinematics {
     registerAstroWorks(this.graph, movement.astroWorks);
     registerEquationWorks(this.graph, movement.equationWorks);
     registerChronograph(this.graph, movement.chronoWorks);
-    registerAlarm(this.graph, movement.alarm);
+    registerAlarm(this.graph, movement.alarm, movement.caseExterior.knobs.alarmSwitch);
     registerAlarmSetting(this.graph, movement.alarmSetting);
     registerAlarmRelease(this.graph, movement.alarmRelease);
     registerAlarmDrum(this.graph, movement.alarmDrum, movement.alarmRelease, movement.caseExterior.knobs.alarmSound);
@@ -195,12 +196,12 @@ export class MovementKinematics {
     this.evaluateGraph(HAND_MOUNT_MS, 0, 0, 0, {
       ...strikeGraphState(restingStrikeDrive()),
       ...selectorGraphState(selectorAngles('grande', true)),
-      ...alarmGraphState(RESTING_ALARM, alarmSoundAngle('plain')),
+      ...alarmGraphState(RESTING_ALARM, alarmSoundAngle('plain'), alarmSwitchAngle(false)),
       ...chronoGraphState(new ChronoMechanismDriver().sample(new Chronograph(), 0)),
       ...this.auxState({
         dtSeconds: 0, elapsedSeconds: 0, strikingWind: 1, alarmWind: 1,
         wound: { movement: (HAND_MOUNT_MS / 3600000) * (MOVEMENT_BARREL_TURNS / MOVEMENT_MAX_HOURS), striking: 0, alarm: 0 },
-        alarmHour: 7, alarmMinute: 0, alarmEnabled: false, crownPosition: 'winding',
+        alarmHour: 7, alarmMinute: 0,
       }),
     });
     this.carriersAtFull = readCarriers(this.out);
@@ -396,7 +397,7 @@ export class MovementKinematics {
       [BEAT_LEAD_KEY]: input.trainMs - releasedMs,
     });
     this.lockDrum(input);
-    this.alarmHold = { lifted: readAlarmLifted(this.out), enabled: input.alarmEnabled && !this.alarmSettingDriver.busy };
+    this.alarmHold = { lifted: readAlarmLifted(this.out), enabled: !brakesGovernor(this.out.get(ALARM_IDS.onOff)!) };
     this.movement.moonDisc.rotation.z = this.pipeAngles.moonDisc + this.handMounts.moonDisc;
   }
 
@@ -410,13 +411,20 @@ export class MovementKinematics {
     };
   }
 
-  /** 알람 드럼을 배럴이 풀린 만큼 돌리고, 서 있는 드럼이면 알람음 셀렉터를 설정한 자리로 옮긴다. */
+  /**
+   * 알람 드럼을 배럴이 풀린 만큼 돌리고, 케이스의 켬/끔 셀렉터와(드럼이 서 있으면) 알람음 셀렉터를 설정한 자리로 옮긴다. 알람 크라운으로
+   * 시각을 맞추는 동안에는 켬/끔 셀렉터를 S에 둔다.
+   */
   private moveAlarm(input: KinematicsInput): Record<string, unknown> {
-    const target = alarmSoundAngle(this.alarmDriver.select(input.alarmSound));
-    const from = this.alarmKnob ?? target;
-    this.alarmKnob = from + (target - from) * (1 - Math.exp(-Math.max(0, input.dtSeconds) * SELECTOR_RATE));
+    const target = {
+      sound: alarmSoundAngle(this.alarmDriver.select(input.alarmSound)),
+      onOff: alarmSwitchAngle(input.alarmEnabled && !this.alarmSettingDriver.busy),
+    };
+    const from = this.alarmKnobs ?? target;
+    const k = 1 - Math.exp(-Math.max(0, input.dtSeconds) * SELECTOR_RATE);
+    this.alarmKnobs = { sound: from.sound + (target.sound - from.sound) * k, onOff: from.onOff + (target.onOff - from.onOff) * k };
     const released = releasedAngle(input.wound.alarm, ALARM_BARREL_TURNS, input.alarmWind);
-    return alarmGraphState(this.alarmDriver.sample(released, this.alarmHold, input.dtSeconds), this.alarmKnob);
+    return alarmGraphState(this.alarmDriver.sample(released, this.alarmHold, input.dtSeconds), this.alarmKnobs.sound, this.alarmKnobs.onOff);
   }
 
   /**
@@ -490,16 +498,18 @@ export class MovementKinematics {
       dtSeconds: input.dtSeconds,
     });
     this.movement.crown.rotation.y = this.movement.keyless.stemAngle;
+    this.movement.crown.position.y = this.movement.keyless.stemTravel;
+    this.movement.caseExterior.indicator.rotation.z = this.movement.keyless.indicatorAngle;
     this.movement.alarmCrown.rotation.x = this.movement.keyless.alarmStemAngle;
   }
 
   /**
-   * 알람(그룹 H) + 파워리저브 차동/크라운 캠(그룹 I)이 읽는 상태.
+   * 알람(그룹 H) + 파워리저브 차동(그룹 I)이 읽는 상태.
    * 파워리저브 3세트에는 배럴의 감는 몸체와 내는 몸체가 돈 각을 준다. 무브먼트의 내는 쪽은 그래프의 대기어가 이미 돌고 있다.
    */
   private auxState(input: Pick<
     KinematicsInput,
-    'dtSeconds' | 'elapsedSeconds' | 'wound' | 'strikingWind' | 'alarmWind' | 'alarmHour' | 'alarmMinute' | 'alarmEnabled' | 'crownPosition'
+    'dtSeconds' | 'elapsedSeconds' | 'wound' | 'strikingWind' | 'alarmWind' | 'alarmHour' | 'alarmMinute'
   >): Record<string, unknown> {
     const alarmHours = this.alarmSettingDriver.sample(
       input.dtSeconds, input.alarmHour, input.alarmMinute, (step) => this.movement.keyless.engageAlarm('setting', step),
@@ -512,9 +522,6 @@ export class MovementKinematics {
     };
     return {
       [ALARM_HOURS_KEY]: alarmHours,
-      // 크라운을 돌리는 동안에는 온오프 레버가 S에 가 있다.
-      alarmEnabled: input.alarmEnabled && !this.alarmSettingDriver.busy,
-      crownPosition: input.crownPosition,
       barrels,
     };
   }

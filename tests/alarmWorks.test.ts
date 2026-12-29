@@ -6,12 +6,13 @@ import { createMovement } from '../src/movement/assembly';
 import { MechanismGraph } from '../src/movement/graph';
 import { AlarmEngine } from '../src/core/striking';
 import {
-  buildAlarm, registerAlarm, alarmGovernorLevel, ALARM_GOV_RATIO, ALARM_IDS, ALARM_POS, ALARM_ONOFF_ANGLES,
+  buildAlarm, registerAlarm, alarmGovernorLevel, ALARM_GOV_RATIO, ALARM_IDS, ALARM_POS,
 } from '../src/movement/modules/alarm';
 import {
   ALARM_BARREL_RATE, ALARM_BARREL_SHAPE, ALARM_CONTACTS, ALARM_DRUM, ALARM_DRUM_IDS, ALARM_DRUM_SECONDS, ALARM_MODULE, ALARM_PINS, ALARM_STOP_SECONDS,
-  ALARM_TEETH, alarmHammerSwing, AlarmTrainDriver, DRUM_TURNS_PER_BARREL, RESTING_ALARM, type AlarmDrive,
+  ALARM_SWITCH_KEY, ALARM_TEETH, alarmHammerSwing, AlarmTrainDriver, DRUM_TURNS_PER_BARREL, RESTING_ALARM, type AlarmDrive,
 } from '../src/movement/modules/alarmPlan';
+import { alarmSwitchAngle, ALARM_ONOFF_ANGLES, ONOFF_TEETH } from '../src/movement/modules/alarmSwitch';
 import { buildAlarmDrum, registerAlarmDrum } from '../src/movement/modules/alarmDrum';
 import {
   ALARM_LEVER_LIFTED, ALARM_LEVER_TRAVEL, alarmLeverAngle, alarmPalletLoop, alarmStopPinOutline, buildAlarmRelease,
@@ -21,8 +22,8 @@ import { HAMMER_BOUNCE, HAMMER_FALL, HAMMER_LIFT, liftByPin } from '../src/movem
 
 const mats = createMaterials();
 const TWO_PI = Math.PI * 2;
-/** 알람 드럼이 서 있는 상태. */
-const RESTING = { alarmDrive: RESTING_ALARM };
+/** 알람 드럼이 서 있고 켬/끔 손잡이가 S에 있는 상태. */
+const RESTING = { alarmDrive: RESTING_ALARM, [ALARM_SWITCH_KEY]: alarmSwitchAngle(false) };
 
 describe('릴리즈 레버', () => {
   const at = (hour: number): number => alarmLeverAngle(((hour - 7.25) / 24) * TWO_PI);
@@ -187,20 +188,23 @@ describe('AlarmTrainDriver', () => {
   });
 });
 
-describe('온/오프 레버 2위상', () => {
-  it('알람 켜짐/꺼짐에 따라 레버가 두 각도 중 하나로 선다', () => {
+describe('켬/끔 손잡이와 온/오프 레버', () => {
+  it('손잡이의 두 자리에서 레버가 두 각도에 서고, 그 사이 7°가 바늘의 60°가 된다', () => {
     const handle = buildAlarm(mats);
     const graph = new MechanismGraph();
     registerAlarm(graph, handle);
 
     const outOn = new Map(graph.evaluate(0, {
-      ...RESTING, alarmEnabled: true,
+      ...RESTING, [ALARM_SWITCH_KEY]: alarmSwitchAngle(true),
     }));
     const outOff = new Map(graph.evaluate(0, {
-      ...RESTING, alarmEnabled: false,
+      ...RESTING, [ALARM_SWITCH_KEY]: alarmSwitchAngle(false),
     }));
     expect(outOn.get(ALARM_IDS.onOff)).toBeCloseTo(ALARM_ONOFF_ANGLES.true, 12);
     expect(outOff.get(ALARM_IDS.onOff)).toBeCloseTo(ALARM_ONOFF_ANGLES.false, 12);
+    const { sector, pinion, front } = ONOFF_TEETH;
+    const turn = (ALARM_ONOFF_ANGLES.false - ALARM_ONOFF_ANGLES.true) * (sector / pinion) * (front[0] / front[1]);
+    expect(turn).toBeCloseTo(Math.PI / 3, 12);
   });
 
   it('꺼짐 자세에서는 레버 옆면이 제동 드럼에 닿고, 켜면 떨어진다', () => {
@@ -210,7 +214,7 @@ describe('온/오프 레버 2위상', () => {
     const lever = handle.onOffLever.children[0] as THREE.Mesh;
     /** 드럼 표면(거버너 축에서 1.1)과 레버 사이의 틈. */
     const gap = (alarmEnabled: boolean): number => {
-      graph.evaluate(0, { ...RESTING, alarmEnabled });
+      graph.evaluate(0, { ...RESTING, [ALARM_SWITCH_KEY]: alarmSwitchAngle(alarmEnabled) });
       handle.group.updateMatrixWorld(true);
       const pos = lever.geometry.getAttribute('position');
       const index = lever.geometry.index!;
@@ -303,7 +307,7 @@ describe('배치·조립', () => {
       expect(ids).toContain(id);
     }
     const parts = [movement.alarm, movement.alarmRelease, movement.alarmDrum, movement.alarmSetting].flatMap((m) => m.parts);
-    expect(parts).toHaveLength(26);
+    expect(parts).toHaveLength(27);
     for (const p of parts) expect(p.groupId).toBe('H');
   });
 });

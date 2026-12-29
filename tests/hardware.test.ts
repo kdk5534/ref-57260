@@ -708,7 +708,7 @@ describe('무브먼트의 하드웨어 배치', () => {
     const screws = hardware.items.filter((i) => i.screwSize === 'pivot');
     expect(screws.length).toBeGreaterThan(30);
     const dims = SCREW_SIZES.pivot;
-    const capBores = new Map<string, number>(['chronoDrivingWheel', 'crownWheel', 'intermediateWindingWheel', 'strikingWindingWheel2', 'settingIdler', 'crownPositionCam', 'sonnerieNightCam', 'strikeTransferA', 'strikeTransferB', 'strikeTransferC',
+    const capBores = new Map<string, number>(['chronoDrivingWheel', 'crownWheel', 'intermediateWindingWheel', 'strikingWindingWheel2', 'settingIdler', 'crownPositionLever', 'sonnerieNightCam', 'strikeTransferA', 'strikeTransferB', 'strikeTransferC',
       'repeaterHourRack', 'repeaterQuarterRack', 'repeaterMinuteRack', 'repeaterSlide', 'repeaterTriggerLever', 'sonnerieModeLever',
       'alarmDrumIdlerA', 'alarmDrumIdlerB', 'alarmDrumIdlerC']
       .map((id) => {

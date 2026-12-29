@@ -11,6 +11,8 @@ import {
 import {
   ALARM_LEVER_SPRING, ALARM_LEVER_TRAVEL, alarmLeverAngle, alarmPalletLoop, alarmStopPinOutline, ALARM_RELEASE_POST,
 } from '../src/movement/modules/alarmRelease';
+import { ALARM_GOV_RATIO, ALARM_POS } from '../src/movement/modules/alarm';
+import { ALARM_ONOFF_ANGLES, onOffDetentAngle, ONOFF_ARM, ONOFF_DETENT, ONOFF_FLANK, ONOFF_POST } from '../src/movement/modules/alarmSwitch';
 import { ALARM_BRAKE, ALARM_SETTING_TEETH } from '../src/movement/modules/alarmSetting';
 import {
   CLICK_LENGTH, CLICK_TEETH, CLICK_THICKNESS, CLICK_TRAVEL, CLICK_WIDTH, RATCHET_BASE, RATCHET_RADIUS, type CrownClick,
@@ -475,6 +477,28 @@ describe('타종과 알람', () => {
       expect(ratio, `해머 ${gong}`).toBeGreaterThan(0.5);
       expect((torque / DRUM_TURNS_PER_BARREL) * atPin, `해머 ${gong}`).toBeGreaterThan(pull * ratio * 1.2);
     });
+  });
+});
+
+describe('알람 켬/끔 점퍼', () => {
+  const blade = (movement.alarm.onOffDetent.geometry as THREE.BufferGeometry).userData.blade as Blade;
+  const bend = (lever: number): number => A.preload + onOffDetentAngle(lever) - ONOFF_DETENT.angle;
+  const { true: on, false: off } = ALARM_ONOFF_ANGLES;
+
+  it('S에서 레버를 제동 드럼에 눌러, 가득 감긴 알람 트레인을 마찰로 붙잡는다', () => {
+    const radial = bladeTorque(blade, bend(off)) / blade.length;
+    const lever = radial * Math.tan(ONOFF_FLANK.slope - Math.atan(A.polished)) * ONOFF_FLANK.radius;
+    const governor: [number, number] = [ALARM_POS.governor.x, ALARM_POS.governor.y];
+    const grip = lever / Math.sqrt(distance(ONOFF_POST, governor) ** 2 - (ONOFF_ARM.drum + ONOFF_ARM.width / 2) ** 2);
+    const torque = (springTorque(movement.alarmBarrel.mainspring, 1) * A.coil) / ALARM_GOV_RATIO;
+    expect(grip * A.friction * ONOFF_ARM.drum).toBeGreaterThan(torque * 1.2);
+  });
+
+  it('S와 R 사이를 넘어가는 동안에도 변형률 1% 아래다', () => {
+    const most = Math.max(...Array.from({ length: 41 }, (_, i) => bend(on + ((off - on) * i) / 40)));
+    expect(most).toBeGreaterThan(bend(off));
+    expect(most).toBeGreaterThan(bend(on));
+    expect(bladeStrain(blade, most)).toBeLessThan(0.01);
   });
 });
 

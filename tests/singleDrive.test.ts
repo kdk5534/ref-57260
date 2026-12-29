@@ -7,6 +7,7 @@ import { MovementKinematics } from '../src/movement/kinematics';
 import { SourceNode, CENTER_ARBOR_ID } from '../src/movement/graph';
 import { createAppState } from '../src/appState';
 import { WORLD_CITIES } from '../src/core/cities';
+import { DISPLAY_INVENTORY } from '../src/dials/dialLayout';
 import { MOTION_WORKS_IDS } from '../src/movement/modules/motionWorks';
 import { CAL_IDS } from '../src/movement/modules/perpetualCalendar';
 import { HEB_IDS } from '../src/movement/modules/hebrewCalendar';
@@ -70,6 +71,33 @@ describe('단일 동력', () => {
       HEB_IDS.dateStar, HEB_IDS.programWheel, HEB_IDS.kippurPinion, HEB_IDS.leapLever,
       ASTRO_IDS.siderealDay, ASTRO_IDS.annual, ASTRO_IDS.sunriseFollower, SON_IDS.nightCam,
     ]) expect([...rootsOf(id)], id).toEqual(['barrelWheelA']);
+  });
+});
+
+describe('표시마다 힘의 출발점', () => {
+  const byId = new Map(rig.kinematics.graph.sorted().map((n) => [n.id, n]));
+  const rootsOf = (id: string): string[] => {
+    const node = byId.get(id)!;
+    return node.inputs.length === 0 ? [id] : [...new Set(node.inputs.flatMap(rootsOf))];
+  };
+
+  it('바늘 32개 표시와 디스크 2개는 태엽이나 케이스의 손잡이, 크로노의 클러치에서 시작한다', () => {
+    const discs: Record<string, string> = { worldTimeDisc: 'worldDisc', starChartDisc: 'starDisc' };
+    const groups = new Map<string, number[]>();
+    for (const e of DISPLAY_INVENTORY) {
+      if (e.form !== 'hand' && !(e.key in discs)) continue;
+      const from = rootsOf(`handPipe:${discs[e.key] ?? e.key}`).sort().join(' + ');
+      groups.set(from, [...(groups.get(from) ?? []), e.no]);
+    }
+    expect(Object.fromEntries(groups)).toEqual({
+      barrelWheelA: [1, 2, 3, 4, 5, 7, 8, 12, 13, 14, 15, 37, 38, 39, 40, 41, 42, 43, 46, 47, 48, 50, 52],
+      // 클러치가 물려 있는 동안 4번 휠이 돌린다(chronoWorks).
+      chronoCenterWheel: [16, 17, 18], chronoSplitWheel: [19],
+      // 배럴을 감은 각과 풀린 각.
+      'barrelWheelA + prMovementWindingA': [35], 'prStrikingOutputA + prStrikingRatchetA': [32], 'prAlarmOutputA + prAlarmRatchetA': [26],
+      // 손으로 돌리는 알람 크라운과 케이스의 셀렉터.
+      alarmSettingPipeA: [24, 25], alarmOnKnob: [27], 'sonSilenceKnob + sonStrikeKnob': [31],
+    });
   });
 });
 

@@ -117,7 +117,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   keylessBridge: {
     name: 'Keyless bridge',
-    description: 'A bridge from which the setting idler, the crown position cam and the setting lever hang. It is fixed to the front plate by three pillars on the dial side of the stem.',
+    description: 'A bridge from which the setting idler, the crown position lever and the setting lever hang. It is fixed to the front plate by three pillars on the dial side of the stem.',
   },
   hammerBridge: {
     name: 'Hammer bridge',
@@ -305,7 +305,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   crownPositionIndicator: {
     name: 'Crown position indicator',
-    description: 'The R·C·M plate inside the band window. It slides along a channel in the band as the crown is pulled or pushed, showing the current position (R winding, M time setting).',
+    description: 'The R·C·M plate inside the band window. A stem through the band sits in the fork of the crown position lever, so the plate slides along its channel as the crown is pulled or pushed, showing the current position (R winding, M time setting).',
   },
   rattrapantePusher: {
     name: 'Rattrapante pusher',
@@ -326,6 +326,10 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   alarmSoundSelector: {
     name: 'Alarm sound selector',
     description: "A two-position selector between 5 and 6 o'clock choosing the alarm sound: N single gong or C Westminster chime. Its stem passes through the band and turns the alarm sound ring.",
+  },
+  alarmSwitch: {
+    name: 'Alarm on/off selector',
+    description: "A two-position selector at 5 o'clock choosing S silent or R ringing. Its stem runs round inside the band, and the pin at its end turns the on/off lever.",
   },
   alarmCrown: {
     name: 'Alarm winding crown',
@@ -393,7 +397,11 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   settingLever: {
     name: 'Setting lever',
-    description: "A lever whose pin engages the groove on the stem's neck. Pulling the crown pivots this lever first, and the beak on its other side pushes the yoke.",
+    description: "A lever whose pin engages the groove on the stem's neck. Pulling the crown pivots this lever first, and the beak on its other side pushes the yoke. The arm rising above it turns the crown position lever along with it.",
+  },
+  crownPositionLever: {
+    name: 'Crown position lever',
+    description: "The setting lever's pin pushes the short fork, and the long fork pushes the stem of the indicator plate in the band. It magnifies the crown's travel nearly fourfold to swap R and M in the window.",
   },
   crownWheel: {
     name: 'Crown wheel',
@@ -1207,7 +1215,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   handAlarmOnTrain: {
     name: 'Alarm S/R train',
-    description: "A gear train that triples the angle of the on/off lever holding or freeing the alarm governor, takes it up a through shaft and turns the 4 o'clock S/R hand.",
+    description: "A gear train in which the on/off lever's toothed sector drives the through shaft's pinion directly, turning the lever's 7° into the 60° of the 4 o'clock S/R hand.",
   },
   handMonthsInYearTrain: {
     name: 'Hebrew 12/13-month train',
@@ -1609,7 +1617,11 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   alarmOnOffLever: {
     name: 'Alarm on/off lever',
-    description: "Switched off, its flank presses the governor's brake drum and holds the hammer train; switched on, it lets go. A wheel on the same axis turns the 4 o'clock S/R hand.",
+    description: "The on/off selector in the case turns this lever by the fork on its tail. At S its flank presses the governor's brake drum and holds the hammer train; at R it lets go. Its toothed sector turns the 4 o'clock S/R hand.",
+  },
+  alarmOnOffDetent: {
+    name: 'Alarm on/off detent',
+    description: "A blade spring whose nose drops into one of two notches on the on/off lever, holding lever and selector at S or R. At S the nose rests on the notch's slope and keeps the lever pressed against the brake drum.",
   },
   alarmBarrelWheel: {
     name: 'Alarm barrel great wheel',
@@ -1692,10 +1704,6 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   prMovementIdler: {
     name: 'Movement PR idler',
     description: "An idler in one piece: an 84-tooth wheel driven by barrel 2's release pinion and a 36-tooth pinion meshing with the ring.",
-  },
-  crownPositionCam: {
-    name: 'Crown position indicator cam',
-    description: "A cam that indicates the keyless works' crown position (winding/time-setting) in the same state as the panel display.",
   },
   incablocTop: {
     name: 'Incabloc shock protection (top)',

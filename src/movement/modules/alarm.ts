@@ -2,21 +2,25 @@
 import * as THREE from 'three';
 import { WatchMaterials } from '../../scene/materials';
 import { createGearGeometry } from '../../geometry/involuteGear';
-import { armGeometry, weightArmGeometry } from '../../geometry/flatPart';
+import { armGeometry, bladeGeometry, createFlatPartGeometry, slabGeometry, weightArmGeometry } from '../../geometry/flatPart';
 import { mergeSolids } from '../../geometry/cageParts';
-import { tube, SLEEVE_RADIUS, STUD_BORE } from '../../geometry/handWheel';
+import { midZ, sectorLoop, tube, HAND_WHEEL_THICKNESS, SLEEVE_RADIUS, STUD_BORE } from '../../geometry/handWheel';
+import { discLoop, loopShape, unionShape } from '../../geometry/outlineUnion';
 import {
-  MechanismGraph, GearNode, StateLeverNode, smoothStep,
+  MechanismGraph, GearNode, SolvedLeverNode, smoothStep,
   type EvalContext, type MechanismNode,
 } from '../graph';
 import type { PartEntry } from '../assembly';
 import {
-  arborJewels, arborBore, studAxles, ALARM_BRIDGE_FACE_Z, BARREL_JOINT_Z, BRIDGE_FACES, DIAL_STUD_RADIUS, type HardwareSpec,
+  arborJewels, arborBore, springPins, stopWashers, studAxles, ALARM_BRIDGE_FACE_Z, BARREL_JOINT_Z, BRIDGE_FACES, DIAL_STUD_RADIUS, type HardwareSpec,
 } from './hardware';
 import { jewelSeatZ } from '../hardware';
 import {
-  ALARM_BARREL_RATE, ALARM_DRIVE_KEY, ALARM_DRUM_TEETH, ALARM_MODULE, ALARM_TEETH, ALARM_TRAIN, type AlarmDrive,
+  ALARM_BARREL_RATE, ALARM_DRIVE_KEY, ALARM_DRUM_TEETH, ALARM_MODULE, ALARM_SWITCH_KEY, ALARM_TEETH, ALARM_TRAIN, type AlarmDrive,
 } from './alarmPlan';
+import {
+  onOffDetentAngle, onOffLeverAngle, tailLoops, ALARM_ONOFF_ANGLES, ONOFF_ARM, ONOFF_DETENT, ONOFF_POST, ONOFF_TEETH, SECTOR_MIDDLE,
+} from './alarmSwitch';
 
 function angleBetween(from: THREE.Vector2, to: THREE.Vector2): number {
   return Math.atan2(to.y - from.y, to.x - from.x);
@@ -101,19 +105,13 @@ const GOV_PIVOT_R = 0.9;
 const GOV_ARM = 1.3;
 
 /**
- * 온/오프 레버: 알람 트레인 브릿지 위의 스터드에서 돌며, 꺼짐 자세에서 팔의 옆면이 거버너 아버의 제동 드럼에 닿아 해머 트레인을 세운다.
- * 레버 층은 브릿지 나사 머리 위다. 바늘까지 가는 기어 열(핸드 웍스)이 레버의 각을 37/12배로 키워 S와 R 사이 60°를 만든다.
+ * 온/오프 레버: 알람 트레인 브릿지 위의 스터드에서 돌며 세 층을 쓴다. 꺼짐 자세에서 팔의 옆면이 거버너 아버의 제동 드럼에 닿아 해머 트레인을
+ * 세우고, 꼬리는 브릿지 바로 위를 지나 케이스의 켬/끔 손잡이에 닿으며, 부채꼴 이는 릴리즈 레버 위에서 S/R 바늘의 축을 돌린다.
  */
-const P_ONOFF = new THREE.Vector2(16.6, -18);
-const ONOFF = { arm: 4.6, width: 0.6, z: -0.54, studTop: 0.65 } as const;
-/** 거버너 아버의 위 끝에 박힌 제동 드럼(반지름, 아래·위 z)과, 그 드럼에 레버가 닿을 때 남기는 틈(mm). */
-const BRAKE_DRUM = { r: 1.1, bottom: -0.78, top: -0.44, gap: 0.005 } as const;
-/** 레버 윗면 z. 바늘로 가는 첫 휠의 슬리브가 여기에 선다. */
-export const ONOFF_TOP_Z = ONOFF.z + TH / 2;
-const ONOFF_OFF_ANGLE = angleBetween(P_ONOFF, P_GOV)
-  - Math.asin((BRAKE_DRUM.r + ONOFF.width / 2 + BRAKE_DRUM.gap) / P_ONOFF.distanceTo(P_GOV));
-/** 켜짐·꺼짐 자세의 레버 각(rad). */
-export const ALARM_ONOFF_ANGLES = { true: ONOFF_OFF_ANGLE - (Math.PI / 3) * (12 / 37), false: ONOFF_OFF_ANGLE } as const;
+const P_ONOFF = new THREE.Vector2(...ONOFF_POST);
+const ONOFF = { z: -0.54, tail: -0.72, sector: midZ(0.4, 1), studTop: 0.65 } as const;
+/** 거버너 아버의 위 끝에 박힌 제동 드럼(아래·위 z). */
+const BRAKE_DRUM = { bottom: -0.78, top: -0.44 } as const;
 
 export const ALARM_POS = {
   onOff: P_ONOFF,
@@ -124,6 +122,7 @@ export interface AlarmHandle {
   group: THREE.Group;
   parts: PartEntry[];
   onOffLever: THREE.Group;
+  onOffDetent: THREE.Mesh;
   barrelWheel: THREE.Mesh;
   int1: THREE.Group;
   int2: THREE.Group;
@@ -150,14 +149,34 @@ export function buildAlarm(mats: WatchMaterials): AlarmHandle {
   // ── 온/오프 레버 ─────────────────────────────────────────────────────────
   const onOffLever = new THREE.Group();
   onOffLever.position.set(P_ONOFF.x, P_ONOFF.y, ONOFF.z);
+  onOffLever.rotation.z = ALARM_ONOFF_ANGLES.false;
+  const sectorTooth = Math.round((SECTOR_MIDDLE / (Math.PI * 2)) * ONOFF_TEETH.sector);
   onOffLever.add(new THREE.Mesh(mergeSolids([
-    armGeometry(ONOFF.arm, ONOFF.width, TH, undefined, STUD_BORE),
-    tube(STUD_BORE, SLEEVE_RADIUS, BRIDGE_FACES.alarmTrainBridge[1] + 0.02 - ONOFF.z, 0),
+    armGeometry(ONOFF_ARM.length, ONOFF_ARM.width, TH, undefined, STUD_BORE),
+    createFlatPartGeometry(unionShape(tailLoops()), TH, { bore: STUD_BORE, chamfer: 0.012 }).translate(0, 0, ONOFF.tail - ONOFF.z),
+    createFlatPartGeometry(
+      unionShape([discLoop([0, 0], SLEEVE_RADIUS), sectorLoop(ONOFF_TEETH.sector, sectorTooth, ONOFF_TEETH.half)]),
+      HAND_WHEEL_THICKNESS, { bore: STUD_BORE, chamfer: 0.012 },
+    ).translate(0, 0, ONOFF.sector - ONOFF.z),
+    tube(STUD_BORE, SLEEVE_RADIUS, BRIDGE_FACES.alarmTrainBridge[1] + 0.02 - ONOFF.z, ONOFF.sector - ONOFF.z),
   ]), mats.leverSteel));
   group.add(onOffLever);
   add('alarmOnOffLever', onOffLever, '알람 온/오프 레버',
-    '알람을 끄면 옆면으로 거버너의 제동 드럼을 눌러 해머 트레인을 붙잡고, 켜면 놓아주는 레버다. 같은 축의 휠이 4시 S/R 바늘을 돌린다.',
+    '케이스의 켬/끔 손잡이가 꼬리의 갈래를 밀어 돌리는 레버다. S에서는 팔의 옆면으로 거버너의 제동 드럼을 눌러 해머 트레인을 붙잡고, R에서는 놓아준다. 부채꼴 이가 4시 S/R 바늘을 돌린다.',
     [8, -14, 4]);
+  const { length: bladeLength, width: bladeWidth, thickness: bladeThickness, nose } = ONOFF_DETENT;
+  const detentGeometry = mergeSolids([
+    // 가운데가 귀에서 먼 쪽으로 휘게 뒤집어 단다.
+    bladeGeometry(bladeLength, bladeWidth, bladeThickness).clone().rotateX(Math.PI),
+    slabGeometry(loopShape(discLoop([bladeLength, 0], nose)), -bladeThickness / 2, bladeThickness / 2, { chamfer: 0.012 }),
+  ]);
+  detentGeometry.userData.blade = { length: bladeLength, width: bladeWidth, thickness: bladeThickness };
+  const onOffDetent = new THREE.Mesh(detentGeometry, mats.springSteel);
+  onOffDetent.position.set(ONOFF_DETENT.root[0], ONOFF_DETENT.root[1], ONOFF.tail);
+  onOffDetent.rotation.z = ONOFF_DETENT.angle;
+  group.add(onOffDetent);
+  add('alarmOnOffDetent', onOffDetent, '알람 켬/끔 점퍼',
+    '코를 온/오프 레버의 골 둘에 떨어뜨려 레버와 손잡이를 S나 R에 붙잡는 판스프링이다. S에서는 코가 골의 비탈에 걸려 레버를 제동 드럼에 밀어붙인다.', [12, -16, 4]);
 
   // ── 트레인(대기어→감속 기어 2개→거버너) ─────────────────────────────────
   const barrelWheel = makeGear(ALARM_MODULE.barrel, ALARM_TEETH.barrelWheel, mats.wheel, bore);
@@ -206,7 +225,7 @@ export function buildAlarm(mats: WatchMaterials): AlarmHandle {
     governor.add(pivot);
   });
   governor.add(new THREE.Mesh(
-    tube(bore, BRAKE_DRUM.r, BRAKE_DRUM.bottom - ALARM_Z.governor, BRAKE_DRUM.top - ALARM_Z.governor), mats.polishedSteel,
+    tube(bore, ONOFF_ARM.drum, BRAKE_DRUM.bottom - ALARM_Z.governor, BRAKE_DRUM.top - ALARM_Z.governor), mats.polishedSteel,
   ));
   governor.position.set(P_GOV.x, P_GOV.y, ALARM_Z.governor);
   group.add(governor);
@@ -224,13 +243,15 @@ export function buildAlarm(mats: WatchMaterials): AlarmHandle {
       .map((s): HardwareSpec => ({ ...s, top: 'plain', bottom: { mount: 'alarmBridge' } })),
     ...arborJewels({ alarmBarrelWheel: P_BARREL }, ALARM_ARBOR_Z.barrelTop, ALARM_ARBOR_Z.barrel, { r: ALARM_JEWEL_RADIUS })
       .map((s): HardwareSpec => ({ ...s, top: 'plain', bottom: 'plain' })),
-    // 온/오프 레버의 스터드. 위쪽에는 바늘로 가는 첫 휠(핸드 웍스)이 슬리브로 이어져 돌고, 끝의 와셔도 그쪽에서 단다.
+    // 온/오프 레버의 스터드와, 부채꼴 위에서 레버가 빠지지 않게 막는 와셔.
     ...studAxles({ alarmOnOffLever: P_ONOFF }, BRIDGE_FACES.alarmTrainBridge[1], ONOFF.studTop, DIAL_STUD_RADIUS, false),
+    ...stopWashers({ alarmOnOffLever: P_ONOFF }, ONOFF.sector + HAND_WHEEL_THICKNESS / 2 + 0.01),
+    ...springPins(parts, ['alarmOnOffDetent'], ONOFF_DETENT.thickness / 2, BRIDGE_FACES.alarmTrainBridge[1]),
   ];
 
   return {
     group, parts,
-    onOffLever,
+    onOffLever, onOffDetent,
     barrelWheel, int1, int2, governor, governorWeights,
     hardware,
   };
@@ -241,7 +262,9 @@ export function buildAlarm(mats: WatchMaterials): AlarmHandle {
 // ────────────────────────────────────────────────────────────────────────────
 
 export const ALARM_IDS = {
+  onOffKnob: 'alarmOnKnob',
   onOff: 'alarmOnOffA',
+  onOffDetent: 'alarmOnDetent',
   shaft: 'alarmShaftA',
   int1: 'alarmInt1A',
   int2: 'alarmInt2A',
@@ -250,14 +273,22 @@ export const ALARM_IDS = {
   governorWeightB: 'alarmGovWeightB',
 } as const;
 
-/** 알람 기구를 그래프에 얹는다. */
-export function registerAlarm(graph: MechanismGraph, handle: AlarmHandle): void {
+/** 손으로 옮기는 케이스의 켬/끔 손잡이. */
+class OnOffKnobNode implements MechanismNode {
+  readonly id = ALARM_IDS.onOffKnob;
+  readonly inputs: readonly string[] = [];
+  constructor(readonly object?: THREE.Object3D) {}
+  evaluate(ctx: EvalContext): number { return ctx.state[ALARM_SWITCH_KEY] as number; }
+}
+
+/** 알람 기구를 그래프에 얹는다. knob은 케이스 밴드의 켬/끔 손잡이다. */
+export function registerAlarm(graph: MechanismGraph, handle: AlarmHandle, knob?: THREE.Object3D): void {
   const ids = ALARM_IDS;
   const t = ALARM_TEETH;
 
-  graph.add(new StateLeverNode({
-    id: ids.onOff, key: 'alarmEnabled', angles: ALARM_ONOFF_ANGLES, object: handle.onOffLever,
-  }));
+  graph.add(new OnOffKnobNode(knob));
+  graph.add(new SolvedLeverNode(ids.onOff, [ids.onOffKnob], handle.onOffLever, onOffLeverAngle));
+  graph.add(new SolvedLeverNode(ids.onOffDetent, [ids.onOff], handle.onOffDetent, onOffDetentAngle));
 
   graph.add(new AlarmShaftNode(ids.shaft, handle.barrelWheel));
   graph.add(new GearNode({

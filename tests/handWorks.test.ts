@@ -236,7 +236,7 @@ describe('바늘의 각은 눈금식과 같다', () => {
       ['silence', true, 1, 0], ['petite', false, 0, 1], ['grande', true, 0.33, 0.71],
     ] as const) {
       Object.assign(lever, { mode, alarm, striking, alarmWind });
-      settle();
+      settle(24);
       expect(kinematics.powerReserveReadout.striking).toBeCloseTo(striking, 9);
       expect(kinematics.powerReserveReadout.alarm).toBeCloseTo(alarmWind, 9);
       bad.push(...mismatches(`${mode} ${striking}·${alarmWind}`));

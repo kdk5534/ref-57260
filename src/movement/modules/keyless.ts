@@ -8,7 +8,7 @@ import {
 import { mergeSolids } from '../../geometry/cageParts';
 import { CASE_DIMENSIONS, PUSHER_COLLAR, PUSHER_ROD, revolveSolid } from '../../geometry/caseParts';
 import { tube } from '../../geometry/handWheel';
-import { capsuleLoop, unionShape } from '../../geometry/outlineUnion';
+import { capsuleLoop, discLoop, forkLoops, unionShape } from '../../geometry/outlineUnion';
 import { ARBOR_BODY_RATIO, ARBOR_FIT_CLEARANCE, SCREW_SIZES } from '../../geometry/hardware';
 import { meshedAngle } from '../graph';
 import type { PartEntry } from '../assembly';
@@ -18,6 +18,7 @@ import {
 import {
   arborBore, springPins, stopWashers, studAxles, studScrews, BRIDGE_FACES, DIAL_STUD_RADIUS, FRONT_PLATE_OUTER_Z, type HardwareSpec, type ScrewSpec,
 } from './hardware';
+import { direction, distance, orbitMeet, polar, type Pt } from './planarContact';
 import { MOTION_WORKS_TEETH, MOTION_WORKS_MODULE, MOTION_WORKS_MINUTE_ARBOR } from './motionWorks';
 
 /** 감기 트레인과 다이얼 쪽 세팅 물림(세팅 휠 1 피니언 → 세팅 휠 2 → 미닛 휠)의 모듈(mm). */
@@ -222,6 +223,46 @@ function settingLeverAngle(pull: number): number {
   return Math.PI - Math.asin(y / pin.length()) - Math.atan2(pin.y, pin.x);
 }
 
+/**
+ * 크라운 위치 표시: 세팅 레버에 얹힌 슬리브의 팔(arm)이 핀으로 크라운 위치 레버를 돌리고, 그 레버의 갈래(fork)가 밴드 창(theta) 속
+ * 표시판의 심에 선 핀(원점에서 orbit)을 민다. plate는 표시판 바깥면의 반지름, pitch는 글자 간격, post는 위치 레버의 축이다(mm).
+ */
+export const CROWN_INDICATOR = {
+  theta: (70 * Math.PI) / 180, plate: 48.25, pitch: 3, orbit: 36.6, pin: 0.25, post: polar(32, (70 * Math.PI) / 180),
+  arm: { z: 2.8, thickness: 0.3, half: 0.35, sleeve: [0.44, 0.78] }, fork: { z: 3.2, thickness: 0.2, play: 0.02, prong: 0.3, eye: 0.75 },
+} as const;
+const SETTING_PIVOT: Pt = [SETTING_LEVER.pivot.x, SETTING_LEVER.pivot.y];
+/** 크라운을 다 당겼을 때 세팅 레버의 각의 반과, 표시판이 글자 하나를 다 옮길 때 위치 레버가 한쪽으로 도는 각(rad). */
+const SETTING_HALF = settingLeverAngle(STEM_TRAVEL) / 2;
+const INDICATOR_SWING = direction(
+  CROWN_INDICATOR.post, polar(CROWN_INDICATOR.orbit, CROWN_INDICATOR.theta + CROWN_INDICATOR.pitch / CROWN_INDICATOR.plate),
+) - CROWN_INDICATOR.theta;
+/** 팔 끝의 핀까지의 거리(mm)와 방향(세팅 레버의 로컬 좌표, rad). 두 자리의 가운데에서 핀이 위치 레버의 축을 향한다. */
+const ARM_AZIMUTH = direction(SETTING_PIVOT, CROWN_INDICATOR.post) - SETTING_HALF;
+const ARM_LENGTH = (distance(SETTING_PIVOT, CROWN_INDICATOR.post) * Math.tan(INDICATOR_SWING))
+  / (Math.sin(-SETTING_HALF) + Math.cos(SETTING_HALF) * Math.tan(INDICATOR_SWING));
+/** 위치 레버의 축에서 세팅 레버 쪽 핀을 본 방향(두 자리의 가운데, rad). */
+const FOLLOW_AZIMUTH = direction(CROWN_INDICATOR.post, SETTING_PIVOT);
+
+/** 세팅 레버의 각에서 크라운 위치 레버의 각(rad). */
+function crownPositionLeverAngle(setting: number): number {
+  const a = direction(CROWN_INDICATOR.post, polar(ARM_LENGTH, ARM_AZIMUTH + setting, SETTING_PIVOT)) - FOLLOW_AZIMUTH;
+  return Math.atan2(Math.sin(a), Math.cos(a));
+}
+
+/** 크라운 위치 레버의 판(축이 원점): 세팅 레버의 핀을 무는 짧은 갈래와, 표시판의 핀을 무는 긴 갈래. */
+function crownPositionLeverLoops(): Pt[][] {
+  const { post, orbit, theta, pin, fork } = CROWN_INDICATOR;
+  const half = pin + fork.play;
+  /** 핀이 가장 깊이 드는 거리 near에서 far까지 핀을 무는 갈래. */
+  const arm = (a: number, near: number, far: number): Pt[][] => (
+    forkLoops([0, 0], a, [0, 0], { width: 0.6, floor: near - half, tip: far, half, prong: fork.prong })
+  );
+  const follow = distance(post, SETTING_PIVOT) - ARM_LENGTH;
+  const reach = orbit - distance([0, 0], post);
+  return [discLoop([0, 0], fork.eye), ...arm(FOLLOW_AZIMUTH, follow, follow + 0.55), ...arm(theta, reach, reach + 0.75)];
+}
+
 /** 요크 각이 주어졌을 때 요크 스프링의 방향각(rad). 판 끝이 요크 팔 아랫변에 CONTACT_GAP만큼 떨어져 붙는다. */
 function yokeSpringAngle(yoke: number): number {
   const n = new THREE.Vector2(Math.sin(yoke), -Math.cos(yoke));
@@ -396,6 +437,9 @@ export interface KeylessHandle {
    * 정해진다 — 크라운이 돈 만큼과 태엽이 감기거나 바늘이 돈 만큼이 늘 맞는다.
    */
   readonly stemAngle: number;
+  /** 스템이 나온 거리(mm)와, 그만큼 옮겨진 크라운 위치 표시판이 창의 가운데에서 간 각(rad). */
+  readonly stemTravel: number;
+  readonly indicatorAngle: number;
   /** 알람 크라운의 자전각(rad). 알람 배럴의 감긴 각과 알람 설정 관의 각에서 정해진다. */
   readonly alarmStemAngle: number;
   /** ClickSpec 순서로, 클릭 부리가 톱니 골에 드는 래칫 각(rad). 감기 전 래칫이 서는 자리다. */
@@ -781,10 +825,29 @@ export function buildKeylessWorks(
   );
   const settingLeverPivot = new THREE.Group();
   settingLeverPivot.position.set(SETTING_LEVER.pivot.x, SETTING_LEVER.pivot.y, KEYLESS_Z + LEVER_Z);
-  settingLeverPivot.add(settingLever, settingLeverPin);
+  // 스터드를 두른 슬리브가 세팅 중간 휠 위로 올라가 팔을 싣고, 팔 끝의 핀이 크라운 위치 레버를 돌린다.
+  const { arm, fork, pin: indicatorPin, post: leverPost } = CROWN_INDICATOR;
+  const armTip = polar(ARM_LENGTH, ARM_AZIMUTH);
+  const indicatorArm = new THREE.Mesh(mergeSolids([
+    tube(arm.sleeve[0], arm.sleeve[1], LEVER_THICKNESS / 2 - 0.02, arm.z - LEVER_Z),
+    createFlatPartGeometry(
+      unionShape([discLoop([0, 0], arm.sleeve[1]), capsuleLoop([0, 0], armTip, arm.half * 2)]), arm.thickness, { bore: arm.sleeve[0] },
+    ).translate(0, 0, arm.z - LEVER_Z),
+    tube(0, indicatorPin, arm.z - LEVER_Z, fork.z + fork.thickness / 2 + 0.05 - LEVER_Z).translate(armTip[0], armTip[1], 0),
+  ]), mats.leverSteel);
+  settingLeverPivot.add(settingLever, settingLeverPin, indicatorArm);
   group.add(settingLeverPivot);
   add('settingLever', settingLeverPivot, '세팅 레버',
-    '핀으로 스템 목의 홈을 물고 있는 레버다. 크라운을 당기면 먼저 이 레버가 돌고 반대쪽 부리가 요크를 민다.', [10, 8, 4]);
+    '핀으로 스템 목의 홈을 물고 있는 레버다. 크라운을 당기면 먼저 이 레버가 돌고 반대쪽 부리가 요크를 민다. 위로 뻗은 팔은 크라운 위치 레버를 함께 돌린다.', [10, 8, 4]);
+
+  const positionLever = new THREE.Mesh(
+    createFlatPartGeometry(unionShape(crownPositionLeverLoops()), fork.thickness, { bore: arborBore({ arborRadius: ARBOR_BODY_RATIO }), chamfer: 0.02 }),
+    mats.bluedSteel,
+  );
+  positionLever.position.set(leverPost[0], leverPost[1], fork.z);
+  group.add(positionLever);
+  add('crownPositionLever', positionLever, '크라운 위치 레버',
+    '세팅 레버의 핀이 짧은 갈래를 밀면 긴 갈래가 밴드 속 표시판의 심을 민다. 크라운이 움직인 거리를 네 배 가까이 키워 창에 R과 M을 바꿔 보여 준다.', [14, 12, 4]);
 
   // ── 4. 감기 트레인: 크라운 휠 → 전환 요크 → (무브먼트) 전달 휠 → 라체 휠 A·B, (타격) 감기 휠 1 → 2 → 타격 배럴 ──
   // 크라운 휠·전달 휠은 크로노그래프 브릿지의 스터드에서 돌고, 라체 휠은 배럴 아버의 연장(assembly.ts)에 끼워 맞춘다.
@@ -1107,6 +1170,7 @@ export function buildKeylessWorks(
     clutchSlide.position.y = y;
     yokePivot.rotation.z = yokeAngle(y);
     settingLeverPivot.rotation.z = settingLeverAngle(STEM_TRAVEL * e);
+    positionLever.rotation.z = crownPositionLeverAngle(settingLeverPivot.rotation.z);
     yokeSpring.rotation.z = yokeSpringAngle(yokePivot.rotation.z);
     // 감기 위치에서는 피니언과, 세팅 위치에서는 세팅 중간 휠과 이가 맞는 각이다. 클러치는 스템 각축에 물려 스템과 함께 돈다.
     const seek = smoothStep((P.clutchWindingY - y - CLUTCH_SEEK[0]) / (CLUTCH_SEEK[1] - CLUTCH_SEEK[0]));
@@ -1171,6 +1235,7 @@ export function buildKeylessWorks(
     ...stopWashers({ settingWheel2: P.settingWheel2 }, SETTING_UPPER_Z + 0.33),
     // 요크는 크로노그래프 브릿지에 선 스터드에, 세팅 레버는 키리스 브릿지에 매달린 스터드에 건다.
     ...studScrews(parts, ['yoke'], LEVER_THICKNESS / 2, BRIDGE_FACES.chronoBridge[1]),
+    ...studAxles({ crownPositionLever: { x: leverPost[0], y: leverPost[1] } }, BRIDGE_FACES.keylessBridge[0], fork.z - fork.thickness / 2 - 0.02, ARBOR_BODY_RATIO),
     ...studScrews(parts, ['settingLever'], LEVER_THICKNESS / 2, BRIDGE_FACES.keylessBridge[0]),
     ...springPins(parts, ['yokeSpring'], YOKE_SPRING_THICKNESS / 2, BRIDGE_FACES.keylessBridge[0]),
     // 스템 코크는 브릿지 윗면에서 나사로 기둥을 당겨 맨다.
@@ -1191,6 +1256,13 @@ export function buildKeylessWorks(
     },
     get stemAngle(): number {
       return stemAngle;
+    },
+    get stemTravel(): number {
+      return stem.position.y;
+    },
+    get indicatorAngle(): number {
+      const { theta, orbit } = CROWN_INDICATOR;
+      return direction([0, 0], orbitMeet(leverPost, theta + positionLever.rotation.z, orbit)) - theta;
     },
     get alarmStemAngle(): number {
       return alarmPinion.rotation.z;

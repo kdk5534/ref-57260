@@ -1,11 +1,11 @@
-// Q8e 배치 게이트 — 키리스 웍스·크라운 위치 캠·케이스 12시 부품의 간섭이 0이고, 스템과 직각인 두 물림이 감기·세팅 위치에서 실제로 맞물리는지 검증
+// Q8e 배치 게이트 — 키리스 웍스·크라운 위치 표시·케이스 12시 부품의 간섭이 0이고, 스템과 직각인 두 물림이 감기·세팅 위치에서 실제로 맞물리는지 검증
 /// <reference types="vite/client" />
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { createMaterials } from '../src/scene/materials';
 import { createMovement } from '../src/movement/assembly';
 import { CLICK_TEETH } from '../src/movement/modules/crownClicks';
-import { CLUTCH_SLIDE_SECONDS, KEYLESS_TEETH, ROCKER_SWING_SECONDS } from '../src/movement/modules/keyless';
+import { CLUTCH_SLIDE_SECONDS, CROWN_INDICATOR, KEYLESS_TEETH, ROCKER_SWING_SECONDS, STEM_TRAVEL } from '../src/movement/modules/keyless';
 import { collectSolids, updateSolids, auditSolids, measure, PENETRATION_TOLERANCE, type Solid } from './interference/audit';
 import { MotionLog, classify } from './interference/rules';
 import { PoseRig, POSES } from './interference/poses';
@@ -23,10 +23,10 @@ const KEYLESS_IDS = [
   'intermediateWindingWheel', 'ratchetWheelA', 'ratchetWheel', 'windingRocker', 'goingWindingPinion',
   'strikingWindingPinion', 'strikingWindingWheel1', 'strikingWindingWheel2', 'strikingRatchetWheel',
   'alarmWindingPinion', 'alarmWindingWheel', 'alarmWindingArbor', 'alarmRatchetWheel',
-  'settingIdler', 'settingWheel1', 'settingWheel2',
+  'settingIdler', 'settingWheel1', 'settingWheel2', 'crownPositionLever', 'crownPositionIndicator',
 ];
-const CASE_IDS = ['caseBand', 'pendant', 'bow', 'crown', 'crownTube', 'alarmCrown', 'monopusher', 'crownPositionIndicator'];
-const BUNDLE = new Set([...KEYLESS_IDS, ...CASE_IDS, 'crownPositionCam']);
+const CASE_IDS = ['caseBand', 'pendant', 'bow', 'crown', 'crownTube', 'alarmCrown', 'monopusher'];
+const BUNDLE = new Set([...KEYLESS_IDS, ...CASE_IDS]);
 const inBundle = (id: string): boolean => BUNDLE.has(partIdOf(id));
 
 describe('키리스·크라운 위치·케이스 12시 묶음', () => {
@@ -75,7 +75,8 @@ describe('크라운을 돌리고 당기는 동안', () => {
     });
     movement.crown.rotation.y = movement.keyless.stemAngle;
     movement.alarmCrown.rotation.x = movement.keyless.alarmStemAngle;
-    movement.crown.position.y = object('windingStem').children[0].position.y;
+    movement.crown.position.y = movement.keyless.stemTravel;
+    movement.caseExterior.indicator.rotation.z = movement.keyless.indicatorAngle;
     updateSolids(roots, solids);
   };
 
@@ -185,17 +186,30 @@ describe('크라운을 돌리고 당기는 동안', () => {
     expect(bite(pinion)).toBe(0);
   });
 
-  it('크라운 위치 캠은 제자리에서 Z축 둘레로 돌고, 원판 면이 기울지 않는다', () => {
-    const cam = object('crownPositionCam');
-    const normal = (): THREE.Vector3 => new THREE.Vector3(0, 0, 1).transformDirection(cam.matrixWorld);
-    const box = mesh('crownPositionCam').box.slice();
-    expect(normal().z).toBeCloseTo(1, 12);
-    cam.rotation.z = Math.PI * 0.42;
-    updateSolids(roots, solids);
-    expect(normal().z).toBeCloseTo(1, 12);
-    const turned = mesh('crownPositionCam').box;
-    expect(turned[2]).toBeCloseTo(box[2], 9);
-    expect(turned[5]).toBeCloseTo(box[5], 9);
-    cam.rotation.z = 0;
+  it('크라운을 당기면 세팅 레버가 갈래 레버를, 갈래 레버가 표시판의 핀을 밀어 창의 글자가 R에서 M으로 바뀐다', () => {
+    const { pitch, plate } = CROWN_INDICATOR;
+    /** 두 부품 사이의 틈(mm)이 갈래의 유격(0.02)보다 작다. */
+    const touching = (a: string, b: string): void => {
+      const lever = object(a);
+      const free = lever.rotation.z;
+      const hit = [-1, 1].map((s) => {
+        lever.rotation.z = free + s * 0.03;
+        updateSolids(roots, solids);
+        return solids.filter((o) => partIdOf(o.id) === a && o.meta.kind === 'mesh').some((x) => (
+          solids.some((y) => partIdOf(y.id) === b && y.meta.kind === 'mesh' && (measure(x, y)?.depth ?? 0) > PENETRATION_TOLERANCE)));
+      });
+      lever.rotation.z = free;
+      updateSolids(roots, solids);
+      expect(hit, `${a} | ${b}`).toEqual([true, true]);
+    };
+    pose({}, 'winding', CLUTCH_SLIDE_SECONDS);
+    expect([movement.keyless.stemTravel, movement.keyless.indicatorAngle * plate]).toEqual([0, expect.closeTo(-pitch, 9)]);
+    for (const at of [0, 0.5, 0.5]) {
+      pose({}, 'setting', CLUTCH_SLIDE_SECONDS * at);
+      touching('crownPositionLever', 'settingLever');
+      touching('crownPositionLever', 'crownPositionIndicator');
+    }
+    expect([movement.keyless.stemTravel, movement.keyless.indicatorAngle * plate]).toEqual([STEM_TRAVEL, expect.closeTo(pitch, 9)]);
+    pose({}, 'winding', CLUTCH_SLIDE_SECONDS);
   });
 });

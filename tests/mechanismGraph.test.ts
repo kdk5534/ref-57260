@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import {
   MechanismGraph, SourceNode, GearNode, meshedAngle,
   CamFollowerNode, followerAngle, SnailRackNode, JumperNode, smoothStep,
-  DifferentialNode, StateLeverNode, SlipNode, rational, drivingAngle,
+  DifferentialNode, SlipNode, rational, drivingAngle,
   type CamProfile, type FollowerGeometry,
 } from '../src/movement/graph';
 
@@ -285,33 +285,5 @@ describe('DifferentialNode', () => {
       .add(new ConstNode('b', 3))
       .add(new DifferentialNode({ id: 'd', inputA: 'a', inputB: 'b', weightA: 1, weightB: 2 }));
     expect(g.evaluate(0).get('d')).toBe(8);
-  });
-});
-
-describe('StateLeverNode', () => {
-  const lever = new StateLeverNode({
-    id: 'mode', key: 'sonnerie',
-    angles: { grande: 0.4, petite: 0.2, silence: 0 },
-    fallback: -0.1,
-  });
-
-  it('state 값에 대응하는 각도를 낸다', () => {
-    const g = new MechanismGraph().add(lever);
-    expect(g.evaluate(0, { sonnerie: 'grande' }).get('mode')).toBe(0.4);
-    expect(g.evaluate(0, { sonnerie: 'silence' }).get('mode')).toBe(0);
-  });
-
-  it('키가 없거나 표에 없는 값이면 fallback이다', () => {
-    const g = new MechanismGraph().add(lever);
-    expect(g.evaluate(0, {}).get('mode')).toBe(-0.1);
-    expect(g.evaluate(0, { sonnerie: 'unknown' }).get('mode')).toBe(-0.1);
-  });
-
-  it('불리언은 String(값) 키로 조회한다', () => {
-    const g = new MechanismGraph().add(new StateLeverNode({
-      id: 'chrono', key: 'running', angles: { true: 0.3, false: 0 },
-    }));
-    expect(g.evaluate(0, { running: true }).get('chrono')).toBe(0.3);
-    expect(g.evaluate(0, { running: false }).get('chrono')).toBe(0);
   });
 });

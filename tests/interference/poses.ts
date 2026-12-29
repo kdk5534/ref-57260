@@ -41,9 +41,7 @@ export class PoseRig {
       });
     }
     this.applyHands();
-    this.movement.caseExterior.setPose({
-      crownPosition: input.crownPosition, alarmHatchOpen: this.hatchOpen,
-    }, Infinity);
+    this.movement.caseExterior.setPose({ alarmHatchOpen: this.hatchOpen }, Infinity);
   }
 
   hatchOpen = false;

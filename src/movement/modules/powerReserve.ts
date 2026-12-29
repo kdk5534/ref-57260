@@ -1,32 +1,27 @@
-// 배럴의 감긴 각과 풀린 각을 유성 차동으로 빼는 파워리저브 3세트와 크라운 위치 캠, 인카블록 완충 장치를 조립하는 모듈(그룹 I).
+// 배럴의 감긴 각과 풀린 각을 유성 차동으로 빼는 파워리저브 3세트와 인카블록 완충 장치를 조립하는 모듈(그룹 I).
 import * as THREE from 'three';
 import { WatchMaterials } from '../../scene/materials';
 import { createGearGeometry, internalToothOutline, toothOutline } from '../../geometry/involuteGear';
 import {
-  armGeometry, boreLoop, camGeometry, detailSteps, pushPlate, pushRevolved, ringSteps, SolidBuilder, PIVOT_EYE_RADIUS,
+  boreLoop, pushPlate, pushRevolved, ringSteps, SolidBuilder,
 } from '../../geometry/flatPart';
 import { mergeSolids } from '../../geometry/cageParts';
 import {
   handWheelGeometry, midZ, tube, HAND_MODULE, HAND_WHEEL_THICKNESS, SLEEVE_RADIUS, STUD_BORE,
 } from '../../geometry/handWheel';
 import {
-  DifferentialNode, GearNode, StateLeverNode, MechanismGraph, requireInput,
+  DifferentialNode, GearNode, MechanismGraph, requireInput,
   type EvalContext, type MechanismNode,
 } from '../graph';
 import type { PartEntry } from '../assembly';
 import {
-  ALARM_BARREL_TURNS, MOVEMENT_BARREL_TURNS, STRIKING_BARREL_TURNS, type CrownPosition,
+  ALARM_BARREL_TURNS, MOVEMENT_BARREL_TURNS, STRIKING_BARREL_TURNS,
 } from '../../core/timeEngine';
 import { ARBOR_BODY_RATIO } from '../../geometry/hardware';
 import { ALARM_JEWEL_RADIUS } from './alarm';
 import { ALARM_WINDING_ARBOR, KEYLESS_POS, KEYLESS_TEETH, WINDING_STUD_RADIUS } from './keyless';
 import { SON_JEWEL_RADIUS } from './sonnerie';
 import { arborBore, stopWashers, studAxles, BRIDGE_FACES, DIAL_STUD_RADIUS, type HardwareSpec, type Vec2Like } from './hardware';
-
-function polar(cx: number, cy: number, r: number, deg: number): THREE.Vector2 {
-  const a = (deg * Math.PI) / 180;
-  return new THREE.Vector2(cx + r * Math.cos(a), cy + r * Math.sin(a));
-}
 
 const angleBetween = (from: Vec2Like, to: Vec2Like): number => Math.atan2(to.y - from.y, to.x - from.x);
 
@@ -236,19 +231,6 @@ function pinionGeometry(key: SetKey, side: 'winding' | 'output'): THREE.BufferGe
   return wheel;
 }
 
-/** 크라운 위치 캠과 포인터의 두께(mm). */
-const PR_THICKNESS = 0.16;
-
-/**
- * 크라운 위치 인디케이터 캠 좌표와 z. 밴드의 크라운 위치 창(70°) 바로 안쪽, 키리스 레버 층(z 1.25)과 배럴 브릿지(7.91)
- * 사이의 빈 층이다.
- */
-const CROWN_CAM_POS = polar(0, 0, 32, 70);
-const CROWN_CAM_Z = 3.2;
-const CROWN_CAM_RADIUS = 2.4;
-/** 키리스 브릿지 밑면에 매달려 크라운 캠을 싣는 스터드의 반지름(mm). */
-const CROWN_CAM_STUD_RADIUS = ARBOR_BODY_RATIO;
-
 /**
  * 인카블록 완충 지지 2개. 투르비용 안쪽 케이지의 받침 그룹(TourbillonHandle.incablocMount, 배율 0.5) 로컬 z 상/하로,
  * 밸런스 스태프 양 끝 피벗이 닿는 프레임 안쪽 면 자리다. 그룹은 A(탈진기)로 등록한다.
@@ -271,8 +253,7 @@ export interface PowerReserveHandle {
   sets: Readonly<Record<SetKey, DifferentialAssembly>>;
   /** 배럴 2의 푸는 쪽 피니언과 링 사이의 이륜. */
   movementIdler: THREE.Object3D;
-  crownCam: THREE.Mesh;
-  /** 차동 셋과 이륜의 고정 스터드·와셔, 크라운 캠의 스터드. */
+  /** 차동 셋과 이륜의 고정 스터드·와셔. */
   hardware: HardwareSpec[];
 }
 
@@ -290,7 +271,7 @@ function incablocMesh(mats: WatchMaterials): THREE.Group {
 }
 
 /**
- * 파워리저브 차동 3세트 + 크라운 위치 캠 + 인카블록 2개를 조립한다.
+ * 파워리저브 차동 3세트 + 인카블록 2개를 조립한다.
  * tourbillonGroup에 인카블록 2개를 자식으로 붙인다(실제 그룹 솔로 분류는 'A' — 결정 근거는
  * context-notes.md P9 절 참고).
  */
@@ -366,23 +347,6 @@ export function buildPowerReserve(mats: WatchMaterials, tourbillonGroup: THREE.G
     '배럴 2의 푸는 쪽 피니언이 돌리는 84날 휠과, 링에 물리는 36날 피니언이 한 몸인 이륜이다.', [I.x * 0.35, I.y * 0.35, 5]);
   pivot('prMovementIdler', I, RESERVE_SETS.movement.face, I.slotIn);
 
-  // ── 크라운 위치 인디케이터 캠 ──────────────────────────────────────────
-  // 원판과 그 위에 얹힌 포인터가 아버(Z축) 둘레로 함께 돈다.
-  const crownCamBore = arborBore({ arborRadius: CROWN_CAM_STUD_RADIUS });
-  const crownCam = new THREE.Mesh(
-    camGeometry(() => CROWN_CAM_RADIUS, PR_THICKNESS, crownCamBore, detailSteps(48, 24)), mats.polishedSteel,
-  );
-  const pointer = new THREE.Mesh(
-    armGeometry(CROWN_CAM_RADIUS * 1.3, 0.5, PR_THICKNESS, PIVOT_EYE_RADIUS, crownCamBore).rotateZ(Math.PI / 2), mats.bluedSteel,
-  );
-  pointer.position.z = PR_THICKNESS;
-  crownCam.add(pointer);
-  crownCam.position.set(CROWN_CAM_POS.x, CROWN_CAM_POS.y, CROWN_CAM_Z);
-  group.add(crownCam);
-  add('crownPositionCam', crownCam, '크라운 위치 인디케이터 캠',
-    '키리스 웍스의 크라운 위치(감기/시간조정)를 패널 표시와 같은 상태로 가리키는 캠이다.',
-    [CROWN_CAM_POS.x * 0.3, CROWN_CAM_POS.y * 0.3, 8]);
-
   // ── 인카블록 완충 지지 2개 (탈진기 그룹 A) ────────────────────────────
   const incTop = incablocMesh(mats);
   incTop.position.set(0, 0, INCABLOC_LOCAL_Z);
@@ -398,11 +362,7 @@ export function buildPowerReserve(mats: WatchMaterials, tourbillonGroup: THREE.G
     '투르비용 밸런스 축 하단의 충격 완충 지지대다. 상단과 대칭으로 축 양끝을 보호한다.',
     [0, 0, -8], 'A');
 
-  hardware.push(...studAxles(
-    { crownPositionCam: CROWN_CAM_POS }, BRIDGE_FACES.keylessBridge[0], CROWN_CAM_Z - PR_THICKNESS / 2 - 0.02, CROWN_CAM_STUD_RADIUS,
-  ));
-
-  return { group, parts, sets, movementIdler, crownCam, hardware };
+  return { group, parts, sets, movementIdler, hardware };
 }
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -411,13 +371,12 @@ export function buildPowerReserve(mats: WatchMaterials, tourbillonGroup: THREE.G
 
 export const PR_IDS = {
   movementCarrier: 'prMovementCarrierA', strikingCarrier: 'prStrikingCarrierA', alarmCarrier: 'prAlarmCarrierA',
-  crownCam: 'prCrownCam',
 } as const;
 const CARRIER_IDS: Readonly<Record<SetKey, string>> = {
   movement: PR_IDS.movementCarrier, striking: PR_IDS.strikingCarrier, alarm: PR_IDS.alarmCarrier,
 };
 
-/** 파워리저브 차동 3세트 + 크라운 캠을 그래프에 얹는다. 배럴 2의 대기어(barrelWheelB)가 먼저 등록돼 있어야 한다. */
+/** 파워리저브 차동 3세트를 그래프에 얹는다. 배럴 2의 대기어(barrelWheelB)가 먼저 등록돼 있어야 한다. */
 export function registerPowerReserve(graph: MechanismGraph, handle: PowerReserveHandle): void {
   /** driverId의 피니언이 driven 축의 휠을 돌리는 물림 하나. */
   const mesh = (
@@ -464,12 +423,6 @@ export function registerPowerReserve(graph: MechanismGraph, handle: PowerReserve
     }));
     graph.add(new PlanetNode(node(key, 'Planets'), node(key, 'Sun'), CARRIER_IDS[key], body.planets));
   }
-
-  graph.add(new StateLeverNode({
-    id: PR_IDS.crownCam, key: 'crownPosition',
-    angles: { winding: 0, setting: Math.PI * 0.42 } satisfies Record<CrownPosition, number>,
-    object: handle.crownCam,
-  }));
 }
 
 export type PowerReserveReadout = Record<SetKey, number>;

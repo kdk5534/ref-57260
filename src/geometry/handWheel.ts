@@ -1,6 +1,6 @@
 // 핸드 웍스와 파워리저브 차동이 함께 쓰는 얇은 기어의 규격(모듈·두께·층)과 휠·슬리브 생성 함수
 import type * as THREE from 'three';
-import { createGearGeometry } from './involuteGear';
+import { createGearGeometry, toothOutline } from './involuteGear';
 import { SolidBuilder, pushRevolved, ringSteps } from './flatPart';
 import { ARBOR_BODY_RATIO } from './hardware';
 
@@ -29,4 +29,19 @@ export function tube(inner: number, outer: number, z0: number, z1: number): THRE
   const [lo, hi] = [Math.min(z0, z1), Math.max(z0, z1)];
   pushRevolved(b, [[inner, lo], [outer, lo], [outer, hi], [inner, hi], [inner, lo]], ringSteps(outer));
   return b.build();
+}
+
+/** 부채꼴 이(피벗이 원점)의 둘레: 방위 k번째 이를 가운데 두고 양옆으로 half개씩 두른 이와, 이뿌리에서 눈으로 모이는 두 옆변. */
+export function sectorLoop(teeth: number, k: number, half: number): Array<[number, number]> {
+  const outline = toothOutline({ module: HAND_MODULE, teeth, thickness: 1, flankSamples: 3 });
+  const per = outline.length / teeth;
+  const gap = (i: number): [number, number] => {
+    const a = ((k + i) * 2 * Math.PI) / teeth;
+    return [outline[0].length() * Math.cos(a), outline[0].length() * Math.sin(a)];
+  };
+  const rim = Array.from({ length: (2 * half + 1) * per }, (_, i): [number, number] => {
+    const p = outline[(((k - half) * per + i) % outline.length + outline.length) % outline.length];
+    return [p.x, p.y];
+  });
+  return [[0, 0], gap(-half - 0.5), ...rim, gap(half + 0.5)];
 }

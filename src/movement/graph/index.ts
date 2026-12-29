@@ -17,6 +17,5 @@ export { SolvedLeverNode } from './solvedLeverNode';
 export { SnailRackNode, type SnailRackOptions } from './snailRackNode';
 export { JumperNode, smoothStep, type JumperOptions } from './jumperNode';
 export { DifferentialNode, type DifferentialOptions } from './differentialNode';
-export { StateLeverNode, type StateLeverOptions } from './stateLeverNode';
 
 export { buildTrainGraph, CENTER_ARBOR_ID, TIME_SETTING_KEY } from './trainGraph';

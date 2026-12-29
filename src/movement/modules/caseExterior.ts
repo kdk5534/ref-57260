@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 import type { WatchMaterials } from '../../scene/materials';
 import type { PartEntry } from '../assembly';
-import type { CrownPosition } from '../../core/timeEngine';
 import { detailSteps } from '../../geometry/flatPart';
 import { mergeSolids } from '../../geometry/cageParts';
+import { tube } from '../../geometry/handWheel';
 import {
   CASE_DIMENSIONS, bandOuterRadius, createCaseBandGeometry, createBezelGeometry, createCrystalGeometry,
   createCrownGeometry, createMonopusherGeometry, createCrownTubeGeometry, createPendantGeometry, createBowGeometry,
@@ -12,7 +12,8 @@ import {
   createBandEngravingPatch, createBezelHallmarkPatch, ENGRAVING_ATLAS, atlasUV, type BandFeature, type BandSlotFeature,
 } from '../../geometry/caseParts';
 import { PUSHER_LAYER, PUSHER_LEVERS, PUSHER_ROD_END, type PusherKey } from './chronoPushers';
-import { ALARM_STEM_THETA, KEYLESS_Z, STEM_TRAVEL } from './keyless';
+import { SWITCH, SWITCH_POSITIONS } from './alarmSwitch';
+import { ALARM_STEM_THETA, CROWN_INDICATOR, KEYLESS_Z } from './keyless';
 
 const deg = (d: number): number => (d * Math.PI) / 180;
 
@@ -28,10 +29,10 @@ export const CASE_CONTROLS = {
   stem: { inner: 36.55, halfWidth: 0.25, halfHeight: 0.35 },
   /** 펜던트 밑동이 앉는 자리(seat)와 크라운 튜브가 지나는 관통 구멍(radius). */
   stemHole: { theta: deg(90), z: KEYLESS_Z, seat: 5.7, seatDepth: 3.0, radius: 1.55 },
-  /** pocket은 창(1.6 × 1.25)보다 긴 표시판(반길이 4.6)이 ±3.0 미끄러지는 밴드 속 자리다. */
+  /** pocket은 창(1.6 × 1.25)보다 긴 표시판(반길이 4.6)이 ±3.0 미끄러지는 밴드 속 자리다. 틈으로는 표시판의 심이 지난다. */
   crownWindow: {
-    theta: deg(70), z: 0, halfLength: 1.6, halfHeight: 1.25, corner: 0.35, depth: 1.2,
-    pocket: { halfLength: 7.8, halfHeight: 1.5, lid: 0.7 },
+    theta: CROWN_INDICATOR.theta, z: 0, halfLength: 1.6, halfHeight: 1.25, corner: 0.35, depth: 1.2,
+    pocket: { halfLength: 7.8, halfHeight: 1.5, lid: 0.7 }, through: { halfLength: 3.65, halfHeight: 0.45 },
   },
   /**
    * foot는 밴드 안에서 축 끝을 레버의 높이까지 내리는 기둥(안팎 반지름, 둘레 반폭)이고, 밴드 보어에 걸려 푸셔가 빠지지 않는다. 기둥
@@ -47,20 +48,24 @@ export const CASE_CONTROLS = {
   sonnerie: { theta: deg(240), z: 0, halfLength: 3.2, halfHeight: 0.85, depth: 1.1, positions: [-2, 0, 2], through: { halfLength: 2.6, halfHeight: 0.45 } },
   strikeMode: { theta: deg(256), z: 0, halfLength: 2.2, halfHeight: 0.85, depth: 1.1, positions: [1, -1], through: { halfLength: 1.6, halfHeight: 0.45 } },
   alarmSound: { theta: deg(284), z: 0, halfLength: 2.2, halfHeight: 0.85, depth: 1.1, positions: [-1, 1], through: { halfLength: 1.6, halfHeight: 0.45 } },
+  /**
+   * arm은 심에서 밴드 안쪽을 돌아가 온/오프 레버 꼬리의 갈래에 핀을 세우는 판이다(안팎 반지름과 높이). 알람 드럼의 핀이 36.64까지 나와
+   * 심도 판의 안쪽 반지름에서 끝난다.
+   */
+  alarmSwitch: {
+    theta: SWITCH.theta, z: 0, halfLength: 2.3, halfHeight: 0.85, depth: 1.1, positions: SWITCH_POSITIONS, through: { halfLength: 1.7, halfHeight: 0.45 },
+    arm: { inner: 36.75, outer: 37.35, z: [-1.2, -0.88], pinTop: -0.6 },
+  },
   alarmCrown: { theta: ALARM_STEM_THETA, z: KEYLESS_Z, seat: 3.4, seatDepth: 3.0, hole: 1.0 },
 } as const;
 
-/** 세팅 위치에서 크라운이 당겨지는 거리(mm). 스템이 함께 나온다. */
-export const CROWN_PULL = STEM_TRAVEL;
 /** 알람 크라운이 튀어나오는 거리(mm). */
 export const ALARM_CROWN_POP = 2.6;
-/** 크라운 위치 표시판의 글자 간격(mm)과 판 바깥면 반지름. */
-const INDICATOR_PITCH = 3.0;
-const INDICATOR_OUTER = 48.25;
+/** 크라운 위치 표시판의 바깥면 반지름(mm). */
+const INDICATOR_OUTER = CROWN_INDICATOR.plate;
 
-/** 케이스 조작부 자세를 정하는 기존 상태(새 상태·입력은 없다). */
+/** 케이스 조작부 자세를 정하는 기존 상태(새 상태·입력은 없다). 크라운과 위치 표시판은 키리스 웍스가 옮긴다. */
 export interface CasePoseInput {
-  crownPosition: CrownPosition;
   alarmHatchOpen: boolean;
 }
 
@@ -70,10 +75,12 @@ export interface CaseExteriorHandle {
   parts: PartEntry[];
   /** 크라운 스핀·당김 그룹(movement.crown). 로컬 Y 회전 = 스템 각, 로컬 Y 이동 = 당김. */
   crown: THREE.Group;
+  /** 크라운 위치 표시판. 로컬 Z 회전 = 창의 가운데에서 간 각. */
+  indicator: THREE.Object3D;
   /** 알람 크라운(movement.alarmCrown). 로컬 X 회전 = 스템 각. */
   alarmCrown: THREE.Object3D;
   /** 무브먼트의 기구와 맞물려, 그래프가 돌리는 손잡이. 로컬 Z 회전 = 홈 가운데에서 간 각. */
-  knobs: Readonly<Record<'silence' | 'strike' | 'repeater' | 'alarmSound', THREE.Object3D>>;
+  knobs: Readonly<Record<'silence' | 'strike' | 'repeater' | 'alarmSound' | 'alarmSwitch', THREE.Object3D>>;
   /** 크로노 푸셔 둘. crown은 크라운 그룹 안에서 로컬 −Y로, split은 밴드 자리에서 로컬 −X로 들어간다. */
   pushers: Readonly<Record<PusherKey, THREE.Object3D>>;
   /** 각인 재질(화이트골드 클론). 브라우저에서 캔버스 맵을 얹는다(scene/engravingTexture.ts). */
@@ -96,7 +103,7 @@ export function buildCaseExterior(mats: WatchMaterials): CaseExteriorHandle {
   const radialOffset = (theta: number, d: number): [number, number, number] =>
     [d * Math.cos(theta), d * Math.sin(theta), 0];
 
-  const segments = detailSteps(160, 96);
+  const segments = detailSteps(160, 128);
   const small = detailSteps(48, 24);
 
   // 각인 재질: 화이트골드와 같은 금속 위에 글자만 맵으로 얹는다. 클론은 클리핑 배열을 깊은 복사하므로 원본 참조로 다시 잇는다.
@@ -125,6 +132,7 @@ export function buildCaseExterior(mats: WatchMaterials): CaseExteriorHandle {
     slot(C.sonnerie),
     slot(C.strikeMode),
     slot(C.alarmSound),
+    slot(C.alarmSwitch),
     {
       kind: 'round', theta: C.alarmCrown.theta, z: C.alarmCrown.z,
       steps: [{ radius: C.alarmCrown.seat, depth: C.alarmCrown.seatDepth }, { radius: C.alarmCrown.hole, depth: 'through' }],
@@ -142,6 +150,7 @@ export function buildCaseExterior(mats: WatchMaterials): CaseExteriorHandle {
     createBandEngravingPatch(C.sonnerie.theta, 3.0, 1.75, 3.15, R.sonnerie),
     createBandEngravingPatch(C.strikeMode.theta, 2.0, 1.75, 3.15, R.strikeMode),
     createBandEngravingPatch(C.alarmSound.theta, 2.0, 1.75, 3.15, R.alarmSound),
+    createBandEngravingPatch(C.alarmSwitch.theta, 2.0, 1.75, 3.15, R.alarmSwitch),
   ]), engraving);
   bandEngraving.userData.visualHelper = true;
   band.add(bandEngraving);
@@ -210,13 +219,15 @@ export function buildCaseExterior(mats: WatchMaterials): CaseExteriorHandle {
   const rc = bandOuterRadius(0);
 
   const windowMount = mount(C.crownWindow.theta, C.crownWindow.z);
-  const indicator = new THREE.Mesh(createCurvedBlockGeometry(
-    rc - C.crownWindow.depth + 0.02, INDICATOR_OUTER, 4.6 / INDICATOR_OUTER, -1.1, 1.1, detailSteps(16, 8),
-    (a, b) => atlasUV(R.crownPosition, a, b),
-  ), engraving);
+  const indicator = new THREE.Mesh(mergeSolids([
+    createCurvedBlockGeometry(
+      rc - C.crownWindow.depth + 0.02, INDICATOR_OUTER, 4.6 / INDICATOR_OUTER, -1.1, 1.1, detailSteps(16, 8),
+      (a, b) => atlasUV(R.crownPosition, a, b),
+    ), ...indicatorPost(rc - C.crownWindow.depth + 0.2),
+  ]), engraving);
   windowMount.add(indicator);
   add('crownPositionIndicator', windowMount, '크라운 위치 표시판',
-    '밴드 창 속 R·C·M 글자판이다. 크라운을 당기고 밀 때 밴드 속 홈을 따라 미끄러져 지금 위치(R 감기, M 시각 세팅)를 보여 준다.',
+    '밴드 창 속 R·C·M 글자판이다. 심이 밴드를 지나 크라운 위치 레버의 갈래에 물려 있어, 크라운을 당기고 밀 때 홈을 따라 미끄러지며 지금 위치(R 감기, M 시각 세팅)를 보여 준다.',
     radialOffset(C.crownWindow.theta, 10));
 
   const pusherMount = mount(C.rattrapante.theta, C.rattrapante.z);
@@ -231,9 +242,9 @@ export function buildCaseExterior(mats: WatchMaterials): CaseExteriorHandle {
     createSlideKnobGeometry(rc - floorDepth + 0.03, rc + 0.5, halfLength, halfHeight, ridges), ...inside,
   ]), mats.whiteGold);
   /** 밴드의 틈을 지나는 심. */
-  const stem = (floorDepth: number): THREE.BufferGeometry => {
+  const stem = (floorDepth: number, inner: number = C.stem.inner): THREE.BufferGeometry => {
     const outer = rc - floorDepth + 0.3;
-    return new THREE.BoxGeometry(outer - C.stem.inner, 2 * C.stem.halfWidth, 2 * C.stem.halfHeight).translate((outer + C.stem.inner) / 2, 0, 0);
+    return new THREE.BoxGeometry(outer - inner, 2 * C.stem.halfWidth, 2 * C.stem.halfHeight).translate((outer + inner) / 2, 0, 0);
   };
   const repeaterMount = mount(C.repeater.theta, C.repeater.z);
   const repeaterKnob = knob(C.repeater.depth, 1.3, 1.0, 3, [stem(C.repeater.depth), ...repeaterCarrier()]);
@@ -262,6 +273,12 @@ export function buildCaseExterior(mats: WatchMaterials): CaseExteriorHandle {
   add('alarmSoundSelector', alarmSoundMount, '알람음 셀렉터',
     '5~6시 사이 2단 셀렉터다. N 단일 공, C 웨스트민스터 차임 가운데 알람 소리를 고른다. 심이 밴드를 지나 알람음 선택 링을 돌린다.', radialOffset(C.alarmSound.theta, 10));
 
+  const alarmSwitchMount = mount(C.alarmSwitch.theta, C.alarmSwitch.z);
+  const alarmSwitchKnob = knob(C.alarmSwitch.depth, 0.6, 0.72, 1, [stem(C.alarmSwitch.depth, C.alarmSwitch.arm.inner), ...alarmSwitchArm()]);
+  alarmSwitchMount.add(alarmSwitchKnob);
+  add('alarmSwitch', alarmSwitchMount, '알람 켬/끔 셀렉터',
+    '5시 방향 2단 셀렉터다. S 침묵, R 울림을 고른다. 심이 밴드 안쪽을 돌아가 끝의 핀으로 온/오프 레버를 돌린다.', radialOffset(C.alarmSwitch.theta, 10));
+
   const alarmCrownMount = mount(C.alarmCrown.theta, C.alarmCrown.z);
   const alarmCrown = new THREE.Mesh(createAlarmCrownGeometry(), mats.whiteGold);
   alarmCrownMount.add(alarmCrown);
@@ -273,16 +290,13 @@ export function buildCaseExterior(mats: WatchMaterials): CaseExteriorHandle {
   const toward = (cur: number, target: number, k: number): number => cur + (target - cur) * k;
   const setPose = (input: CasePoseInput, dt: number): void => {
     const k = ease(dt);
-    const setting = input.crownPosition === 'setting';
-    crown.position.y = toward(crown.position.y, setting ? CROWN_PULL : 0, k);
-    indicator.rotation.z = toward(indicator.rotation.z, (setting ? -INDICATOR_PITCH : INDICATOR_PITCH) / INDICATOR_OUTER, k);
     alarmCrown.position.x = toward(alarmCrown.position.x, input.alarmHatchOpen ? ALARM_CROWN_POP : 0, k);
   };
-  setPose({ crownPosition: 'winding', alarmHatchOpen: false }, Infinity);
+  setPose({ alarmHatchOpen: false }, Infinity);
 
-  const knobs = { silence: sonnerieKnob, strike: strikeKnob, repeater: repeaterKnob, alarmSound: alarmSoundKnob };
+  const knobs = { silence: sonnerieKnob, strike: strikeKnob, repeater: repeaterKnob, alarmSound: alarmSoundKnob, alarmSwitch: alarmSwitchKnob };
   const pushers = { crown: monopusher, split: splitPusher };
-  return { group, parts, crown, alarmCrown, knobs, pushers, engraving, setPose };
+  return { group, parts, crown, indicator, alarmCrown, knobs, pushers, engraving, setPose };
 }
 
 /** 라트라팡트 푸셔의 축 끝에서 무브먼트와 밴드 사이를 뒤로 내려가는 기둥과, 스플릿 레버의 뒤꿈치를 미는 발가락(푸셔 방향이 로컬 +X). */
@@ -298,6 +312,39 @@ function splitPusherFoot(): THREE.BufferGeometry[] {
   const bottom = lever - thickness / 2 - 0.05;
   return [
     box(foot.inner, foot.outer, bottom, 0.9), box(face, foot.inner + 0.1, bottom, lever + thickness / 2 + 0.05),
+  ];
+}
+
+/** 표시판의 심과, 무브먼트 가장자리를 올라가 캠의 갈래에 드는 기둥(표시판 방향이 로컬 +X). 각인이 없는 자리라 UV는 빈 칸을 가리킨다. */
+function indicatorPost(outer: number): THREE.BufferGeometry[] {
+  const { halfWidth, halfHeight } = CASE_CONTROLS.stem;
+  const { orbit, pin, fork } = CROWN_INDICATOR;
+  const inner = orbit - 0.4;
+  const solids = [
+    createCurvedBlockGeometry(inner, outer, halfWidth / outer, -halfHeight, halfHeight, 2),
+    createCurvedBlockGeometry(inner, orbit + 0.6, 0.4 / orbit, -halfHeight, fork.z - 0.14, 2),
+    tube(0, pin, fork.z - 0.24, fork.z + 0.12).translate(orbit, 0, 0),
+  ];
+  for (const s of solids) {
+    const uv = new Float32Array(s.getAttribute('position').count * 2);
+    for (let i = 0; i < uv.length; i += 1) uv[i] = ENGRAVING_ATLAS.blank[i % 2];
+    s.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  }
+  return solids;
+}
+
+/** 켬/끔 손잡이의 심에서 밴드 안쪽을 따라 온/오프 레버의 꼬리 밑까지 돌아간 판과, 갈래에 드는 핀(손잡이 방향이 로컬 +X). */
+function alarmSwitchArm(): THREE.BufferGeometry[] {
+  const { theta, stem, arm } = { ...CASE_CONTROLS.alarmSwitch, stem: CASE_CONTROLS.stem };
+  const [bottom, top] = arm.z;
+  const pin = SWITCH.pin - theta;
+  const edge = 0.45 / arm.outer;
+  const piece = (a0: number, a1: number, z1: number): THREE.BufferGeometry => (
+    createCurvedBlockGeometry(arm.inner, arm.outer, (a1 - a0) / 2, bottom, z1, 6).rotateZ((a0 + a1) / 2)
+  );
+  return [
+    piece(-edge, edge, stem.halfHeight), piece(-edge, pin + edge, top),
+    tube(0, SWITCH.radius, top - 0.1, arm.pinTop).translate(SWITCH.orbit * Math.cos(pin), SWITCH.orbit * Math.sin(pin), 0),
   ];
 }
 

@@ -155,7 +155,7 @@ export interface MovementHandle {
   alarmDrum: AlarmDrumHandle;
   /** 시각과 알람 설정의 차동, 크라운에서 차동까지의 이륜. */
   alarmSetting: AlarmSettingHandle;
-  /** 파워리저브 유성 차동 3세트 + 크라운 위치 캠 + 인카블록 2개. */
+  /** 파워리저브 유성 차동 3세트 + 인카블록 2개. */
   powerReserve: PowerReserveHandle;
   /** 기구 축에서 바늘 관까지 가는 기어 열(핸드 웍스). */
   handWorks: HandWorksHandle;
@@ -620,7 +620,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     },
     {
       id: 'keylessBridge', nameKo: '키리스 브릿지',
-      description: '시각 조정 중간 휠과 크라운 위치 캠, 세팅 레버의 축을 매다는 브릿지다. 스템 앞쪽에서 앞 플레이트에 필러 셋으로 걸린다.',
+      description: '시각 조정 중간 휠과 크라운 위치 레버, 세팅 레버의 축을 매다는 브릿지다. 스템 앞쪽에서 앞 플레이트에 필러 셋으로 걸린다.',
       // 세팅 휠 1의 긴 아버도 이 브릿지의 구멍이 잡는다(Q8h).
       ...slab('keylessBridge'), explode: [0, 16, 8], side: -1,
       bores: [[KEYLESS_POS.settingWheel1.x, KEYLESS_POS.settingWheel1.y, ARBOR_BODY_RATIO + 0.03]],
@@ -1207,7 +1207,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     hardware.add(...m.hardware);
   }
 
-  // ── 8-l. 파워리저브 유성 차동 3세트 + 크라운 위치 캠 + 인카블록 2개 ──
+  // ── 8-l. 파워리저브 유성 차동 3세트 + 인카블록 2개 ──
   const powerReserve = buildPowerReserve(mats, tourbillon.incablocMount);
   group.add(powerReserve.group);
   parts.push(...powerReserve.parts);

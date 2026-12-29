@@ -406,12 +406,11 @@ function roundedRect(hl: number, hh: number, rc: number, arcSteps: number, maxLe
   return out;
 }
 
-/** 꼭짓점 수가 같은 두 고리의 변 i를 똑같은 수로 나눈다. 나눈 수는 바깥 고리 b의 변이 maxLen 이하가 되게 정한다. */
-function subdividePair(
-  a: ReadonlyArray<[number, number]>, b: ReadonlyArray<[number, number]>, maxLen: number,
-): [Array<[number, number]>, Array<[number, number]>] {
-  const pieces = b.map((p, i) => {
-    const q = b[(i + 1) % b.length];
+/** 꼭짓점 수가 같은 고리들의 변 i를 똑같은 수로 나눈다. 나눈 수는 맨 끝(가장 바깥) 고리의 변이 maxLen 이하가 되게 정한다. */
+function subdivideTogether(loops: ReadonlyArray<ReadonlyArray<[number, number]>>, maxLen: number): Array<Array<[number, number]>> {
+  const widest = loops[loops.length - 1];
+  const pieces = widest.map((p, i) => {
+    const q = widest[(i + 1) % widest.length];
     return Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / maxLen));
   });
   const split = (L: ReadonlyArray<[number, number]>): Array<[number, number]> => L.flatMap((p, i) => {
@@ -420,7 +419,7 @@ function subdividePair(
       [p[0] + ((q[0] - p[0]) * k) / pieces[i], p[1] + ((q[1] - p[1]) * k) / pieces[i]]
     ));
   });
-  return [split(a), split(b)];
+  return loops.map(split);
 }
 
 /**
@@ -634,21 +633,14 @@ export function createCaseBandGeometry(features: readonly BandFeature[], segment
     } else {
       const rc = bandOuterRadius(zc);
       const arcSteps = Math.max(3, detailSteps(6));
-      let outline = roundedRect(f.halfLength, f.halfHeight, f.corner, arcSteps, 0.5);
-      let pocketOutline: Array<[number, number]> = [];
-      let slit: Array<[number, number]> = [];
-      if (f.through) {
-        [slit, outline] = subdividePair(
-          roundedRect(f.through.halfLength, f.through.halfHeight, (f.through.halfHeight * f.corner) / f.halfHeight, arcSteps, Infinity),
-          roundedRect(f.halfLength, f.halfHeight, f.corner, arcSteps, Infinity), 0.5,
-        );
-      }
-      if (f.pocket) {
-        [outline, pocketOutline] = subdividePair(
-          roundedRect(f.halfLength, f.halfHeight, f.corner, arcSteps, Infinity),
-          roundedRect(f.pocket.halfLength, f.pocket.halfHeight, f.corner, arcSteps, Infinity), 0.5,
-        );
-      }
+      /** 틈·창·넓은 자리의 윤곽. 없는 것은 창의 윤곽을 그대로 두고 쓰지 않는다. */
+      const [slit, outline, pocketOutline] = subdivideTogether([
+        f.through
+          ? roundedRect(f.through.halfLength, f.through.halfHeight, (f.through.halfHeight * f.corner) / f.halfHeight, arcSteps, Infinity)
+          : roundedRect(f.halfLength, f.halfHeight, f.corner, arcSteps, Infinity),
+        roundedRect(f.halfLength, f.halfHeight, f.corner, arcSteps, Infinity),
+        roundedRect((f.pocket ?? f).halfLength, (f.pocket ?? f).halfHeight, f.corner, arcSteps, Infinity),
+      ], 0.5);
       const thetaOf = (s: number): number => tc + s / rc;
       /** 바깥면에서 depth만큼 들인 면 위의 윤곽 점. */
       const sunk = (L: ReadonlyArray<[number, number]>, depth: number): THREE.Vector3[] => L.map(([s, dz]) => {
@@ -1045,10 +1037,12 @@ export const ENGRAVING_ATLAS = {
     strikeMode: { x: 0, y: 128, w: 320, h: 112, glyphs: [{ text: 'P', a: 0.25 }, { text: 'G', a: 0.75 }] },
     /** 알람음 셀렉터 위 N·C. */
     alarmSound: { x: 336, y: 128, w: 320, h: 112, glyphs: [{ text: 'N', a: 0.25 }, { text: 'C', a: 0.75 }] },
-    /** 크라운 위치 표시판 R·C·M(간격 3mm, 판 길이 9.2mm). */
+    /** 알람 켬/끔 셀렉터 위 R·S. */
+    alarmSwitch: { x: 496, y: 0, w: 320, h: 112, glyphs: [{ text: 'R', a: 0.25 }, { text: 'S', a: 0.75 }] },
+    /** 크라운 위치 표시판(간격 3mm, 판 길이 9.2mm). 감기 자리에서 창에 R이 오고, 당기면 판이 왼쪽으로 가며 M이 온다. */
     crownPosition: {
       x: 0, y: 256, w: 736, h: 176,
-      glyphs: [{ text: 'R', a: 1.6 / 9.2 }, { text: 'C', a: 0.5 }, { text: 'M', a: 7.6 / 9.2 }],
+      glyphs: [{ text: 'M', a: 1.6 / 9.2 }, { text: 'C', a: 0.5 }, { text: 'R', a: 7.6 / 9.2 }],
     },
     /** 뒤 베젤 안쪽 홀마크(폭 15mm). */
     hallmark: { x: 0, y: 440, w: 960, h: 70, glyphs: [{ text: '750  ·  18K', a: 0.5 }] },

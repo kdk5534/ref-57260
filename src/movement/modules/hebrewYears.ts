@@ -1,6 +1,5 @@
 // 히브리력에서 해마다 바뀌는 두 값(그룹 C): 프로그램 링의 바깥 테가 정하는 12·13달과, 골든 넘버 축의 캠이 정하는 욤 키푸르 날짜를 읽는 레버
-import { toothOutline } from '../../geometry/involuteGear';
-import { HAND_MODULE } from '../../geometry/handWheel';
+import { HAND_MODULE, sectorLoop } from '../../geometry/handWheel';
 import { capsuleLoop, discLoop, pathLoops } from '../../geometry/outlineUnion';
 import { BLADE_WIDTH } from '../../geometry/flatPart';
 import {
@@ -8,23 +7,11 @@ import {
 } from '../graph';
 import { HEB_AXIS, HEB_LAYER, HEB_THICKNESS, RING_CENTER, RING_SLOTS } from './hebrewLayout';
 import { HEBREW_CYCLE_YEARS, LEAP_GOLDEN_NUMBERS, YOM_KIPPUR_DAYS } from './hebrewProgram';
-import { circleMeet, direction, distance, polar, type Pt } from './planarContact';
+import { circleMeet, direction, distance, type Pt } from './planarContact';
 import { sideSpring, type SideSpring } from './sideSpring';
 
 const DEG = Math.PI / 180;
 const TWO_PI = Math.PI * 2;
-
-/** 부채꼴 이(피벗이 원점)의 둘레: 방위 k번째 이를 가운데 두고 양옆으로 half개씩 두른 이와, 이뿌리에서 눈으로 모이는 두 옆변. */
-function sectorLoop(teeth: number, k: number, half: number): Pt[] {
-  const outline = toothOutline({ module: HAND_MODULE, teeth, thickness: 1, flankSamples: 3 });
-  const per = outline.length / teeth;
-  const gap = (i: number): Pt => polar(outline[0].length(), ((k + i) * TWO_PI) / teeth);
-  const rim = Array.from({ length: (2 * half + 1) * per }, (_, i): Pt => {
-    const p = outline[(((k - half) * per + i) % outline.length + outline.length) % outline.length];
-    return [p.x, p.y];
-  });
-  return [[0, 0], gap(-half - 0.5), ...rim, gap(half + 0.5)];
-}
 
 // ────────────────────────────────────────────────────────────────────────────
 // 1. 12달·13달 — 링의 바깥 테를 읽는 윤년 레버

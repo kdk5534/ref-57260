@@ -211,11 +211,12 @@ export class AlarmTrainDriver {
   }
 }
 
-/** 그래프 상태에서 알람 드럼(AlarmDrive)과 알람음 셀렉터의 각(rad)을 담는 키, 그 상태 조각. */
+/** 그래프 상태에서 알람 드럼(AlarmDrive)과 케이스의 알람음 셀렉터·켬/끔 손잡이의 각(rad)을 담는 키, 그 상태 조각. */
 export const ALARM_DRIVE_KEY = 'alarmDrive';
 export const ALARM_SOUND_KEY = 'alarmSoundKnob';
-export const alarmGraphState = (drive: AlarmDrive, knob: number): Record<string, unknown> => (
-  { [ALARM_DRIVE_KEY]: drive, [ALARM_SOUND_KEY]: knob }
+export const ALARM_SWITCH_KEY = 'alarmSwitchKnob';
+export const alarmGraphState = (drive: AlarmDrive, sound: number, onOff: number): Record<string, unknown> => (
+  { [ALARM_DRIVE_KEY]: drive, [ALARM_SOUND_KEY]: sound, [ALARM_SWITCH_KEY]: onOff }
 );
 /** 움직이기 전의 상태(드럼은 대기 턱에 서 있다). */
 export const RESTING_ALARM: AlarmDrive = { sound: 'plain', turned: 0, seconds: 0, spin: 0 };

@@ -52,6 +52,18 @@ describe('알람이 울리는 내내 부딪히는 부품이 없다', () => {
     expect(b.sweep.collisions()).toEqual([]);
   }, 300_000);
 
+  it('케이스의 켬/끔 손잡이를 S와 R 사이에서 옮긴다', () => {
+    const b = new Bench('plain', ['H', 'case']);
+    for (const alarmEnabled of [false, true]) {
+      b.input = { ...b.input, alarmEnabled };
+      for (let i = 1; i <= 24; i += 1) {
+        b.sweep.rig.settle(b.input, 1, 0.015);
+        b.sweep.look(`${alarmEnabled ? 'R로' : 'S로'} ${i}`, true);
+      }
+    }
+    expect(b.sweep.collisions()).toEqual([]);
+  }, 300_000);
+
   it('캠이 두 시간 반에 걸쳐 레버를 들면 드럼이 대기 턱으로 건너간다', () => {
     // 시각을 띄엄띄엄 옮기므로 그 사이 쿼터를 건너뛰는 타격 기구(G)의 움직임은 보지 않는다.
     const b = new Bench('plain', ['H']);

@@ -28,6 +28,12 @@ export function circleMeet(a: Pt, ra: number, b: Pt, rb: number, side: 1 | -1 = 
   return [a[0] + along * ux - off * uy, a[1] + along * uy + off * ux];
 }
 
+/** 점 from에서 방향 a로 나간 반직선이 원점 둘레의 반지름 r인 원을 만나는 점(from은 원 안에 있다). */
+export function orbitMeet(from: Pt, a: number, r: number): Pt {
+  const along = from[0] * Math.cos(a) + from[1] * Math.sin(a);
+  return polar(-along + Math.sqrt(along ** 2 - from[0] ** 2 - from[1] ** 2 + r * r), a, from);
+}
+
 /** 두 볼록 다각형 사이를 가르는 가장 넓은 틈(mm). 음수면 그만큼 겹쳤다. */
 export function convexGap(a: Loop, b: Loop): number {
   let best = -Infinity;

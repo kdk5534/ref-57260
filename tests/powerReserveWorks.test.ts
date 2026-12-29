@@ -11,7 +11,7 @@ import { HAND_MODULE } from '../src/geometry/handWheel';
 import { ALARM_BARREL_TURNS, STRIKING_BARREL_TURNS } from '../src/core/timeEngine';
 import {
   buildPowerReserve, registerPowerReserve, readCarriers, readPowerReserve,
-  MOVEMENT_IDLER, PR_IDS, PR_PLANET_ORBIT, PR_TEETH, RESERVE_SETS, type BarrelAngles,
+  MOVEMENT_IDLER, PR_PLANET_ORBIT, PR_TEETH, RESERVE_SETS, type BarrelAngles,
 } from '../src/movement/modules/powerReserve';
 
 const mats = createMaterials();
@@ -55,12 +55,12 @@ describe('DifferentialNode 배선(순수 함수)', () => {
 });
 
 /** 차동 셋만 얹은 작업대. 배럴 2의 대기어 각은 movementOut으로 준다. */
-function bench(): (barrels: Partial<BarrelAngles> & { movementOut?: number; crownPosition?: string }) => ReadonlyMap<string, number> {
+function bench(): (barrels: Partial<BarrelAngles> & { movementOut?: number }) => ReadonlyMap<string, number> {
   const graph = new MechanismGraph();
   graph.add(new FnNode('barrelWheelB', (ctx) => ctx.state.movementOut as number));
   registerPowerReserve(graph, buildPowerReserve(mats, new THREE.Group()));
-  return ({ movementOut = 0, crownPosition = 'winding', ...b }) => new Map(graph.evaluate(0, {
-    movementOut, crownPosition, barrels: { movementWound: 0, strikingWound: 0, strikingOut: 0, alarmWound: 0, alarmOut: 0, ...b },
+  return ({ movementOut = 0, ...b }) => new Map(graph.evaluate(0, {
+    movementOut, barrels: { movementWound: 0, strikingWound: 0, strikingOut: 0, alarmWound: 0, alarmOut: 0, ...b },
   }));
 }
 
@@ -171,14 +171,6 @@ describe('실제 조립 — PR 표시가 timeEngine 리저브 비율과 같다(�
   });
 });
 
-describe('크라운 위치 인디케이터 캠', () => {
-  it('winding/setting 두 상태에서 정확히 표에 정의한 각도로 선다', () => {
-    const at = bench();
-    expect(at({ crownPosition: 'winding' }).get(PR_IDS.crownCam)).toBe(0);
-    expect(at({ crownPosition: 'setting' }).get(PR_IDS.crownCam)).toBeCloseTo(Math.PI * 0.42, 12);
-  });
-});
-
 describe('배치·조립', () => {
   /** 두 축이 피치 반지름 합만큼 떨어져 있는지(mm 차이). */
   const gap = (a: { x: number; y: number }, b: { x: number; y: number }, za: number, zb: number): number => (
@@ -206,17 +198,16 @@ describe('배치·조립', () => {
     expect((PR_TEETH.sun + PR_TEETH.ring) % 4).toBe(0);
   });
 
-  it('createMovement에 조립돼 PartEntry 19개(태양·링·캐리어·피니언 둘 ×3 + 이륜 + 크라운 캠 + 인카블록 2)가 등록된다', () => {
+  it('createMovement에 조립돼 PartEntry 18개(태양·링·캐리어·피니언 둘 ×3 + 이륜 + 인카블록 2)가 등록된다', () => {
     const movement = createMovement(mats);
     const ids = movement.parts.map((p) => p.id);
     for (const { id } of Object.values(RESERVE_SETS)) {
       for (const part of ['Sun', 'Ring', 'Carrier', 'WindingPinion', 'OutputPinion']) expect(ids).toContain(`${id}${part}`);
     }
     expect(ids).toContain('prMovementIdler');
-    expect(ids).toContain('crownPositionCam');
     expect(ids).toContain('incablocTop');
     expect(ids).toContain('incablocBottom');
-    expect(movement.powerReserve.parts).toHaveLength(19);
+    expect(movement.powerReserve.parts).toHaveLength(18);
     const groupIds = new Set(movement.powerReserve.parts.map((p) => p.groupId));
     expect(groupIds.has('I')).toBe(true);
     expect(groupIds.has('A')).toBe(true);

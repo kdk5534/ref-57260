@@ -21,6 +21,22 @@ export function discLoop(center: Pt, radius: number): Pt[] {
   return Array.from({ length: n }, (_, i) => polar(radius, ((i + 0.37) / n) * Math.PI * 2, center));
 }
 
+/**
+ * 점 root에서 온 폭 width의 팔 끝에 달린 갈래. 갈래는 축 axis에서 방향 a로 열려, 골의 바닥이 거리 floor에 있고 폭 prong의 살 둘이
+ * tip까지 나란히 뻗는다. 살 사이의 반폭은 half다. 둥근 끝이 이웃 조각의 변에 똑같이 겹치면 합집합의 윤곽이 끊기므로, 가로대는 살보다
+ * 넓고 팔은 가로대 속에서 끝난다.
+ */
+export function forkLoops(
+  axis: Pt, a: number, root: Pt, { width, floor, tip, half, prong }: Readonly<Record<'width' | 'floor' | 'tip' | 'half' | 'prong', number>>,
+): Pt[][] {
+  const bar = prong * 1.2;
+  const at = (r: number, side: number): Pt => polar(side * (half + prong / 2), a + Math.PI / 2, polar(r, a, axis));
+  return [
+    capsuleLoop(root, at(floor - width / 2 - bar / 4, 0), width), capsuleLoop(at(floor - bar / 2, -1), at(floor - bar / 2, 1), bar),
+    ...[-1, 1].map((s) => capsuleLoop(at(floor - bar / 2, s), at(tip, s), prong)),
+  ];
+}
+
 /** 다각형 하나를 판의 Shape로 바꾼다. */
 export const loopShape = (loop: Loop): THREE.Shape => new THREE.Shape(loop.map(([x, y]) => new THREE.Vector2(x, y)));
 
