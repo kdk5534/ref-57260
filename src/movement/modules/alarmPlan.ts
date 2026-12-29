@@ -3,7 +3,7 @@ import { westminsterQuarter, type AlarmSound, type GongIndex } from '../../core/
 import { ALARM_BARREL_TURNS, ALARM_RUN_SECONDS } from '../../core/timeEngine';
 import { circleMeet, polar, type Pt } from './planarContact';
 import { liftByPin, pinAzimuth, pinContact, strikeSwing, type PinBarrel, type PinContact } from './strikeContacts';
-import { HAMMER_POS, type TimedStrike } from './strikePlan';
+import { HAMMER_POS, governorSpin, type TimedStrike } from './strikePlan';
 
 /** 그래프 노드 id. */
 export const ALARM_DRUM_IDS = {
@@ -114,6 +114,9 @@ export function alarmHammerSwing(gong: GongIndex, touch: number, { sound, second
 // 5. 구동기
 // ────────────────────────────────────────────────────────────────────────────
 
+/** 알람 거버너의 회전이 붙고 잦아드는 데 걸리는 시간(초). */
+export const ALARM_GOV_SPINUP = 0.25;
+
 /** 그래프 노드가 읽는 알람 드럼의 상태. */
 export interface AlarmDrive {
   sound: AlarmSound;
@@ -121,9 +124,8 @@ export interface AlarmDrive {
   turned: number;
   /** 대기 턱을 떠난 뒤로 드럼이 돈 초(0 이상, 한 바퀴 미만). */
   seconds: number;
-  /** 서 있다가 움직인 뒤로 돈 시간과 다음 턱까지 남은 시간(초). 멈춰 있으면 남은 시간이 0이다. */
-  running: number;
-  remaining: number;
+  /** 거버너에 붙은 회전 0~1. */
+  spin: number;
 }
 
 /** 드럼을 붙잡는 것들: 릴리즈 레버가 캠에 들려 있는지(대기 턱이 막는다)와 온오프 레버가 거버너를 놓았는지. */
@@ -139,8 +141,7 @@ export class AlarmTrainDriver {
   private seconds = 0;
   /** 다 돈 바퀴 수. */
   private rounds = 0;
-  /** 서 있던 자리에서 돈 시간(초). */
-  private run = 0;
+  private spin = 0;
   private sound: AlarmSound = 'plain';
   private released: number | null = null;
   /** 빨리 감은 시간이 레버가 떨어진 동안을 통째로 건너뛰었을 때, 드럼이 대기 턱을 한 번 지나게 한다. */
@@ -189,16 +190,15 @@ export class AlarmTrainDriver {
   }
 
   /** 알람 배럴의 힘을 내는 축이 돈 각에서 드럼의 자리를 읽는다. 턱에 걸린 드럼은 배럴이 어디에 있든 서 있다. */
-  sample(releasedAngle: number, hold: AlarmHold): AlarmDrive {
+  sample(releasedAngle: number, hold: AlarmHold, dt: number): AlarmDrive {
     const turned = Math.max(0, releasedAngle - (this.released ?? releasedAngle)) / ALARM_BARREL_RATE;
     this.released = releasedAngle;
-    let left = this.toStop(hold);
+    const left = this.toStop(hold);
     let step = Math.min(left, turned);
     // 배럴의 각에서 되읽은 시간이 소수점 끝에서 모자라 턱에 덜 닿지 않게 한다.
     if (left - step < EPSILON) step = left;
-    left -= step;
     this.seconds += step;
-    this.run = left < EPSILON ? 0 : this.run + step;
+    this.spin = governorSpin(this.spin, step, dt, ALARM_GOV_SPINUP);
     if (step > 0) this.slipped = false;
     if (this.seconds > ALARM_DRUM_SECONDS - EPSILON) {
       this.seconds = Math.max(0, this.seconds - ALARM_DRUM_SECONDS);
@@ -206,7 +206,7 @@ export class AlarmTrainDriver {
       this.announced = 0;
     }
     return {
-      sound: this.sound, turned: this.rounds * ALARM_DRUM_SECONDS + this.seconds, seconds: this.seconds, running: this.run, remaining: left,
+      sound: this.sound, turned: this.rounds * ALARM_DRUM_SECONDS + this.seconds, seconds: this.seconds, spin: this.spin,
     };
   }
 }
@@ -218,4 +218,4 @@ export const alarmGraphState = (drive: AlarmDrive, knob: number): Record<string,
   { [ALARM_DRIVE_KEY]: drive, [ALARM_SOUND_KEY]: knob }
 );
 /** 움직이기 전의 상태(드럼은 대기 턱에 서 있다). */
-export const RESTING_ALARM: AlarmDrive = { sound: 'plain', turned: 0, seconds: 0, running: 0, remaining: 0 };
+export const RESTING_ALARM: AlarmDrive = { sound: 'plain', turned: 0, seconds: 0, spin: 0 };

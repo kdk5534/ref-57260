@@ -139,6 +139,29 @@ describe('소네리 랙과 시각 타종', () => {
 });
 
 describe('원심 거버너', () => {
+  it('치는 도중에 태엽이 떨어져 트레인이 서면 웨이트도 접히고, 다시 감으면 이어서 벌어진다', () => {
+    const { run, quarter } = sonnerieRun(oracleSequences(9, 0, 'grande', false))!;
+    const driver = new StrikeTrainDriver();
+    driver.mountDrum(quarter);
+    driver.sample(0, 0);
+    driver.trigger(run, quarter, 0);
+    let angle = 0;
+    let at = 0;
+    const play = (frames: number, power: number): number => {
+      let level = 0;
+      for (let i = 0; i < frames; i += 1) level = governorLevel(driver.sample((angle += 0.05 * power * BARREL_RATE), (at += 0.05)));
+      return level;
+    };
+    expect(play(20, 1)).toBeCloseTo(1, 6);
+    expect(play(1, 0)).toBeGreaterThan(0.7);
+    expect(play(10, 0)).toBe(0);
+    expect(driver.remaining).toBeGreaterThan(1);
+    const again = play(1, 1);
+    expect(again).toBeGreaterThan(0);
+    expect(again).toBeLessThan(0.3);
+    expect(play(10, 1)).toBeCloseTo(1, 6);
+  });
+
   it('트레인이 도는 동안에만 웨이트가 벌어진다', () => {
     const end = lengthAt(9, 0);
     expect(governorLevel(driveAt(9, 0, 0))).toBe(0);

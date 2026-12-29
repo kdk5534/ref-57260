@@ -69,11 +69,11 @@ export class CrownClickDriver {
     return ratchet - SLIP[which] * (this.seats[which] * PITCH - CLICK_BITE);
   }
 
-  /** 크라운을 맞추는 쪽으로 step(rad)까지 돌린다. 클릭이 관의 래칫에 걸리면 true. 그때까지 관은 돌지 않는다. */
-  engage(step: number): boolean {
+  /** 크라운을 which가 미는 쪽으로 step(rad)까지 돌린다. 그 클릭이 제 래칫에 걸리면 true. 그때까지 래칫은 돌지 않는다. */
+  engage(which: CrownClick, step: number): boolean {
     if (!this.last) return false;
-    const slack = this.driving('setting', this.last.setting) - this.wheel;
-    this.wheel += Math.min(slack, step);
+    const slack = SLIP[which] * (this.driving(which, this.last[which]) - this.wheel);
+    this.wheel += SLIP[which] * Math.min(slack, step);
     return slack <= step;
   }
 

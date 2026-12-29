@@ -394,12 +394,12 @@ export interface KeylessHandle {
   /** ClickSpec 순서로, 클릭 부리가 톱니 골에 드는 래칫 각(rad). 감기 전 래칫이 서는 자리다. */
   readonly ratchetSeats: readonly number[];
   /**
-   * 크라운을 감는 쪽으로 돌리기 시작한다. 전환 요크가 그쪽으로 건너가 피니언이 물리면 true — 그때까지 크라운은 요크만
-   * 끌고 태엽은 감기지 않는다.
+   * 크라운을 돌리기 시작한다. 클러치가 그 자리에 미끄러져 들고, 감을 때는 전환 요크까지 그쪽으로 건너가 피니언이 물리면 true —
+   * 그때까지 크라운은 요크만 끌고 태엽은 감기지 않는다.
    */
-  engage(barrel: 'movement' | 'striking'): boolean;
-  /** 알람 크라운을 거꾸로 돌리기 시작한다. 감기 휠을 step(rad)까지 돌려 클릭이 설정 관의 래칫에 걸리면 true. */
-  engageAlarmSetting(step: number): boolean;
+  engage(job: 'movement' | 'striking' | 'setting'): boolean;
+  /** 알람 크라운을 감는 쪽이나 맞추는 쪽으로 돌리기 시작한다. 감기 휠을 step(rad)까지 돌려 클릭이 제 래칫에 걸리면 true. */
+  engageAlarm(which: CrownClick, step: number): boolean;
   update(input: KeylessInput): void;
   /** 휠이 도는 스터드·아버, 요크·세팅 레버·클릭 4세트 피벗 고정 나사, 전환 요크의 멈춤 핀. */
   hardware: HardwareSpec[];
@@ -1174,11 +1174,12 @@ export function buildKeylessWorks(
       parent, specs: screws.map((s): ScrewSpec => ({ kind: 'screw', owner, size: 'ratchet', ...s })),
     })),
     ratchetSeats: clickRigs.map((r) => r.phase),
-    engage(barrel): boolean {
-      rockerTarget = barrel === 'striking' ? 1 : 0;
-      return rockerProgress === rockerTarget;
+    engage(job): boolean {
+      if (job === 'setting') return progress === 1;
+      rockerTarget = job === 'striking' ? 1 : 0;
+      return progress === 0 && rockerProgress === rockerTarget;
     },
-    engageAlarmSetting: (step) => alarmClickDriver.engage(step),
+    engageAlarm: (which, step) => alarmClickDriver.engage(which, step),
     update(input: KeylessInput): void {
       const target = input.mode === 'setting' ? 1 : 0;
       const step = CLUTCH_SLIDE_SECONDS > 0 ? Math.max(input.dtSeconds, 0) / CLUTCH_SLIDE_SECONDS : 1;

@@ -185,6 +185,16 @@ export function strikeTimes(run: StrikeCounts, quarter: QuarterIndex | null, war
   return out;
 }
 
+/** 거버너 회전이 붙고 잦아드는 데 걸리는 시간(초). */
+export const GOVERNOR_SPINUP = 0.35;
+/**
+ * 트레인이 dt초 사이에 turned초만큼 돌고 난 뒤 거버너에 붙은 회전(0~1). 턱에 걸리든 태엽이 떨어지든 트레인이 서면 스프링이 웨이트를
+ * 접으며 잦아든다.
+ */
+export const governorSpin = (spin: number, turned: number, dt: number, spinup: number): number => (
+  Math.max(0, Math.min(1, spin + turned / spinup) - Math.max(0, dt - turned) / spinup)
+);
+
 /** 그래프 노드가 읽는 타격 트레인의 상태. */
 export interface StrikeDrive {
   /** 처음 조립한 뒤로 축마다 나아간 만큼(드럼은 초, 나머지는 걸음). */
@@ -194,9 +204,8 @@ export interface StrikeDrive {
   gathered: StrikeCounts;
   /** 발동 뒤 흐른 시간(초). 발동한 적이 없으면 Infinity다. */
   sinceTrigger: number;
-  /** 트레인이 서 있다가 움직인 뒤로 돈 시간과 남은 시간(초). 멈춰 있으면 남은 시간이 0이다. */
-  running: number;
-  remaining: number;
+  /** 거버너에 붙은 회전 0~1. */
+  spin: number;
   /** 이번 발동의 운행이 나아간 시간(초). 드럼이 안쪽 턱까지 미리 나서는 동안은 세지 않는다. */
   struck: number;
   /** 드럼이 치는 멜로디와, 드럼이 그 안에서 미리 돌아 둔 시간(초). 리피터로 발동했으면 null과 0이다. */
@@ -238,6 +247,8 @@ export class StrikeTrainDriver {
   /** 드럼이 다음에 칠 쿼터. */
   private waiting: QuarterIndex = 1;
   private released: number | null = null;
+  private sampledAt: number | null = null;
+  private spin = 0;
   /** 화면에서 건너뛴 만큼 배럴이 더 풀어야 할 시간(초). */
   private owed = 0;
   /** 이번 운행에서 이미 알린 타격 수. */
@@ -356,8 +367,11 @@ export class StrikeTrainDriver {
     const turned = Math.max(0, releasedAngle - (this.released ?? releasedAngle)) / BARREL_RATE;
     this.released = releasedAngle;
     const paid = Math.min(this.owed, turned);
+    const step = Math.min(this.remaining, turned - paid);
+    this.spin = governorSpin(this.spin, paid + step, elapsedSeconds - (this.sampledAt ?? elapsedSeconds), GOVERNOR_SPINUP);
+    this.sampledAt = elapsedSeconds;
     this.owed -= paid;
-    this.done += Math.min(this.remaining, turned - paid);
+    this.done += step;
     // 배럴의 각에서 되읽은 시간이 소수점 끝에서 모자라 마지막 이를 덜 넘기지 않게 한다.
     if (this.remaining < EPSILON) this.done += this.remaining;
     const gathered = strikeProgress(this.run, this.struck);
@@ -365,8 +379,7 @@ export class StrikeTrainDriver {
     return {
       turned: total, fallen: this.run, gathered,
       sinceTrigger: elapsedSeconds - this.triggeredAt,
-      running: this.step > 0 && this.stepAt >= runSeconds(this.run) ? this.done - this.stepAt : this.done,
-      remaining: this.remaining, struck: this.struck, quarter: this.quarter, headStart: this.headStart,
+      spin: this.spin, struck: this.struck, quarter: this.quarter, headStart: this.headStart,
       duration: this.lead + runSeconds(this.run),
       barrelAngle: runSeconds(total) * BARREL_RATE,
     };

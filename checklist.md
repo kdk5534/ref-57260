@@ -241,7 +241,7 @@
 - [x] Q8f: 소네리·리피터·알람·파워리저브·배럴 브릿지 윗면 — 배럴 브릿지를 낮춰 타격 층 8장을 다시 쌓고, 소네리 트레인은 왼쪽 아래 빈 자리, 알람 트레인은 알람 브릿지 위로 내렸으며, 랙·팔레트·리프팅 레버를 접촉 조건으로 다시 짰다(131 → 0, 전체 193 → 62쌍)
 - [x] Q8g(간섭 62 → 0쌍): 캘린더·히브리·이퀘이션(48쌍) — 캘린더 층 z, 앞 플레이트 창, `hebProgramWheel` 고리(6시 초침 통로)
 - [x] Q8h: 받침 구조 — 새 브릿지 7개와 필러 65개, 고정 스터드·피벗 나사·스프링 핀으로 떠 있던 자리를 0으로 만들고(`tests/structureSupport.test.ts`), 간섭 게이트를 "간섭 0"으로 고정했다
-- [ ] Q9 관찰(Q8g에서 넘김): 점퍼가 골에 앉지 않고 젖힘이 접촉과 무관함, 이송 핑거가 스타 이끝 원에 접할 뿐 이를 밀지 않음, 월 길이 레버에 스프링 없음, 욤 키푸르 랙에 축 없음, 표시 휠이 이와 물리지 않음, S 아버의 s4 핑거가 가는 피벗에 끼워짐
+- [x] Q9 관찰(Q8g에서 넘김): 점퍼·이송 핑거·레버 스프링·욤 키푸르·표시 휠 물림·S 아버의 핑거 — Q9f④a~④d에서 모두 고쳤다
 - [x] 모듈별 아버·코크/브릿지·필러·스프링 핀·나사·보석 확충(Q8a~Q8h에서 모듈마다 함께 넣음. 스테디 핀은 플레이트에만 두고, 브릿지는 필러 어깨가 자리를 잡는다)
 
 ## Q9: 기구 사슬 감사·보강 (opus)
@@ -268,11 +268,11 @@
   - [x] ②c 케이스 셀렉터 → 선택 링 → 침묵 레버·쁘띠 훅·모드 바늘(`strikeSelectors.ts`·`strikeSilence.ts`, `tests/strikeSilence.test.ts`, `tests/motionSweepSelectors.test.ts`). 재발동 막기는 넣지 않기로 했다(이유는 context-notes)
   - [x] ③a 알람 배럴 → 이륜 넷 → 핀 드럼 → 해머. 릴리즈 캠·레버가 드럼을 놓고 붙잡고, 케이스의 N·C 셀렉터가 드럼을 올려 소리를 고른다(`alarmPlan.ts`·`alarmDrum.ts`·`alarmRelease.ts`, `tests/alarmWorks.test.ts`, `tests/motionSweepAlarm.test.ts`)
   - [x] ③b 릴리즈 캠을 시각과 알람 설정의 차동으로 돌리고, 알람 크라운을 거꾸로 돌려 설정 시각을 맞춘다(`alarmSetting.ts`·`crownClicks.ts`, `tests/alarmSetting.test.ts`)
-  - [ ] ④ 핑거·점퍼·레버의 실제 접촉과 남은 받침
+  - [x] ④ 핑거·점퍼·레버의 실제 접촉과 남은 받침
     - [x] ④a 그레고리력: 자정 캠과 스프링이 핑거 축을 튕기고, 핑거·폴·점퍼가 스타를 실제로 밀어 넘긴다(`indexWorks.ts`·`calendarLayout.ts`·`midnightWorks.ts`·`monthEnd.ts`·`weekWorks.ts`, `tests/calendarForces.test.ts`, `tests/motionSweepMidnight.test.ts`)
     - [x] ④b 히브리력: 같은 자정 캠이 핑거 축 하나를 더 튕기고, 월 스타와 늘 물린 19년 프로그램 링이 월말 폴을 놓아준다. 욤 키푸르 바늘은 남은 날 대신 날짜를 가리킨다(`hebrewLayout.ts`·`hebrewProgram.ts`·`hebrewGate.ts`·`hebrewYears.ts`)
     - [x] ④c 리피터: 시 스타를 핑거가 밀고 점퍼가 튀기고, 서프라이즈 피스가 두 스네일의 깊은 계단을 덮는다. 치는 도중에 정각·쿼터가 지나가도 부리가 휘어 견딘다. 침묵 레버는 앵커가 드럼의 짐을 넘겨받은 뒤에 빠진다(`hourIndex.ts`, `tests/repeaterWorks.test.ts`, `tests/strikeSilence.test.ts`)
-    - [ ] ④d 나머지 레버·스프링·받침
+    - [x] ④d 나머지 레버·스프링·받침: 그래프의 이음매를 모두 재서(`tests/linkage.test.ts`) 떨어져 있던 것을 잇고, 가는 피벗에 끼운 부품을 몸통에 앉혔다. 타격·알람 배럴의 아버를 대기어까지 잇고, 태엽의 눈을 아버의 훅에 걸고, 감기 버튼이 크라운을 실제로 돌린다
 - [x] Q9b 태엽 회전수·감는 길: 태엽 길이를 보존한 채 60·30·24시간분(23.08·9.375·8.86바퀴)을 돌고, 세 배럴 모두 크라운에서 기어로 감긴다(`tests/winding.test.ts`)
 - [x] Q9c 토크 수지: 부품 형상에서 관성과 토크를 적분해 밸런스 진동수·진폭, 태엽·판스프링의 탄성 한계, 달력·해머 에너지를 고정했다(`tests/energyBudget.test.ts`, 가정은 `tests/energy/budget.ts`의 `ASSUMED`)
 - [x] Q9f로 넘김: 자정 넘김이 1분 창에 몰려 있다. 그레고리력은 하루 내내 당긴 스프링이 0.3초에 넘기게 바꾸고 그 힘을 테스트로 고정했다(④a). 히브리력도 같은 튕김에 넘어간다(④b)

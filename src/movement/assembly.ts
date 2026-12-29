@@ -4,7 +4,7 @@ import { WatchMaterials } from '../scene/materials';
 import { createGearGeometry, WHEEL_TIP_ROUND } from '../geometry/involuteGear';
 import { setPartDetail, type PlateSeat } from '../geometry/flatPart';
 import { ARBOR_BODY_RATIO, ARBOR_FIT_CLEARANCE, CHATON_PROPORTIONS, createCenterTubeGeometry, type ScrewSize } from '../geometry/hardware';
-import { createBarrel, BarrelAssembly, BarrelParams } from '../geometry/mainspring';
+import { createBarrel, barrelJournalRadius, BarrelAssembly, BarrelParams } from '../geometry/mainspring';
 import {
   createTourbillon, TourbillonHandle, TOURBILLON_DIMENSIONS, TOURBILLON_SCALE, FIXED_WHEEL_SCREWS, type CageSites,
 } from '../geometry/tourbillon';
@@ -52,7 +52,7 @@ import { DEFAULT_OWNER_CITY } from '../core/cities';
 import { ALARM_BARREL_TURNS, MOVEMENT_BARREL_TURNS, RATCHET_TEETH, STRIKING_BARREL_TURNS } from '../core/timeEngine';
 import { HardwareRegistry, jewelSeatZ } from './hardware';
 import {
-  arborBore, studAxles, ALARM_BRIDGE_FACE_Z, BACK_PLATE_INNER_Z, BARREL_BRIDGE_FACE_Z, BRIDGE_FACES, CENTER_ARBOR_RADIUS,
+  arborBore, studAxles, ALARM_BRIDGE_FACE_Z, BACK_PLATE_INNER_Z, BARREL_BRIDGE_FACE_Z, BARREL_JOINT_Z, BRIDGE_FACES, CENTER_ARBOR_RADIUS,
   CENTER_JEWEL_RADIUS, CENTER_TUBE, DISPLAY_JEWEL_RADIUS, FRONT_PLATE_INNER_Z, FRONT_PLATE_OUTER_Z,
   type HardwareSpec, type ScrewSpec, type JewelSpec, type PillarSpec,
 } from './modules/hardware';
@@ -196,10 +196,9 @@ const BARREL_JEWEL_RADIUS = 1.6;
 const THICK_BRIDGE = 1.7;
 /** 트윈 배럴 아버의 아래쪽 연장이 배럴 아버 밑 끝(z −0.5) 속으로 물려 들어간 끝 z(mm). */
 const BARREL_ARBOR_FOOT_Z = -0.3;
-/** 타격 배럴 아버 위 끝을 받는 타격 브릿지 보석의 반지름(mm). */
-const STRIKING_JEWEL_RADIUS = 1.5;
-/** 알람 배럴 아버 위 끝을 받는 알람 브릿지 보석의 반지름(mm). */
-const ALARM_JEWEL_RADIUS = 1.3;
+/** 타격·알람 배럴의 바깥 반지름(mm). */
+const STRIKING_BARREL_RADIUS = 9;
+const ALARM_BARREL_RADIUS = 7;
 
 /** 무브먼트 반지름 (mm). */
 const MOVEMENT_R = 36;
@@ -411,6 +410,8 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   const ALARM_WINDING_BORE: [number, number, number] = [
     KEYLESS_POS.alarmWindingWheel.x, KEYLESS_POS.alarmWindingWheel.y, ALARM_WINDING_ARBOR * ARBOR_BODY_RATIO + 0.03,
   ];
+  /** 배럴의 저널이 도는 구멍. */
+  const journalBore = ({ x, y }: THREE.Vector2, outerRadius: number): [number, number, number] => [x, y, barrelJournalRadius(outerRadius) + 0.03];
   const shaftBore = ({ x, y }: { x: number; y: number }): [number, number, number] => [x, y, ARBOR_BODY_RATIO + 0.03];
   const RELEASE_BORE: [number, number, number] = [...ALARM_RELEASE_POST, RELEASE_JEWEL_RADIUS * ARBOR_BODY_RATIO + 0.03];
   const strikeBore = ([x, y]: readonly [number, number]): [number, number, number] => [x, y, STRIKE_SHAFT_BORE];
@@ -517,6 +518,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
       // 타격 감기 휠 2의 아버와 타종 리저브 관통축의 발이 도는 구멍이다. 관통축 자리만큼 아래 변을 내렸다.
       bores: [
         [KEYLESS_POS.strikingWindingWheel2.x, KEYLESS_POS.strikingWindingWheel2.y, WINDING_STUD_RADIUS + 0.03], shaftBore(HAND_SHAFTS.strikingReserve),
+        journalBore(P_STRIKING_BARREL, STRIKING_BARREL_RADIUS),
       ],
       outline: [
         [-33, -3], [-26, -1], [-24.4, 3.6], [-21, 3.6], [-19.6, 0.4], [-17.4, 0.2], [-15.2, -1], [-12.7, -1.6], [-12.8, -4.4], [-15.6, -7],
@@ -542,13 +544,13 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     },
     {
       id: 'alarmBridge', nameKo: '알람 브릿지',
-      description: '알람 배럴의 아버 위 끝을 보석으로 받치고 알람 배럴 클릭을 매다는 브릿지다. 윗면에는 알람 해머 트레인의 아버 셋이 선다. 드럼 밖 양 끝 발을 나사로 조인다.',
+      description: '알람 배럴의 아버를 구멍으로 받치고 알람 배럴 클릭을 매다는 브릿지다. 윗면에는 알람 해머 트레인의 아버 셋이 선다. 드럼 밖 양 끝 발을 나사로 조인다.',
       // 밑면(−4.24) 밑으로 래칫 위 감기 휠(윗면 −4.32)이 돈다. 3번 휠(이끝이 배럴 축에서 8.85)과 4번 피니언을 피해 그린다.
       // 왼쪽 아래 끝은 알람 거버너 축(14.09, −14.3)의 보석 자리다. 드럼 밖 네 귀를 뒤 플레이트에 선 필러에 조인다(Q8h).
       z: ALARM_BRIDGE_FACE_Z - bridgeFaceOffset(0.8), thickness: 0.8, explode: [16, -6, -12], side: 1,
       screws: [[34.26, -3.15], [25.3, -22.9], [15, -19.3], [20.5, -0.6]],
       standoff: BACK_PLATE_INNER_Z,
-      bores: [ALARM_WINDING_BORE],
+      bores: [ALARM_WINDING_BORE, journalBore(P_ALARM_BARREL, ALARM_BARREL_RADIUS)],
       outline: [
         [14.4, -10.4], [19, -8.4], [20.6, -5], [18.4, -1.4], [20, 0.9], [22.6, 0.4], [24.4, -1.6], [26.5, 0.6], [32, -0.6],
         [35.4, -1.9], [35.5, -4.3], [31.3, -4.6], [28.4, -5.8], [27.9, -10.2], [28.4, -17], [27.6, -20.6], [26.7, -23.2], [25.4, -24.2],
@@ -733,13 +735,13 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   };
 
   // ── 2. 트윈 무브먼트 배럴 + 타격/알람 배럴 ────────────────────────────
-  // jewelZ는 아버 위 끝 피벗이 꽂히는 보석의 중심 z(무브먼트 좌표)다 — 보석 스펙(4-b)과 같은 값을 준다.
+  // arborTop은 아버 위 끝의 z(무브먼트 좌표)다. 트윈 배럴은 피벗이 꽂히는 보석 스펙(4-b)과 같은 값을 준다.
   const makeBarrel = (
-    id: string, outerRadius: number, height: number, pos: THREE.Vector2, z: number, jewelZ: number,
+    id: string, outerRadius: number, height: number, pos: THREE.Vector2, z: number, arborTop: number,
     spring: Pick<BarrelParams, 'stripThickness' | 'turns' | 'output'>,
   ): BarrelAssembly => {
     const b = createBarrel({
-      outerRadius, height, ...spring, arborTop: jewelZ - z,
+      outerRadius, height, ...spring, arborTop: arborTop - z,
       material: mats.wheel, springMaterial: mats.mainspring,
       arborMaterial: mats.pinion, ratchetMaterial: mats.ratchet,
     });
@@ -759,9 +761,9 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   const barrelA = makeBarrel('barrelA', 11, 6, P_BARREL_A, 4, barrelJewelZ, MOVEMENT_SPRING);
   const barrelB = makeBarrel('barrelB', 11, 6, P_BARREL_B, 4, barrelJewelZ, MOVEMENT_SPRING);
   const strikingBarrel = makeBarrel(
-    'strikingBarrel', 9, 4.7, P_STRIKING_BARREL, STRIKING_BARREL_Z, seat('strikingBridge', STRIKING_JEWEL_RADIUS), STRIKING_SPRING,
+    'strikingBarrel', STRIKING_BARREL_RADIUS, 4.7, P_STRIKING_BARREL, STRIKING_BARREL_Z, BARREL_JOINT_Z.striking, STRIKING_SPRING,
   );
-  const alarmBarrel = makeBarrel('alarmBarrel', 7, 3.7, P_ALARM_BARREL, ALARM_BARREL_Z, seat('alarmBridge', ALARM_JEWEL_RADIUS), ALARM_SPRING);
+  const alarmBarrel = makeBarrel('alarmBarrel', ALARM_BARREL_RADIUS, 3.7, P_ALARM_BARREL, ALARM_BARREL_Z, BARREL_JOINT_Z.alarm, ALARM_SPRING);
 
   add('barrelA', barrelA.group, '무브먼트 배럴 1',
     '트윈 배럴 중 왼쪽. 오픈워크 덮개의 창으로 태엽이 감기고 풀리는 모습이 보인다. 만충 60시간이다.', [-12, 10, 16], 'A');
@@ -897,7 +899,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     // 연장에는 라체 휠(keyless)이 끼워져 와인딩이 그대로 배럴 아버로 간다.
     ...([['barrelA', P_BARREL_A], ['barrelB', P_BARREL_B]] as const).map(([owner, p]): HardwareSpec => ({
       kind: 'arbor', owner, x: p.x, y: p.y,
-      zTop: BARREL_ARBOR_FOOT_Z, zBottom: seat('chronoBridge', 1.0), r: 1.0, top: false, bottom: { mount: 'chronoBridge' },
+      zTop: BARREL_ARBOR_FOOT_Z, zBottom: seat('chronoBridge', 1.0), r: 1.0, top: 'plain', bottom: { mount: 'chronoBridge' },
     })),
     // 배럴은 자체 아버가 있어 브릿지 쪽 보석만 놓는다(브릿지 구멍 자리).
     {
@@ -907,14 +909,6 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     {
       kind: 'jewel', owner: 'barrelB', x: P_BARREL_B.x, y: P_BARREL_B.y,
       z: barrelJewelZ, r: BARREL_JEWEL_RADIUS, mount: 'barrelBridge', chatonScrews: false,
-    },
-    {
-      kind: 'jewel', owner: 'strikingBarrel', x: P_STRIKING_BARREL.x, y: P_STRIKING_BARREL.y,
-      z: seat('strikingBridge', STRIKING_JEWEL_RADIUS), r: STRIKING_JEWEL_RADIUS, mount: 'strikingBridge',
-    },
-    {
-      kind: 'jewel', owner: 'alarmBarrel', x: P_ALARM_BARREL.x, y: P_ALARM_BARREL.y,
-      z: seat('alarmBridge', ALARM_JEWEL_RADIUS), r: ALARM_JEWEL_RADIUS, mount: 'alarmBridge',
     },
     // 투르비용 축: 바깥 케이지 양 극의 구멍에 꽂힌 짧은 축 둘이다(케이지 쪽 끝은 크로스 허브에 꽂혀 보석이 없다).
     // 뒤쪽 축은 뒤 플레이트 창을 가로지르는 뒤 코크의 보석에, 앞쪽 축은 투르비용 피니언과 고정 휠 허브의 구멍을 지나

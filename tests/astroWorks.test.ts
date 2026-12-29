@@ -3,14 +3,14 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { createMaterials } from '../src/scene/materials';
 import { createMovement } from '../src/movement/assembly';
-import { MechanismGraph } from '../src/movement/graph';
+import { MechanismGraph, followerAngle } from '../src/movement/graph';
 import {
   buildAstroWorks, registerAstroWorks, setAstroOwnerCity, readAstro, astroDriveMs,
   ASTRO_ANCHOR_MS, ASTRO_TEETH, ASTRO_POS, ASTRO_SLICE_Z, ASTRO_MODULE, ASTRO_CENTER_MODULE, ASTRO_SIDMIN_MODULE,
   MOON_RED_MODULE, MOON_TRANSFER_MODULE,
   SIDEREAL_RATIO, TROPICAL_YEAR_DAYS, MOON_DISC_PERIOD_DAYS,
   siderealTrainRatio, annualTrainPeriodDays, moonTrainPeriodDays, meanMoonAge,
-  ZODIAC_BOUNDARY_PHASES, solarLongitudeAtPhase,
+  ZODIAC_BOUNDARY_PHASES, solarLongitudeAtPhase, annualCamProfile, SUNRISE_FOLLOWER, SUNSET_FOLLOWER,
   type AstroWorksHandle,
 } from '../src/movement/modules/astro';
 import { benchCenterArbor } from '../src/movement/modules/motionWorks';
@@ -204,6 +204,34 @@ describe('일출·일몰 연간 캠', () => {
     const st = sunTimes(date, NEW_YORK.latitudeDeg, NEW_YORK.longitudeDeg);
     const rise = zonedParts(st.sunrise!, NEW_YORK.timeZone);
     expect(Math.abs(astro.sunriseHours - (rise.hour + rise.minute / 60)) * 60).toBeLessThan(6);
+  });
+});
+
+describe('일출·일몰 캠의 기울기', () => {
+  it('어느 도시의 캠이든 서머타임이 바뀌는 자리까지 롤러가 타고 오른다', () => {
+    const STEP = 1 / 730;
+    for (const city of WORLD_CITIES) {
+      const { sunCams } = buildAstroWorks(mats, city);
+      for (const [cam, geom, samples] of [['일출', SUNRISE_FOLLOWER, sunCams.sunrise], ['일몰', SUNSET_FOLLOWER, sunCams.sunset]] as const) {
+        const profile = annualCamProfile(samples, geom.pivotAngle);
+        /** 캠에 붙은 좌표에서 본 롤러 중심. */
+        const roller = (turn: number): THREE.Vector2 => {
+          const a = followerAngle(profile, geom, turn);
+          return new THREE.Vector2(geom.pivotDistance * Math.cos(geom.pivotAngle) + geom.armLength * Math.cos(a),
+            geom.pivotDistance * Math.sin(geom.pivotAngle) + geom.armLength * Math.sin(a)).rotateAround(new THREE.Vector2(), -turn);
+        };
+        let worst = 0;
+        for (let u = 0; u < 1; u += STEP) {
+          const turn = u * TWO_PI;
+          // 미는 힘은 롤러 중심이 그리는 길에 수직이고, 롤러는 팔에 수직으로 움직인다.
+          const path = roller(turn + STEP * TWO_PI).sub(roller(turn - STEP * TWO_PI));
+          const arm = followerAngle(profile, geom, turn) - turn;
+          const along = Math.abs(path.normalize().dot(new THREE.Vector2(Math.cos(arm), Math.sin(arm))));
+          worst = Math.max(worst, Math.acos(Math.min(1, along)));
+        }
+        expect((worst * 180) / Math.PI, `${city.nameKo} ${cam}`).toBeLessThan(60);
+      }
+    }
   });
 });
 

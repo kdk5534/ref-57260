@@ -18,6 +18,16 @@ const EDGE_UP = Math.sqrt(1 - EDGE_TILT ** 2);
 /** 어느 상태에서도 아버와 벽에 붙어 남는 코일(바퀴). */
 const END_TURNS = 0.25;
 
+/**
+ * 태엽 안쪽 끝의 눈. 끝에서 tab(rad)만큼 간 자리부터 span(rad)에 걸쳐 판 높이의 ±half를 뚫은 구멍이고, 아버의 훅이 그 안으로 솟아
+ * 끝 쪽 가장자리를 붙든다. 태엽은 바깥쪽으로 당기므로 이 가장자리 하나가 배럴의 힘을 모두 받는다.
+ */
+export const SPRING_EYE = { tab: 0.35, span: 0.44, half: 0.2 } as const;
+/** 눈 둘레의 샘플 방위(rad). 첫 값이 안쪽 끝, 셋째와 마지막 값이 구멍의 두 가장자리다. */
+const EYE_ANGLES = [0, SPRING_EYE.tab / 2, ...[0, 1, 2, 3].map((k) => SPRING_EYE.tab + (SPRING_EYE.span * k) / 3)];
+const EYE_FROM = 2;
+const EYE_TO = EYE_ANGLES.length - 1;
+
 export interface MainspringParams {
   /** 아버(중심축) 반지름, mm */
   arborRadius: number;
@@ -66,17 +76,20 @@ export class MainspringGeometry {
     this.fullTurns = lo + BRIDGE_TURNS + END_TURNS;
     this.availableTurns = this.fullTurns - (END_TURNS + BRIDGE_TURNS + this.wallTurns(END_TURNS));
 
-    const n = Math.floor(this.fullTurns * p.samplesPerTurn) + 1;
+    const n = Math.floor(this.fullTurns * p.samplesPerTurn) + EYE_ANGLES.length;
     this.sampleCount = n;
     this.geometry = new THREE.BufferGeometry();
 
-    // 4개 면(외측/내측/상면/하면) × 샘플당 2정점 + 양 끝 마개 4정점씩
+    // 4개 면(외측/내측/상면/하면) × 샘플당 2정점 + 양 끝 마개 4정점씩 + 눈의 가장자리
     const vertsPerFace = n * 2;
     const capBase = vertsPerFace * 4;
+    const eyeBase = capBase + 8;
     const indices: number[] = [];
     for (let f = 0; f < 4; f++) {
       const base = f * vertsPerFace;
       for (let j = 0; j < n - 1; j++) {
+        // 외측·내측 면에서 눈과 맞닿는 칸은 아래에서 구멍을 비켜 잇는다.
+        if (f < 2 && j >= EYE_FROM - 1 && j <= EYE_TO) continue;
         const a = base + j * 2;
         indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
       }
@@ -84,8 +97,34 @@ export class MainspringGeometry {
     indices.push(capBase, capBase + 1, capBase + 2, capBase, capBase + 2, capBase + 3);
     indices.push(capBase + 4, capBase + 6, capBase + 5, capBase + 4, capBase + 7, capBase + 6);
 
-    this.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array((capBase + 8) * 3), 3));
-    this.geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array((capBase + 8) * 3), 3));
+    // 눈의 정점: 샘플마다 외측(아래·위)·내측(위·아래) 가장자리와 위·아래 벽의 (외측·내측) 넷, 그다음 두 끝 벽의 4정점씩.
+    const eye = (j: number, k: number): number => eyeBase + (j - EYE_FROM) * 8 + k;
+    for (const f of [0, 1]) {
+      const rim = (j: number, k: 0 | 1): number => f * vertsPerFace + j * 2 + k;
+      const lip = (j: number, k: 0 | 1): number => eye(j, f * 2 + k);
+      const fan = (...v: number[]): void => { for (let i = 1; i + 1 < v.length; i++) indices.push(v[0], v[i], v[i + 1]); };
+      const [a, b] = [EYE_FROM, EYE_TO];
+      fan(rim(a - 1, 0), rim(a, 0), lip(a, 0), rim(a - 1, 1));
+      fan(rim(a - 1, 1), lip(a, 0), lip(a, 1), rim(a, 1));
+      for (let j = a; j < b; j++) {
+        fan(rim(j, 0), rim(j + 1, 0), lip(j + 1, 0), lip(j, 0));
+        fan(lip(j, 1), lip(j + 1, 1), rim(j + 1, 1), rim(j, 1));
+      }
+      fan(rim(b + 1, 0), rim(b + 1, 1), lip(b, 0), rim(b, 0));
+      fan(rim(b + 1, 1), rim(b, 1), lip(b, 1), lip(b, 0));
+    }
+    for (let j = EYE_FROM; j < EYE_TO; j++) {
+      // 위 벽은 −Z를, 아래 벽은 +Z를 본다.
+      indices.push(eye(j, 5), eye(j + 1, 5), eye(j, 4), eye(j, 4), eye(j + 1, 5), eye(j + 1, 4));
+      indices.push(eye(j, 6), eye(j + 1, 6), eye(j, 7), eye(j, 7), eye(j + 1, 6), eye(j + 1, 7));
+    }
+    const wall = eye(EYE_TO + 1, 0);
+    indices.push(wall, wall + 2, wall + 1, wall, wall + 3, wall + 2);
+    indices.push(wall + 4, wall + 5, wall + 6, wall + 4, wall + 6, wall + 7);
+
+    const count = wall + 8;
+    this.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+    this.geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
     this.geometry.setIndex(indices);
     // 태엽은 어느 감김 상태에서도 배럴 안쪽 원기둥을 벗어나지 않는다 — 경계 구를 고정해 갱신마다 다시 구하지 않는다.
     this.geometry.boundingSphere = new THREE.Sphere(
@@ -145,8 +184,11 @@ export class MainspringGeometry {
     /** 두 묶음 사이의 빈틈. 건너는 한 바퀴가 이만큼을 넘는다. */
     const jump = rOut - pitch * outer - (rIn + pitch * inner) - pitch * BRIDGE_TURNS;
 
+    const eyeEnd = EYE_ANGLES[EYE_TO] / (Math.PI * 2);
+    const eyeZ = p.stripHeight * SPRING_EYE.half;
     for (let j = 0; j < n; j++) {
-      const u = (j / (n - 1)) * turns; // 안쪽 끝에서 센 바퀴 수
+      // 안쪽 끝에서 센 바퀴 수. 눈까지는 아버에 붙어 감김과 상관없이 같은 자리다.
+      const u = j < EYE_TO ? EYE_ANGLES[j] / (Math.PI * 2) : eyeEnd + ((j - EYE_TO) / (n - 1 - EYE_TO)) * (turns - eyeEnd);
       const v = THREE.MathUtils.clamp((u - inner) / BRIDGE_TURNS, 0, 1);
       const r = rIn + pitch * u + jump * v * v * (3 - 2 * v);
       const cx = Math.cos(u * Math.PI * 2);
@@ -176,6 +218,23 @@ export class MainspringGeometry {
       pos[o + 3] = ox; pos[o + 4] = oy; pos[o + 5] = -halfH;
       nor[o] = -EDGE_TILT * cx; nor[o + 1] = -EDGE_TILT * cy; nor[o + 2] = -EDGE_UP;
       nor[o + 3] = EDGE_TILT * cx; nor[o + 4] = EDGE_TILT * cy; nor[o + 5] = -EDGE_UP;
+
+      if (j < EYE_FROM || j > EYE_TO) continue;
+      const write = (at: number, outer: boolean, z: number, nx: number, ny: number, nz: number): void => {
+        pos[at] = outer ? ox : ix; pos[at + 1] = outer ? oy : iy; pos[at + 2] = z;
+        nor[at] = nx; nor[at + 1] = ny; nor[at + 2] = nz;
+      };
+      const e = stride * 4 + 24 + (j - EYE_FROM) * 24;
+      write(e, true, -eyeZ, cx, cy, 0); write(e + 3, true, eyeZ, cx, cy, 0);
+      write(e + 6, false, eyeZ, -cx, -cy, 0); write(e + 9, false, -eyeZ, -cx, -cy, 0);
+      write(e + 12, true, eyeZ, 0, 0, -1); write(e + 15, false, eyeZ, 0, 0, -1);
+      write(e + 18, true, -eyeZ, 0, 0, 1); write(e + 21, false, -eyeZ, 0, 0, 1);
+      const side = j === EYE_FROM ? 1 : j === EYE_TO ? -1 : 0;
+      if (side === 0) continue;
+      const w = stride * 4 + 24 + (EYE_TO + 1 - EYE_FROM) * 24 + (side > 0 ? 0 : 12);
+      [[true, -eyeZ], [true, eyeZ], [false, eyeZ], [false, -eyeZ]].forEach(([outer, z], k) => (
+        write(w + k * 3, outer as boolean, z as number, -side * cy, side * cx, 0)
+      ));
     }
 
     // 끝 마개: 외측 면의 끝 두 점(아래·위)과 내측 면의 끝 두 점(위·아래)을 그대로 잇는다. 법선은 끝의 접선 방향이다.
@@ -237,14 +296,18 @@ export interface BarrelParams {
   /** 래칫 휠 재질 (기본: material). */
   ratchetMaterial?: THREE.Material;
   /**
-   * 아버 위 끝 피벗이 꽂히는 보석의 중심 높이(배럴 로컬 z). 피벗 어깨와 끝이 여기에 맞춰진다.
-   * 생략하면 0.75 × height.
+   * 아버 위 끝의 높이(배럴 로컬 z). 드럼이 힘을 내는 배럴은 피벗이 꽂히는 보석의 중심이고, 아버가 힘을 내는 배럴은 저널이 피벗 없이
+   * 끝나 대기어의 아버로 이어지는 자리다. 생략하면 0.75 × height.
    */
   arborTop?: number;
 }
 
-/** 아버 훅이 끝나는 방위(rad). 태엽 안쪽 끝이 이 바로 뒤에서 시작한다. */
-const HOOK_END = 0.4;
+/** 아버 훅의 방위(rad): 태엽을 붙드는 가파른 면의 밑과 위, 비탈이 몸통으로 내려오는 끝. */
+const HOOK = { face: 0.04, tip: 0.07, end: 0.4 } as const;
+/** 훅의 가파른 면과 태엽 눈의 가장자리 사이의 틈(rad). */
+const HOOK_GAP = 0.005;
+/** 아버가 래칫 위에서 브릿지 구멍을 지나는 저널의 반지름(mm). */
+export const barrelJournalRadius = (outerRadius: number): number => outerRadius * 0.16 * 0.45;
 /** 덮개의 스포크 수. */
 const COVER_SPOKES = 5;
 /** 큰 원(드럼·덮개)의 둘레 분할 수. 반지름이 커도 72칸(품질 배율 적용)을 넘기지 않는다. */
@@ -264,7 +327,7 @@ function pushLathe(b: SolidBuilder, profile: Array<[number, number]>, segments: 
  * - 드럼: 두께 있는 측벽과 바닥이 한 몸인 통. 윗면 안쪽에 덮개가 앉는 턱이 있다.
  * - 덮개: 턱에 끼우는 오픈워크 원판. 스포크 사이 창으로 태엽이 보인다.
  * - 아버: 몸통(태엽 안쪽 끝을 거는 훅) → 덮개 구멍을 지나는 보스(래칫 좌면) → 래칫이 끼워지는 자리 →
- *   브릿지 구멍을 지나는 저널 → 보석에 꽂히는 피벗.
+ *   브릿지 구멍을 지나는 저널 → 보석에 꽂히는 피벗. 아버가 힘을 내는 배럴은 저널이 그대로 대기어의 아버로 이어진다.
  * - 래칫 휠: 톱니 24날 원판. 보스 위에 앉아 나사 2개로 고정된다(나사 자리는 ratchetScrews). 힘이 아버로 나가는
  *   배럴에서는 보스가 덮개에 붙어 있어 래칫이 드럼과 함께 돈다.
  */
@@ -327,14 +390,14 @@ export function createBarrel(params: BarrelParams): BarrelAssembly {
     arborRadius: arborR, barrelInnerRadius: innerR, stripThickness, stripHeight, turns,
   });
   const springMesh = new THREE.Mesh(mainspring.geometry, params.springMaterial);
-  // 태엽 안쪽 끝은 아버 훅의 가파른 면 바로 뒤에서 시작한다(훅은 방위 0.06~0.4rad, 끝과 훅 사이 틈 0.03rad).
+  // 태엽의 눈이 훅을 싸게 놓는다. 태엽은 바깥으로 도는 쪽으로 당기므로 훅의 가파른 면이 눈의 안쪽 끝 가장자리를 붙든다.
   // 아버를 감는 배럴의 태엽은 바깥으로 갈수록 시계 방향으로 돌아야 아버의 반시계 회전이 태엽을 조인다 — X축으로 뒤집는다.
-  springMesh.rotation.set(arborOut ? 0 : Math.PI, 0, HOOK_END + 0.03);
+  springMesh.rotation.set(arborOut ? 0 : Math.PI, 0, HOOK.face - HOOK_GAP - SPRING_EYE.tab);
 
   // ── 아버 ──
   const arborBuilder = new SolidBuilder();
   const pivotR = arborR * 0.1;
-  const journalR = arborR * 0.45;
+  const journalR = barrelJournalRadius(R);
   const zEnd = -h * 0.75;
   const zJewel = params.arborTop ?? h * 0.75;
   const zShoulder = zJewel - pivotR * 2.6;
@@ -346,11 +409,13 @@ export function createBarrel(params: BarrelParams): BarrelAssembly {
       ? [[arborR, zLedge - 0.03], [seatR, zLedge - 0.03]]
       : [[arborR, zLedge], [bossR, zLedge], [bossR, zSeat], [seatR, zSeat]]) as Array<[number, number]>,
     [seatR, ratchetZ + ratchetT / 2 + 0.06], [journalR, ratchetZ + ratchetT / 2 + 0.06],
-    [journalR, zShoulder], [pivotR, zShoulder], [pivotR, zTip - pivotR * 0.3], [pivotR * 0.7, zTip], [0, zTip],
+    ...(arborOut
+      ? [[journalR, zJewel], [0, zJewel]]
+      : [[journalR, zShoulder], [pivotR, zShoulder], [pivotR, zTip - pivotR * 0.3], [pivotR * 0.7, zTip], [0, zTip]]) as Array<[number, number]>,
   ], ringSteps(bossR));
-  // 훅: 몸통에서 솟은 쐐기. 가파른 면에 태엽 안쪽 끝(훅 바로 뒤에서 시작한다)이 걸린다. 태엽이 도는 방향을 따라 뒤집힌다.
+  // 훅: 몸통에서 솟은 쐐기. 태엽의 눈을 지나 솟고, 태엽이 도는 방향을 따라 뒤집힌다.
   // 한 바퀴 돌아온 태엽이 그 위를 덮으므로 판 두께보다 높이 솟지 않는다.
-  const hook = [[arborR * 0.9, 0.06], [arborR + stripThickness * 0.95, 0.34], [arborR * 0.9, HOOK_END]]
+  const hook = [[arborR * 0.9, HOOK.face], [arborR + stripThickness * 0.95, HOOK.tip], [arborR * 0.9, HOOK.end]]
     .map(([r, a]) => new THREE.Vector2(r * Math.cos(a), (arborOut ? 1 : -1) * r * Math.sin(a)));
   if (!arborOut) hook.reverse();
   pushPlate(arborBuilder, { points: hook, chamfer: 0 }, [], -stripHeight * 0.18, stripHeight * 0.18);

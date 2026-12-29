@@ -567,7 +567,7 @@ function buildAlarmShowcase(handle: SceneHandle): void {
     const out = graph.evaluate(wallClockDriveMs(Math.floor(simMinutes / 60), Math.floor(simMinutes % 60), (simMinutes * 60) % 60), {
       [ALARM_HOURS_KEY]: 9,
       alarmEnabled: true,
-      ...alarmGraphState(alarmDriver.sample(barrels.alarmOut, hold), alarmSoundAngle('plain')),
+      ...alarmGraphState(alarmDriver.sample(barrels.alarmOut, hold, dt), alarmSoundAngle('plain')),
       crownPosition: 'winding',
       barrels,
     });

@@ -11,16 +11,12 @@ import {
 } from '../graph';
 import type { PartEntry } from '../assembly';
 import {
-  arborJewels, arborBore, studAxles, ALARM_BRIDGE_FACE_Z, BRIDGE_FACES, DIAL_STUD_RADIUS, type HardwareSpec,
+  arborJewels, arborBore, studAxles, ALARM_BRIDGE_FACE_Z, BARREL_JOINT_Z, BRIDGE_FACES, DIAL_STUD_RADIUS, type HardwareSpec,
 } from './hardware';
 import { jewelSeatZ } from '../hardware';
 import {
   ALARM_BARREL_RATE, ALARM_DRIVE_KEY, ALARM_DRUM_TEETH, ALARM_MODULE, ALARM_TEETH, ALARM_TRAIN, type AlarmDrive,
 } from './alarmPlan';
-
-function clamp01(v: number): number {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
-}
 
 function angleBetween(from: THREE.Vector2, to: THREE.Vector2): number {
   return Math.atan2(to.y - from.y, to.x - from.x);
@@ -30,13 +26,8 @@ function angleBetween(from: THREE.Vector2, to: THREE.Vector2): number {
 // 1. 배럴에서 거버너까지의 트레인
 // ────────────────────────────────────────────────────────────────────────────
 
-/** 거버너 회전이 붙고 잦아드는 시간(초). */
-export const ALARM_GOV_SPINUP = 0.25;
-
-/** 거버너 웨이트 벌어짐 정도 0~1(sonnerie.ts governorLevel과 같은 형태의 축소판). */
-export function alarmGovernorLevel({ running, remaining }: AlarmDrive): number {
-  return Math.min(smoothStep(clamp01(running / ALARM_GOV_SPINUP)), smoothStep(clamp01(remaining / ALARM_GOV_SPINUP)));
-}
+/** 거버너 웨이트가 벌어지는 정도 0~1. */
+export const alarmGovernorLevel = (d: AlarmDrive): number => smoothStep(d.spin);
 
 /** 대기어에서 거버너까지의 총 증속비. */
 export const ALARM_GOV_RATIO =
@@ -100,7 +91,7 @@ export const ALARM_JEWEL_RADIUS = 0.6;
  * 보석의 샤통(윗면 −2.96) 바로 위에서 시작하는 배럴 아버의 연장이라 위 보석만 둔다.
  */
 const ALARM_ARBOR_Z = {
-  barrel: -2.92, bridge: jewelSeatZ(ALARM_BRIDGE_FACE_Z, 1, ALARM_JEWEL_RADIUS),
+  barrel: BARREL_JOINT_Z.alarm, bridge: jewelSeatZ(ALARM_BRIDGE_FACE_Z, 1, ALARM_JEWEL_RADIUS),
   top: jewelSeatZ(BRIDGE_FACES.alarmTrainBridge[1], 1, ALARM_JEWEL_RADIUS), barrelTop: -0.04,
 } as const;
 
@@ -232,7 +223,7 @@ export function buildAlarm(mats: WatchMaterials): AlarmHandle {
     ...arborJewels({ alarmGovernor: P_GOV }, BRAKE_DRUM.top + 0.02, ALARM_ARBOR_Z.bridge, { r: ALARM_JEWEL_RADIUS })
       .map((s): HardwareSpec => ({ ...s, top: 'plain', bottom: { mount: 'alarmBridge' } })),
     ...arborJewels({ alarmBarrelWheel: P_BARREL }, ALARM_ARBOR_Z.barrelTop, ALARM_ARBOR_Z.barrel, { r: ALARM_JEWEL_RADIUS })
-      .map((s): HardwareSpec => ({ ...s, top: 'plain', bottom: false })),
+      .map((s): HardwareSpec => ({ ...s, top: 'plain', bottom: 'plain' })),
     // 온/오프 레버의 스터드. 위쪽에는 바늘로 가는 첫 휠(핸드 웍스)이 슬리브로 이어져 돌고, 끝의 와셔도 그쪽에서 단다.
     ...studAxles({ alarmOnOffLever: P_ONOFF }, BRIDGE_FACES.alarmTrainBridge[1], ONOFF.studTop, DIAL_STUD_RADIUS, false),
   ];

@@ -416,7 +416,7 @@ export class MovementKinematics {
     const from = this.alarmKnob ?? target;
     this.alarmKnob = from + (target - from) * (1 - Math.exp(-Math.max(0, input.dtSeconds) * SELECTOR_RATE));
     const released = releasedAngle(input.wound.alarm, ALARM_BARREL_TURNS, input.alarmWind);
-    return alarmGraphState(this.alarmDriver.sample(released, this.alarmHold), this.alarmKnob);
+    return alarmGraphState(this.alarmDriver.sample(released, this.alarmHold, input.dtSeconds), this.alarmKnob);
   }
 
   /**
@@ -502,7 +502,7 @@ export class MovementKinematics {
     'dtSeconds' | 'elapsedSeconds' | 'wound' | 'strikingWind' | 'alarmWind' | 'alarmHour' | 'alarmMinute' | 'alarmEnabled' | 'crownPosition'
   >): Record<string, unknown> {
     const alarmHours = this.alarmSettingDriver.sample(
-      input.dtSeconds, input.alarmHour, input.alarmMinute, (step) => this.movement.keyless.engageAlarmSetting(step),
+      input.dtSeconds, input.alarmHour, input.alarmMinute, (step) => this.movement.keyless.engageAlarm('setting', step),
     );
     const { wound } = input;
     const barrels: BarrelAngles = {
@@ -527,6 +527,10 @@ export class MovementKinematics {
   }
 
   /** 알람 크라운이 맞춰 놓은 시각의 12시간 각도(rad, 시계 방향이 −). 앞면 알람 설정 바늘 2개가 여기서 읽는다(P10). */
+  get alarmSettingBusy(): boolean {
+    return this.alarmSettingDriver.busy;
+  }
+
   get alarmSettingRad(): number {
     return this.alarmSettingAngleValue;
   }

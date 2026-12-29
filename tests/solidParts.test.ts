@@ -1,7 +1,7 @@
 // 배럴·태엽·래칫과 공·컬럼 휠 지오메트리의 워터타이트성·면 방향·치수 계약 검증
 import { describe, it, expect, afterEach } from 'vitest';
 import * as THREE from 'three';
-import { createBarrel } from '../src/geometry/mainspring';
+import { createBarrel, SPRING_EYE } from '../src/geometry/mainspring';
 import { createGongs, createColumnWheel, columnWheelSeatFloor, GONG_START } from '../src/geometry/parts';
 import { setPartDetail, PIVOT_HOLE_RADIUS } from '../src/geometry/flatPart';
 import { SCREW_SIZES } from '../src/geometry/hardware';
@@ -113,6 +113,34 @@ describe('배럴 — 드럼·덮개·아버·래칫', () => {
       }
     });
   }
+
+  it('아버의 훅은 태엽 안쪽 끝의 눈으로 솟아, 태엽이 당기는 쪽에서 눈의 가장자리를 붙든다', () => {
+    for (const output of ['drum', 'arbor'] as const) {
+      const strip = 0.2;
+      const { arbor, mainspring } = createBarrel({
+        outerRadius: R, height: H, stripThickness: strip, turns: 10, output, material, springMaterial: material, arborTop: 5.9,
+      });
+      const spring = arbor.parent!.children.find((o) => (o as THREE.Mesh).geometry === mainspring.geometry)!;
+      spring.updateMatrix();
+      /** 태엽을 따라 안쪽 끝에서 angle만큼 간 자리의 방위(아버 좌표). */
+      const azimuth = (angle: number): number => {
+        const p = new THREE.Vector3(Math.cos(angle), Math.sin(angle), 0).applyMatrix4(spring.matrix);
+        return Math.atan2(p.y, p.x);
+      };
+      const outward = Math.sign(azimuth(SPRING_EYE.tab) - azimuth(0));
+      const pos = arbor.geometry.getAttribute('position');
+      const hook = Array.from({ length: pos.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(pos, i))
+        .filter((p) => Math.abs(p.z) < H * 0.2 && Math.hypot(p.x, p.y) > R * 0.16 + strip * 0.5);
+      expect(hook.length, output).toBeGreaterThan(0);
+      for (const p of hook) {
+        const lead = outward * (Math.atan2(p.y, p.x) - azimuth(SPRING_EYE.tab));
+        expect(lead, output).toBeGreaterThan(0);
+        expect(lead, output).toBeLessThan(0.05);
+        expect(Math.abs(p.z), output).toBeLessThan(H * 0.8 * SPRING_EYE.half);
+        expect(Math.hypot(p.x, p.y), output).toBeLessThan(R * 0.16 + strip);
+      }
+    }
+  });
 
   it('드럼은 두께 있는 측벽과 바닥이 있는 통이다: 바깥 반지름·높이가 그대로이고 안은 비어 있다', () => {
     const { drum } = make();
@@ -437,13 +465,30 @@ describe('무브먼트에 조립된 배럴·타종부·컬럼 휠', () => {
     });
   }
 
+  it('아버로 힘을 내는 배럴의 굵은 저널은 대기어의 아버에 맞닿아 이어진다', () => {
+    const movement = createMovement(createMaterials());
+    movement.group.updateMatrixWorld(true);
+    const m = new THREE.Matrix4();
+    for (const [barrel, wheel, id] of [
+      [movement.strikingBarrel, 'sonnerieBarrelWheel', '타격'], [movement.alarmBarrel, 'alarmBarrelWheel', '알람'],
+    ] as const) {
+      const arbor = movement.hardware.items.find((item) => item.kind === 'arbor' && item.owner.id === wheel)!;
+      arbor.mesh.getMatrixAt(arbor.index, m);
+      const box = arbor.mesh.geometry.clone().applyMatrix4(m.premultiply(arbor.mesh.matrixWorld));
+      box.computeBoundingBox();
+      const { min, max } = box.boundingBox!;
+      expect(new THREE.Box3().setFromObject(barrel.arbor).max.z, id).toBeCloseTo(min.z, 5);
+      expect((min.x + max.x) / 2, id).toBeCloseTo(barrel.group.position.x, 5);
+      expect((min.y + max.y) / 2, id).toBeCloseTo(barrel.group.position.y, 5);
+    }
+  });
+
   it('배럴 아버의 위 끝 피벗은 그 배럴의 보석 속에서 끝난다', () => {
     const movement = createMovement(createMaterials());
     movement.group.updateMatrixWorld(true);
-    const barrels = [...movement.movementBarrels, movement.strikingBarrel, movement.alarmBarrel];
-    const ids = ['barrelA', 'barrelB', 'strikingBarrel', 'alarmBarrel'];
+    const ids = ['barrelA', 'barrelB'];
     const m = new THREE.Matrix4();
-    barrels.forEach((barrel, i) => {
+    movement.movementBarrels.forEach((barrel, i) => {
       // Q8h: 무브먼트 배럴은 아래 끝에도 보석(크로노그래프 브릿지)이 있으니 위쪽 브릿지의 것을 고른다.
       const jewel = movement.hardware.items.find((item) => item.kind === 'jewel' && item.owner.id === ids[i] && item.mount.id !== 'chronoBridge')!;
       jewel.mesh.getMatrixAt(jewel.index, m);

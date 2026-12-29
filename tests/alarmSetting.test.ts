@@ -110,7 +110,7 @@ describe('감기와 맞추기를 가르는 한 방향 클릭', () => {
     const other = which === 'winding' ? 'setting' : 'winding';
     // 반대쪽 래칫을 미는 휠이 돌면 이쪽 래칫이 헛도는 쪽으로 앞서 간다.
     driver.update({ winding: 0, setting: 0 });
-    driver.engage(PITCH);
+    driver.engage('setting', PITCH);
     const lifts: number[] = [];
     for (let i = 0; i <= 96; i += 1) {
       const { wheel, lifts: { [which]: lift } } = driver.update({ winding: 0, setting: 0, [other]: (-slip * i * PITCH) / 32 });
@@ -140,13 +140,22 @@ describe('감기와 맞추기를 가르는 한 방향 클릭', () => {
     driver.update({ winding: 0, setting: 0.3 });
     const { wheel } = driver.update({ winding: -0.55, setting: 0.3 });
     let slack = 0;
-    while (!driver.engage(0.01)) slack += 0.01;
+    while (!driver.engage('setting', 0.01)) slack += 0.01;
     expect(slack).toBeLessThan(PITCH + CLICK_BITE);
     const caught = driver.update({ winding: -0.55, setting: 0.3 }).wheel;
     expect(caught).toBeGreaterThanOrEqual(wheel);
     expect(driver.update({ winding: -0.55, setting: 0.3 + 0.7 }).wheel - caught).toBeCloseTo(0.7, 9);
     // 벽에 걸려 있으므로 다시 헛돌지 않는다.
-    expect(driver.engage(1e-6)).toBe(true);
+    expect(driver.engage('setting', 1e-6)).toBe(true);
+    // 다시 감는 쪽으로 돌리면 이번에는 감기 래칫까지 헛돈다.
+    const from = driver.update({ winding: -0.55, setting: 1 }).wheel;
+    let back = 0;
+    while (!driver.engage('winding', 0.01)) back += 0.01;
+    expect(back).toBeGreaterThan(0.01);
+    expect(back).toBeLessThan(PITCH + CLICK_BITE);
+    const wound = driver.update({ winding: -0.55, setting: 1 }).wheel;
+    expect(wound).toBeLessThan(from);
+    expect(driver.update({ winding: -0.75, setting: 1 }).wheel - wound).toBeCloseTo(-0.2, 9);
   });
 });
 

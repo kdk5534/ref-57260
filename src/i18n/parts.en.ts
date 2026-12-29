@@ -137,7 +137,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   alarmBridge: {
     name: 'Alarm bridge',
-    description: 'A bridge whose jewel carries the upper end of the alarm barrel arbor and from which the alarm barrel click hangs. Three arbors of the alarm hammer train stand on its upper face. Its two feet, outside the drum, are screwed down.',
+    description: 'A bridge whose bore carries the alarm barrel arbor and from which the alarm barrel click hangs. Three arbors of the alarm hammer train stand on its upper face. Its two feet, outside the drum, are screwed down.',
   },
   dayWheel: {
     name: 'Day wheel',

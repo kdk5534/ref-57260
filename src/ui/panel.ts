@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { AppState } from '../appState';
 import { ViewController, ViewPreset } from '../interaction/viewModes';
 import { PartPicker } from '../interaction/picking';
+import type { WindJob } from '../interaction/crown';
 import { ChimePlayer } from '../audio/westminster';
 import { WORLD_CITIES } from '../core/cities';
 import { SonnerieMode, AlarmSound } from '../core/striking';
@@ -24,6 +25,8 @@ export interface PanelDeps {
   picker: PartPicker;
   chime: ChimePlayer;
   /** 미닛 리피터 재생 트리거 (striking/wiring.ts). */
+  /** 크라운을 turns바퀴 감는다. */
+  wind: (job: WindJob, turns: number) => void;
   triggerRepeater: () => void;
   /** 도시 변경처럼 재드로우 키에 반영되지 않는 변경 후 다이얼을 강제로 다시 그린다. */
   forceDialRedraw: () => void;
@@ -526,13 +529,9 @@ export class Panel {
     // ── 3. 태엽(파워리저브) ────────────────────────────────────────────
     const springSection = h('div', 'rc-section');
     springSection.appendChild(h('div', 'rc-section-title', t('sectionMainsprings')));
-    const wind = (barrel: 'windMovement' | 'windStriking' | 'windAlarm'): void => {
-      deps.app.engine[barrel](5);
-      deps.app.engine.releaseCrown();
-    };
-    this.movementGauge = this.makeGaugeRow(springSection, t('movement'), () => wind('windMovement'));
-    this.strikingGauge = this.makeGaugeRow(springSection, t('striking'), () => wind('windStriking'));
-    this.alarmGauge = this.makeGaugeRow(springSection, t('alarm'), () => wind('windAlarm'));
+    this.movementGauge = this.makeGaugeRow(springSection, t('movement'), () => deps.wind('movement', 5));
+    this.strikingGauge = this.makeGaugeRow(springSection, t('striking'), () => deps.wind('striking', 5));
+    this.alarmGauge = this.makeGaugeRow(springSection, t('alarm'), () => deps.wind('alarm', 5));
     body.appendChild(springSection);
 
     // ── 4. 크로노그래프 ────────────────────────────────────────────────

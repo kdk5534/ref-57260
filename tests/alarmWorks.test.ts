@@ -6,7 +6,7 @@ import { createMovement } from '../src/movement/assembly';
 import { MechanismGraph } from '../src/movement/graph';
 import { AlarmEngine } from '../src/core/striking';
 import {
-  buildAlarm, registerAlarm, alarmGovernorLevel, ALARM_GOV_SPINUP, ALARM_GOV_RATIO, ALARM_IDS, ALARM_POS, ALARM_ONOFF_ANGLES,
+  buildAlarm, registerAlarm, alarmGovernorLevel, ALARM_GOV_RATIO, ALARM_IDS, ALARM_POS, ALARM_ONOFF_ANGLES,
 } from '../src/movement/modules/alarm';
 import {
   ALARM_BARREL_RATE, ALARM_BARREL_SHAPE, ALARM_CONTACTS, ALARM_DRUM, ALARM_DRUM_IDS, ALARM_DRUM_SECONDS, ALARM_MODULE, ALARM_PINS, ALARM_STOP_SECONDS,
@@ -115,13 +115,13 @@ describe('알람 드럼', () => {
 describe('AlarmTrainDriver', () => {
   const step = (driver: AlarmTrainDriver, state: { angle: number }, dt: number, hold: { lifted: boolean; enabled: boolean }, available = Infinity): AlarmDrive => {
     state.angle += Math.min(available, driver.demand(dt, hold)) * ALARM_BARREL_RATE;
-    return driver.sample(state.angle, hold);
+    return driver.sample(state.angle, hold, dt);
   };
 
   it('레버가 떨어지면 정지 턱까지 울리고, 다시 들리면 대기 턱으로 건너가 꼭 한 바퀴를 채운다', () => {
     const driver = new AlarmTrainDriver();
     const state = { angle: 0 };
-    driver.sample(0, { lifted: true, enabled: true });
+    driver.sample(0, { lifted: true, enabled: true }, 0);
     expect(driver.demand(1, { lifted: true, enabled: true })).toBe(0);
     const strikes: number[] = [];
     for (let i = 0; i < 200; i += 1) {
@@ -129,7 +129,7 @@ describe('AlarmTrainDriver', () => {
       step(driver, state, 0.1, { lifted: false, enabled: true });
     }
     expect(strikes).toEqual(Array(13).fill(0));
-    expect(driver.sample(state.angle, { lifted: false, enabled: true }).seconds).toBeCloseTo(ALARM_STOP_SECONDS, 6);
+    expect(driver.sample(state.angle, { lifted: false, enabled: true }, 0).seconds).toBeCloseTo(ALARM_STOP_SECONDS, 6);
     for (let i = 0; i < 20; i += 1) step(driver, state, 0.1, { lifted: true, enabled: true });
     expect(state.angle / ALARM_BARREL_RATE).toBeCloseTo(ALARM_DRUM_SECONDS, 6);
     expect(driver.demand(1, { lifted: true, enabled: true })).toBe(0);
@@ -138,17 +138,38 @@ describe('AlarmTrainDriver', () => {
   it('온오프 레버가 거버너를 붙잡으면 레버가 떨어져도 돌지 않고, 태엽이 떨어지면 그 자리에 선다', () => {
     const driver = new AlarmTrainDriver();
     const state = { angle: 0 };
-    driver.sample(0, { lifted: true, enabled: false });
+    driver.sample(0, { lifted: true, enabled: false }, 0);
     expect(driver.demand(1, { lifted: false, enabled: false })).toBe(0);
     for (let i = 0; i < 30; i += 1) step(driver, state, 0.1, { lifted: false, enabled: true });
     expect(step(driver, state, 0.1, { lifted: false, enabled: true }, 0).seconds).toBeCloseTo(3, 6);
     expect(driver.takeStrikes(1, 0, { lifted: false, enabled: true })).toEqual([]);
   });
 
+  it('드럼이 도는 동안에만 거버너 웨이트가 벌어지고, 턱에 걸리든 태엽이 떨어지든 레버가 붙잡든 서면 접힌다', () => {
+    const run = { lifted: false, enabled: true };
+    const driver = new AlarmTrainDriver();
+    const state = { angle: 0 };
+    driver.sample(0, { lifted: true, enabled: true }, 0);
+    const level = (hold: typeof run, available = Infinity): number => alarmGovernorLevel(step(driver, state, 0.05, hold, available));
+    const opened = Array.from({ length: 8 }, () => level(run));
+    expect(opened[0]).toBeGreaterThan(0);
+    expect(opened[0]).toBeLessThan(0.3);
+    expect(opened[7]).toBe(1);
+    for (const stop of [(): number => level(run, 0), (): number => level({ ...run, enabled: false })]) {
+      const folding = Array.from({ length: 8 }, stop);
+      expect(folding[0]).toBeGreaterThan(0.7);
+      expect(folding[7]).toBe(0);
+      for (let i = 0; i < 8; i += 1) level(run);
+    }
+    while (driver.demand(0.05, run) > 0) level(run);
+    for (let i = 0; i < 8; i += 1) level(run);
+    expect(level(run)).toBe(0);
+  });
+
   it('배속이 레버가 떨어진 동안을 건너뛰어도 release가 드럼을 한 바퀴 푼다', () => {
     const driver = new AlarmTrainDriver();
     const state = { angle: 0 };
-    driver.sample(0, { lifted: true, enabled: true });
+    driver.sample(0, { lifted: true, enabled: true }, 0);
     driver.release();
     for (let i = 0; i < 200; i += 1) step(driver, state, 0.1, { lifted: true, enabled: true });
     expect(state.angle / ALARM_BARREL_RATE).toBeCloseTo(ALARM_DRUM_SECONDS, 6);
@@ -157,7 +178,7 @@ describe('AlarmTrainDriver', () => {
   it('드럼이 두 턱 사이에 있는 동안 셀렉터는 움직이지 않는다', () => {
     const driver = new AlarmTrainDriver();
     const state = { angle: 0 };
-    driver.sample(0, { lifted: true, enabled: true });
+    driver.sample(0, { lifted: true, enabled: true }, 0);
     expect(driver.select('carillon')).toBe('carillon');
     step(driver, state, 0.5, { lifted: false, enabled: true });
     expect(driver.select('plain')).toBe('carillon');
@@ -217,13 +238,6 @@ describe('알람 소형 거버너 증속비(sonnerie 패턴)', () => {
     const angle = (turned: number): number => graph.evaluate(0, { ...RESTING, alarmDrive: { ...RESTING_ALARM, turned } }).get(ALARM_IDS.governor)!;
     expect(Math.abs(angle(1) - angle(0))).toBeCloseTo(ALARM_BARREL_RATE * ALARM_GOV_RATIO, 6);
     expect(ALARM_GOV_RATIO).toBe(144);
-  });
-
-  it('alarmGovernorLevel이 시작·끝에서 0, 중간에서 1로 올라간다', () => {
-    const level = (running: number, remaining: number): number => alarmGovernorLevel({ ...RESTING_ALARM, running, remaining });
-    expect(level(0, 5)).toBe(0);
-    expect(level(5, 0)).toBe(0);
-    expect(level(ALARM_GOV_SPINUP, ALARM_GOV_SPINUP)).toBe(1);
   });
 });
 

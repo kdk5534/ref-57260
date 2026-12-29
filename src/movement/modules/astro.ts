@@ -10,7 +10,7 @@ import { ARBOR_BODY_RATIO, ARBOR_FIT_CLEARANCE } from '../../geometry/hardware';
 import { bridgeFaceOffset } from '../../geometry/parts';
 import { jewelSeatZ } from '../hardware';
 import {
-  MechanismGraph, SlipNode, GearNode, CamFollowerNode, meshedAngle, CENTER_ARBOR_ID, followerAngle, camRadiusFromFollower, followerEnvelopeProfile, LeverSpringNode,
+  MechanismGraph, SlipNode, GearNode, CamFollowerNode, meshedAngle, CENTER_ARBOR_ID, followerAngle, camRadiusFromFollower, followerEnvelopeProfile, SolvedLeverNode,
   type CamProfile, type FollowerGeometry,
 } from '../graph';
 import type { PartEntry } from '../assembly';
@@ -22,6 +22,8 @@ import {
 import {
   arborJewels, arborBore, pivotScrews, springPins, BACK_PLATE_OUTER_Z, type HardwareSpec,
 } from './hardware';
+import { direction, type Pt } from './planarContact';
+import { sideSpring, sideSpringSwing } from './sideSpring';
 
 const TWO_PI = Math.PI * 2;
 const MS_PER_DAY = 86400000;
@@ -437,11 +439,14 @@ export function zodiacIndexAtPhase(phase01: number): number {
   return Math.floor(solarLongitudeAtPhase(phase01) / 30) % 12;
 }
 
+/** 서머타임이 바뀌는 날 앞뒤로 한 시간의 턱을 펴는 폭(일, 한쪽). 곧추선 벽은 롤러가 타고 오를 수 없다. */
+const DST_RAMP_DAYS = 2;
+
 /** 도시 위경도로 일출·일몰 캠의 반지름 샘플(mm)을 굽는다. 도시가 바뀌면 캠을 다시 깎는 것과 같다. */
 function bakeSunCam(
   city: WorldCity, geom: FollowerGeometry, refHour: number, pick: (t: ReturnType<typeof sunTimes>) => Date | null,
 ): number[] {
-  const samples: number[] = [];
+  const hours: number[] = [];
   let hour = refHour;
   for (let i = 0; i < ANNUAL_SAMPLES; i += 1) {
     const picked = pick(sunTimes(annualSampleDate(i), city.latitudeDeg, city.longitudeDeg));
@@ -450,9 +455,14 @@ function bakeSunCam(
       const p = zonedParts(picked, city.timeZone);
       hour = p.hour + p.minute / 60 + p.second / 3600;
     }
-    samples.push(linearCamRadius(geom, (hour - refHour) * SUN_HAND_RAD_PER_HOUR));
+    hours.push(hour);
   }
-  return samples;
+  const width = 2 * DST_RAMP_DAYS + 1;
+  return hours.map((_, i) => {
+    let sum = 0;
+    for (let k = -DST_RAMP_DAYS; k <= DST_RAMP_DAYS; k += 1) sum += hours[(i + k + ANNUAL_SAMPLES) % ANNUAL_SAMPLES];
+    return linearCamRadius(geom, (sum / width - refHour) * SUN_HAND_RAD_PER_HOUR);
+  });
 }
 
 /** 오너 도시의 일출·일몰 캠 샘플을 굽는다. */
@@ -482,7 +492,7 @@ function makeGear(
 /** 팔로워 레버: 아버에 박히는 눈(원점) → 팔 → 롤러 자리, 반대쪽은 리턴 스프링이 미는 꼬리. */
 function followerLeverGeometry(armLength: number, thickness: number): THREE.BufferGeometry {
   const s = new THREE.Shape();
-  const w = 0.45;
+  const w = LEVER_WAIST;
   const a = Math.acos(w / PIVOT_EYE_RADIUS);
   const eyeY = PIVOT_EYE_RADIUS * Math.sin(a);
   s.moveTo(-w, eyeY);
@@ -491,8 +501,8 @@ function followerLeverGeometry(armLength: number, thickness: number): THREE.Buff
   s.lineTo(w * 0.7, armLength - 0.6);
   s.lineTo(w, eyeY);
   arcLineTo(s, 0, 0, PIVOT_EYE_RADIUS, a, -a);
-  s.lineTo(w * 1.5, -2.6);
-  s.lineTo(-w * 1.5, -2.6);
+  s.lineTo(LEVER_TAIL.half, -LEVER_TAIL.length);
+  s.lineTo(-LEVER_TAIL.half, -LEVER_TAIL.length);
   s.lineTo(-w, -eyeY);
   arcLineTo(s, 0, 0, PIVOT_EYE_RADIUS, -Math.PI + a, -Math.PI - a);
   s.closePath();
@@ -534,30 +544,40 @@ function sunCamGeometry(samples: readonly number[], geom: FollowerGeometry): THR
 /**
  * 일출·일몰·시간방정식 리턴 스프링 자리(팔로워 기준틀, mm). 기준틀은 캠 기준 반지름(7.0)에서의 팔 방향(+x)이다.
  * 고정단은 팔 밑 캠 쪽에 있고, 블레이드가 피벗 밑을 지나 레버 꼬리를 밑에서 밀어 올린다 — 꼬리가 올라가면 롤러가 캠에 눌린다.
- * 캠 반지름 5.5~8.5(어느 도시든 이 안이다) 내내 꼬리와 0.02~0.1 떨어져 따라간다(2D 탐색).
+ * 날 끝은 꼬리의 벌어지는 변(flank)에서 피벗으로부터 reach인 자리에 얹힌다.
  */
-const RETURN_SPRING = { x: 1.8, y: -1.4, tipX: -2.3, tipY: -0.76, bow: 0.1 } as const;
+const RETURN_SPRING = { root: [1.8, -1.4], reach: 2.3, bow: 0.1 } as const;
+/** 팔로워 레버의 허리 반폭과, 리턴 스프링이 미는 꼬리의 길이·끝 반폭(mm). */
+const LEVER_WAIST = 0.45;
+const LEVER_TAIL = { length: 2.6, half: LEVER_WAIST * 1.5 } as const;
+const TAIL_FLANK: { from: Pt; azimuth: number; along: number } = (() => {
+  const from: Pt = [-Math.sqrt(PIVOT_EYE_RADIUS ** 2 - LEVER_WAIST ** 2), -LEVER_WAIST];
+  const azimuth = direction(from, [-LEVER_TAIL.length, -LEVER_TAIL.half]);
+  return { from, azimuth, along: (from[0] + RETURN_SPRING.reach) / -Math.cos(azimuth) };
+})();
+const RETURN_BLADE = sideSpring(TAIL_FLANK.from, TAIL_FLANK.azimuth, 0, TAIL_FLANK.along, [...RETURN_SPRING.root], BLADE_WIDTH, 0.1, [0, 0]);
 
 /** 레버 꼬리를 미는 리턴 스프링을 놓는다. foot이면 고정단에 나사 눈을 둔다. */
 export function makeReturnSpring(
   geom: FollowerGeometry, pivot: THREE.Vector2, z: number, mat: THREE.Material, foot = false,
 ): THREE.Mesh {
-  const R = RETURN_SPRING;
   const ref = followerRestAngle(geom);
   const spring = new THREE.Mesh(
-    returnSpringGeometry(Math.hypot(R.tipX - R.x, R.tipY - R.y), ASTRO_THICKNESS, foot), mat,
+    returnSpringGeometry(RETURN_BLADE.length, ASTRO_THICKNESS, foot), mat,
   );
-  const base = new THREE.Vector2(R.x, R.y).rotateAround(new THREE.Vector2(), ref).add(pivot);
+  const base = new THREE.Vector2(...RETURN_BLADE.root).rotateAround(new THREE.Vector2(), ref).add(pivot);
   spring.position.set(base.x, base.y, z);
-  spring.rotation.z = ref + Math.atan2(R.tipY - R.y, R.tipX - R.x);
+  spring.rotation.z = ref + RETURN_BLADE.angle;
   return spring;
 }
 
 /** 리턴 스프링이 팔로워를 따라 휘게 하는 노드. */
-export function returnSpringNode(id: string, leverId: string, geom: FollowerGeometry, object: THREE.Object3D): LeverSpringNode {
-  return new LeverSpringNode({
-    id, leverId, leverRest: followerRestAngle(geom), object, gain: RETURN_SPRING.tipX / (RETURN_SPRING.tipX - RETURN_SPRING.x),
-  });
+export function returnSpringNode(id: string, leverId: string, geom: FollowerGeometry, object: THREE.Object3D): SolvedLeverNode {
+  const ref = followerRestAngle(geom);
+  const { from, azimuth, along } = TAIL_FLANK;
+  return new SolvedLeverNode(id, [leverId], object, (lever) => (
+    ref + RETURN_BLADE.angle + sideSpringSwing(RETURN_BLADE, from, azimuth, 0, along, lever - ref, [0, 0])
+  ));
 }
 
 /** 피벗 그룹 + 레버 + 루비 롤러. 회전은 그룹의 rotation.z로 준다. */

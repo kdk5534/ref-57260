@@ -126,6 +126,7 @@ if (location.search.includes('showcase')) {
     view,
     picker,
     chime,
+    wind: (job, turns) => crown.wind(job, turns),
     triggerRepeater: () => wiring.triggerRepeater(),
     forceDialRedraw,
     // 프로그램 휠 19년 창 밖으로 시간을 점프하면 패널에 재조정 경고를 띄운다.
@@ -173,7 +174,7 @@ if (location.search.includes('showcase')) {
       alarmHatchOpen: engine.alarmHatchOpen,
     }, dt);
     view.update(dt);
-    crown.update(dt);
+    crown.update(dt, kinematics.alarmSettingBusy);
     picker.update();
     panel.update();
   });

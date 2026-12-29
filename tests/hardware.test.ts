@@ -655,8 +655,8 @@ describe('무브먼트의 하드웨어 배치', () => {
     // Q9d③: 야간 캠이 소네리 앞 브릿지를 떠나 앞 플레이트의 스터드에서 돌아 76이다.
     // Q9e: 크로노 구동 휠이 고정 스터드에서 돌고, 클러치 휠의 축이 캐리어의 스터드가 되어 74다.
     // Q9f: 해머의 세로 아버와 타격 트레인의 축이 뒤 플레이트와 브릿지의 보석에 서서 83이고, 알람 릴리즈 레버와 드럼의 긴 아버가 더해져 85, 알람 세팅 디스크가 빠져 84, 48개월 캠의 축이 빠져 82다.
-    // 히브리력의 핑거·월·짝·감속 축이 앞 플레이트와 배럴 브릿지의 보석에 서서 86이다.
-    expect(seated.length).toBe(86);
+    // 히브리력의 핑거·월·짝·감속 축이 앞 플레이트와 배럴 브릿지의 보석에 서서 86이고, 타격·알람 배럴의 보석이 빠져 84다.
+    expect(seated.length).toBe(84);
     for (const item of seated) {
       const c = instancePosition(item);
       const r = item.diameter / 2;
@@ -758,7 +758,6 @@ describe('무브먼트의 하드웨어 배치', () => {
     // 아버에 끼우지 않는 고리. 보어가 다른 부품의 바깥을 돈다.
     const rings = new Map<string, string>([
       ['hourWheel', '캐논 피니언 이끝 바깥을 도는 아워 휠'],
-      ['dateStar', '센터 튜브 바깥을 도는 날짜 스타(Q8g)'],
       ['monthTransferFinger', '날짜 스타와 함께 센터 튜브 바깥을 도는 월 이송 핑거(Q8g)'],
       ['monthEndTooth', '날짜 스타와 함께 센터 튜브 바깥을 도는 월말 이(Q9f)'],
       ['barrelWheelA', '드럼에 붙어 배럴 아버의 보스 바깥을 도는 배럴 휠(Q8h: 아버가 아래 받침까지 내려간다)'],
@@ -857,9 +856,8 @@ describe('무브먼트의 하드웨어 배치', () => {
     expect(new Set(mountOf('barrelA', () => true))).toEqual(
       new Set(['chaton:barrelBridge', 'jewel:barrelBridge', 'jewel:chronoBridge', 'screw:barrelA']),
     );
-    expect(new Set(mountOf('strikingBarrel', () => true))).toEqual(
-      new Set(['chaton:strikingBridge', 'jewel:strikingBridge', 'screw:strikingBridge', 'screw:strikingBarrel']),
-    );
+    // Q9f④d: 아버로 힘을 내는 타격·알람 배럴은 굵은 저널이 브릿지 구멍을 지나 대기어의 아버로 이어져 보석이 없다.
+    for (const id of ['strikingBarrel', 'alarmBarrel']) expect(new Set(mountOf(id, () => true))).toEqual(new Set([`screw:${id}`]));
     expect(mountOf('dayWheel', (z) => z < 10.5)).toEqual(['jewel:barrelBridge']);
     expect(mountOf('hebrewWheel', (z) => z < 10.5)).toEqual(['jewel:barrelBridge']);
     // Q9d: 문 디스크는 제 축이 없고, 문 열의 관에 끼워져 돈다.
@@ -895,9 +893,8 @@ describe('무브먼트의 하드웨어 배치', () => {
     const screw = hardware.items.find((i) => i.screwSize === 'bridge' && i.owner.id === 'barrelBridge')!;
     expect(hardwareName(screw)).toBe('브릿지 나사 — 배럴 브릿지 고정');
     expect(hardwareDescription(screw)).toContain('머리 지름 1.6mm');
-    // Q8b: 배럴 샤통이 나사 없는 압입 샤통이 돼, 샤통 나사가 남아 있는 타격 배럴로 본다.
-    const chatonScrew = hardware.items.find((i) => i.screwSize === 'chaton' && i.owner.id === 'strikingBarrel')!;
-    expect(hardwareName(chatonScrew)).toBe('샤통 나사 — 타격 배럴 샤통 고정');
+    const chatonScrew = hardware.items.find((i) => i.screwSize === 'chaton' && i.owner.id === 'centerWheel')!;
+    expect(hardwareName(chatonScrew)).toBe('샤통 나사 — 센터 휠 샤통 고정');
     // 다른 부품에 박힌 보석은 어디에 박혔는지 설명에 밝힌다.
     const seated = hardware.items.find((i) => i.kind === 'jewel' && i.owner.id === 'barrelA' && i.mount.id === 'barrelBridge')!;
     expect(hardwareName(seated)).toBe('보석 — 무브먼트 배럴 1 피벗 받침');

@@ -21,7 +21,7 @@ import {
 } from '../src/movement/modules/monthEnd';
 import { WEEK_LEVER_HIGH, WEEK_LEVER_LOW } from '../src/movement/modules/weekWorks';
 import { BARREL_BRIDGE_FACE_Z, FRONT_PLATE_INNER_Z } from '../src/movement/modules/hardware';
-import { BLADE_WIDTH } from '../src/geometry/flatPart';
+import { BLADE_BOW, BLADE_WIDTH } from '../src/geometry/flatPart';
 import * as THREE from 'three';
 
 const mats = createMaterials();
@@ -319,12 +319,12 @@ describe('날짜 레버', () => {
       const rim = new Array<number>(360).fill(0);
       for (const q of surface(handle.objects[CAL_IDS.dateSnail] as THREE.Mesh, DATE_SNAIL_Z - CAL_THICKNESS / 2 + 0.01)) rim[bin(q)] = Math.max(rim[bin(q)], q.length());
       for (const p of lever) arm = Math.min(arm, p.length() - rim[bin(p)]);
-      const blade = new THREE.Line3(spring.position.clone().setZ(0), spring.localToWorld(new THREE.Vector3(bladeLength, 0, 0)).setZ(0));
       const pivot = new THREE.Vector2(CAL_POS.dateLever.x, CAL_POS.dateLever.y);
       const near = lever.filter((p) => p.y < pivot.y && p.distanceTo(pivot) > 0.7);
       tail.push(Math.min(...near.map((p) => {
-        const v = new THREE.Vector3(p.x, p.y, 0);
-        return blade.closestPointToPoint(v, true, new THREE.Vector3()).distanceTo(v) - BLADE_WIDTH / 2;
+        const v = spring.worldToLocal(new THREE.Vector3(p.x, p.y, spring.position.z));
+        const u = Math.min(v.x / bladeLength, 1);
+        return Math.hypot(v.x - u * bladeLength, v.y + 2 * u * (1 - u) * BLADE_BOW) - BLADE_WIDTH * (0.5 - 0.2 * u);
       })));
     }
     expect(arm).toBeGreaterThan(0.1);

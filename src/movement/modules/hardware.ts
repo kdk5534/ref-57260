@@ -172,6 +172,9 @@ export const BRIDGE_FACES = {
   handCock: [16.35, 16.65],
 } as const;
 
+/** 타격·알람 배럴의 아버가 브릿지 위로 나와 대기어의 아버로 이어지는 자리의 z(mm). */
+export const BARREL_JOINT_Z = { striking: BRIDGE_FACES.strikingBridge[1] + 0.05, alarm: BRIDGE_FACES.alarmBridge[1] + 0.05 } as const;
+
 /** 앞 메인 플레이트의 안쪽 면(캘린더 층 쪽)과 바깥 면(다이얼 쪽) z(mm). */
 export const FRONT_PLATE_INNER_Z = 13.2;
 export const FRONT_PLATE_OUTER_Z = 14.8;
@@ -254,7 +257,7 @@ export function overhungArbors(
   const bearing: JewelSetting = { mount, sleeve: true, chaton: false };
   return Object.entries(sites).map(([owner, p]) => ({
     kind: 'arbor', owner, x: p.x, y: p.y, zTop: Math.max(seat, end), zBottom: Math.min(seat, end), r,
-    top: up ? false : bearing, bottom: up ? bearing : false,
+    top: up ? 'plain' : bearing, bottom: up ? bearing : 'plain',
   }));
 }
 

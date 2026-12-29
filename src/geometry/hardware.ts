@@ -283,7 +283,7 @@ export const JEWEL_RADIUS_PER_SPAN = 0.9;
 export const ARBOR_FIT_CLEARANCE = 0.02;
 
 /**
- * 아버: 원점이 중앙, 축이 Z인 회전체. 몸통 → 45° 원추 → 어깨(평면) → 가는 피벗 순으로 줄어든다.
+ * 아버: 원점이 중앙, 축이 Z인 회전체. 몸통 → 짧은 원추 → 어깨(평면) → 가는 피벗 순으로 줄어든다. 원추가 짧아야 보석 바로 옆의 휠도 몸통에 앉는다.
  * 피벗은 보석 홀을 지나 오일 싱크 바닥 근처에서 끝나고, 어깨는 보석 안쪽 면에서 엔드셰이크만큼 떨어진다.
  */
 export function createArborGeometry(dims: ArborDims, baseSegments = DEFAULT_HARDWARE_SEGMENTS): THREE.BufferGeometry {
@@ -295,7 +295,7 @@ export function createArborGeometry(dims: ArborDims, baseSegments = DEFAULT_HARD
   const zs = dims.length / 2 - R * (JEWEL_PROPORTIONS.halfThickness + 0.03);
   const rsh = Math.max(rb * 0.62, Math.min(rb, rp * 1.6));
   // 굵고 짧은 아버는 원추가 몸통을 다 먹지 않게 줄인다.
-  const cone = Math.min(rb - rsh, zs * 0.8);
+  const cone = Math.min((rb - rsh) * 0.25, zs * 0.8);
   const half = dims.length / 2;
   const profile: RZ[] = dims.plainBottom ? [[0, -half], [rb - tipChamfer, -half], [rb, -half + tipChamfer]] : [
     [0, -zt], [rp - tipChamfer, -zt], [rp, -zt + tipChamfer], [rp, -zs], [rsh, -zs],

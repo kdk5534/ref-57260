@@ -12,16 +12,12 @@ import { RACKS, REP_IDS, REP_POS, REP_THICKNESS, REP_ARBOR_BORE } from './repeat
 import { CROSSING, drumSecondsFor, type QuarterIndex, type StrikeCounts, type StrikeDrive } from './strikePlan';
 import type { StrikeSequence } from '../../core/striking';
 import {
-  arborBore, overhungArbors, studAxles, BRIDGE_FACES, FRONT_PLATE_INNER_Z, SLEEVE_GAP, type HardwareSpec,
+  arborBore, overhungArbors, studAxles, BARREL_JOINT_Z, BRIDGE_FACES, FRONT_PLATE_INNER_Z, SLEEVE_GAP, type HardwareSpec,
 } from './hardware';
 import { jewelSeatZ } from '../hardware';
 
 const TWO_PI = Math.PI * 2;
 const DEG = Math.PI / 180;
-
-function clamp01(v: number): number {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
-}
 
 function angleBetween(from: THREE.Vector2, to: THREE.Vector2): number {
   return Math.atan2(to.y - from.y, to.x - from.x);
@@ -64,9 +60,6 @@ const driveOf = (ctx: EvalContext): StrikeDrive => ctx.state.strike as StrikeDri
 // 2. 원심 거버너
 // ────────────────────────────────────────────────────────────────────────────
 
-/** 거버너 회전이 붙고 잦아드는 데 걸리는 시간(초). */
-export const GOVERNOR_SPINUP = 0.35;
-
 // 플라이(거버너) 증속단 잇수. 아래 SON_TEETH가 그대로 다시 쓴다.
 const SON_TEETH_FLY_DRIVE = 60;
 const SON_TEETH_FLY_PINION = 6;
@@ -84,12 +77,8 @@ export const GOVERNOR_ARM = 1.9;
 /** 웨이트가 완전히 벌어졌을 때 쓸고 지나가는 반지름(mm). */
 export const GOVERNOR_SWEEP_RADIUS = GOVERNOR_PIVOT_R + GOVERNOR_ARM;
 
-/** 거버너 회전 정도 0~1. 트레인이 풀리면 서서히 올라갔다가 멈추기 전에 내려온다(웨이트가 벌어지는 정도). */
-export function governorLevel(d: StrikeDrive): number {
-  const up = smoothStep(clamp01(d.running / GOVERNOR_SPINUP));
-  const down = smoothStep(clamp01(d.remaining / GOVERNOR_SPINUP));
-  return Math.min(up, down);
-}
+/** 웨이트가 벌어지는 정도 0~1. 트레인이 돌면 서서히 벌어지고 서면 접힌다. */
+export const governorLevel = (d: StrikeDrive): number => smoothStep(d.spin);
 
 // ────────────────────────────────────────────────────────────────────────────
 // 3. 야간 침묵 캠 — 침묵 규칙의 단일 출처는 core/striking.ts와 같은 22:00~08:00
@@ -168,10 +157,10 @@ export const SON_Z = {
 export const SON_JEWEL_RADIUS = 0.8;
 /**
  * 아버마다 부품을 싣고 뜬 끝의 z(mm). 중간 휠 축은 소네리 브릿지에 서고, 플라이 구동·플라이·모드 축은 소네리 앞 브릿지에 매달린다.
- * 대기어 아버는 타격 배럴 아버의 연장이라 배럴 보석의 샤통(윗면 −1.48) 바로 위에서 시작해 소네리 브릿지의 구멍을 지나온다.
+ * 대기어 아버는 타격 배럴 아버의 연장이라 그 저널 끝에서 이어져 소네리 브릿지의 구멍을 지나온다.
  */
 const SON_ARBOR_END_Z = {
-  barrel: [-1.4, 5.1], intermediate: 6.6, flyDrive: 5.2, fly: 8.6,
+  barrel: [BARREL_JOINT_Z.striking, 5.1], intermediate: 6.6, flyDrive: 5.2, fly: 8.6,
 } as const;
 const SON_ARBOR_BORE = arborBore({ r: SON_JEWEL_RADIUS });
 
@@ -405,7 +394,7 @@ export function buildSonnerie(mats: WatchMaterials): SonnerieHandle {
     // 대기어 아버: 아래 끝은 타격 배럴 아버에 물리고 몸통은 소네리 브릿지의 구멍이 잡는다.
     {
       kind: 'arbor', owner: 'sonnerieBarrelWheel', x: P_BARREL.x, y: P_BARREL.y,
-      zBottom: SON_ARBOR_END_Z.barrel[0], zTop: SON_ARBOR_END_Z.barrel[1], r: SON_JEWEL_RADIUS, top: false, bottom: false,
+      zBottom: SON_ARBOR_END_Z.barrel[0], zTop: SON_ARBOR_END_Z.barrel[1], r: SON_JEWEL_RADIUS, top: 'plain', bottom: 'plain',
     },
     ...overhungArbors(
       { sonnerieIntermediateWheel: P_INTERMEDIATE },

@@ -5,7 +5,7 @@ import { createGearGeometry, WHEEL_TIP_ROUND } from '../../geometry/involuteGear
 import { ARBOR_FIT_CLEARANCE } from '../../geometry/hardware';
 import {
   starWheelGeometry, camGeometry, bladeGeometry, createFlatPartGeometry, slabGeometry, arcLineTo, detailSteps,
-  BLADE_WIDTH, PIVOT_HOLE_RADIUS, SPRING_PIN_HOLE, SPRING_PIN_RADIUS,
+  BLADE_BOW, BLADE_WIDTH, PIVOT_HOLE_RADIUS, SPRING_PIN_HOLE, SPRING_PIN_RADIUS,
 } from '../../geometry/flatPart';
 import { capsuleLoop, discLoop, loopShape, unionShape } from '../../geometry/outlineUnion';
 import { mergeSolids } from '../../geometry/cageParts';
@@ -22,9 +22,9 @@ import {
   arborJewels, arborBore, springPins, stopWashers, studAxles, studScrews, DIAL_STUD_RADIUS, DISPLAY_JEWEL_RADIUS, BARREL_BRIDGE_FACE_Z, BRIDGE_FACES,
   FRONT_PLATE_INNER_Z, CENTER_TUBE, SLEEVE_GAP, type HardwareSpec,
 } from './hardware';
-import { convexGap, direction, distance, polar, type Loop, type Pt } from './planarContact';
+import { convexGap, direction, distance, polar, turn, type Loop, type Pt } from './planarContact';
 import { clearOfTeeth, IndexStarNode, jumperLoops, jumperSpring, pushStar, StarJumperNode } from './indexWorks';
-import { sideBlade, type SideSpring } from './sideSpring';
+import { sideBlade, sideSpring, sideSpringSwing, type SideSpring } from './sideSpring';
 import {
   CAL_AXIS, CAL_JUMPER, CAL_LAYER, CAL_SPIN, CAL_STAR, CAL_THICKNESS, CAM_RISE, FLICK, FLICK_START, JUMPER_SPRING, MONTH_FINGER_ANGLE,
   dateFingerLoop, datePitch, monthFingerLoop, placed, type CalStar,
@@ -425,16 +425,32 @@ function dateLeverGeometry(): THREE.BufferGeometry {
   return createFlatPartGeometry(s, CAL_THICKNESS, { bore: DIAL_STUD_RADIUS + 0.03 });
 }
 
-/**
- * 날짜 레버 리턴 스프링의 고정단 자리·길이·놓는 각(16일 자세)과, 레버가 1rad 돌 때 고정단에서 도는 각.
- * 꼬리를 옆에서 밀어 롤러를 스네일에 붙인다. 레버가 36° 도는 내내 꼬리와 0.02~0.05 떨어져 따라간다(2D 탐색).
- */
-const DATE_SPRING = { x: -7.0, y: -16.85, length: 6.6, angle: (87.499 * Math.PI) / 180, gain: -0.286 } as const;
+/** 날짜 레버 리턴 스프링. 16일 자세의 레버 꼬리를 피벗에서 reach인 자리에서 옆으로 밀어 롤러를 스네일에 붙인다. */
+const DATE_LEVER_MID = DATE_LEVER_FIRST + 15 * DATE_LEVER_STEP;
+const DATE_TAIL = { pivot: [CAL_POS.dateLever.x, CAL_POS.dateLever.y] as Pt, azimuth: DATE_LEVER_MID + Math.PI, reach: 1.72 };
+const DATE_SPRING = sideSpring(
+  DATE_TAIL.pivot, DATE_TAIL.azimuth, 2 * DATE_LEVER_SHAPE.tail, DATE_TAIL.reach, [-7.0, -16.85], BLADE_WIDTH, 15 * DATE_LEVER_STEP,
+);
 
 /** 자정 캠의 관: 히브리 날짜 축을 감싸고 돌며, 바깥을 24시간 휠이 헛돈다. 아래 끝은 축의 보석 위에 얹힌다. */
 const CAM_SLEEVE = { inner: arborBore({ r: DISPLAY_JEWEL_RADIUS }) - ARBOR_FIT_CLEARANCE + SLEEVE_GAP, outer: 0.76, bottom: 9.72 } as const;
+/** 날의 각. 레버가 월말 쪽으로 기울면 날 끝 대신 꼬리의 모서리가 날의 옆면에 먼저 닿으므로 더 밀려난 쪽을 쓴다. */
+function dateSpringAngle(lever: number): number {
+  const { pivot, azimuth, reach } = DATE_TAIL;
+  const { tail, tailLength } = DATE_LEVER_SHAPE;
+  const lift = lever - DATE_LEVER_MID;
+  const corner = turn(polar(tail, azimuth + Math.PI / 2, polar(tailLength, azimuth, pivot)), lift, pivot);
+  const far = distance(DATE_SPRING.root, corner);
+  const u = far / DATE_SPRING.length;
+  // 날은 꼬리에서 먼 쪽으로 휘어 있어, 모서리 옆에서는 그만큼 물러나 있다.
+  const beside = direction(DATE_SPRING.root, corner) - Math.asin((BLADE_WIDTH * 0.35 + 0.01 - 2 * u * (1 - u) * BLADE_BOW) / far);
+  return Math.min(DATE_SPRING.angle + sideSpringSwing(DATE_SPRING, pivot, azimuth, 2 * tail, reach, lift), beside);
+}
+
 /** 층 사이의 틈(mm)만큼 판을 겹쳐 한 몸으로 잇는 폭. */
 const LAP = 0.03;
+/** 날짜 스타·스네일·월 이송 핑거·월말 원판을 꿰는 리벳의 자리와 반지름(mm). */
+const DATE_RIVET = { at: 2.6, radius: 0.18 } as const;
 const HALF = CAL_THICKNESS / 2;
 const SATELLITE_BORE = SATELLITE.post + SLEEVE_GAP;
 /** 태양 휠의 플랜지: 반지름과 아래 면의 z, 판에 박는 핀 둘의 자리(mm). */
@@ -573,7 +589,15 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
     [10, 10, 24]);
 
   // ── 센터 튜브 위의 날짜 부품들 ──────────────────────────────────────────
-  objects[CAL_IDS.dateStar] = mesh(star('date', tubeBore), mats.steelWheel);
+  // 스타에 박은 리벳 셋이 밑의 스네일과 위의 월 이송 핑거·월말 원판을 꿰어 넷이 한 몸으로 돈다.
+  const rivets = [0, 1, 2].flatMap((k) => {
+    const shape = loopShape(discLoop(polar(DATE_RIVET.at, (k * TWO_PI) / 3), DATE_RIVET.radius));
+    return [
+      slabGeometry(shape, DATE_SNAIL.bottom - LAP - L.u1, LAP - HALF),
+      slabGeometry(shape, HALF - LAP, L.u3 + HALF + LAP - L.u1),
+    ];
+  });
+  objects[CAL_IDS.dateStar] = mesh(mergeSolids([star('date', tubeBore), ...rivets]), mats.steelWheel);
   add('dateStar', objects[CAL_IDS.dateStar], A.date, L.u1, '31치 날짜 스타',
     '날짜 스네일을 데리고 도는 31날 스타 휠이다. 센터 아버를 감싼 센터 튜브에 끼워져 센터 아버와 따로 돈다. 자정마다 핑거가 한 칸을 밀고, 월말에는 폴이 남은 날들을 먼저 밀어 넘긴다.',
     [0, 0, 30]);
@@ -606,7 +630,7 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
     '요일 휠과 동축인 7날 스타다. 날짜 핑거가 같은 자정에 날짜보다 먼저 밀어 요일을 한 칸 넘긴다.', [-4, 14, 30]);
 
   // ── 월 스타와 두 캠 ─────────────────────────────────────────────────────
-  objects[CAL_IDS.monthFinger] = mesh(plate([discLoop([0, 0], 2.2), monthFingerLoop()], tubeBore).rotateZ(MONTH_FINGER_ANGLE), mats.leverSteel);
+  objects[CAL_IDS.monthFinger] = mesh(plate([discLoop([0, 0], DATE_RIVET.at + 0.4), monthFingerLoop()], tubeBore).rotateZ(MONTH_FINGER_ANGLE), mats.leverSteel);
   add('monthTransferFinger', objects[CAL_IDS.monthFinger], A.date, L.u2, '월 이송 핑거',
     '날짜 스타와 함께 센터 튜브를 도는 긴 핑거다. 날짜가 31칸을 한 바퀴 돌아 1일로 넘어갈 때 월 스타를 한 칸 민다.',
     [0, 0, 24]);
@@ -697,7 +721,7 @@ export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarH
   const dateLeverSpring = mesh(bladeGeometry(DATE_SPRING.length, BLADE_WIDTH, CAL_THICKNESS), mats.springSteel);
   dateLeverSpring.rotation.z = DATE_SPRING.angle;
   dateLeverSpring.userData.leverGain = DATE_SPRING.gain;
-  add('dateLeverSpring', dateLeverSpring, [DATE_SPRING.x, DATE_SPRING.y], DATE_SNAIL_Z, '날짜 레버 리턴 스프링',
+  add('dateLeverSpring', dateLeverSpring, DATE_SPRING.root, DATE_SNAIL_Z, '날짜 레버 리턴 스프링',
     '날짜 레버의 꼬리를 밀어 롤러를 스네일에 붙이는 판스프링이다. 31일 칸에서 레버가 떨어지는 순간 바늘을 1일로 되돌리는 힘을 낸다.',
     [-4, -14, 27]);
   const springs = {
@@ -862,7 +886,7 @@ export function registerPerpetualCalendar(
   graph.add(new CamFollowerNode({
     id: ids.dateLever, driverId: ids.dateSnail, profile: dateSnailProfile, geometry: DATE_LEVER_GEOMETRY, object: O[ids.dateLever],
   }));
-  spring('calDateLeverSpring', ids.dateLever, DATE_LEVER_FIRST + 15 * DATE_LEVER_STEP, handle.springs.dateLever);
+  graph.add(new SolvedLeverNode('calDateLeverSpring', [ids.dateLever], handle.springs.dateLever, dateSpringAngle));
 
   // ── 요일·월 스타 ────────────────────────────────────────────────────────
   starNode('day', ids.dateFinger, flickPhase, dayTable);

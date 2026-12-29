@@ -41,11 +41,10 @@ const TH = CHRONO_THICKNESS;
 // 1. 높이와 굵기
 // ────────────────────────────────────────────────────────────────────────────
 
-/**
- * 4번 휠 아버 밑 끝 보석(트레인 브릿지 자유면)의 뒷면 바로 밑(mm). 구동 휠의 축은 그 피벗을 보석 너머로 늘인
- * 연장 피벗이라 여기서 시작해 뒤 플레이트의 보석까지 간다.
- */
-const FOURTH_PIVOT_Z = -10.72;
+/** 4번 휠 아버의 밑 피벗 끝(mm). 구동 휠의 축은 그 피벗을 보석 구멍 너머로 늘인 연장이라 여기서 이어져 뒤 플레이트의 보석까지 간다. */
+const FOURTH_PIVOT_Z = -10.54;
+/** 연장 축의 반지름(mm). 4번 휠의 보석 구멍(0.168)을 지난다. */
+const DRIVE_EXTENSION_RADIUS = 0.13;
 /** 트레인 브릿지 자유면(뒤쪽, z −10.588)에 박는 반지름 1 보석의 중심 z(mm). 전달 휠 셋의 위 끝이 여기 앉는다. */
 const TRAIN_BRIDGE_SEAT_Z = -10.488;
 /** 연장 피벗의 보석 반지름(mm). */
@@ -271,7 +270,7 @@ export function buildChronographWorks(mats: WatchMaterials): ChronographHandle {
   };
 
   // ── 전달 트레인 (4번 휠 → 3배 증속 → 크로노 층) ─────────────────────────
-  add('driveWheel', at(makeGear(T.driveWheel, mats.wheel, arborBore({ r: DRIVE_PIVOT_JEWEL_RADIUS }), CHRONO_DRIVE_MODULE, 4), P.fourthArbor, S.s5),
+  add('driveWheel', at(makeGear(T.driveWheel, mats.wheel, arborBore({ arborRadius: DRIVE_EXTENSION_RADIUS }), CHRONO_DRIVE_MODULE, 4), P.fourthArbor, S.s5),
     '크로노 구동 휠', [8, -10, -14],
     '4번 휠 아버의 뒤쪽 피벗을 트레인 브릿지 너머로 늘인 연장 피벗에 얹힌 30날 휠이다. 시간당 20회전인 초 트레인을 10날 전달 피니언으로 3배 증속해 크로노 센터 휠의 1분/회전을 만든다.');
   add('transmissionPinion', at(makeGear(T.transmissionPinion, mats.pinion, bore, CHRONO_DRIVE_MODULE), P.transmissionA, S.s5),
@@ -475,7 +474,7 @@ export function buildChronographWorks(mats: WatchMaterials): ChronographHandle {
     {
       kind: 'arbor', owner: CHRONO_IDS.driveWheel, ...xy(P.fourthArbor),
       zTop: FOURTH_PIVOT_Z, zBottom: jewelSeatZ(BACK_PLATE_INNER_Z, 1, DRIVE_PIVOT_JEWEL_RADIUS),
-      r: DRIVE_PIVOT_JEWEL_RADIUS, top: false, bottom: { mount: 'backPlate' },
+      r: DRIVE_PIVOT_JEWEL_RADIUS, arborRadius: DRIVE_EXTENSION_RADIUS, top: 'plain', bottom: { mount: 'backPlate' },
     },
     // 전달 휠 셋: 위 끝은 트레인 브릿지 자유면에, 밑 끝은 뒤 플레이트에 박힌 보석에 앉는다.
     ...arborJewels(

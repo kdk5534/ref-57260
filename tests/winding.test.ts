@@ -6,6 +6,8 @@ import { createMovement } from '../src/movement/assembly';
 import { MovementKinematics } from '../src/movement/kinematics';
 import { createAppState } from '../src/appState';
 import type { BarrelAssembly } from '../src/geometry/mainspring';
+import { CrownController } from '../src/interaction/crown';
+import type { SceneHandle } from '../src/scene/scene';
 import { KEYLESS_TEETH as T } from '../src/movement/modules/keyless';
 import {
   ALARM_BARREL_TURNS, ALARM_MAX_HOURS, HOURS_PER_TURN, MOVEMENT_BARREL_TURNS, MOVEMENT_MAX_HOURS, RATCHET_TEETH,
@@ -22,21 +24,21 @@ function makeRig() {
   const { engine } = app;
   engine.setTime(new Date('2026-12-14T03:17:42.250Z'));
   let elapsed = 0;
-  const step = (seconds: number): void => {
+  const step = (seconds: number, dt = 0.05): void => {
     engine.tick(seconds);
-    elapsed += 0.05;
+    elapsed += dt;
     kinematics.update({
       trainMs: engine.trainMs, setMs: engine.setMs, running: engine.isRunning, movementWind: engine.movementReserve,
       strikingWind: engine.strikingReserve, alarmWind: engine.alarmReserve, wound: engine.wound, chronograph: app.chrono,
-      elapsedSeconds: elapsed, dtSeconds: 0.05, displayTimeZone: app.ownerCity.timeZone, secondTimeZone: app.secondCity.timeZone, crownPosition: engine.crownPosition,
+      elapsedSeconds: elapsed, dtSeconds: dt, displayTimeZone: app.ownerCity.timeZone, secondTimeZone: app.secondCity.timeZone, crownPosition: engine.crownPosition,
       sonnerieMode: app.striking.config.mode, nightSilence: app.striking.config.nightSilence, alarmHour: app.alarm.hour, alarmMinute: app.alarm.minute, alarmEnabled: app.alarm.enabled, alarmSound: app.alarm.sound,
     });
   };
   step(0);
-  return { movement, kinematics, engine, step };
+  return { movement, kinematics, engine, app, step };
 }
 
-const { movement, kinematics, engine, step } = makeRig();
+const { movement, kinematics, engine, app, step } = makeRig();
 const barrels: Array<[string, BarrelAssembly, () => number]> = [
   ['무브먼트 1', movement.movementBarrels[0], () => engine.movementReserve],
   ['무브먼트 2', movement.movementBarrels[1], () => engine.movementReserve],
@@ -128,7 +130,9 @@ describe('감고 풀기', () => {
       const spring = b.arbor.parent!.children.find((o) => (o as THREE.Mesh).geometry === b.mainspring.geometry)!;
       const pos = b.mainspring.geometry.getAttribute('position');
       b.group.updateMatrixWorld(true);
-      const p = new THREE.Vector3().fromBufferAttribute(pos, pos.count - 1);
+      // 바깥으로 갈수록 멀어지므로 가장 먼 정점이 바깥 끝이다.
+      const p = Array.from({ length: pos.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(pos, i))
+        .reduce((far, q) => (Math.hypot(q.x, q.y) > Math.hypot(far.x, far.y) + 1e-6 ? q : far));
       return b.drum.worldToLocal(spring.localToWorld(p)).angleTo(new THREE.Vector3(1, 0, p.z));
     };
     engine.windMovement(100);
@@ -171,5 +175,49 @@ describe('클릭', () => {
     e.windStriking(4);
     e.windAlarm(4);
     expect(e.wound).toEqual({ movement: 0, striking: 0, alarm: 0 });
+  });
+});
+
+describe('감기 버튼', () => {
+  const crown = new CrownController({} as SceneHandle, movement, engine, { addEventListener: () => {} } as unknown as HTMLElement);
+  const dt = 1 / 60;
+  /** 알람을 맞추며 헛돈 휠과 크라운까지 이어 보도록, 프레임마다 두 크라운이 돈 각을 모은다. */
+  const play = (frames: number): { crown: number; alarm: number }[] => Array.from({ length: frames }, () => {
+    const from = [movement.crown.rotation.y, movement.alarmCrown.rotation.x];
+    crown.update(dt, kinematics.alarmSettingBusy);
+    step(0, dt);
+    return { crown: movement.crown.rotation.y - from[0], alarm: movement.alarmCrown.rotation.x - from[1] };
+  });
+
+  it('5턴을 손이 돌리는 빠르기로 돌려, 큰 크라운과 알람 크라운이 순간 이동하지 않고 태엽을 감는다', () => {
+    engine.runStriking(1e6);
+    engine.runAlarm(1e6);
+    // 알람 시각을 먼저 맞춰 클릭이 설정 쪽에 걸려 있게 한다.
+    app.alarm.hour = 3;
+    play(240);
+    engine.crownPosition = 'setting';
+    play(20);
+    const before = { striking: engine.strikingReserve, alarm: engine.alarmReserve };
+    crown.wind('striking', 5);
+    crown.wind('alarm', 5);
+    const frames = play(300);
+    expect(engine.crownPosition).toBe('winding');
+    // 1초에 네 바퀴를 넘지 않는다. 요크가 건너가며 크라운을 끄는 몫과 래칫이 한 톱니까지 되돌아오는 몫만 따로다.
+    const limit = 4 * dt * TWO_PI;
+    const recoil = TWO_PI / RATCHET_TEETH;
+    for (const f of frames) {
+      expect(Math.abs(f.crown)).toBeLessThan(limit + recoil * (T.strikingRatchetWheel / T.windingPinion));
+      expect(Math.abs(f.alarm)).toBeLessThan(limit + recoil * (T.alarmRatchetWheel / T.alarmWindingWheelPinion) * (T.alarmWindingWheel / T.alarmWindingPinion));
+    }
+    expect(frames.filter((f) => Math.abs(f.crown) > limit * 1.01).length).toBeLessThan(12);
+    expect(frames.filter((f) => Math.abs(f.alarm) > limit * 1.01).length).toBeLessThan(2);
+    // 두 배럴 모두 5시간치에서 마지막 한 톱니에 못 미친 만큼을 뺀 값이 찼다.
+    for (const [gain, max, turns] of [
+      [engine.strikingReserve - before.striking, STRIKING_MAX_HOURS, STRIKING_BARREL_TURNS], [engine.alarmReserve - before.alarm, ALARM_MAX_HOURS, ALARM_BARREL_TURNS],
+    ]) {
+      expect(gain * max).toBeLessThanOrEqual(5 * HOURS_PER_TURN + 1e-9);
+      expect(gain * max).toBeGreaterThan(5 * HOURS_PER_TURN - max / turns / RATCHET_TEETH);
+    }
+    expect(play(10).every((f) => f.crown === 0 && f.alarm === 0)).toBe(true);
   });
 });
