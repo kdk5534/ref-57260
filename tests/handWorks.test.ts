@@ -112,7 +112,7 @@ describe('도는 부품이 쓸고 지나는 자리', () => {
   /** 한 바퀴를 다 돌지 않는 부품(레버·랙·점퍼·해머)의 노드. 이들의 자리는 자세별 간섭 감사가 본다. */
   const SWINGS = /HebrewIndex|Lever|Follower|Jumper|Rack|Hammer|Pallet|Spring|Slide|Value|Weight|Anchor|Hook|Trigger|AllOrNothing/;
   /** 크로노그래프의 레버·스프링. 이들이 오가는 자리는 motionSweepChrono가 훑는다. */
-  const CHRONO_SWINGS = /^chrono(ClutchCarrier|Brake|Clamp\w+|Isolator|ResetHammer|MainRack|SplitRack|SplitRoller|\w+Jumper|\w+Spring)$/;
+  const CHRONO_SWINGS = /^chrono(ClutchCarrier|Brake|Clamp\w+|CrownLever|SplitLever|StartHook|SplitPawl|ResetPawl|Isolator|ResetHammer|MainRack|SplitRack|SplitRoller|\w+Jumper|\w+Spring)$/;
 
   /** 무브먼트 중심을 몇 도만 도는 선택 링과 케이스 손잡이. 이들이 오가는 자리는 motionSweepSelectors가 훑는다. */
   const SELECTORS = /^(son(Silence|Strike)|alarmSound)(Ring|Knob)$/;
@@ -248,17 +248,19 @@ describe('바늘의 각은 눈금식과 같다', () => {
     const bad: string[] = [];
     const chrono = app.chrono;
     const look = (label: string): void => { settle(); bad.push(...mismatches(label)); };
-    chrono.start();
+    chrono.press();
     chrono.tick(1897.3);
     look('작동');
     chrono.split();
     chrono.tick(47.9);
     look('스플릿');
     chrono.tick(8 * 3600 + 11);
-    chrono.stop();
+    chrono.press();
     look('정지');
-    chrono.reset();
-    look('리셋');
+    chrono.press();
+    look('스플릿을 세운 채 귀령');
+    chrono.split();
+    look('스플릿 해제');
     expect(bad).toEqual([]);
   });
 });

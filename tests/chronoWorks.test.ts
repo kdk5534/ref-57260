@@ -11,7 +11,7 @@ import {
 } from '../src/movement/modules/chronograph';
 import {
   BRAKE_LEVER, BRAKE_PAD, BRAKE_PAD_RADIUS, CHRONO_DRIVE_MODULE, CHRONO_MODULE, CHRONO_POS, CHRONO_SLICE, CHRONO_SPLIT_MODULE, CHRONO_TEETH,
-  CLAMP_ARM, CLAMP_LEFT_LEVER, CLAMP_RIGHT_LEVER, CLUTCH_LEVER, COLUMN_PHASE, COLUMN_WHEEL_POS, CONTACT_GAP, COUPLING, DEG, HAMMER_LEVER, HEART_MAX_R,
+  CLAMP_ARM, CLAMP_LEFT_LEVER, CLAMP_RIGHT_LEVER, CLUTCH_LEVER, COLUMNS, COLUMN_PHASE, COLUMN_WHEEL_POS, CONTACT_GAP, COUPLING, DEG, HAMMER_LEVER, HEART_MAX_R,
   HEART_MIN_R, HEART_SEAT, HOUR_DRIVE, ISOLATOR_LEVER, LEVER_SPRINGS, MINUTE_DRIVE, RETRO_MAIN_START_DEG, RETRO_SPAN_DEG,
   RETRO_SPLIT_START_DEG, RETRO_SWEEP, ROLLER_SEAT, beakLoop, columnLeverAngle, hammerFace, heartCamProfile, heartPushed, leverSpringAngle,
   retroLeverAngle, rollerLeverAngle, starSteps, wrap2pi, wrapPi, type CounterKey,
@@ -90,13 +90,13 @@ describe('배치', () => {
     }
   });
 
-  it('무브먼트에 크로노 부품 42개가 그룹 F로 들어간다', () => {
+  it('무브먼트에 크로노 부품 58개가 그룹 F로 들어간다', () => {
     const movement = createMovement(mats);
-    expect(movement.chronoWorks.parts).toHaveLength(42);
+    expect(movement.chronoWorks.parts).toHaveLength(58);
     expect(new Set(movement.chronoWorks.parts.map((p) => p.id))).toEqual(new Set(Object.values(CHRONO_IDS)));
     for (const p of movement.chronoWorks.parts) expect(p.groupId).toBe('F');
-    // 부품 28개이던 크로노그래프를 실제로 맞닿아 움직이는 42개로 다시 짜(Q9e) 355에서 369, 타격 트레인과 잠금·셀렉터를 더해(Q9f) 410, 알람 드럼까지 421, 알람 차동까지 430, 다시 짠 달력으로 437, 시 스타 점퍼 스프링까지 438이 됐다.
-    expect(movement.parts).toHaveLength(438);
+    // 부품 28개이던 크로노그래프를 실제로 맞닿아 움직이는 42개로 다시 짜(Q9e) 355에서 369, 타격 트레인과 잠금·셀렉터를 더해(Q9f) 410, 알람 드럼까지 421, 알람 차동까지 430, 다시 짠 달력으로 437, 시 스타 점퍼 스프링까지 438, 푸셔에서 컬럼 휠까지 잇는 레버·폴·점퍼 16개와 스템 코크로 455가 됐다.
+    expect(movement.parts).toHaveLength(455);
     expect(new Set(movement.parts.map((p) => p.id)).size).toBe(movement.parts.length);
   });
 });
@@ -111,7 +111,7 @@ describe('컬럼 휠을 타는 레버', () => {
       - distance(P.clutchWheel, P.chronoCenter);
     expect(padGap()).toBeCloseTo(CONTACT_GAP, 3);
     expect(spread()).toBeGreaterThan(2 * CHRONO_MODULE); // 이끝끼리도 닿지 않는다.
-    b.chrono.start();
+    b.chrono.press();
     let both = 0;
     for (let i = 0; i < 20; i += 1) {
       b.run(0.01, 0.01);
@@ -120,7 +120,7 @@ describe('컬럼 휠을 타는 레버', () => {
     expect(both).toBe(0);
     expect(padGap()).toBeGreaterThan(0.3);
     expect(spread()).toBeLessThan(0.01);
-    b.chrono.stop();
+    b.chrono.press();
     b.run(0.4);
     expect(padGap()).toBeCloseTo(CONTACT_GAP, 3);
     expect(spread()).toBeGreaterThan(2 * CHRONO_MODULE);
@@ -133,7 +133,7 @@ describe('컬럼 휠을 타는 레버', () => {
     const edges = (): number[] => ([['clampLeft', CLAMP_LEFT_LEVER, 1], ['clampRight', CLAMP_RIGHT_LEVER, -1]] as const).map(([key, l, side]) => (
       side * (turn(P.chronoCenter, -b.at(key), l.pivot)[0] + side * (CLAMP_ARM.x - CLAMP_ARM.width / 2)) - tip));
     for (const e of edges()) expect(e).toBeGreaterThan(0.05);
-    b.chrono.start();
+    b.chrono.press();
     b.chrono.split();
     b.run(0.4);
     for (const e of edges()) {
@@ -147,8 +147,9 @@ describe('컬럼 휠을 타는 레버', () => {
       const reach = distance(l.pivot, beakLoop(l)[0]);
       const step = 0.25 * DEG;
       let last = Math.abs(columnLeverAngle(l, COLUMN_PHASE[l.column]));
-      for (let a = step; a <= 60 * DEG; a += step) {
-        const next = Math.abs(columnLeverAngle(l, COLUMN_PHASE[l.column] + a));
+      const { pillars, spin } = COLUMNS[l.column];
+      for (let a = step; a <= TWO_PI / pillars; a += step) {
+        const next = Math.abs(columnLeverAngle(l, COLUMN_PHASE[l.column] + spin * a));
         // 기둥 모서리가 지난 거리에 견준 부리의 높이. 이 비의 역수가 마찰 계수보다 넉넉히 커야 밀린다.
         const rise = ((last - next) * reach) / (step * 2.5);
         expect(rise * A.polished * 1.2).toBeLessThan(1);
@@ -178,7 +179,7 @@ describe('컬럼 휠을 타는 레버', () => {
 describe('클러치', () => {
   it('물려 있는 내내 4번 휠에서 온 회전이 미끄럼 없이 센터 휠을 돌린다', () => {
     const b = new Bench();
-    b.chrono.start();
+    b.chrono.press();
     b.run(1);
     const slip = b.driver.current.coupling.slip;
     const start = b.at('chronoCenter');
@@ -196,9 +197,9 @@ describe('클러치', () => {
 
   it('정지해 있으면 초 트레인은 클러치 휠을 헛돌리고 센터 휠은 선다', () => {
     const b = new Bench();
-    b.chrono.start();
+    b.chrono.press();
     b.run(12.3);
-    b.chrono.stop();
+    b.chrono.press();
     b.run(0.4);
     const { slip } = b.driver.current.coupling;
     const [center, clutch] = [b.at('chronoCenter'), b.at('clutchWheel')];
@@ -219,12 +220,13 @@ describe('더블 역행 초침', () => {
 
   it('바늘 둘이 저마다의 부채꼴에서 경과 초를 가리킨다', () => {
     const b = new Bench();
-    b.chrono.start();
+    b.chrono.press();
     for (let i = 0; i < 12; i += 1) {
       b.run(9.7, 0.1);
       const swept = ((b.chrono.elapsedSeconds % 60) / 60) * RETRO_SPAN_DEG;
-      expect(b.hands.secondRad).toBeCloseTo(-(RETRO_MAIN_START_DEG + swept) * DEG, 6);
-      expect(b.hands.splitRad).toBeCloseTo(-(RETRO_SPLIT_START_DEG + swept) * DEG, 6);
+      // 푸셔를 누르고 클러치가 물릴 때까지 늦은 만큼(0.1초쯤)만 뒤진다.
+      expect(b.hands.secondRad).toBeCloseTo(-(RETRO_MAIN_START_DEG + swept) * DEG, 2);
+      expect(b.hands.splitRad).toBeCloseTo(-(RETRO_SPLIT_START_DEG + swept) * DEG, 2);
     }
   });
 });
@@ -232,7 +234,7 @@ describe('더블 역행 초침', () => {
 describe('스플릿', () => {
   it('집게가 무는 동안 스플릿 바늘이 서고, 롤러는 결합 캠에서 완전히 떨어진다', () => {
     const b = new Bench();
-    b.chrono.start();
+    b.chrono.press();
     b.run(17.3);
     b.chrono.split();
     b.run(0.4);
@@ -249,7 +251,7 @@ describe('스플릿', () => {
   it('스플릿 휠이 어느 각에 서 있어도 아이솔레이터가 롤러를 들어 올린다', () => {
     for (let i = 0; i < 15; i += 1) {
       const b = new Bench();
-      b.chrono.start();
+      b.chrono.press();
       b.run(10 + i * 0.37);
       b.chrono.split();
       b.run(0.4);
@@ -267,7 +269,7 @@ describe('스플릿', () => {
     expect(rollerLeverAngle(0, 0)).toBeCloseTo(0, 6);
     for (const wait of [2, 25, 58, 61, 130]) {
       const b = new Bench();
-      b.chrono.start();
+      b.chrono.press();
       b.run(8);
       b.chrono.split();
       b.run(wait, 0.1);
@@ -301,7 +303,7 @@ describe('분·시 카운터', () => {
 
   it('바늘이 60초마다 한 칸, 60분마다 한 칸 앞으로 간다', () => {
     const b = new Bench();
-    b.chrono.start();
+    b.chrono.press();
     for (const [until, minutes, hours] of [[30, 0, 0], [61, 1, 0], [1230, 20, 0], [3602, 60, 1], [7230, 120, 2]] as const) {
       b.run(until - b.chrono.elapsedSeconds, 0.5);
       expect(b.hands.minuteRad).toBeCloseTo((-TWO_PI * minutes) / 60, 6);
@@ -338,14 +340,15 @@ describe('귀령', () => {
     }
   });
 
-  it('정지 뒤에도 도는 중에도 네 바늘이 모두 0으로 돌아가고, 스타는 제 골에 남는다', () => {
+  it('정지한 뒤 천천히 눌러도 이어 눌러도 네 바늘이 모두 0으로 돌아가고, 스타는 제 골에 남는다', () => {
     for (const elapsed of [7, 31, 59, 1433.6, 3599.5, 9000]) {
-      for (const running of [false, true]) {
+      for (const settled of [true, false]) {
         const b = new Bench();
-        b.chrono.start();
+        b.chrono.press();
         b.run(elapsed, 0.5);
-        if (!running) b.chrono.stop();
-        b.chrono.reset();
+        b.chrono.press();
+        if (settled) b.run(0.4);
+        b.chrono.press();
         b.run(0.6);
         expect(b.hands.secondRad).toBeCloseTo(-RETRO_MAIN_START_DEG * DEG, 6);
         expect(b.hands.splitRad).toBeCloseTo(-RETRO_SPLIT_START_DEG * DEG, 6);
@@ -355,7 +358,8 @@ describe('귀령', () => {
           const steps = (b.at(key) * d.teeth) / TWO_PI;
           expect(Math.abs(steps - Math.round(steps))).toBeLessThan(1e-6);
         }
-        expect(columnLeverAngle(HAMMER_LEVER, b.driver.current.columns[2])).toBeLessThan(0.01);
+        // 해머는 다음에 시작할 때까지 하트캠을 0점에 붙들고 있다.
+        expect(columnLeverAngle(HAMMER_LEVER, b.driver.current.columns[2])).toBeCloseTo(HAMMER_LEVER.limit!, 3);
       }
     }
   });

@@ -67,9 +67,11 @@ function sources(id: string, seen = new Set<string>()): string[] {
   return bodies.has(id) ? [id] : byId.get(id)!.inputs.flatMap((i) => sources(i, seen));
 }
 
-/** 부품이 다른 부품을 거쳐 힘을 받는 이음매. 디스크의 테나 안쪽 이를 무는 표시 휠이다. */
+/** 부품이 다른 부품을 거쳐 힘을 받는 이음매. 디스크의 테나 안쪽 이를 무는 표시 휠과, 레버에 매달린 폴을 미는 스프링이다. */
 const THROUGH: Readonly<Record<string, string>> = {
   'hand:hebrewDate:1 < hebDateStar': 'hebrewDisc', 'hand:weekdayInner:1 < calDayStar': 'calDayRing', 'hand:monthInner:1 < calMonthStar': 'calMonthRing',
+  'chronoStartHookSpring < chronoCrownLever': 'chronoStartHook', 'chronoResetPawlSpring < chronoCrownLever': 'chronoResetPawl',
+  'chronoSplitPawlSpring < chronoSplitLever': 'chronoSplitPawl',
 };
 
 /** 기준 자세에서는 떨어져 있다가 때가 되면 닿는 이음매. 닿는 순간의 물림과 힘, 간섭은 저마다의 테스트가 잰다. */
@@ -100,7 +102,7 @@ const LATER: readonly { when: string; seams: readonly string[] }[] = [
     when: '크로노그래프를 켜거나 스플릿을 누를 때만 물린다(chronoWorks, motionSweepChrono)',
     seams: [
       'chronoMinuteStar < chronoMinuteIdler', 'chronoSplitRoller < chronoCenterWheel', 'chronoSplitRoller < chronoIsolatorRing',
-      'chronoTransmissionA < chronoCenterWheel', 'chronoTransmissionA < chronoClutchCarrier',
+      'chronoTransmissionA < chronoCenterWheel', 'chronoTransmissionA < chronoClutchCarrier', 'chronoIsolatorRing < chronoIsolator',
     ],
   },
   { when: 'C로 돌릴 때만 쐐기가 드럼을 든다. N에서는 드럼이 정지 원판에 앉아 있다(alarmWorks, motionSweepAlarm)', seams: ['alarmDrumHeight < alarmSoundRing'] },

@@ -74,8 +74,18 @@ export const COLUMN_WHEEL_POS: readonly Pt[] = [[-14, 24], [0, 30], [14, 24]];
 
 // ── 컬럼 휠을 타는 레버 여섯 ────────────────────────────────────────────────
 
-/** 컬럼 휠 기둥(createColumnWheel, 반지름 3.5)의 바깥·안쪽 반지름과 반각. 기둥 i의 중심은 i × 60°다. */
-const PILLAR = { outer: 2.555, inner: 1.75, half: 15 * DEG } as const;
+/** 컬럼 휠의 기둥이 선 고리의 바깥·안쪽 반지름(mm). */
+const PILLAR = { outer: 2.555, inner: 1.75 } as const;
+/** 푸셔 한 번에 컬럼 휠이 도는 각(rad). */
+export const COLUMN_STEP = 30 * DEG;
+/**
+ * 컬럼 휠 셋의 기둥 수와 기둥의 반각(rad), 도는 방향. 기둥 i의 중심은 i × 360°/pillars다. 크라운 푸셔는 시작/정지 휠과 귀령 휠을 늘 함께
+ * 밀어 세 번에 한 주기를 돈다. 시작/정지 휠은 작동 중에만 레버 밑에 기둥이 오고, 귀령 휠은 0점에서만 해머 밑에 골이 온다. 골이 넓은
+ * 시작/정지 휠에는 레버 부리가 너무 깊이 떨어지지 않게 받치는 허브(hub, 반지름)가 있다.
+ */
+export const COLUMNS: readonly { pillars: number; half: number; spin: 1 | -1; hub?: number }[] = [
+  { pillars: 4, half: 15 * DEG, spin: 1, hub: 1.22 }, { pillars: 6, half: 15 * DEG, spin: -1 }, { pillars: 4, half: 30 * DEG, spin: 1 },
+];
 /** 레버 부리가 기둥에 닿는 높이(mm). 기둥은 z −7.71 ~ −6.58에 있다. */
 export const COLUMN_CONTACT_Z = -7.2;
 /** 부리의 쐐기: 끝의 반폭, 가장 넓은 자리까지의 길이와 반폭, 몸통 반폭과 부리 전체 길이(mm). 반각은 25°다. */
@@ -94,23 +104,27 @@ export interface ColumnLever {
   azimuth: number;
   bias: 1 | -1;
   limit?: number;
+  /** 부리를 컬럼 휠의 반지름 방향에서 기울인 각(rad). 레버가 도는 방향에 맞춰 기둥이 부리를 곧게 밀게 한다. */
+  tilt?: number;
 }
 
 /** 각 0에서의 부리 윤곽(무브먼트 좌표). */
 export function beakLoop(l: ColumnLever): Pt[] {
   const axis = COLUMN_WHEEL_POS[l.column];
-  const at = (out: number, side: number): Pt => turn([PILLAR.outer + CONTACT_GAP + out, side], l.azimuth, [0, 0]);
+  const tip = PILLAR.outer + CONTACT_GAP;
+  const at = (out: number, side: number): Pt => turn(turn([tip + out, side], l.tilt ?? 0, [tip, 0]), l.azimuth, [0, 0]);
   return [
     at(0, BEAK.tip), at(0, -BEAK.tip), at(BEAK.wedge, -BEAK.wide), at(BEAK.length, -BEAK.neck), at(BEAK.length, BEAK.neck), at(BEAK.wedge, BEAK.wide),
   ].map((p): Pt => [p[0] + axis[0], p[1] + axis[1]]);
 }
 
-const pillarLoop = (() => {
+/** 기둥 하나의 바깥 호(바퀴 좌표)와 허브. 넓은 기둥도 볼록하게, 안쪽은 곧은 변으로 닫는다. */
+const pillarLoops = COLUMNS.map(({ half }): Pt[] => {
   const loop: Pt[] = [];
-  for (let k = 0; k <= 12; k += 1) loop.push(polar(PILLAR.outer, -PILLAR.half + (k / 12) * 2 * PILLAR.half));
-  loop.push(polar(PILLAR.inner, PILLAR.half), polar(PILLAR.inner, -PILLAR.half));
+  for (let k = 0; k <= 24; k += 1) loop.push(polar(PILLAR.outer, -half + (k / 12) * half));
+  loop.push(polar(PILLAR.inner, half), polar(PILLAR.inner, -half));
   return loop;
-})();
+});
 
 const beaks = new Map<ColumnLever, Pt[]>();
 /** 레버마다 마지막으로 푼 자세. 컬럼 휠은 조작할 때만 돈다. */
@@ -123,10 +137,13 @@ export function columnLeverAngle(l: ColumnLever, columnAngle: number): number {
   if (!beak) beaks.set(l, beak = beakLoop(l));
   const loop = beak;
   const axis = COLUMN_WHEEL_POS[l.column];
+  const { pillars: count, hub } = COLUMNS[l.column];
   // 부리 앞뒤의 기둥 셋만 본다.
-  const near = Math.round((l.azimuth - columnAngle) / (60 * DEG));
+  const pitch = TWO_PI / count;
+  const near = Math.round((l.azimuth - columnAngle) / pitch);
   const pillars = [near - 1, near, near + 1].map((k) => (
-    turnLoop(pillarLoop, columnAngle + k * 60 * DEG).map((p): Pt => [p[0] + axis[0], p[1] + axis[1]])));
+    turnLoop(pillarLoops[l.column], columnAngle + k * pitch).map((p): Pt => [p[0] + axis[0], p[1] + axis[1]])));
+  if (hub) pillars.push(Array.from({ length: 48 }, (_, k): Pt => polar(hub, (k / 48) * TWO_PI, axis)));
   const clear = (a: number): boolean => {
     const b = turnLoop(loop, a, l.pivot);
     return pillars.every((p) => convexGap(b, p) > 0);
@@ -145,11 +162,11 @@ export const CLUTCH_LEVER: ColumnLever = { column: 0, pivot: DRIVING, post: [-8.
 export const BRAKE_PIVOT: Pt = [-7.15, 21.35];
 /** 패드(반지름 0.4)의 중심. 물렸을 때의 자리다. */
 export const BRAKE_PAD_RADIUS = 0.4;
-const BRAKE_AZIMUTH = CLUTCH_AZIMUTH + 240 * DEG;
+const BRAKE_AZIMUTH = CLUTCH_AZIMUTH + 270 * DEG;
 /** 패드가 센터 휠에 닿을 때까지 기둥에서 내려오는 각(rad). 부리가 골에 0.8mm 들어간 자리다. */
 const BRAKE_DROP = 0.8 / distance(BRAKE_PIVOT, polar(PILLAR.outer, BRAKE_AZIMUTH, COLUMN_WHEEL_POS[0]));
 export const BRAKE_LEVER: ColumnLever = {
-  column: 0, pivot: BRAKE_PIVOT, post: turn([-10.75, 21], BRAKE_DROP, BRAKE_PIVOT), azimuth: BRAKE_AZIMUTH, bias: -1, limit: BRAKE_DROP,
+  column: 0, pivot: BRAKE_PIVOT, post: turn([-10.4, 22.2], BRAKE_DROP, BRAKE_PIVOT), azimuth: BRAKE_AZIMUTH, bias: -1, limit: BRAKE_DROP, tilt: -12 * DEG,
 };
 export const BRAKE_PAD: Pt = polar(tipOf(T.chronoCenter, CHRONO_MODULE) + CONTACT_GAP + BRAKE_PAD_RADIUS, 118 * DEG, CENTER);
 
@@ -169,20 +186,20 @@ export const CLAMP_RIGHT_LEVER = clampLever([3.5, 9.5], [3.9, 26.4], 0, 1);
 
 /**
  * 아이솔레이터: 골에 떨어지면 멈춤쇠가 아이솔레이터 링의 이를 걸어 링을 돌리고, 기둥이 발을 밀면 링을 놓고 물러난다. 집게보다 골을
- * 6° 먼저 떠나므로, 롤러가 결합 캠에 다시 앉은 뒤에 집게가 열린다.
+ * 5° 먼저 떠나므로, 롤러가 결합 캠에 다시 앉은 뒤에 집게가 열린다. 골의 가운데를 지날 때 더 깊이 떨어지지 않게 멈춤 핀(limit)이 받친다.
  */
-export const ISOLATOR_PIVOT: Pt = [-4.9, 25.4];
-export const ISOLATOR_LEVER: ColumnLever = { column: 1, pivot: ISOLATOR_PIVOT, post: [2.24, 24.98], azimuth: -66 * DEG, bias: 1 };
+export const ISOLATOR_PIVOT: Pt = [-1.4, 25.4];
+export const ISOLATOR_LEVER: ColumnLever = { column: 1, pivot: ISOLATOR_PIVOT, post: [2.24, 24.98], azimuth: -56 * DEG, bias: 1, limit: 0.24 };
 
 /** 리셋 해머: 골에 떨어지는 순간 스프링이 세 면을 하트캠 셋에 함께 붙인다. */
 export const HAMMER_PIVOT: Pt = [9.6, 24.9];
-export const HAMMER_LEVER: ColumnLever = { column: 2, pivot: HAMMER_PIVOT, post: [9.5, 23.1], azimuth: 210 * DEG, bias: 1, limit: 0.17 };
+export const HAMMER_LEVER: ColumnLever = { column: 2, pivot: HAMMER_PIVOT, post: [9.6, 23.9], azimuth: 210 * DEG, bias: 1, limit: 0.17 };
 
 /**
- * 컬럼 휠의 조립 위상(rad). 대기 상태에서 시작/정지 휠은 클러치 발 앞에 골을, 스플릿 휠은 집게 발 앞에, 귀령 휠은 해머 발 앞에
- * 기둥을 둔다.
+ * 컬럼 휠의 조립 위상(rad). 0점에서 시작/정지 휠은 클러치 발에서 한 걸음 뒤에 기둥을, 스플릿 휠은 집게 발 앞에 기둥을, 귀령 휠은
+ * 해머 발 앞에 골을 둔다.
  */
-export const COLUMN_PHASE: readonly number[] = [CLUTCH_AZIMUTH - 30 * DEG, 0, 30 * DEG];
+export const COLUMN_PHASE: readonly number[] = [CLUTCH_AZIMUTH - COLUMN_STEP, 0, HAMMER_LEVER.azimuth + 45 * DEG];
 
 // ── 더블 역행 초침: 스네일 → 레버 → 부채꼴 → 피니언 ─────────────────────────
 
@@ -496,23 +513,34 @@ export function isolatorRingTeeth(): Pt[] {
   return Array.from({ length: ringTeeth }, (_, i) => [polar(ringRoot, i * RING_PITCH), polar(ringTip, (i + 0.5) * RING_PITCH)]).flat();
 }
 
+/** 마지막으로 푼 롤러 레버의 자세. 스플릿이 함께 도는 동안에는 바뀌지 않는다. */
+let lastRoller = { lag: Number.NaN, ring: 0, angle: 0 };
 /** 롤러 레버의 각(rad, 홈에 앉으면 0, 들리면 +). lag은 메인이 스플릿을 앞선 각, ring은 스플릿 휠에서 본 링의 각이다. */
 export function rollerLeverAngle(lag: number, ring: number): number {
+  if (lastRoller.lag === lag && lastRoller.ring === ring) return lastRoller.angle;
   const { pivot, tail, roller, tailRadius } = COUPLING;
   const clear = (a: number): boolean => (
     loopDistance(turn(turn(ROLLER_SEAT, a, pivot), lag), couplingCam) >= roller
     && loopDistance(turn(turn(tail, a, pivot), -ring), ringHole) <= -tailRadius);
-  return settle(0.7, 0, clear);
+  lastRoller = { lag, ring, angle: settle(0.7, 0, clear) };
+  return lastRoller.angle;
 }
 
 /** 스플릿 상태에서 컬럼 휠이 멈춘 자리의 아이솔레이터 각(rad). */
-export const ISOLATOR_SEAT = columnLeverAngle(ISOLATOR_LEVER, COLUMN_PHASE[1] + 30 * DEG);
+export const ISOLATOR_SEAT = columnLeverAngle(ISOLATOR_LEVER, COLUMN_PHASE[1] - COLUMN_STEP);
 /** 멈춤쇠: 끝이 피벗에서 떨어진 거리, 끝 반폭, 쐐기 길이와 그 자리 반폭(mm). */
 export const PAWL = {
   reach: distance(ISOLATOR_PIVOT, CENTER) - 3.8, tip: 0.025, wedge: 0.6, wide: 0.22,
 } as const;
 /** 아이솔레이터 각 0에서 멈춤쇠가 뻗는 방향(rad). 다 떨어지기 2° 앞에서 두 축을 잇는 선을 지난다. */
 export const PAWL_ANGLE = direction(ISOLATOR_PIVOT, CENTER) - ISOLATOR_SEAT + 2 * DEG;
+/** 멈춤쇠 팔의 폭(mm)과, 다 떨어진 팔의 옆변을 받치는 멈춤 핀의 반지름·자리. */
+export const PAWL_ARM = 0.6;
+export const ISOLATOR_STOP_RADIUS = 0.15;
+export const ISOLATOR_STOP: Pt = polar(
+  PAWL_ARM / 2 + ISOLATOR_STOP_RADIUS + CONTACT_GAP, PAWL_ANGLE + ISOLATOR_LEVER.limit! + Math.PI / 2,
+  polar(3, PAWL_ANGLE + ISOLATOR_LEVER.limit!, ISOLATOR_PIVOT),
+);
 /** 멈춤쇠 끝의 윤곽(아이솔레이터 각 0, 무브먼트 좌표). */
 export const pawlLoop = (): Pt[] => ([
   [PAWL.reach - PAWL.wedge, -PAWL.wide], [PAWL.reach, -PAWL.tip], [PAWL.reach, PAWL.tip], [PAWL.reach - PAWL.wedge, PAWL.wide],
@@ -560,7 +588,7 @@ const mainRetroSpring: LeverSpring = {
 const quarter = (p: Pt): Pt => turn(p, Math.PI / 2, CENTER);
 export const LEVER_SPRINGS = {
   clutch: { foot: [-1.46, 3.86], length: 7, width: 0.08, arm: [DRIVING, CLUTCH], armWidth: 0.9, pivot: DRIVING, tip: [-5.6, 9.5] },
-  brake: { foot: [-14.69, 16.64], length: 7, width: 0.08, arm: [BRAKE_PIVOT, BRAKE_LEVER.post], armWidth: 0.8, pivot: BRAKE_PIVOT, tip: [-9, 20.71] },
+  brake: { foot: [-14.69, 16.64], length: 7, width: 0.08, arm: [BRAKE_PIVOT, BRAKE_LEVER.post], armWidth: 0.8, pivot: BRAKE_PIVOT, tip: [-9.4, 21.4] },
   clampLeft: {
     foot: [-7.66, 21.08], length: 7, width: 0.08, arm: [[-CLAMP_ARM.x, 14.2], [-CLAMP_ARM.x, 17.5]], armWidth: CLAMP_ARM.width,
     pivot: CLAMP_LEFT_LEVER.pivot, tip: [-5.27, 14.5],
@@ -569,7 +597,7 @@ export const LEVER_SPRINGS = {
     foot: [8.31, 16.13], length: 7, width: 0.08, arm: [CLAMP_RIGHT_LEVER.pivot, [CLAMP_ARM.x, 14.2]], armWidth: CLAMP_ARM.width,
     pivot: CLAMP_RIGHT_LEVER.pivot, tip: [4.24, 10.44],
   },
-  isolator: { foot: [3.92, 20.74], length: 7, width: 0.2, arm: [ISOLATOR_PIVOT, ISOLATOR_LEVER.post], armWidth: 0.8, pivot: ISOLATOR_PIVOT, tip: [-1.9, 24.7] },
+  isolator: { foot: [3.7, 20.8], length: 5.5, width: 0.18, arm: [ISOLATOR_PIVOT, ISOLATOR_LEVER.post], armWidth: 0.8, pivot: ISOLATOR_PIVOT, tip: [-0.1, 24.8] },
   hammer: { foot: [13.6, 16.27], length: 7, width: 0.3, arm: [[13.9, 20.5], HAMMER_PIVOT], armWidth: 0.9, pivot: HAMMER_PIVOT, tip: [11.09, 22.65] },
   mainRack: mainRetroSpring,
   splitRack: {
@@ -580,9 +608,10 @@ export const LEVER_SPRINGS = {
 export type SpringKey = keyof typeof LEVER_SPRINGS;
 
 /** 레버가 lever만큼 돌았을 때 스프링이 고정단에서 뻗는 방향(rad). 끝은 팔의 옆변을 따라 미끄러진다. */
-export function leverSpringAngle(s: LeverSpring, lever: number): number {
-  const a = turn(s.arm[0], lever, s.pivot);
-  const b = turn(s.arm[1], lever, s.pivot);
+export const leverSpringAngle = (s: LeverSpring, lever: number): number => (
+  bladeOnArm(s, turn(s.arm[0], lever, s.pivot), turn(s.arm[1], lever, s.pivot)));
+/** 팔의 중심선이 a → b에 놓였을 때 스프링이 고정단에서 뻗는 방향(rad). */
+export function bladeOnArm(s: LeverSpring, a: Pt, b: Pt): number {
   const along = direction(a, b);
   const height = (n: number): number => (s.foot[0] - a[0]) * Math.cos(n) + (s.foot[1] - a[1]) * Math.sin(n);
   /** 팔에서 스프링 쪽을 보는 법선. */

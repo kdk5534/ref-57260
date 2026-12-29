@@ -567,7 +567,9 @@ export class MovementKinematics {
   }
 
   private updateColumnWheels(): void {
-    const { columns } = this.chronoDriver.current;
+    const { columns, pushers } = this.chronoDriver.current;
     this.movement.columnWheels.forEach((wheel, i) => { wheel.rotation.z = columns[i]; });
+    this.movement.caseExterior.pushers.crown.position.y = -pushers.crown;
+    this.movement.caseExterior.pushers.split.position.x = -pushers.split;
   }
 }

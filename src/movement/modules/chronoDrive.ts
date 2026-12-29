@@ -1,14 +1,15 @@
 // 크로노그래프 조작과 경과 시간을 기구의 누적각(컬럼 휠·센터·스플릿 휠·카운터 아버)으로 옮기는 상태 드라이버
 import type { Chronograph } from '../../core/chronograph';
 import {
-  CLAMP_LEFT_LEVER, COLUMN_PHASE, DEG, HAMMER_LEVER, HOUR_DRIVE, MINUTE_DRIVE, columnLeverAngle, heartPushed, starSteps, wrap2pi,
+  CLAMP_LEFT_LEVER, COLUMNS, COLUMN_PHASE, COLUMN_STEP, HAMMER_LEVER, HOUR_DRIVE, MINUTE_DRIVE, columnLeverAngle, heartPushed, starSteps, wrap2pi,
 } from './chronoLayout';
+import { PAWLS, PUSHER_STROKE, columnPushed, type ColumnIndex, type PusherKey } from './chronoPushers';
 
 const TWO_PI = Math.PI * 2;
 /** 크로노 1초에 센터 휠이 도는 각(rad, 시계 방향이라 뺀다). */
 const RAD_PER_SECOND = TWO_PI / 60;
-/** 푸셔가 컬럼 휠을 돌리는 빠르기(rad/초). 한 걸음(30°)에 0.1초다. */
-export const COLUMN_SPEED = 300 * DEG;
+/** 푸셔를 끝까지 누르는 시간과, 놓은 푸셔가 레버 스프링에 밀려 돌아오는 시간(초). */
+export const PUSH_SECONDS = 0.1;
 /** 집게를 풀면 롤러가 결합 캠의 나선을 타고 내려가 스플릿 휠을 메인에 맞추는 시간(초). */
 export const CATCH_UP_SECONDS = 0.3;
 
@@ -18,6 +19,8 @@ export const CATCH_UP_SECONDS = 0.3;
 export interface ChronoDriveState {
   /** 컬럼 휠 셋의 각(rad, 조립 위상 포함). */
   columns: readonly [number, number, number];
+  /** 푸셔 둘이 들어간 거리(mm). 레버와 폴이 이 값에서 돈다. */
+  pushers: Readonly<Record<PusherKey, number>>;
   /** 크로노 센터 아버와 스플릿 휠의 각(rad, 시계 방향이 −). */
   center: number;
   split: number;
@@ -32,12 +35,18 @@ export interface ChronoDriveState {
 export const CHRONO_STATE_KEY = 'chrono';
 export const chronoGraphState = (s: ChronoDriveState): Record<string, unknown> => ({ [CHRONO_STATE_KEY]: s });
 
-/** 스플릿 컬럼 휠이 멈출 자리까지 이만큼 남으면 집게가 벌어져 스플릿 휠을 놓는다(rad). */
-const CLAMP_OPENING = (() => {
-  let left = 0;
-  while (columnLeverAngle(CLAMP_LEFT_LEVER, COLUMN_PHASE[1] - left) > -CLAMP_LEFT_LEVER.limit! * 0.1) left += DEG / 2;
-  return left;
-})();
+/** 푸셔가 travel번(정수면 쉬는 자리, 앞의 반은 누르는 중, 뒤의 반은 돌아오는 중) 움직였을 때 들어간 거리(mm). */
+const strokeAt = (travel: number): number => PUSHER_STROKE * (1 - Math.abs(2 * (travel - Math.floor(travel)) - 1));
+/** 그때까지 컬럼 휠이 넘어간 칸수. 돌아오는 폴은 이를 타 넘고 휠은 점퍼가 붙잡는다. */
+function stepsAt(column: ColumnIndex, travel: number): number {
+  const n = Math.floor(travel);
+  if (travel === n) return n;
+  const pushed = columnPushed(column, strokeAt(travel));
+  return n + (travel - n < 0.5 ? pushed : Math.max(1, pushed));
+}
+const columnAt = (column: ColumnIndex, travel: number): number => COLUMN_PHASE[column] + COLUMNS[column].spin * COLUMN_STEP * stepsAt(column, travel);
+/** 집게가 이만큼만 물고 있으면 스플릿 휠을 놓은 것으로 본다(rad). */
+const CLAMP_FREE = CLAMP_LEFT_LEVER.limit! * 0.1;
 
 /** 센터 아버의 각에서 분 카운터 스타의 각. 분 이송 아이들러의 핑거가 한 바퀴에 한 칸 넘긴다. */
 export const minuteStarAngle = (center: number): number => -(TWO_PI / MINUTE_DRIVE.teeth) * starSteps(MINUTE_DRIVE, -center / TWO_PI);
@@ -45,20 +54,24 @@ export const minuteStarAngle = (center: number): number => -(TWO_PI / MINUTE_DRI
 export const hourStarAngle = (minuteArbor: number): number => (
   (TWO_PI / HOUR_DRIVE.teeth) * starSteps(HOUR_DRIVE, -minuteArbor / TWO_PI));
 
-/** 컬럼 휠이 from에서 to까지 도는 사이에 해머가 가장 깊이 내려간 각. 한 프레임에 골을 건너뛰어도 귀령을 놓치지 않는다. */
+/** 크라운 푸셔가 from번에서 to번까지 움직이는 사이에 해머가 가장 깊이 내려간 각. 한 프레임에 골을 건너뛰어도 귀령을 놓치지 않는다. */
 function deepestHammer(from: number, to: number): number {
-  const steps = Math.max(1, Math.ceil((to - from) / (3 * DEG)));
+  const steps = Math.max(1, Math.ceil((to - from) / 0.05));
   let deepest = 0;
-  for (let i = 1; i <= steps; i += 1) deepest = Math.max(deepest, columnLeverAngle(HAMMER_LEVER, from + ((to - from) * i) / steps));
+  for (let i = 1; i <= steps; i += 1) {
+    deepest = Math.max(deepest, columnLeverAngle(HAMMER_LEVER, columnAt(HAMMER_LEVER.column, from + ((to - from) * i) / steps)));
+  }
   return deepest;
 }
 
 /** core Chronograph를 관찰해 기구의 누적각을 만든다. 프레임 사이의 상태는 여기에만 있고, 부품 각은 모두 이 상태의 순수 함수다. */
 export class ChronoMechanismDriver {
   private state: ChronoDriveState = {
-    columns: [COLUMN_PHASE[0], COLUMN_PHASE[1], COLUMN_PHASE[2]], center: 0, split: 0, minuteSlip: 0, hourSlip: 0, coupling: { slip: 0 },
+    columns: [COLUMN_PHASE[0], COLUMN_PHASE[1], COLUMN_PHASE[2]], pushers: { crown: 0, split: 0 }, center: 0, split: 0, minuteSlip: 0, hourSlip: 0, coupling: { slip: 0 },
   };
-  private prev: { targets: number[]; elapsed: number; now: number; lag: number; running: boolean } | null = null;
+  private prev: { resets: number; elapsed: number; now: number; lag: number; running: boolean } | null = null;
+  /** 두 푸셔가 지금까지 움직인 횟수(strokeAt의 travel). */
+  private travel = { crown: 0, split: 0 };
   /** 경과 0초일 때의 센터 각. 시작·정지·귀령마다 각이 이어지게 다시 잡는다. */
   private zero = 0;
   /** 시작하는 순간 탈진기가 트레인을 붙들고 있던 만큼(초). */
@@ -67,6 +80,8 @@ export class ChronoMechanismDriver {
   private held = false;
   /** 집게가 풀린 시각(초)과 그때 스플릿이 메인에 뒤처진 각(rad). */
   private release = { at: Number.NEGATIVE_INFINITY, lag: 0 };
+  /** 메인과 나란히 도는 스플릿이 메인보다 앞서거나 뒤진 바퀴(rad, 2π의 배수). 붙잡힌 사이 메인이 귀령하면 생긴다. */
+  private turns = 0;
 
   get current(): ChronoDriveState {
     return this.state;
@@ -81,12 +96,16 @@ export class ChronoMechanismDriver {
     const s = this.state;
     const elapsed = chrono.elapsedSeconds;
     const { running } = chrono;
-    const targets = chrono.columnWheelAngles.map((a, i) => a * DEG + COLUMN_PHASE[i]);
-    const travel = prev ? Math.max(0, now - prev.now) * COLUMN_SPEED : Infinity;
-    const columns = targets.map((t, i) => (prev ? Math.min(t, s.columns[i] + travel) : t)) as [number, number, number];
+    const { presses } = chrono;
+    // 푸셔는 정해진 빠르기로 드나들고, 연달아 누른 것은 차례로 따라간다.
+    const pace = prev ? Math.max(0, now - prev.now) / (2 * PUSH_SECONDS) : Infinity;
+    const from = this.travel;
+    this.travel = { crown: Math.min(presses.crown, from.crown + pace), split: Math.min(presses.split, from.split + pace) };
+    const columns = PAWLS.map((p) => columnAt(p.column, this.travel[p.lever])) as [number, number, number];
 
     // 센터 아버: 클러치가 물린 동안 초 트레인을 따라가고, 풀리면 브레이크가 그 자리에 세운다.
-    const reset = prev !== null && (targets[2] !== prev.targets[2] || elapsed < prev.elapsed);
+    const resets = Math.floor(presses.crown / 3);
+    const reset = prev !== null && resets !== prev.resets;
     if (prev && (reset || running !== prev.running)) {
       this.zero = s.center + (reset ? 0 : RAD_PER_SECOND * prev.elapsed);
       this.startLag = prev.lag;
@@ -94,7 +113,7 @@ export class ChronoMechanismDriver {
     let center = this.zero - RAD_PER_SECOND * (elapsed - (running ? lagSeconds - this.startLag : 0));
 
     // 해머가 하트캠 셋을 누르면 아버만 0점으로 돌아가고, 스타는 점퍼에 잡혀 제 골에 남는다.
-    const hammer = prev ? deepestHammer(s.columns[2], columns[2]) : 0;
+    const hammer = prev ? deepestHammer(from.crown, this.travel.crown) : 0;
     const pushedCenter = heartPushed('center', center, hammer);
     this.zero += pushedCenter - center;
     center = pushedCenter;
@@ -105,35 +124,39 @@ export class ChronoMechanismDriver {
 
     this.state = {
       columns, center,
-      split: this.splitAngle(chrono, center, now, columns[1] >= targets[1] - CLAMP_OPENING),
+      pushers: { crown: strokeAt(this.travel.crown), split: strokeAt(this.travel.split) },
+      split: this.splitAngle(chrono, center, now, columnLeverAngle(CLAMP_LEFT_LEVER, columns[1]) > -CLAMP_FREE),
       minuteSlip: s.minuteSlip + pushedMinute - minute,
       hourSlip: s.hourSlip + pushedHour - hour,
       coupling: s.coupling,
     };
-    this.prev = { targets, elapsed, now, lag: lagSeconds, running };
+    this.prev = { resets, elapsed, now, lag: lagSeconds, running };
     return this.state;
   }
 
-  private splitAngle(chrono: Chronograph, center: number, now: number, settled: boolean): number {
+  private splitAngle(chrono: Chronograph, center: number, now: number, open: boolean): number {
     const from = this.state.split;
     if (chrono.splitLocked) {
       if (!this.held) {
         this.held = true;
         // core는 split()을 부른 순간의 경과초를 얼려 둔다. 그 뒤로 메인이 더 간 만큼을 되돌린 자리에서 집게가 문다.
         const behind = wrap2pi(RAD_PER_SECOND * (chrono.elapsedSeconds - chrono.splitSecond));
-        return now - this.release.at < CATCH_UP_SECONDS ? from : center + behind;
+        return now - this.release.at < CATCH_UP_SECONDS ? from : center + this.turns + behind;
       }
       return from;
     }
-    if (this.held && settled) {
+    if (this.held && open) {
       this.held = false;
-      this.release = { at: now, lag: wrap2pi(from - center) };
+      // 결합 캠의 나선은 스플릿을 늘 앞으로만 데려간다. 붙잡힌 사이 메인이 귀령했으면 다음 0점까지 간다.
+      const lag = wrap2pi(from - center);
+      this.release = { at: now, lag };
+      this.turns = from - lag - center;
     }
     if (this.held) return from;
     const t = Math.min(1, (now - this.release.at) / CATCH_UP_SECONDS);
     const lag = this.release.lag * (1 - t * t * (3 - 2 * t));
     // 메인이 0점으로 거꾸로 돌아가도 스플릿 스네일의 벽이 역행 레버에 걸려 0초보다 뒤로는 가지 않는다.
-    return Math.min(center + lag, TWO_PI * Math.ceil(from / TWO_PI - 1e-9));
+    return Math.min(center + this.turns + lag, TWO_PI * Math.ceil(from / TWO_PI - 1e-9));
   }
 }
 

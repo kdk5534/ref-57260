@@ -74,11 +74,11 @@ function trainLoad(): { inertia: number; friction: number } {
 }
 
 const idle = trainLoad();
-rig.app.chrono.start();
+rig.app.chrono.press();
 // 컬럼 휠이 멈추고 클러치가 다 물린 뒤에 잰다.
 for (let i = 0; i < 12; i += 1) pose(0);
 const timing = trainLoad();
-rig.app.chrono.stop();
+rig.app.chrono.press();
 
 const balanceInertia = reducedInertia(escapement.balance, rho, (q) => { escapement.balance.rotation.z = q; }, 0, 1e-3);
 /** 두 배럴이 나란히 센터 피니언을 민다. */

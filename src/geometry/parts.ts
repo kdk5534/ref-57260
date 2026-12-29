@@ -6,6 +6,7 @@ import {
 } from './flatPart';
 import { SCREW_SIZES } from './hardware';
 import { mergeSolids } from './cageParts';
+import { tube } from './handWheel';
 
 export interface BridgeParams {
   /** 외곽 폴리곤 (XY, mm). 시계 반대 방향 */
@@ -281,31 +282,43 @@ export function columnWheelSeatFloor(radius: number): number {
   return radius * 0.16 * 0.55;
 }
 
+export interface ColumnWheelOptions {
+  /** 기둥의 반각(rad). 기본은 기둥과 골이 같은 폭이다. */
+  half?: number;
+  /** 기둥 안쪽 가운데에 기둥 높이로 선 허브의 바깥 반지름(mm). 부리가 골에 너무 깊이 떨어지지 않게 받친다. */
+  hub?: number;
+  /** 래칫의 잇수, 골에서 다음 골까지 가운데 이끝이 놓이는 자리(0~1), 골 0의 방위(rad). */
+  teeth?: number;
+  lean?: number;
+  valley?: number;
+}
+
 /**
  * 크로노그래프 컬럼 휠: 래칫 톱니 밑동(z 0 ~ 0.16r) 위에 사다리꼴 기둥들이 솟은 한 몸 솔리드. 원점이 축이다.
  * 밑동 가운데는 위에서 아버가 앉는 자리(arborBore)를 파고, 그 바닥을 아래에서 조이는 숄더 나사의 축부 구멍으로 뚫는다.
  */
 export function createColumnWheel(
-  radius: number, columns: number, mat: THREE.Material, arborBore = 0, teeth = columns * 2,
+  radius: number, columns: number, mat: THREE.Material, arborBore = 0, o: ColumnWheelOptions = {},
 ): THREE.Group {
   const g = new THREE.Group();
   const b = new SolidBuilder();
   const zBase = radius * 0.16;
   const zTop = radius * 0.55;
-  // 래칫 톱니: 이끝에서 완만한 등을 타고 이뿌리로 내려갔다가 가파른 면으로 다음 이끝에 오른다.
+  // 래칫 톱니: 골에서 가파른 면으로 이끝에 오른 뒤 완만한 등을 타고 다음 골로 내려간다(lean이 0.5를 넘으면 반대로 돈다).
   const root = radius * 0.82;
+  const { teeth = columns * 2, lean = 0.25, valley = 0, hub } = o;
   const outline: THREE.Vector2[] = [];
   for (let i = 0; i < teeth; i++) {
-    const a0 = (i / teeth) * Math.PI * 2;
-    const a1 = ((i + 0.75) / teeth) * Math.PI * 2;
-    outline.push(new THREE.Vector2(radius * Math.cos(a0), radius * Math.sin(a0)));
-    outline.push(new THREE.Vector2(root * Math.cos(a1), root * Math.sin(a1)));
+    const a0 = valley + (i / teeth) * Math.PI * 2;
+    const a1 = valley + ((i + lean) / teeth) * Math.PI * 2;
+    outline.push(new THREE.Vector2(root * Math.cos(a0), root * Math.sin(a0)));
+    outline.push(new THREE.Vector2(radius * Math.cos(a1), radius * Math.sin(a1)));
   }
-  // 기둥: 원둘레의 절반을 차지하는 고리 조각(안쪽이 좁은 사다리꼴). 기둥 i의 중심이 i × 2π/columns에 놓인다.
+  // 기둥: 고리 조각(안쪽이 좁은 사다리꼴). 기둥 i의 중심이 i × 2π/columns에 놓인다.
   const outer = radius * 0.73;
   const inner = radius * 0.5;
-  const half = Math.PI / columns / 2;
-  const arcSteps = detailSteps(4, 2);
+  const half = o.half ?? Math.PI / columns / 2;
+  const arcSteps = Math.ceil((detailSteps(4, 2) * half) / (Math.PI / 12));
   const top: THREE.Vector2[][] = [];
   for (let i = 0; i < columns; i++) {
     const mid = (i / columns) * Math.PI * 2;
@@ -330,7 +343,8 @@ export function createColumnWheel(
     bottom.push(seat.back!);
   }
   pushPlate(b, { points: outline, chamfer: defaultChamfer(zBase) }, [], 0, zBase, { top, bottom });
-  const geo = b.build();
+  const wheel = b.build();
+  const geo = hub ? mergeSolids([wheel, tube(arborBore + 0.06, hub, zBase - 0.03, zTop)]) : wheel;
   geo.userData.boreRadius = arborBore;
   g.add(new THREE.Mesh(geo, mat));
   return g;

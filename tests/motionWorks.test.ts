@@ -304,7 +304,7 @@ describe('조립 통합', () => {
 
   it('신규 부품 24개가 PartEntry로 등록된다', () => {
     expect(movement.motionWorks.parts).toHaveLength(4);
-    expect(movement.keyless.parts).toHaveLength(31);
+    expect(movement.keyless.parts).toHaveLength(32);
     // 총합은 단계마다 늘어난다: P2까지 64 + P4 캘린더 24 + P5 크로노 28 + P6 천문 25 + 이퀘이션 3 + P7 히브리력 23
     // + P8a 리피터 23 + P8b 소네리 19 + P9 알람 7 + P9 파워리저브 12 = 228. Q4a에서 나사·보석 세트 항목 2개가
     // 인스턴스 하드웨어 레지스트리로 옮겨 가 226이 됐다. Q5에서 투르비용 부품 7개(고정 크라운 휠, 중간·안쪽 케이지,
@@ -322,8 +322,8 @@ describe('조립 통합', () => {
     // Q9e에서 크로노그래프를 28개에서 실제로 맞닿아 움직이는 42개로 다시 짜 369, Q9f에서 타격 트레인과
     // 해머·해머 스프링을 저마다 한 부품으로 더하고, 드럼 잠금을 더해 394, 랙 훅과 드럼 캠·트리거의 스프링 9개를 더해 403,
     // 케이스의 셀렉터에서 침묵 레버와 모드 바늘까지 잇는 링·점퍼·레버를 더해 410, 알람 핀 드럼과 릴리즈 장치를 더해 421,
-    // 시각과 설정의 차동과 크라운의 설정 관을 더하고 옛 세팅 디스크를 빼 430, 달력을 자정 캠과 폴로 다시 짜 437, 시 스타 점퍼 스프링까지 438이다.
-    expect(movement.parts).toHaveLength(438);
+    // 시각과 설정의 차동과 크라운의 설정 관을 더하고 옛 세팅 디스크를 빼 430, 달력을 자정 캠과 폴로 다시 짜 437, 시 스타 점퍼 스프링까지 438, 크로노 푸셔의 레버·폴·점퍼와 스템 코크로 455이다.
+    expect(movement.parts).toHaveLength(455);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
     for (const id of ['cannonPinion', 'minuteWheel', 'minutePinion', 'hourWheel',

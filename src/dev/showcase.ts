@@ -32,6 +32,8 @@ import { handWheelGeometry } from '../geometry/handWheel';
 import {
   buildChronographWorks, buildChronographGraph, ChronoMechanismDriver, chronoGraphState,
 } from '../movement/modules/chronograph';
+import { COLUMNS } from '../movement/modules/chronoLayout';
+import { COLUMN_WHEEL_SHAPES } from '../movement/modules/chronoPushers';
 import {
   buildAstroWorks, registerAstroWorks, astroDriveMs, readAstro, ASTRO_ANCHOR_MS,
 } from '../movement/modules/astro';
@@ -310,8 +312,8 @@ function buildCalendarShowcase(handle: SceneHandle): void {
 
 /**
  * ?showcase=chrono — 라트라팡트 크로노그래프 기구만 근접 배치로 보여주는 검증 씬.
- * 좌표는 실제 조립과 같고, 6초 주기로 시작 → 스플릿 → 해제 → 정지 → 귀령을 돌려
- * 클러치 물림·집게·캐치업·해머 압착을 차례로 눈으로 확인할 수 있게 했다.
+ * 좌표는 실제 조립과 같고, 6초 주기로 푸셔를 눌러 시작 → 스플릿 → 해제 → 정지 → 귀령을 돌려
+ * 레버·폴·점퍼와 클러치 물림·집게·캐치업·해머 압착을 차례로 눈으로 확인할 수 있게 했다.
  */
 function buildChronoShowcase(handle: SceneHandle): void {
   const { scene } = handle;
@@ -322,7 +324,7 @@ function buildChronoShowcase(handle: SceneHandle): void {
 
   // 컬럼 휠 3개는 실제 조립과 같은 좌표로 세워 레버 발이 닿는 위치를 확인한다.
   const columnWheels = ([[-14, 24], [0, 30], [14, 24]] as Array<[number, number]>).map(([x, y], i) => {
-    const cw = createColumnWheel(3.5, 6, mats.bluedSteel, 0, i === 2 ? 6 : 12);
+    const cw = createColumnWheel(3.5, COLUMNS[i].pillars, mats.bluedSteel, 0, COLUMN_WHEEL_SHAPES[i]);
     cw.position.set(x, y, -8.5);
     scene.add(cw);
     return cw;
@@ -338,10 +340,8 @@ function buildChronoShowcase(handle: SceneHandle): void {
     const next = Math.floor(elapsed / 6) % 5;
     if (next !== step) {
       step = next;
-      if (step === 0) chrono.start();
-      else if (step === 1 || step === 2) chrono.split();
-      else if (step === 3) chrono.stop();
-      else chrono.reset();
+      if (step === 1 || step === 2) chrono.split();
+      else chrono.press();
     }
     // 10배속으로 흘려 역행 랙 플라이백과 분 카운터 이송을 짧은 시간에 보여준다.
     chrono.tick(dt * 10);

@@ -122,7 +122,7 @@ export const POSES: readonly PoseDef[] = [
     reason: '클러치가 물리고 브레이크가 풀리며 라트라팡트 집게가 닫히고 컬럼 휠 3개가 돈다. 크로노 바늘 4개도 0에서 벗어난다. 크라운을 거꾸로 돌려 전환 요크가 타격 쪽에 서 있다.',
     apply: (rig) => {
       const c = rig.app.chrono;
-      c.start();
+      c.press();
       c.tick(1897.3);
       c.split();
       c.tick(4.6);
@@ -135,8 +135,10 @@ export const POSES: readonly PoseDef[] = [
     reason: '12시 17분을 치는 리피터가 세 랙을 떨어뜨리고 시 축이 셋째 타를 놓은 순간. 알람 드럼도 카리용을 치는 중이고, 해머 다섯이 모두 공에 닿는 각에 있다.',
     apply: (rig) => {
       const c = rig.app.chrono;
-      c.stop();
-      c.reset();
+      // 정지 → 귀령을 누르고 스플릿도 푼다.
+      c.press();
+      c.press();
+      c.split();
       rig.settle(BASE);
       const k = rig.kinematics;
       k.triggerRepeater(1);

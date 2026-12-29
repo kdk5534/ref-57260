@@ -8,15 +8,18 @@ import { capsuleLoop, discLoop } from '../../geometry/outlineUnion';
 
 const TWO_PI = Math.PI * 2;
 
-/** 뾰족한 이가 늘어선 스타. 골 i는 i × 2π/teeth에, 이끝은 그 사이에 있다(starWheelGeometry와 같은 규약). */
-export interface IndexStar { teeth: number; tip: number; root: number }
+/**
+ * 뾰족한 이가 늘어선 스타. 골 i는 i × 2π/teeth에, 이끝은 그 사이에 있다(starWheelGeometry와 같은 규약). lean은 골에서 다음 골까지 가운데
+ * 이끝이 놓이는 자리로, 비우면 한가운데이고 0이나 1에 가까울수록 한쪽 면이 곧게 선 톱니다.
+ */
+export interface IndexStar { teeth: number; tip: number; root: number; lean?: number }
 
 export const starPitch = (star: IndexStar): number => TWO_PI / star.teeth;
 
 /** 골 k와 k + 1 사이의 이 하나(반시계 볼록 다각형, 스타 좌표). */
 export function toothLoop(star: IndexStar, k: number): Pt[] {
   const p = starPitch(star);
-  return [polar(star.root, k * p), polar(star.tip, (k + 0.5) * p), polar(star.root, (k + 1) * p), polar(star.root * 0.9, (k + 0.5) * p)];
+  return [polar(star.root, k * p), polar(star.tip, (k + (star.lean ?? 0.5)) * p), polar(star.root, (k + 1) * p), polar(star.root * 0.9, (k + 0.5) * p)];
 }
 
 /** 스타 중심에서 본 방위 azimuth 둘레의 이들(월드 좌표). angle은 스타의 각이다. */

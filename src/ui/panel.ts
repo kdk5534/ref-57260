@@ -148,7 +148,7 @@ export class Panel {
   private readonly alarmGauge: GaugeRefs;
 
   private readonly chronoText: HTMLSpanElement;
-  private readonly chronoStartBtn: HTMLButtonElement;
+  private readonly chronoCrownBtn: HTMLButtonElement;
 
   private readonly modeButtons: ToggleBtnRef<SonnerieMode>[] = [];
   private readonly nightSilenceBtn: HTMLButtonElement;
@@ -182,7 +182,7 @@ export class Panel {
   private lastTimeText = '';
   private lastCrownLabel = '';
   private lastChronoText = '';
-  private lastChronoStartLabel = '';
+  private lastChronoCrownLabel = '';
   private lastAlarmEnabledLabel = '';
 
   constructor(deps: PanelDeps) {
@@ -538,13 +538,10 @@ export class Panel {
     const chronoSection = h('div', 'rc-section');
     chronoSection.appendChild(h('div', 'rc-section-title', t('sectionChronograph')));
     const chronoBtnRow = h('div', 'rc-row');
-    this.chronoStartBtn = this.makeBtn(t('start'), () => {
-      if (deps.app.chrono.running) deps.app.chrono.stop();
-      else deps.app.chrono.start();
-    });
-    chronoBtnRow.appendChild(this.chronoStartBtn);
+    // 크라운 푸셔는 다음에 할 일을 이름으로 보인다. 크라운을 당긴 동안에는 대가 레버에 닿지 않아 듣지 않는다.
+    this.chronoCrownBtn = this.makeBtn(t('start'), () => deps.app.chrono.press());
+    chronoBtnRow.appendChild(this.chronoCrownBtn);
     chronoBtnRow.appendChild(this.makeBtn(t('split'), () => deps.app.chrono.split()));
-    chronoBtnRow.appendChild(this.makeBtn(t('reset'), () => deps.app.chrono.reset()));
     chronoSection.appendChild(chronoBtnRow);
     const chronoElapsedRow = h('div', 'rc-row');
     chronoElapsedRow.appendChild(h('span', 'rc-label', t('labelElapsed')));
@@ -805,11 +802,12 @@ export class Panel {
       this.chronoText.textContent = chronoText;
       this.lastChronoText = chronoText;
     }
-    const chronoStartLabel = app.chrono.running ? t('stop') : t('start');
-    if (chronoStartLabel !== this.lastChronoStartLabel) {
-      this.chronoStartBtn.textContent = chronoStartLabel;
-      this.lastChronoStartLabel = chronoStartLabel;
+    const chronoCrownLabel = t(app.chrono.next);
+    if (chronoCrownLabel !== this.lastChronoCrownLabel) {
+      this.chronoCrownBtn.textContent = chronoCrownLabel;
+      this.lastChronoCrownLabel = chronoCrownLabel;
     }
+    this.chronoCrownBtn.classList.toggle('rc-disabled', engine.crownPosition === 'setting');
 
     for (const btn of this.modeButtons) {
       btn.el.classList.toggle('active', app.striking.config.mode === btn.value);

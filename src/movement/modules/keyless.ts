@@ -6,7 +6,9 @@ import {
   createFlatPartGeometry, arcLineTo, detailSteps, PIVOT_HOLE_RADIUS, PIVOT_EYE_RADIUS, SPRING_PIN_HOLE,
 } from '../../geometry/flatPart';
 import { mergeSolids } from '../../geometry/cageParts';
-import { revolveSolid } from '../../geometry/caseParts';
+import { CASE_DIMENSIONS, PUSHER_COLLAR, PUSHER_ROD, revolveSolid } from '../../geometry/caseParts';
+import { tube } from '../../geometry/handWheel';
+import { capsuleLoop, unionShape } from '../../geometry/outlineUnion';
 import { ARBOR_BODY_RATIO, ARBOR_FIT_CLEARANCE, SCREW_SIZES } from '../../geometry/hardware';
 import { meshedAngle } from '../graph';
 import type { PartEntry } from '../assembly';
@@ -166,13 +168,18 @@ export const KEYLESS_POS = {
   minuteArbor: MOTION_WORKS_MINUTE_ARBOR,
 } as const;
 
-/** 스템 반지름과 단(스템 로컬 y, 감기 위치 = 케이스 좌표). 세팅 레버 핀이 드는 홈과 안쪽 끝 파일럿이 있다. */
+/** 스템 반지름과 단(스템 로컬 y, 감기 위치 = 케이스 좌표). 세팅 레버 핀이 드는 홈과 안쪽 끝 파일럿이 있고, 속은 크로노 푸셔의 대가 지난다. */
 const STEM = {
-  radius: 0.8, pilotRadius: 0.4, grooveRadius: 0.5,
+  radius: 0.8, pilotRadius: 0.6, grooveRadius: 0.5,
   innerEnd: 27.2, shoulder: 28.0, groove: [35.35, 36.05],
   /** 크라운 보어 바닥(61.1)에 0.01 못 미치는 바깥 끝. */
   outerEnd: 61.09,
 } as const;
+/**
+ * 스템 코크: 스템 안쪽 끝을 잡는 고리(y 구간, 안팎 반지름)와, 고리에서 옆으로 나가 키리스 브릿지까지 올라가는 기둥(mm). 크라운을 당겨도
+ * 스템의 굵은 몸통이 고리 안에 남는다.
+ */
+const STEM_COCK = { y: [28.6, 29.6], bore: 0.83, outer: 1.3, half: 0.35, post: new THREE.Vector2(-2.85, 31.2), head: 0.6 } as const;
 /** 와인딩 피니언 이 길이(mm). */
 const PINION_LENGTH = 1.4;
 /** 클러치의 축 방향 단(이 중심 기준, +가 크라운 쪽, mm): 이 → 요크 홈 → 칼라 → 캐슬 이빨. */
@@ -682,9 +689,10 @@ export function buildKeylessWorks(
   // ── 1. 스템 ───────────────────────────────────────────────────────────
   // 크라운과 함께 당겨지므로 부품 오브젝트(고정 그룹) 안의 메시가 축 방향으로 움직인다.
   const stem = new THREE.Mesh(revolveSolid([
-    [0, STEM.innerEnd], [STEM.pilotRadius, STEM.innerEnd], [STEM.pilotRadius, STEM.shoulder], [STEM.radius, STEM.shoulder],
+    [PUSHER_ROD.bore, STEM.innerEnd], [STEM.pilotRadius, STEM.innerEnd], [STEM.pilotRadius, STEM.shoulder], [STEM.radius, STEM.shoulder],
     [STEM.radius, STEM.groove[0]], [STEM.grooveRadius, STEM.groove[0]], [STEM.grooveRadius, STEM.groove[1]],
-    [STEM.radius, STEM.groove[1]], [STEM.radius, STEM.outerEnd], [0, STEM.outerEnd],
+    [STEM.radius, STEM.groove[1]], [STEM.radius, STEM.outerEnd], [PUSHER_COLLAR.bore, STEM.outerEnd],
+    [PUSHER_COLLAR.bore, CASE_DIMENSIONS.crownBaseY + PUSHER_COLLAR.floor], [PUSHER_ROD.bore, CASE_DIMENSIONS.crownBaseY + PUSHER_COLLAR.floor],
   ], { segments: detailSteps(32, 16) }).rotateX(-Math.PI / 2), mats.pinion);
   const stemGroup = new THREE.Group();
   stemGroup.position.set(STEM_X, 0, KEYLESS_Z);
@@ -693,6 +701,23 @@ export function buildKeylessWorks(
   add('windingStem', stemGroup, '와인딩 스템',
     '크라운에서 크라운 튜브를 지나 무브먼트로 들어오는 스템이다. 크라운을 돌리면 이 축이 돌고, 당기면 축 방향으로 끌려 나가며 세팅 레버를 돌린다.',
     [0, 14, 0]);
+
+  const { y: cockY, bore: cockBore, outer: cockOuter, half: cockHalf, post: cockPost, head: cockHead } = STEM_COCK;
+  const cockMid = (cockY[0] + cockY[1]) / 2;
+  const cockTop = BRIDGE_FACES.keylessBridge[0] - CONTACT_GAP;
+  const stemCock = new THREE.Mesh(mergeSolids([
+    tube(cockBore, cockOuter, -cockY[1], -cockY[0]).rotateX(Math.PI / 2),
+    createFlatPartGeometry(unionShape([
+      capsuleLoop([-(cockBore + cockHalf + 0.05), cockMid], [cockPost.x, cockMid], 2 * cockHalf), capsuleLoop([cockPost.x, cockMid], [cockPost.x, cockPost.y], 2 * cockHalf),
+    ]), 2 * cockHalf, { chamfer: 0.03 }),
+    new THREE.CylinderGeometry(cockHalf, cockHalf, 2.7, 20).rotateX(Math.PI / 2).translate(cockPost.x, cockPost.y, 1.35),
+    // 세팅 휠 1을 비켜 올라간 뒤 나사가 물 만큼 굵어진다.
+    new THREE.CylinderGeometry(cockHead, cockHead, cockTop - 2.6, 24).rotateX(Math.PI / 2).translate(cockPost.x, cockPost.y, (cockTop + 2.6) / 2),
+  ]), mats.pinion);
+  stemCock.position.set(STEM_X, 0, KEYLESS_Z);
+  group.add(stemCock);
+  add('stemCock', stemCock, '스템 코크',
+    '키리스 브릿지에 매달려 스템의 안쪽 끝을 고리로 잡는 받침이다. 바깥쪽은 크라운 튜브가 잡아, 스템이 두 곳에서 흔들림 없이 돈다.', [-6, 10, -4], 'base');
 
   // ── 2. 와인딩 피니언 + 슬라이딩 클러치(캐슬 휠) ────────────────────────
   // 피니언 안쪽 끝 면과 클러치 바깥 끝 면에 캐슬 이빨이 서로 엇갈려 서고, 감기 위치에서 맞물린다.
@@ -1148,6 +1173,8 @@ export function buildKeylessWorks(
     ...studScrews(parts, ['yoke'], LEVER_THICKNESS / 2, BRIDGE_FACES.chronoBridge[1]),
     ...studScrews(parts, ['settingLever'], LEVER_THICKNESS / 2, BRIDGE_FACES.keylessBridge[0]),
     ...springPins(parts, ['yokeSpring'], YOKE_SPRING_THICKNESS / 2, BRIDGE_FACES.keylessBridge[0]),
+    // 스템 코크는 브릿지 윗면에서 나사로 기둥을 당겨 맨다.
+    { kind: 'screw', owner: 'keylessBridge', size: 'bridge', x: STEM_COCK.post.x, y: STEM_COCK.post.y, z: BRIDGE_FACES.keylessBridge[1], sunk: true },
     // 클릭은 그 배럴 위 브릿지의 밑면에 매달린 스터드에 걸고, 스프링 고정단의 핀도 같은 면에 박는다.
     ...clickSpecs.flatMap((c) => [
       ...studScrews(parts, [c.id], CLICK_THICKNESS / 2, c.face),

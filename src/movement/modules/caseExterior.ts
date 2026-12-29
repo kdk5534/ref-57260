@@ -11,6 +11,7 @@ import {
   createPusherGeometry, createAlarmCrownGeometry, createCurvedBlockGeometry, createSlideKnobGeometry,
   createBandEngravingPatch, createBezelHallmarkPatch, ENGRAVING_ATLAS, atlasUV, type BandFeature, type BandSlotFeature,
 } from '../../geometry/caseParts';
+import { PUSHER_LAYER, PUSHER_LEVERS, PUSHER_ROD_END, type PusherKey } from './chronoPushers';
 import { ALARM_STEM_THETA, KEYLESS_Z, STEM_TRAVEL } from './keyless';
 
 const deg = (d: number): number => (d * Math.PI) / 180;
@@ -32,7 +33,11 @@ export const CASE_CONTROLS = {
     theta: deg(70), z: 0, halfLength: 1.6, halfHeight: 1.25, corner: 0.35, depth: 1.2,
     pocket: { halfLength: 7.8, halfHeight: 1.5, lid: 0.7 },
   },
-  rattrapante: { theta: deg(120), z: 0, seat: 2.5, seatDepth: 1.0, hole: 1.3 },
+  /**
+   * foot는 밴드 안에서 축 끝을 레버의 높이까지 내리는 기둥(안팎 반지름, 둘레 반폭)이고, 밴드 보어에 걸려 푸셔가 빠지지 않는다. 기둥
+   * 밑의 발가락이 레버의 뒤꿈치를 민다.
+   */
+  rattrapante: { theta: deg(120), z: 0, seat: 2.5, seatDepth: 2.2, hole: 1.3, foot: { inner: 36.4, outer: 37.55, half: 0.6 } },
   /** 쉬는 자리(rest)에서 반시계로 민다. toe는 심에서 앞으로 올라가 리피터 슬라이드의 끝을 미는 발가락이다(face는 미는 면의 방향각). */
   repeater: {
     theta: deg(311.57), z: 0, halfLength: 2.93, halfHeight: 1.1, corner: 0.5, depth: 1.6, rest: -1.28,
@@ -69,6 +74,8 @@ export interface CaseExteriorHandle {
   alarmCrown: THREE.Object3D;
   /** 무브먼트의 기구와 맞물려, 그래프가 돌리는 손잡이. 로컬 Z 회전 = 홈 가운데에서 간 각. */
   knobs: Readonly<Record<'silence' | 'strike' | 'repeater' | 'alarmSound', THREE.Object3D>>;
+  /** 크로노 푸셔 둘. crown은 크라운 그룹 안에서 로컬 −Y로, split은 밴드 자리에서 로컬 −X로 들어간다. */
+  pushers: Readonly<Record<PusherKey, THREE.Object3D>>;
   /** 각인 재질(화이트골드 클론). 브라우저에서 캔버스 맵을 얹는다(scene/engravingTexture.ts). */
   engraving: THREE.MeshPhysicalMaterial;
   /** 조작부 자세를 상태에 맞춘다. dt(초)만큼 부드럽게 따라가고, Infinity면 바로 맞춘다. */
@@ -175,7 +182,7 @@ export function buildCaseExterior(mats: WatchMaterials): CaseExteriorHandle {
   const crown = new THREE.Group();
   crownMount.add(crown);
   crown.add(new THREE.Mesh(createCrownGeometry(), mats.whiteGold));
-  const monopusher = new THREE.Mesh(createMonopusherGeometry(small), mats.whiteGold);
+  const monopusher = new THREE.Mesh(createMonopusherGeometry(small, PUSHER_ROD_END - D.crownBaseY), mats.whiteGold);
   crown.add(monopusher);
   const bow = new THREE.Mesh(createBowGeometry(detailSteps(96, 48), detailSteps(20, 12)), mats.whiteGold);
   bow.position.z = KEYLESS_Z;
@@ -188,7 +195,7 @@ export function buildCaseExterior(mats: WatchMaterials): CaseExteriorHandle {
   add('crown', crownMount, '와인딩 크라운',
     '12시 방향 플루트 크라운이다. 감기 위치에서 세 배럴을 감고, 당기면 시각 세팅으로 바뀐다.', [0, 26, 0], 'I');
   add('monopusher', monopusher, '모노푸셔',
-    '크라운 중앙의 동축 푸셔다. 누를 때마다 크로노그래프를 시작·정지·리셋한다.', [0, 6, 0]);
+    '크라운 중앙의 동축 푸셔다. 가는 대가 크라운과 스템 속을 지나 무브먼트 안의 크라운 레버를 누르고, 누를 때마다 크로노그래프를 시작 → 정지 → 귀령시킨다. 크라운을 당긴 동안에는 대가 레버에 닿지 않는다.', [0, 6, 0]);
   add('bow', bow, '보우',
     '체인을 거는 고리다. 양 끝 핀이 펜던트 귀에 들어가 피벗된다.', [0, 34, 0]);
 
@@ -213,9 +220,10 @@ export function buildCaseExterior(mats: WatchMaterials): CaseExteriorHandle {
     radialOffset(C.crownWindow.theta, 10));
 
   const pusherMount = mount(C.rattrapante.theta, C.rattrapante.z);
-  pusherMount.add(new THREE.Mesh(createPusherGeometry(small), mats.whiteGold));
+  const splitPusher = new THREE.Mesh(mergeSolids([createPusherGeometry(small, C.rattrapante.foot.inner + 0.1), ...splitPusherFoot()]), mats.whiteGold);
+  pusherMount.add(splitPusher);
   add('rattrapantePusher', pusherMount, '라트라팡트 푸셔',
-    '11시 방향 밴드 푸셔다. 스플릿 초침을 멈추고 다시 누르면 크로노 초침을 따라잡게 한다.', radialOffset(C.rattrapante.theta, 12));
+    '11시 방향 밴드 푸셔다. 밴드 안쪽에서 뒤로 내려간 발이 스플릿 레버를 밀어, 스플릿 초침을 멈추고 다시 누르면 크로노 초침을 따라잡게 한다.', radialOffset(C.rattrapante.theta, 12));
 
   const knob = (
     floorDepth: number, halfLength: number, halfHeight: number, ridges: number, inside: THREE.BufferGeometry[] = [],
@@ -273,7 +281,24 @@ export function buildCaseExterior(mats: WatchMaterials): CaseExteriorHandle {
   setPose({ crownPosition: 'winding', alarmHatchOpen: false }, Infinity);
 
   const knobs = { silence: sonnerieKnob, strike: strikeKnob, repeater: repeaterKnob, alarmSound: alarmSoundKnob };
-  return { group, parts, crown, alarmCrown, knobs, engraving, setPose };
+  const pushers = { crown: monopusher, split: splitPusher };
+  return { group, parts, crown, alarmCrown, knobs, pushers, engraving, setPose };
+}
+
+/** 라트라팡트 푸셔의 축 끝에서 무브먼트와 밴드 사이를 뒤로 내려가는 기둥과, 스플릿 레버의 뒤꿈치를 미는 발가락(푸셔 방향이 로컬 +X). */
+function splitPusherFoot(): THREE.BufferGeometry[] {
+  const { theta, foot } = CASE_CONTROLS.rattrapante;
+  const { heel, radius } = PUSHER_LEVERS.split;
+  const box = (x0: number, x1: number, z0: number, z1: number): THREE.BufferGeometry => (
+    new THREE.BoxGeometry(x1 - x0, 2 * foot.half, z1 - z0).translate((x0 + x1) / 2, 0, (z0 + z1) / 2)
+  );
+  /** 쉬는 뒤꿈치의 가장 바깥 자리(푸셔 축 방향의 거리). */
+  const face = heel[0] * Math.cos(theta) + heel[1] * Math.sin(theta) + radius + 0.005;
+  const { lever, thickness } = PUSHER_LAYER;
+  const bottom = lever - thickness / 2 - 0.05;
+  return [
+    box(foot.inner, foot.outer, bottom, 0.9), box(face, foot.inner + 0.1, bottom, lever + thickness / 2 + 0.05),
+  ];
 }
 
 /** 리피터 손잡이의 심에서 무브먼트와 밴드 사이를 돌아 슬라이드의 높이까지 올라가는 팔과 발가락(손잡이 방향이 로컬 +X). */

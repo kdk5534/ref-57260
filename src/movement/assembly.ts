@@ -15,7 +15,9 @@ import {
 import { buildMotionWorks, MotionWorksHandle, MOTION_WORKS_Z_BAND } from './modules/motionWorks';
 import { ALARM_WINDING_ARBOR, buildKeylessWorks, KEYLESS_POS, KeylessHandle, ClickSpec, WINDING_STUD_RADIUS } from './modules/keyless';
 import { buildPerpetualCalendar, PerpetualCalendarHandle, CAL_POS } from './modules/perpetualCalendar';
-import { buildChronographWorks, ChronographHandle, CHRONO_POS } from './modules/chronograph';
+import { buildChronographWorks, ChronographHandle, CHRONO_POS, CROWN_ARBOR_RADIUS } from './modules/chronograph';
+import { COLUMNS } from './modules/chronoLayout';
+import { COLUMN_WHEEL_SHAPES, PUSHER_LEVERS } from './modules/chronoPushers';
 import {
   buildAstroWorks, AstroWorksHandle, ASTRO_POS, ASTRO_JEWEL_RADIUS, ASTRO_BRIDGE_ID, ASTRO_BRIDGE_Z, ASTRO_BRIDGE_THICKNESS,
 } from './modules/astro';
@@ -533,11 +535,13 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
       // 위쪽 귀 둘은 공 밖 둘레에서, 아래로 뻗은 다리 둘은 크로노 랙 바깥에서 뒤 플레이트에 선 필러에 조인다(Q8h).
       screws: [[-14.5, 31.6], [14.5, 31.6], [14.2, 8.5], [-17.4, 8.8]],
       standoff: BACK_PLATE_INNER_Z,
-      // 오른쪽 변은 무브먼트 리저브 차동과 이륜의 스터드, 관통축의 발이 서도록 바깥으로 넓혔다.
-      bores: [shaftBore(HAND_SHAFTS.movementReserve)],
+      // 오른쪽 변은 무브먼트 리저브 차동과 이륜의 스터드, 관통축의 발이 서도록 바깥으로 넓혔다. 왼쪽 위와 위쪽 변은 컬럼 휠의 점퍼와
+      // 푸셔 레버의 스프링이 매달리게 넓혔고, 크라운 푸셔 레버의 축이 구멍에서 돈다.
+      bores: [shaftBore(HAND_SHAFTS.movementReserve), [PUSHER_LEVERS.crown.pivot[0], PUSHER_LEVERS.crown.pivot[1], CROWN_ARBOR_RADIUS + 0.03]],
       outline: [
-        [-20, 20], [-16.2, 27.4], [-15.9, 31.8], [-13.2, 33], [-9.4, 29.4], [0, 32], [5.4, 31.4], [7.6, 33], [10, 33.4],
-        [13.2, 33], [15.9, 31.8], [17.2, 27.8], [20.4, 25.8], [22.4, 24.6], [22.9, 20.8], [22.8, 16.4], [23.6, 12.6], [22.8, 10.4], [20.6, 10], [18.4, 8.4], [16.6, 7.2], [13.6, 7], [12.4, 9.4], [12.4, 12.6],
+        [-20.4, 20], [-20.9, 24.4], [-20.4, 26.6], [-19.6, 28.4], [-18.4, 28.9], [-16.8, 28.6], [-16.1, 29.6], [-15.9, 31.8], [-13.2, 33],
+        [-11.2, 31], [-9.6, 31], [-8.2, 32.2], [-7.9, 34.2], [-6.6, 35], [-4.4, 34.9], [0, 35.4], [2.4, 35.9], [3.3, 34.8], [4.6, 33.8], [6.6, 33.8], [10, 34],
+        [13.2, 34.3], [14.8, 33.4], [15.9, 31.8], [17.2, 27.8], [20.4, 25.8], [22.4, 24.6], [22.9, 20.8], [22.8, 16.4], [23.6, 12.6], [22.8, 10.4], [20.6, 10], [18.4, 8.4], [16.6, 7.2], [13.6, 7], [12.4, 9.4], [12.4, 12.6],
         [12.4, 18.4], [7.2, 22.6], [5, 20], [3.4, 16.4], [1.8, 13.2], [0, 11.8], [-1.8, 13.2], [-0.6, 20], [-0.6, 25.4], [-6, 24],
         [-12.4, 18.4], [-12.4, 12.6], [-12.8, 9], [-16, 7.4], [-19, 7.2], [-19.6, 13],
       ],
@@ -572,7 +576,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
         [-18.9, 13.6], [-18.4, 11.2], [-15.8, 10.8], [-12.6, 13.4], [-9.6, 13.2], [-8.3, 11.5], [-7.6, 10.3], [-6.6, 9], [-5, 8.7],
         [-3.5, 6.6], [-2.95, 2.5], [-2.2, 1.9], [-1.35, 2.3], [-0.7, 4.6], [0.9, 4.8], [1.6, 7.2], [3.6, 8.6], [4.5, 9.4], [4.8, 12.4],
         [10.5, 13.8], [14.4, 11.4], [18.8, 10.9], [21, 12.6], [20, 15], [17.4, 14.8], [13.4, 17.4], [9, 20.4], [7, 21.4], [4.6, 21.8],
-        [2.6, 22.7], [0.6, 23.4], [-2.6, 23.6], [-4.1, 25.1], [-4.2, 26], [-4.9, 26.3], [-5.7, 26], [-6.1, 25], [-6.9, 23],
+        [2.6, 22.7], [0.4, 23.5], [-0.5, 24.6], [-0.6, 25.8], [-1.4, 26.3], [-2.2, 25.8], [-2.5, 24.6], [-3.6, 23.6], [-6.9, 23],
         [-8.25, 21.9], [-8.5, 20.6], [-9.2, 19.2], [-12.2, 18.4], [-16.6, 14.6],
       ],
     },
@@ -623,7 +627,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
       screws: [[-10.7, 31.4], [14, 30], [0.6, 34.2]],
       standoff: FRONT_PLATE_INNER_Z,
       outline: [
-        [-12.4, 31.2], [-11.4, 33], [-9, 32.4], [-7, 31], [-3, 28.6], [-1.6, 30], [-2, 34], [-0.4, 35.6], [2.4, 35.4],
+        [-12.4, 31.2], [-11.4, 33], [-9, 32.4], [-7, 31], [-5, 29.6], [-4, 30.2], [-3.95, 31.8], [-2.9, 32.4], [-2, 32.9], [-2, 34], [-0.4, 35.6], [2.4, 35.4],
         [5.6, 35.4], [6.6, 33.6], [9, 32], [13.8, 32.2], [15.6, 31], [15, 28.4], [11.6, 28.2], [6, 28], [2.6, 24], [0, 23.2],
         [-2.6, 24], [-6.4, 27.4], [-10, 29.2],
       ],
@@ -1060,14 +1064,15 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   const columnPositions: Array<[number, number]> = [[-14, 24], [0, 30], [14, 24]];
   const columnNames = ['시작/정지 컬럼 휠', '스플릿 컬럼 휠', '귀령 컬럼 휠'];
   const columnDescs = [
-    '크로노그래프 시작·정지를 분배하는 6열 컬럼 휠이다. 조작할 때마다 한 칸(30°)씩 전진한다.',
-    '라트라팡트(스플릿) 바늘 고정·해제를 담당하는 컬럼 휠이다.',
-    '크로노그래프 귀령(리셋)을 담당하는 컬럼 휠이다. 한 번에 60°씩 돌아 기둥이 해머의 발을 놓쳤다가 다시 들어 올린다.',
+    '크로노그래프 시작·정지를 분배하는 4열 컬럼 휠이다. 크라운 푸셔를 누를 때마다 갈고리가 래칫을 한 칸(30°)씩 당기고, 세 칸 가운데 작동 중인 칸에서만 기둥이 레버 밑에 온다.',
+    '라트라팡트(스플릿) 바늘 고정·해제를 담당하는 6열 컬럼 휠이다. 11시 푸셔를 누를 때마다 폴이 한 칸(30°)씩 밀어 기둥과 골이 번갈아 온다.',
+    '크로노그래프 귀령(리셋)을 담당하는 4열 컬럼 휠이다. 시작/정지 휠과 늘 함께 한 칸씩 돌고, 세 칸 가운데 0점인 칸에서만 골이 와서 해머를 하트캠에 떨어뜨려 붙들어 둔다.',
   ];
   const columnWheels: THREE.Group[] = [];
   columnPositions.forEach(([x, y], i) => {
-    // 귀령 휠은 한 번에 기둥 한 칸(60°)을 넘어 래칫 이가 6개다.
-    const cw = createColumnWheel(COLUMN_WHEEL_RADIUS, 6, mats.polishedSteel, arborBore({ r: COLUMN_JEWEL_RADIUS }), i === 2 ? 6 : 12);
+    const cw = createColumnWheel(
+      COLUMN_WHEEL_RADIUS, COLUMNS[i].pillars, mats.polishedSteel, arborBore({ r: COLUMN_JEWEL_RADIUS }), COLUMN_WHEEL_SHAPES[i],
+    );
     cw.position.set(x, y, -8.5);
     group.add(cw);
     columnWheels.push(cw);

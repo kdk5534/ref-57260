@@ -802,15 +802,23 @@ export function createCrystalGeometry(segments: number): THREE.BufferGeometry {
 const CROWN_FLUTES = 30;
 const CROWN_FLUTE_DEPTH = 0.35;
 
+/** 모노푸셔의 대와, 그 대가 지나는 크라운·스템 속 구멍의 반지름(mm). */
+export const PUSHER_ROD = { radius: 0.25, bore: 0.3 } as const;
+/**
+ * 모노푸셔의 대에 두른 칼라(크라운 로컬 y, mm). 쉴 때 크라운 바닥 밑면에 걸려 푸셔가 빠지지 않고, 스템 바깥 끝에 판 자리(bore, floor)를
+ * 푸셔와 함께 오르내린다.
+ */
+export const PUSHER_COLLAR = { radius: 0.45, y: [4.1, 4.595], bore: 0.5, floor: 2.7 } as const;
+
 /**
  * 와인딩 크라운(로컬 +Y 축, 원점 = 크라운 아래 면 중심). 아래는 크라운 튜브가 들어가는 보어(r 1.6),
- * 옆은 플루트 30개를 판 둘레, 위는 모노푸셔가 앉는 리세스(r 2.3)다.
+ * 옆은 플루트 30개를 판 둘레, 위는 모노푸셔가 앉는 리세스(r 2.3)이고, 그 바닥을 푸셔의 대가 지나는 구멍이 뚫는다.
  */
 export function createCrownGeometry(): THREE.BufferGeometry {
   const profile: ProfilePoint[] = [
-    [0, 4.6], [1.6, 4.6], [1.6, 0], [5.0, 0], [5.6, 0.35], [6.15, 0.9],
+    [PUSHER_ROD.bore, 4.6], [1.6, 4.6], [1.6, 0], [5.0, 0], [5.6, 0.35], [6.15, 0.9],
     [6.5, 1.6], [6.5, 2.6], [6.5, 3.6], [6.5, 4.6], [6.5, 5.6],
-    [6.3, 6.3], [5.9, 6.8], [5.3, 7.1], [4.0, 7.3], [2.7, 7.35], [2.3, 7.2], [2.3, 5.6], [0, 5.6],
+    [6.3, 6.3], [5.9, 6.8], [5.3, 7.1], [4.0, 7.3], [2.7, 7.35], [2.3, 7.2], [2.3, 5.6], [PUSHER_ROD.bore, 5.6],
   ];
   const weight = (i: number): number => (i >= 6 && i <= 10 ? 1 : i === 5 || i === 11 ? 0.35 : 0);
   return zToY(revolveSolid(profile, {
@@ -819,17 +827,26 @@ export function createCrownGeometry(): THREE.BufferGeometry {
   }));
 }
 
-/** 크라운 중앙 동축 모노푸셔(크로노 시작·정지·리셋). 크라운 리세스 바닥 위에서 1.0 솟는다(크라운과 같은 로컬 축). */
-export function createMonopusherGeometry(segments: number): THREE.BufferGeometry {
-  return zToY(revolveSolid(
-    [[0, 5.75], [2.05, 5.75], [2.05, 7.75], [1.85, 8.1], [1.3, 8.3], [0, 8.38]],
-    { segments },
-  ));
+/**
+ * 크라운 중앙 동축 모노푸셔(크로노 시작·정지·귀령, 크라운과 같은 로컬 축). 크라운 리세스 바닥에서 1.25 뜬 머리와, 스템 속을 지나
+ * 무브먼트 안의 레버까지 뻗는 둥근 끝(로컬 y = tip)의 대가 한 몸이다.
+ */
+export function createMonopusherGeometry(segments: number, tip: number): THREE.BufferGeometry {
+  const { radius } = PUSHER_ROD;
+  const { radius: collar, y } = PUSHER_COLLAR;
+  const round = Array.from({ length: 6 }, (_, i): ProfilePoint => {
+    const a = (i / 6) * (Math.PI / 2);
+    return [radius * Math.sin(a), tip + radius * (1 - Math.cos(a))];
+  });
+  return zToY(revolveSolid([
+    ...round, [radius, tip + radius], [radius, y[0]], [collar, y[0]], [collar, y[1]], [radius, y[1]],
+    [radius, 6.85], [2.05, 6.85], [2.05, 7.75], [1.85, 8.1], [1.3, 8.3], [0, 8.38],
+  ], { segments }));
 }
 
-/** 크라운 튜브(축 +Y, 케이스 좌표 y). 밴드 구멍과 펜던트 보어를 지나 크라운 보어 속까지 올라간다. */
+/** 크라운 튜브(축 +Y, 케이스 좌표 y). 밴드 구멍과 펜던트 보어를 지나 크라운 보어 속까지 올라가고, 속 구멍이 스템(r 0.8)의 베어링이다. */
 export function createCrownTubeGeometry(segments: number): THREE.BufferGeometry {
-  return zToY(revolveSolid([[0.95, 41], [1.5, 41], [1.5, 58], [0.95, 58]], { segments }));
+  return zToY(revolveSolid([[0.83, 41], [1.5, 41], [1.5, 58], [0.83, 58]], { segments }));
 }
 
 /**
@@ -908,12 +925,12 @@ export function createBowGeometry(pathSteps: number, ringSteps: number): THREE.B
 // ───────────────────────────── 밴드 조작부 ─────────────────────────────
 
 /**
- * 라트라팡트 푸셔(로컬 +X = 그 자리 반지름 방향, 케이스 좌표 거리). 카운터보어(r 2.5, 깊이 1.0) 안에 앉는
- * 둥근 머리(r 2.2)와 관통 구멍(r 1.3)을 지나는 축(r 1.2)이다.
+ * 라트라팡트 푸셔(로컬 +X = 그 자리 반지름 방향, 케이스 좌표 거리). 카운터보어(r 2.5, 깊이 2.2) 안에서 1.2 들어가는
+ * 둥근 머리(r 2.2)와 관통 구멍(r 1.3)을 지나 무브먼트 가장자리까지 뻗는 축(r 1.2, 안쪽 끝 inner)이다.
  */
-export function createPusherGeometry(segments: number): THREE.BufferGeometry {
+export function createPusherGeometry(segments: number, inner: number): THREE.BufferGeometry {
   return zToX(revolveSolid([
-    [0, 40.8], [1.2, 40.8], [1.2, 48.15], [2.2, 48.15], [2.2, 49.9], [2.05, 50.35], [1.6, 50.62], [0.8, 50.74], [0, 50.78],
+    [0, inner], [1.2, inner], [1.2, 48.15], [2.2, 48.15], [2.2, 49.9], [2.05, 50.35], [1.6, 50.62], [0.8, 50.74], [0, 50.78],
   ], { segments }));
 }
 

@@ -253,15 +253,15 @@
   - [x] ② 앞면 12/13개월·소네리 모드·알람 온오프의 캠·레버·전달 열
   - [x] ③ 파워리저브 차동 셋을 배럴의 감는 축과 내는 축에 물리고 바늘 셋을 캐리어에서 돌린다
   - [x] ③ 야간 캠을 시각 스네일의 축에서 기어로 돌리고, 달력·하루를 실제로 돌리며 부딪히는 곳을 고쳤다(`tests/motionSweep*.test.ts`)
-- [ ] Q9e: 크로노그래프를 실제로 작동하는 구조로 다시 짠다(`chronoLayout.ts`·`chronoDrive.ts`, 부품 28 → 42)
+- [x] Q9e: 크로노그래프를 실제로 작동하는 구조로 다시 짠다(`chronoLayout.ts`·`chronoDrive.ts`·`chronoPushers.ts`, 부품 28 → 58)
   - [x] 구동 휠은 4번 휠에서 늘 돌고, 클러치 휠은 캐리어에 실려 물리고 빠진다. 맞물리는 순간의 이 어긋남은 마찰 결합이 받는다
   - [x] 60분·12시간 카운터를 한 칸씩만 미는 이송 기구
   - [x] 하트캠 셋을 실제로 0점까지 미는 해머
   - [x] 60초마다 실제로 되돌아오는 역행 초침 둘(메인·스플릿)
   - [x] 스플릿 집게·롤러·아이솔레이터의 접촉, 점퍼와 레버의 스프링
   - [x] 작동·스플릿·정지·리셋 훑기 0쌍을 회귀 테스트로 고정(`tests/motionSweepChrono.test.ts`), 힘은 `tests/chronoForces.test.ts`
-  - [ ] 푸셔가 컬럼 휠의 래칫을 한 칸씩 미는 폴과, 컬럼 휠을 칸마다 붙잡는 점퍼
-- [ ] Q9f: 타격·알람 트레인을 배럴이 구동하게 뒤집고, 점퍼·핑거·레버 접촉을 고친다
+  - [x] 푸셔가 컬럼 휠의 래칫을 한 칸씩 미는 폴과, 컬럼 휠을 칸마다 붙잡는 점퍼(`chronoPushers.ts`, `tests/chronoPushers.test.ts`)
+- [x] Q9f: 타격·알람 트레인을 배럴이 구동하게 뒤집고, 점퍼·핑거·레버 접촉을 고친다
   - [x] ① 배럴 → 이륜 → 차동 셋 → 드럼·시·쿼터·분 축 → 캠·핀 → 해머. 힘은 `tests/energyBudget.test.ts`, 순서와 박자는 `tests/strikeTrain.test.ts`, 작동 훑기는 `tests/motionSweepStriking.test.ts`
   - [x] ②a 드럼의 쿼터 잠금: 릴리즈 캠·앵커·멈춤 원판(`strikeLocks.ts`, `tests/strikeLocks.test.ts`)
   - [x] ②b 랙마다의 훅과 래칫, 드럼이 도는 동안 시 축 막기, 리피터 트리거와 올오어나씽(`strikeHooks.ts`·`repeaterTrigger.ts`, `tests/strikeHooks.test.ts`)

@@ -253,15 +253,15 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   columnWheel0: {
     name: 'Start/stop column wheel',
-    description: 'A 6-column wheel that distributes chronograph start/stop actions. It advances one step (30 degrees) each time it is operated.',
+    description: 'A 4-column wheel that distributes chronograph start and stop. Each press of the crown pusher makes the hook pull its ratchet one step (30 degrees), and only in the running step of three does a pillar stand under the levers.',
   },
   columnWheel1: {
     name: 'Split column wheel',
-    description: 'A column wheel responsible for locking and releasing the rattrapante (split) hand.',
+    description: "A 6-column wheel responsible for locking and releasing the rattrapante (split) hand. Each press of the 11 o'clock pusher makes its pawl push the wheel one step (30 degrees), so pillars and gaps alternate.",
   },
   columnWheel2: {
     name: 'Reset column wheel',
-    description: "A column wheel responsible for the chronograph's reset. It turns 60 degrees at a time, so a pillar lets go of the hammer's foot and the next one lifts it again.",
+    description: "A 4-column wheel responsible for the chronograph's reset. It always steps together with the start/stop wheel, and only in the zero step of three does a gap come round, dropping the hammer on the heart cams and keeping it there.",
   },
   caseBand: {
     name: 'Case band',
@@ -297,7 +297,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   monopusher: {
     name: 'Monopusher',
-    description: 'A pusher coaxial with the crown. Each press starts, stops or resets the chronograph.',
+    description: 'A pusher coaxial with the crown. Its thin rod runs through the crown and the stem to press the crown lever inside the movement, and each press starts, then stops, then resets the chronograph. While the crown is pulled out the rod does not reach the lever.',
   },
   bow: {
     name: 'Bow',
@@ -309,7 +309,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   rattrapantePusher: {
     name: 'Rattrapante pusher',
-    description: "The band pusher at 11 o'clock. It stops the split seconds hand; pressed again, the hand catches up with the chronograph seconds hand.",
+    description: "The band pusher at 11 o'clock. A foot reaching down inside the band pushes the split lever, which stops the split seconds hand; pressed again, the hand catches up with the chronograph seconds hand.",
   },
   repeaterBandSlide: {
     name: 'Repeater band slide',
@@ -370,6 +370,10 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   windingStem: {
     name: 'Winding stem',
     description: 'The stem running from the crown through the crown tube into the movement. Turning the crown turns this shaft; pulling it draws the shaft out along its axis and swings the setting lever.',
+  },
+  stemCock: {
+    name: 'Stem cock',
+    description: 'A support hung from the keyless bridge that holds the inner end of the stem in a ring. The crown tube holds the outer end, so the stem turns steadily in two places.',
   },
   windingPinion: {
     name: 'Winding pinion',
@@ -860,6 +864,70 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   chronoBrake: {
     name: 'Brake lever',
     description: 'A blocking lever that presses the rim of the chronograph center wheel on stop. It reads the same column wheel as the clutch carrier, one pillar out of step, so it grips as the clutch parts and lets go as the clutch meshes.',
+  },
+  chronoCrownLever: {
+    name: 'Crown pusher lever',
+    description: "A lever that turns when the crown pusher's rod, coming through the stem, presses its upper arm. Its arbor passes through the chronograph bridge to the lower arm, whose hook and pawl step the start/stop wheel and the reset wheel together.",
+  },
+  chronoStartHook: {
+    name: 'Start/stop hook',
+    description: 'A long hooked pawl hung on the crown lever. When the lever turns, the beak at its end pulls a ratchet tooth of the start/stop column wheel and turns it one step.',
+  },
+  chronoResetPawl: {
+    name: 'Reset pawl',
+    description: 'A pawl hung on the crown lever. At the same moment as the hook it pushes a tooth of the reset column wheel and turns it one step. As the lever returns it rides over the back of the next tooth.',
+  },
+  chronoSplitLever: {
+    name: 'Split pusher lever',
+    description: "A lever that turns when the foot of the 11 o'clock rattrapante pusher presses its heel. The pawl at its other end steps the split column wheel.",
+  },
+  chronoSplitPawl: {
+    name: 'Split pawl',
+    description: 'A pawl hung on the split lever. Each press of the pusher makes it push a tooth of the split column wheel and turn it one step.',
+  },
+  chronoStartJumper: {
+    name: 'Start/stop wheel jumper',
+    description: 'A jumper that sits in the ratchet valleys of the start/stop column wheel and stands the wheel exactly on each step. Once the pawl has carried a tooth tip past it, it completes the rest, and it keeps the wheel from being dragged back as the pawl returns.',
+  },
+  chronoStartJumperSpring: {
+    name: 'Start/stop wheel jumper spring',
+    description: 'The blade spring that presses the jumper on the ratchet of the start/stop column wheel.',
+  },
+  chronoSplitJumper: {
+    name: 'Split wheel jumper',
+    description: 'A jumper that sits in the ratchet valleys of the split column wheel and stands the wheel exactly on each step. Once the pawl has carried a tooth tip past it, it completes the rest, and it keeps the wheel from being dragged back as the pawl returns.',
+  },
+  chronoSplitJumperSpring: {
+    name: 'Split wheel jumper spring',
+    description: 'The blade spring that presses the jumper on the ratchet of the split column wheel.',
+  },
+  chronoResetJumper: {
+    name: 'Reset wheel jumper',
+    description: 'A jumper that sits in the ratchet valleys of the reset column wheel and stands the wheel exactly on each step. Once the pawl has carried a tooth tip past it, it completes the rest, and it keeps the wheel from being dragged back as the pawl returns.',
+  },
+  chronoResetJumperSpring: {
+    name: 'Reset wheel jumper spring',
+    description: 'The blade spring that presses the jumper on the ratchet of the reset column wheel.',
+  },
+  chronoCrownLeverSpring: {
+    name: 'Crown lever spring',
+    description: 'The blade spring that returns the crown lever to its stop pin and lifts the pusher with it.',
+  },
+  chronoSplitLeverSpring: {
+    name: 'Split lever spring',
+    description: "The blade spring that returns the split lever to its stop pin and pushes the 11 o'clock pusher back out.",
+  },
+  chronoStartHookSpring: {
+    name: 'Hook spring',
+    description: "The blade spring that holds the hook's beak in the ratchet valleys of the start/stop column wheel.",
+  },
+  chronoResetPawlSpring: {
+    name: 'Reset pawl spring',
+    description: "The blade spring that holds the reset pawl's beak in the ratchet valleys of the reset column wheel.",
+  },
+  chronoSplitPawlSpring: {
+    name: 'Split pawl spring',
+    description: "The blade spring that holds the split pawl's beak in the ratchet valleys of the split column wheel.",
   },
   chronoClutchSpring: {
     name: 'Clutch carrier spring',

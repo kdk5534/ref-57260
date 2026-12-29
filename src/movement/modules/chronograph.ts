@@ -19,13 +19,21 @@ import {
 } from './hardware';
 import {
   BRAKE_LEVER, BRAKE_PAD, BRAKE_PAD_RADIUS, BEAK, CHRONO_DRIVE_MODULE, CHRONO_MODULE, CHRONO_POS, CHRONO_SLICE, CHRONO_SPLIT_MODULE,
-  CHRONO_TEETH, CHRONO_THICKNESS, CLAMP_ARM, CLAMP_LEFT_LEVER, CLAMP_RIGHT_LEVER, CLUTCH_LEVER, COLUMN_CONTACT_Z, COLUMN_WHEEL_POS,
-  COUPLING, DEG, HAMMER_LEVER, HOUR_DRIVE, ISOLATOR_LEVER, LEVER_SPRINGS, MINUTE_DRIVE, PAWL, PAWL_ANGLE, RETRO, RETRO_ARMS,
+  CHRONO_TEETH, CHRONO_THICKNESS, CLAMP_ARM, CLAMP_LEFT_LEVER, CLAMP_RIGHT_LEVER, CLUTCH_LEVER, COLUMNS, COLUMN_CONTACT_Z, COLUMN_PHASE, COLUMN_STEP,
+  COLUMN_WHEEL_POS,
+  COUPLING, DEG, HAMMER_LEVER, HOUR_DRIVE, ISOLATOR_LEVER, ISOLATOR_STOP, ISOLATOR_STOP_RADIUS, LEVER_SPRINGS, MINUTE_DRIVE, PAWL, PAWL_ANGLE,
+  PAWL_ARM, RETRO, RETRO_ARMS,
   RETRO_LOW, RETRO_MAIN_START_DEG, RETRO_SPLIT_START_DEG, ROLLER_SEAT, ROLLER_SPRING, beakLoop, columnLeverAngle, couplingLoop,
   fingerLoop, hammerFace, heartCamProfile, heartKeying, isolatorRingHole, isolatorRingTeeth, jumperLift, jumperMount, leverSpringAngle,
   pawlLoop, retroLeverAngle, retroSnailLoop, ringAngle, rollerLeverAngle, wrap2pi, wrapPi,
   type ColumnLever, type CounterKey, type LeverSpring, type SpringKey, type StarDrive,
 } from './chronoLayout';
+import {
+  COLUMN_JUMPERS, COLUMN_JUMPER_SPRINGS, PAWLS, PUSHER_ARM, PUSHER_LAYER, PUSHER_LEVERS, PUSHER_SPRINGS, PUSHER_STOPS, PUSHER_STOP_RADIUS,
+  SPLIT_BEND, pawlAngle, pawlSpringAngle, pusherLeverAngle, type PusherKey,
+} from './chronoPushers';
+import { jumperLoops } from './indexWorks';
+import { sideBlade } from './sideSpring';
 import { direction, distance, polar, turn, turnLoop, type Loop, type Pt } from './planarContact';
 import {
   CHRONO_STATE_KEY, hourStarAngle, minuteStarAngle, type ChronoDriveState,
@@ -104,7 +112,8 @@ function columnLever(l: ColumnLever, z: number, loops: readonly Loop[], mat: THR
   const lever = new THREE.Group();
   const rise = COLUMN_CONTACT_Z - z;
   const axis = COLUMN_WHEEL_POS[l.column];
-  const heel = polar(distance(axis, beakLoop(l)[0]) + BEAK.length - 0.4, l.azimuth, axis);
+  const tip = beakLoop(l)[0];
+  const heel = polar(BEAK.length - 0.4, l.azimuth + (l.tilt ?? 0), polar(distance(axis, tip), l.azimuth, axis));
   const beak = new THREE.Mesh(createFlatPartGeometry(
     unionShape([beakLoop(l), capsuleLoop(heel, l.post, 0.68), discLoop(l.post, 0.45)].map((p) => shifted(p, l.pivot))), 0.35,
   ), mat);
@@ -123,7 +132,10 @@ function leverSpring(s: LeverSpring, z: number, mat: THREE.Material, thickness =
   // 팔이 고정단 쪽으로 기운 끝을 찾아, 그 반대쪽으로 배를 부르게 둔다.
   const back = direction(s.tip, s.foot);
   const [near] = [...s.arm].sort((a, b) => Math.cos(direction(s.tip, b) - back) - Math.cos(direction(s.tip, a) - back));
-  return at(blade(s.length, s.width, thickness, wrapPi(direction(s.foot, near) - direction(s.foot, s.tip)) > 0 ? -1 : 1, mat), s.foot, z);
+  const rest = direction(s.foot, s.tip);
+  const mesh = blade(s.length, s.width, thickness, wrapPi(direction(s.foot, near) - rest) > 0 ? -1 : 1, mat);
+  mesh.rotation.z = rest;
+  return at(mesh, s.foot, z);
 }
 
 /** 점퍼: 고정단에서 뻗은 판스프링 끝에 스타 골로 내려가는 턱을 단 한 몸 부품. */
@@ -233,6 +245,22 @@ export const CHRONO_IDS = {
   mainRackSpring: 'chronoMainRackSpring',
   splitRackSpring: 'chronoSplitRackSpring',
   rollerSpring: 'chronoRollerSpring',
+  crownLever: 'chronoCrownLever',
+  startHook: 'chronoStartHook',
+  resetPawl: 'chronoResetPawl',
+  splitLever: 'chronoSplitLever',
+  splitPawl: 'chronoSplitPawl',
+  startJumper: 'chronoStartJumper',
+  splitJumper: 'chronoSplitJumper',
+  resetJumper: 'chronoResetJumper',
+  crownLeverSpring: 'chronoCrownLeverSpring',
+  startHookSpring: 'chronoStartHookSpring',
+  resetPawlSpring: 'chronoResetPawlSpring',
+  splitLeverSpring: 'chronoSplitLeverSpring',
+  splitPawlSpring: 'chronoSplitPawlSpring',
+  startJumperSpring: 'chronoStartJumperSpring',
+  splitJumperSpring: 'chronoSplitJumperSpring',
+  resetJumperSpring: 'chronoResetJumperSpring',
 } as const;
 type ChronoKey = keyof typeof CHRONO_IDS;
 
@@ -389,7 +417,7 @@ export function buildChronographWorks(mats: WatchMaterials): ChronographHandle {
     '좌측 집게와 마주 보고 스플릿 휠을 무는 집게다. 두 집게가 동시에 닿아야 스플릿 바늘이 흔들림 없이 선다.');
   add('isolator', columnLever(ISOLATOR_LEVER, S.s3, [
     capsuleLoop(ISOLATOR_LEVER.pivot, ISOLATOR_LEVER.post, 0.8),
-    capsuleLoop(ISOLATOR_LEVER.pivot, polar(PAWL.reach - PAWL.wedge - 0.12, PAWL_ANGLE, ISOLATOR_LEVER.pivot), 0.6), pawlLoop(),
+    capsuleLoop(ISOLATOR_LEVER.pivot, polar(PAWL.reach - PAWL.wedge - 0.12, PAWL_ANGLE, ISOLATOR_LEVER.pivot), PAWL_ARM), pawlLoop(),
   ], steel, { chamfer: 0.01 }), '아이솔레이터', [0, 10, -18],
   '스플릿이 걸리면 멈춤쇠로 아이솔레이터 링을 돌려 롤러를 결합 캠에서 들어 올리는 레버다. 덕분에 스플릿을 오래 세워 둬도 롤러가 도는 캠을 누르지 않아 초 트레인에 부담이 가지 않는다.');
 
@@ -466,6 +494,78 @@ export function buildChronographWorks(mats: WatchMaterials): ChronographHandle {
   spring('mainRack', S.s4, '메인 역행 랙 스프링', [-12, 6, -20], '메인 역행 랙의 부리를 스네일에 붙이고, 벽에서 떨어질 때 초침을 0초로 튕겨 보내는 판스프링이다.');
   spring('splitRack', S.s1, '스플릿 역행 랙 스프링', [0, -10, -14], '스플릿 역행 랙의 부리를 스네일에 붙이고 60초에 스플릿 초침을 0초로 튕겨 보내는 판스프링이다.');
 
+  // ── 푸셔 → 레버 → 폴 → 컬럼 휠의 래칫 ───────────────────────────────────
+  const PL = PUSHER_LAYER;
+  const pawlDrop = PL.pawl - PL.lever;
+  /** 레버에 박은 폴의 축: 폴을 지나 밑의 머리가 받친다. */
+  const pawlPin = (p: Pt, pivot: Pt): THREE.Mesh[] => {
+    const [at0] = shifted([p], pivot);
+    const floor = pawlDrop - PL.thickness / 2;
+    return [
+      pin(PIVOT_HOLE_RADIUS - 0.02, 0, floor - 0.05, mats.polishedSteel, at0), pin(0.36, floor - 0.01, floor - 0.1, mats.polishedSteel, at0),
+    ];
+  };
+  // 크라운 레버: 위팔은 스템 밑에, 아래팔은 컬럼 휠의 높이에 있고, 둘을 잇는 축이 크로노그래프 브릿지의 구멍에서 돈다.
+  const crown = PUSHER_LEVERS.crown;
+  const crownLever = new THREE.Group();
+  const [bridgeLow, bridgeHigh] = BRIDGE_FACES.chronoBridge;
+  const upper0 = plate(crown.pivot, pathLoops([crown.pivot, ...crown.bar], crown.barWidth), steel, { eye: CROWN_HUB_RADIUS, bore: 0, thickness: CROWN_BAR.thickness });
+  upper0.position.z = CROWN_BAR.z - PL.lever;
+  crownLever.add(
+    plate(crown.pivot, [
+      ...[PAWLS[0].pin, PAWLS[2].pin].map((p) => capsuleLoop(crown.pivot, p, PUSHER_ARM)), capsuleLoop(PAWLS[0].pin, PAWLS[2].pin, PUSHER_ARM),
+    ], steel, { eye: CROWN_HUB_RADIUS, bore: 0, thickness: PL.thickness }),
+    upper0,
+    pin(CROWN_ARBOR_RADIUS, 0, CROWN_BAR.z - PL.lever, mats.polishedSteel, [0, 0], 24),
+    // 브릿지 양쪽의 허브가 축이 위아래로 밀리지 않게 막는다.
+    pin(CROWN_HUB_RADIUS, 0, bridgeLow - 0.02 - PL.lever, steel, [0, 0], 32),
+    pin(CROWN_HUB_RADIUS, bridgeHigh + 0.02 - PL.lever, CROWN_BAR.z - PL.lever, steel, [0, 0], 32),
+    ...pawlPin(PAWLS[0].pin, crown.pivot), ...pawlPin(PAWLS[2].pin, crown.pivot),
+  );
+  add('crownLever', at(crownLever, crown.pivot, PL.lever), '크라운 푸셔 레버', [6, 14, -8],
+    '크라운 푸셔의 대가 스템 속을 지나와 위팔을 누르면 도는 레버다. 축이 크로노그래프 브릿지를 지나 아래팔로 이어지고, 그 끝의 갈고리와 폴이 시작/정지 휠과 귀령 휠을 함께 한 칸씩 넘긴다.');
+  const split = PUSHER_LEVERS.split;
+  const splitLever = plate(split.pivot, [
+    ...pathLoops([split.pivot, SPLIT_BEND, split.heel], PUSHER_ARM), capsuleLoop(split.pivot, PAWLS[1].pin, PUSHER_ARM),
+  ], steel, { thickness: PL.thickness });
+  const splitLeverGroup = new THREE.Group();
+  splitLeverGroup.add(splitLever, ...pawlPin(PAWLS[1].pin, split.pivot));
+  add('splitLever', at(splitLeverGroup, split.pivot, PL.lever), '스플릿 푸셔 레버', [-10, 14, -12],
+    '11시 라트라팡트 푸셔의 발이 뒤꿈치를 누르면 도는 레버다. 반대쪽 끝의 폴이 스플릿 컬럼 휠을 한 칸 넘긴다.');
+  const pawlPlate = (i: number): THREE.Mesh => {
+    const p = PAWLS[i];
+    return plate(p.pin, [...p.body, p.nose], steel, { eye: 0.42, thickness: PL.thickness, chamfer: 0.03 });
+  };
+  const carried = (i: number, pivot: Pt): THREE.Mesh => at(pawlPlate(i), shifted([PAWLS[i].pin], pivot)[0], pawlDrop);
+  add('startHook', carried(0, crown.pivot), '시작/정지 갈고리', [-6, -4, -4],
+    '크라운 레버에 매달린 긴 갈고리 폴이다. 레버가 돌면 끝의 부리가 시작/정지 컬럼 휠의 래칫 이를 끌어당겨 한 칸 돌린다.', crownLever);
+  add('resetPawl', carried(2, crown.pivot), '귀령 폴', [6, -4, -4],
+    '크라운 레버에 매달린 폴이다. 갈고리와 같은 순간에 귀령 컬럼 휠의 이를 밀어 한 칸 돌린다. 레버가 돌아올 때는 다음 이의 등을 타 넘는다.', crownLever);
+  add('splitPawl', carried(1, split.pivot), '스플릿 폴', [4, 4, -4],
+    '스플릿 레버에 매달린 폴이다. 푸셔를 누를 때마다 스플릿 컬럼 휠의 이를 밀어 한 칸 돌린다.', splitLeverGroup);
+
+  const columnName = ['시작/정지', '스플릿', '귀령'] as const;
+  (['startJumper', 'splitJumper', 'resetJumper'] as const).forEach((key, i) => {
+    const j = COLUMN_JUMPERS[i];
+    const ex: [number, number, number] = [COLUMN_WHEEL_POS[i][0] * 0.6, COLUMN_WHEEL_POS[i][1] * 0.5, -18];
+    const lever = new THREE.Mesh(
+      createFlatPartGeometry(unionShape(jumperLoops(j)), PL.thickness, { bore: PIVOT_HOLE_RADIUS, chamfer: 0.02 }), steel,
+    );
+    add(key, at(lever, j.pivot, PL.pawl), `${columnName[i]} 휠 점퍼`, ex,
+      `${columnName[i]} 컬럼 휠의 래칫 골에 앉아 휠을 칸마다 정확히 세우는 점퍼다. 폴이 이끝을 넘기면 나머지를 스스로 채우고, 폴이 돌아갈 때 휠이 끌려가지 않게 붙든다.`);
+    const spec = COLUMN_JUMPER_SPRINGS[i];
+    add(`${key}Spring`, at(sideBlade(spec, mats.springSteel, PL.thickness), spec.root, PL.pawl), `${columnName[i]} 휠 점퍼 스프링`,
+      [ex[0], ex[1] + 3, -22], `점퍼를 ${columnName[i]} 컬럼 휠의 래칫에 누르는 판스프링이다.`);
+  });
+  const pusherSpring = (key: keyof typeof PUSHER_SPRINGS, z: number, nameKo: string, ex: [number, number, number], description: string): void => {
+    add(`${key}Spring`, leverSpring(PUSHER_SPRINGS[key], z, mats.springSteel, PL.thickness), nameKo, ex, description);
+  };
+  pusherSpring('crownLever', PL.lever, '크라운 레버 스프링', [12, 14, -14], '크라운 레버를 멈춤 핀으로 되돌리며 푸셔까지 밀어 올리는 판스프링이다.');
+  pusherSpring('splitLever', PL.lever, '스플릿 레버 스프링', [-14, 12, -14], '스플릿 레버를 멈춤 핀으로 되돌리며 11시 푸셔를 밖으로 밀어내는 판스프링이다.');
+  pusherSpring('startHook', PL.pawl, '갈고리 스프링', [2, -8, -18], '갈고리의 부리를 시작/정지 컬럼 휠의 골에 눌러 붙이는 판스프링이다.');
+  pusherSpring('resetPawl', PL.pawl, '귀령 폴 스프링', [12, -8, -18], '귀령 폴의 부리를 귀령 컬럼 휠의 골에 눌러 붙이는 판스프링이다.');
+  pusherSpring('splitPawl', PL.pawl, '스플릿 폴 스프링', [-6, 16, -18], '스플릿 폴의 부리를 스플릿 컬럼 휠의 골에 눌러 붙이는 판스프링이다.');
+
   const xy = ([x, y]: Pt): { x: number; y: number } => ({ x, y });
   const bridge = BRIDGE_FACES.chronoWheelBridge[0];
   const half = TH / 2;
@@ -511,10 +611,30 @@ export function buildChronographWorks(mats: WatchMaterials): ChronographHandle {
     ...springPins(parts, [
       CHRONO_IDS.clampLeftSpring, CHRONO_IDS.clampRightSpring, CHRONO_IDS.isolatorSpring, CHRONO_IDS.splitRackSpring,
     ], half, bridge),
+    // 골 위를 지나는 아이솔레이터가 쉬는 자리보다 더 떨어지지 않게 받친다.
+    {
+      kind: 'steadyPin', owner: CHRONO_IDS.isolator, ...xy(ISOLATOR_STOP), z: bridge - 0.005, r: ISOLATOR_STOP_RADIUS,
+      length: bridge - 0.005 - (S.s3 - half - 0.05), back: true,
+    },
+    // 푸셔 기구는 크로노그래프 브릿지 밑면에 매단다. 멈춤 핀은 레버가 쉬는 자리를 정한다.
+    ...studScrews(parts, [CHRONO_IDS.splitLever, CHRONO_IDS.startJumper, CHRONO_IDS.splitJumper, CHRONO_IDS.resetJumper], PL.thickness / 2, bridgeLow),
+    ...springPins(parts, [
+      CHRONO_IDS.crownLeverSpring, CHRONO_IDS.splitLeverSpring, CHRONO_IDS.startHookSpring, CHRONO_IDS.resetPawlSpring, CHRONO_IDS.splitPawlSpring,
+      CHRONO_IDS.startJumperSpring, CHRONO_IDS.splitJumperSpring, CHRONO_IDS.resetJumperSpring,
+    ], PL.thickness / 2, bridgeLow),
+    ...(['crown', 'split'] as const).map((key): HardwareSpec => ({
+      kind: 'steadyPin', owner: CHRONO_IDS[`${key}Lever`], ...xy(PUSHER_STOPS[key]), z: bridgeLow - 0.005, r: PUSHER_STOP_RADIUS,
+      length: bridgeLow - 0.005 - (PL.lever - PL.thickness / 2 - 0.05), back: true,
+    })),
   ];
 
   return { group, parts, objects, hardware };
 }
+
+/** 크라운 레버의 축과 허브의 반지름, 스템 밑에 눕는 위팔의 높이와 두께(mm). 축은 크로노그래프 브릿지의 구멍에서 돈다. */
+export const CROWN_ARBOR_RADIUS = 0.42;
+const CROWN_HUB_RADIUS = 0.62;
+const CROWN_BAR = { z: 0, thickness: 0.4 } as const;
 
 /** 아이솔레이터 링을 안에서 안내하는 기둥의 반지름과 자리(스플릿 휠 좌표, mm). */
 const RING_POST_RADIUS = 0.17;
@@ -598,6 +718,23 @@ export function registerChronograph(graph: MechanismGraph, h: ChronographHandle)
     ['isolator', ISOLATOR_LEVER], ['resetHammer', HAMMER_LEVER],
   ];
   for (const [key, lever] of levers) solve(key, [], (s) => columnLeverAngle(lever, s.columns[lever.column]));
+
+  // 푸셔 둘이 모는 레버와 폴, 컬럼 휠을 붙드는 점퍼.
+  const pusherLevers: Record<PusherKey, ChronoKey> = { crown: 'crownLever', split: 'splitLever' };
+  for (const key of ['crown', 'split'] as const) {
+    solve(pusherLevers[key], [], (s) => pusherLeverAngle[key](s.pushers[key]));
+    solve(`${key}LeverSpring`, [pusherLevers[key]], (_s, lever) => leverSpringAngle(PUSHER_SPRINGS[`${key}Lever`], lever));
+  }
+  (['startHook', 'splitPawl', 'resetPawl'] as const).forEach((key, i) => {
+    const p = PAWLS[i];
+    const steps = (s: ChronoDriveState): number => (COLUMNS[i].spin * (s.columns[i] - COLUMN_PHASE[i])) / COLUMN_STEP;
+    solve(key, [pusherLevers[p.lever]], (s, lever) => pawlAngle(p, lever, steps(s)));
+    solve(`${key}Spring`, [pusherLevers[p.lever], key], (_s, lever, pawl) => pawlSpringAngle(PUSHER_SPRINGS[key], p, lever, pawl));
+    const jumperKey = (['startJumper', 'splitJumper', 'resetJumper'] as const)[i];
+    const j = COLUMN_JUMPERS[i];
+    solve(jumperKey, [], (s) => j.away * j.lift(steps(s)));
+    solve(`${jumperKey}Spring`, [jumperKey], (_s, lift) => COLUMN_JUMPER_SPRINGS[i].angle + COLUMN_JUMPER_SPRINGS[i].gain * lift);
+  });
 
   // 크로노 센터 아버. 클러치가 물린 동안의 회전은 4번 휠에서 온 것과 같고(clutchSlipNeeded), 풀리면 브레이크가 붙든다.
   solve('chronoCenter', [], (s) => s.center);

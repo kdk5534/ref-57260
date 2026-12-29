@@ -595,7 +595,7 @@ describe('무브먼트의 하드웨어 배치', () => {
     // 기둥을 따라 다시 잡혀 59다. 두께 1.7이 넘는 브릿지 셋은 긴 나사(thickBridge 11)로 기둥까지 닿는다.
     // Q9d: 3시 바늘 핀을 받치는 핸드 코크의 나사 1이 더해져 60이다.
     // Q9f: 해머 브릿지의 나사 3이 더해져 63이다.
-    expect(screws.length).toBe(16 + 63 + 2);
+    expect(screws.length).toBe(16 + 63 + 2 + 1);
     for (const item of screws) {
       const dims = SCREW_SIZES[item.screwSize!];
       const axis = instanceAxis(item);
