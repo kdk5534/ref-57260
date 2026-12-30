@@ -14,9 +14,8 @@ export const DIAL_Z = 18;
 export const DIAL_TOP = DIAL_THICKNESS / 2;
 /** 판 둘레·창 테두리 모따기 폭(mm). */
 export const DIAL_CHAMFER = 0.07;
-/** 오목 서브다이얼 깊이와 창 바닥 깊이(mm). */
+/** 오목 서브다이얼 깊이(mm). */
 export const SUBDIAL_DEPTH = 0.15;
-export const WINDOW_DEPTH = 0.25;
 /** 사파이어 안쪽 면의 가장 낮은 월드 z(Q6 크리스털 플랜지). 바늘은 여기서 0.1mm 아래까지만 쓴다. */
 export const SAPPHIRE_INNER_Z = 20.0;
 export const HAND_CEILING = SAPPHIRE_INNER_Z - DIAL_Z - 0.1;
@@ -112,15 +111,14 @@ export interface RoundPocket {
   depth: number;
 }
 
-/** 창: 오목 바닥에 값을 찍는 막힌 창(blind) 또는 아래 부품을 보여 주는 관통 창(through). */
+/** 아래의 디스크나 부품을 보여 주는 관통 창. */
 export interface DialWindow {
   key: string;
   shape: 'round' | 'rect';
   x: number; y: number;
   /** round면 반지름, rect면 가로·세로 전체 길이와 모서리 반지름. */
   r?: number; w?: number; h?: number; corner?: number;
-  kind: 'blind' | 'through';
-  /** 관통 창이 뚫리는 오목 서브다이얼(없으면 판 윗면에서 바로 뚫린다). */
+  /** 창이 뚫리는 오목 서브다이얼(없으면 판 윗면에서 바로 뚫린다). */
   inPocket?: string;
 }
 
@@ -155,26 +153,15 @@ export interface HandSpec {
   description: string;
 }
 
-/** 값 글자를 찍는 자리(라이브 인쇄 영역). 창 바닥이면 window 키를 단다. */
-export interface LivePrintRegion {
-  key: string;
-  x: number; y: number; w: number; h: number;
-  /** 놓이는 면의 z. */
-  z: number;
-  window?: string;
-}
-
 export interface DialLayout {
   side: DialSide;
   pockets: RoundPocket[];
   windows: DialWindow[];
   pivots: Pivot[];
   hands: HandSpec[];
-  live: LivePrintRegion[];
 }
 
 const FLOOR = DIAL_TOP - SUBDIAL_DEPTH;
-const WIN_FLOOR = DIAL_TOP - WINDOW_DEPTH;
 
 // ── 앞면 ───────────────────────────────────────────────────────────────
 export const FRONT_POCKETS = {
@@ -201,8 +188,8 @@ export const FRONT_LAYOUT: DialLayout = {
   side: 'front',
   pockets: Object.values(FRONT_POCKETS),
   windows: [
-    { key: 'moonL', shape: 'round', x: MOON_DISC.x - MOON_DISC.moonOffset, y: MOON_DISC.y, r: MOON_DISC.windowRadius, kind: 'through', inPocket: 'hour' },
-    { key: 'moonR', shape: 'round', x: MOON_DISC.x + MOON_DISC.moonOffset, y: MOON_DISC.y, r: MOON_DISC.windowRadius, kind: 'through', inPocket: 'hour' },
+    { key: 'moonL', shape: 'round', x: MOON_DISC.x - MOON_DISC.moonOffset, y: MOON_DISC.y, r: MOON_DISC.windowRadius, inPocket: 'hour' },
+    { key: 'moonR', shape: 'round', x: MOON_DISC.x + MOON_DISC.moonOffset, y: MOON_DISC.y, r: MOON_DISC.windowRadius, inPocket: 'hour' },
     ...discWindows('front'),
   ],
   pivots: [
@@ -239,7 +226,6 @@ export const FRONT_LAYOUT: DialLayout = {
     { key: 'alarmOn', display: 27, side: 'front', pivot: 'lowerR', style: 'sector', length: 3.2, width: 0.45, tail: 0.9, material: 'polishedGold', group: 'H', nameKo: '알람 S/R 바늘', description: '4시 부채꼴(S = 꺼짐, R = 울림)을 가리킨다. 알람 조속기를 붙드는 온/오프 레버가 기어 열로 이 바늘을 돌린다(S/R 뜻은 가정).' },
     { key: 'alarmReserve', display: 26, side: 'front', pivot: 'lowerR', style: 'sector', length: 3.2, width: 0.45, tail: 0.9, material: 'polishedGold', group: 'I', nameKo: '알람 파워리저브 바늘', description: '4시 부채꼴에서 남은 알람 태엽을 가리킨다. 알람 배럴의 유성 차동이 기어 열로 이 바늘을 돌린다.' },
   ],
-  live: [],
 };
 
 // ── 뒷면 ───────────────────────────────────────────────────────────────
@@ -267,9 +253,8 @@ export const BACK_LAYOUT: DialLayout = {
   side: 'back',
   pockets: Object.values(BACK_POCKETS),
   windows: [
-    { key: 'starChart', shape: 'round', x: 0, y: 0, r: STAR_CHART.windowRadius, kind: 'through' },
-    { key: 'tourbillon', shape: 'round', x: TOURBILLON_APERTURE.x, y: TOURBILLON_APERTURE.y, r: TOURBILLON_APERTURE.r, kind: 'through' },
-    { key: 'city', shape: 'rect', x: -24.5, y: 13.4, w: 7.4, h: 2.4, corner: 0.5, kind: 'blind' },
+    { key: 'starChart', shape: 'round', x: 0, y: 0, r: STAR_CHART.windowRadius },
+    { key: 'tourbillon', shape: 'round', x: TOURBILLON_APERTURE.x, y: TOURBILLON_APERTURE.y, r: TOURBILLON_APERTURE.r },
     ...discWindows('back'),
   ],
   pivots: [
@@ -289,13 +274,10 @@ export const BACK_LAYOUT: DialLayout = {
     { key: 'isoWeek', display: 50, side: 'back', pivot: 'right', style: 'needle', length: 3.9, width: 0.4, tail: 1.0, material: 'bluedSteel', group: 'B', nameKo: 'ISO 주 바늘', description: '오른쪽 서브다이얼 안쪽 1~53주 눈금을 가리킨다. 53치 주차 스타의 아버가 앞면에서 관통축을 지나는 기어 열로 이 바늘을 돌린다.' },
     { key: 'month', display: 48, side: 'back', pivot: 'right', style: 'needle', length: 5.6, width: 0.45, tail: 1.2, material: 'bluedSteel', group: 'B', nameKo: '월 바늘', description: '오른쪽 서브다이얼 바깥 12개월 눈금을 가리킨다. 월 휠이 앞면에서 관통축을 지나는 기어 열로 이 바늘을 돌린다.' },
     { key: 'weekday', display: 47, side: 'back', pivot: 'left', style: 'needle', length: 5.6, width: 0.4, tail: 1.2, material: 'bluedSteel', group: 'B', nameKo: '요일 바늘', description: '왼쪽 서브다이얼 바깥 7요일 눈금을 가리킨다. 요일 휠이 앞면에서 관통축을 지나는 기어 열로 이 바늘을 돌린다.' },
-    { key: 'secondZoneHour', display: 4, side: 'back', pivot: 'left', style: 'leaf', length: 3.0, width: 0.75, tail: 0.9, material: 'polishedGold', group: 'A', nameKo: '제2시간대 시침', description: '왼쪽 서브다이얼 안쪽 12시간 눈금의 시침. 하루 네 바퀴 도는 천문 감속 휠에서 이어진 기어 열이 돌리고, 도시를 바꾸면 관만 미끄러져 새 시차에 선다.' },
-    { key: 'secondZoneMinute', display: 5, side: 'back', pivot: 'left', style: 'baton', length: 4.3, width: 0.4, tail: 1.0, material: 'polishedGold', group: 'A', nameKo: '제2시간대 분침', description: '제2시간대 분침. 시침 관에서 12배로 증속해 돈다. 위 창에 도시 이름, 옆 창에 낮/밤이 나온다.' },
+    { key: 'secondZoneHour', display: 4, side: 'back', pivot: 'left', style: 'leaf', length: 3.0, width: 0.75, tail: 0.9, material: 'polishedGold', group: 'A', nameKo: '제2시간대 시침', description: '왼쪽 서브다이얼 안쪽 12시간 눈금의 시침. 하루 네 바퀴 도는 천문 감속 휠에서 이어진 기어 열이 돌리고, 크라운을 한 번 당겨 돌리면 관만 미끄러져 새 시차에 선다.' },
+    { key: 'secondZoneMinute', display: 5, side: 'back', pivot: 'left', style: 'baton', length: 4.3, width: 0.4, tail: 1.0, material: 'polishedGold', group: 'A', nameKo: '제2시간대 분침', description: '제2시간대 분침. 시침 관에서 12배로 증속해 돈다. 위 창에 크라운으로 고른 도시의 이름, 옆 창에 낮/밤이 나온다.' },
     { key: 'sunrise', display: 42, side: 'back', pivot: 'sunrise', style: 'needle', length: 4.8, width: 0.45, tail: 1.1, material: 'polishedGold', group: 'D', nameKo: '일출 바늘', description: '왼쪽 아래 24시간 서브다이얼에서 오늘 일출 시각을 가리킨다. 연간 캠을 읽는 레버가 기어 열로 이 바늘을 돌린다.' },
     { key: 'sunset', display: 43, side: 'back', pivot: 'sunset', style: 'needle', length: 4.8, width: 0.45, tail: 1.1, material: 'polishedGold', group: 'D', nameKo: '일몰 바늘', description: '오른쪽 아래 24시간 서브다이얼에서 오늘 일몰 시각을, 가운데 디스크의 눈금에서 낮과 밤의 길이를 가리킨다. 연간 캠을 읽는 레버가 기어 열로 이 바늘을 돌린다.' },
-  ],
-  live: [
-    { key: 'city', x: -24.5, y: 13.4, w: 7.4, h: 2.4, z: WIN_FLOOR, window: 'city' },
   ],
 };
 
@@ -386,7 +368,7 @@ export interface DisplayEntry {
   /** 값 출처(기구 readout·상태 필드). */
   source: string;
   form: DisplayForm;
-  /** form에 따라 바늘 key, 라이브 인쇄 영역 key, 디스크의 고리 key나 이름, 고정 인쇄 이름. */
+  /** form에 따라 바늘 key, 디스크의 고리 key나 이름, 고정 인쇄 이름. */
   key: string;
 }
 
@@ -394,8 +376,8 @@ export const DISPLAY_INVENTORY: readonly DisplayEntry[] = [
   { no: 1, side: 'front', nameKo: '시', source: 'hands.hourRad', form: 'hand', key: 'hour' },
   { no: 2, side: 'front', nameKo: '분', source: 'hands.minuteRad', form: 'hand', key: 'minute' },
   { no: 3, side: 'front', nameKo: '초', source: 'zonedParts(now).second', form: 'hand', key: 'seconds' },
-  { no: 4, side: 'back', nameKo: '제2시간대 시', source: 'cityTime(secondCity)', form: 'hand', key: 'secondZoneHour' },
-  { no: 5, side: 'back', nameKo: '제2시간대 분·도시명', source: 'cityTime(secondCity)', form: 'hand', key: 'secondZoneMinute' },
+  { no: 4, side: 'back', nameKo: '제2시간대 시', source: 'secondZone.offsetMs', form: 'hand', key: 'secondZoneHour' },
+  { no: 5, side: 'back', nameKo: '제2시간대 분', source: 'secondZone.offsetMs', form: 'hand', key: 'secondZoneMinute' },
   { no: 6, side: 'back', nameKo: '낮/밤', source: '제2시간대 시각(6~18시가 낮)', form: 'disc', key: 'dayNight' },
   { no: 7, side: 'front', nameKo: '세계시 24도시', source: 'UTC + WORLD_CITIES', form: 'disc', key: 'worldTimeDisc' },
   { no: 8, side: 'front', nameKo: '히브리 날짜', source: 'hebrew.day', form: 'hand', key: 'hebrewDate' },
@@ -449,4 +431,5 @@ export const DISPLAY_INVENTORY: readonly DisplayEntry[] = [
   { no: 56, side: 'back', nameKo: '연도', source: 'calendar.year', form: 'disc', key: 'year' },
   { no: 57, side: 'back', nameKo: '투르비용 60초 링', source: '고정 눈금', form: 'print', key: 'tourbillonRing' },
   { no: 58, side: 'front', nameKo: '히브리 요일 이름', source: 'calendar.dayOfWeek', form: 'disc', key: 'hebrewWeekday' },
+  { no: 59, side: 'back', nameKo: '제2시간대 도시', source: 'secondZone.cityTurn', form: 'disc', key: 'city' },
 ];

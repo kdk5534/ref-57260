@@ -7,6 +7,7 @@ import type { WindJob } from '../interaction/crown';
 import { ChimePlayer } from '../audio/westminster';
 import { WORLD_CITIES } from '../core/cities';
 import { SonnerieMode, AlarmSound } from '../core/striking';
+import type { CrownPosition } from '../core/timeEngine';
 import { zonedParts } from '../core/timezone';
 import { QualityLevel } from '../core/quality';
 import { getLang, storeLang, Lang } from '../core/i18n';
@@ -16,6 +17,8 @@ import { GroupSoloController, SoloSelection } from '../interaction/groupSolo';
 import { MovementKinematics } from '../movement/kinematics';
 
 const PANEL_STYLE_ID = 'rc-panel-style';
+/** 크라운이 선 자리의 이름. */
+const CROWN_LABELS = { winding: 'crownWind', zone: 'crownSetZone', setting: 'crownSetTime' } as const satisfies Record<CrownPosition, string>;
 
 export interface PanelDeps {
   app: AppState;
@@ -27,6 +30,10 @@ export interface PanelDeps {
   /** 미닛 리피터 재생 트리거 (striking/wiring.ts). */
   /** 크라운을 turns바퀴 감는다. */
   wind: (job: WindJob, turns: number) => void;
+  /** 크라운을 다음 자리로 당기거나 밀어 넣는다. */
+  pullCrown: () => void;
+  /** 크라운으로 제2시간대의 도시와 시침을 맞춘다. */
+  setSecondCity: (city: (typeof WORLD_CITIES)[number]) => void;
   triggerRepeater: () => void;
   /** 도시 변경처럼 재드로우 키에 반영되지 않는 변경 후 다이얼을 강제로 다시 그린다. */
   forceDialRedraw: () => void;
@@ -139,6 +146,7 @@ export class Panel {
 
   private readonly timeText: HTMLSpanElement;
   private readonly crownLabel: HTMLSpanElement;
+  private readonly secondSelect: HTMLSelectElement;
   /** 히브리력 프로그램 휠 유효 범위 경고. */
   private readonly hebrewWarning: HTMLDivElement;
   private readonly speedButtons: ToggleBtnRef<number>[] = [];
@@ -181,6 +189,7 @@ export class Panel {
   private lastUpdateAt = 0;
   private lastTimeText = '';
   private lastCrownLabel = '';
+  private lastSecondCity: (typeof WORLD_CITIES)[number] | null = null;
   private lastChronoText = '';
   private lastChronoCrownLabel = '';
   private lastAlarmEnabledLabel = '';
@@ -508,10 +517,7 @@ export class Panel {
     crownRow.appendChild(h('span', 'rc-label', t('labelCrown')));
     this.crownLabel = h('span', 'rc-value', t('crownWind'));
     crownRow.appendChild(this.crownLabel);
-    crownRow.appendChild(this.makeBtn(t('toggle'), () => {
-      const engine = deps.app.engine;
-      engine.crownPosition = engine.crownPosition === 'winding' ? 'setting' : 'winding';
-    }, 'small'));
+    crownRow.appendChild(this.makeBtn(t('toggle'), () => deps.pullCrown(), 'small'));
     timeSection.appendChild(crownRow);
 
     const minuteRow = h('div', 'rc-row');
@@ -655,11 +661,8 @@ export class Panel {
     citySection.appendChild(ownerRow);
     const secondRow = h('div', 'rc-row');
     secondRow.appendChild(h('span', 'rc-label', t('labelSecondTimeZone')));
-    const secondSelect = this.makeCitySelect(deps.app.secondCity, (city) => {
-      deps.app.secondCity = city;
-      deps.forceDialRedraw();
-    });
-    secondRow.appendChild(secondSelect);
+    this.secondSelect = this.makeCitySelect(deps.app.secondZone.city, (city) => deps.setSecondCity(city));
+    secondRow.appendChild(this.secondSelect);
     citySection.appendChild(secondRow);
     body.appendChild(citySection);
 
@@ -779,10 +782,15 @@ export class Panel {
       this.lastTimeText = timeText;
     }
 
-    const crownLabel = engine.crownPosition === 'winding' ? t('crownWind') : t('crownSetTime');
+    const crownLabel = t(CROWN_LABELS[engine.crownPosition]);
     if (crownLabel !== this.lastCrownLabel) {
       this.crownLabel.textContent = crownLabel;
       this.lastCrownLabel = crownLabel;
+    }
+    const { city } = app.secondZone;
+    if (city !== this.lastSecondCity) {
+      this.secondSelect.value = String(WORLD_CITIES.indexOf(city));
+      this.lastSecondCity = city;
     }
     for (const btn of this.speedButtons) {
       btn.el.classList.toggle('active', Math.abs(engine.speed - btn.value) < 1e-6);
@@ -807,7 +815,7 @@ export class Panel {
       this.chronoCrownBtn.textContent = chronoCrownLabel;
       this.lastChronoCrownLabel = chronoCrownLabel;
     }
-    this.chronoCrownBtn.classList.toggle('rc-disabled', engine.crownPosition === 'setting');
+    this.chronoCrownBtn.classList.toggle('rc-disabled', engine.crownPosition !== 'winding');
 
     for (const btn of this.modeButtons) {
       btn.el.classList.toggle('active', app.striking.config.mode === btn.value);

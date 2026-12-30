@@ -289,11 +289,11 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   crownTube: {
     name: 'Crown tube',
-    description: 'A tube fitted into the band hole and the pendant bore. The stem runs inside it, and the crown slides over it between the winding and setting positions.',
+    description: 'A tube fitted into the band hole and the pendant bore. The stem runs inside it, and the crown slides over it between its winding, second time zone and time-setting positions.',
   },
   crown: {
     name: 'Winding crown',
-    description: "The fluted crown at the 12 o'clock position. In the winding position it winds the two going barrels one way and the striking barrel the other way; pulled out, it switches to time setting.",
+    description: "The fluted crown at the 12 o'clock position. In the winding position it winds the two going barrels one way and the striking barrel the other way. Pulled one step, it moves the second time zone hour hand one way and the city disc the other way; pulled two steps, it sets the time.",
   },
   monopusher: {
     name: 'Monopusher',
@@ -305,7 +305,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   crownPositionIndicator: {
     name: 'Crown position indicator',
-    description: 'The R·C·M plate inside the band window. A stem through the band sits in the fork of the crown position lever, so the plate slides along its channel as the crown is pulled or pushed, showing the current position (R winding, M time setting).',
+    description: 'The R·C·M plate inside the band window. A stem through the band sits in the fork of the crown position lever, so the plate slides along its channel as the crown is pulled or pushed, showing the current position (R winding, C second time zone, M time setting).',
   },
   rattrapantePusher: {
     name: 'Rattrapante pusher',
@@ -1203,7 +1203,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   handSecondZoneTrain: {
     name: 'Second time zone train',
-    description: 'A gear train that halves the rotation of the astronomical reduction wheel arbor, which turns four times a day, for the pipe of the second time zone hour hand, then gears it up 12:1 for the minute hand. The last wheel grips the hour pipe by friction, so only these two hands slip when the city changes.',
+    description: 'A gear train that halves the rotation of the astronomical reduction wheel arbor, which turns four times a day, for the pipe of the second time zone hour hand, then gears it up 12:1 for the minute hand. The last wheel grips the hour pipe by friction, so only these two hands slip when the crown moves the hour hand.',
   },
   handEquationTrain: {
     name: 'Equation of time train',
@@ -1272,6 +1272,42 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   yearJumperSpring: {
     name: 'Year jumper spring',
     description: 'A blade spring that presses the year jumper into the tooth gaps.',
+  },
+  zoneShaft: {
+    name: 'Second time zone transfer shaft',
+    description: "A shaft running through the chronograph bridge and the back plate. When the crown is pulled one step, the wheel at its front end meshes with a setting pinion and carries the crown's rotation to the back.",
+  },
+  zoneTrain: {
+    name: 'Second time zone setting train',
+    description: 'Two idlers that carry the rotation of the through shaft to the driving wheel of the yoke.',
+  },
+  zoneDriveWheel: {
+    name: 'Second time zone driving wheel',
+    description: 'Two wheels sit on one sleeve with the yoke plate held between them. The way it turns sweeps the yoke over and engages one of the two pinions.',
+  },
+  zoneRocker: {
+    name: 'Second time zone yoke',
+    description: 'A plate that tilts about the sleeve of the driving wheel. Turning the crown one way engages the hour pinion, the other way the city pinion. When the crown is left alone, the advancing hour hand pushes its pinion away and frees itself.',
+  },
+  zoneHourPinion: {
+    name: 'Second time zone hour pinion',
+    description: 'A two-layer pinion turning in a hole in the yoke plate. The upper layer always meshes with the driving wheel; when the lower layer meshes with the wheel on the second time zone hour pipe, it pushes the friction-held hour hand forward an hour at a time.',
+  },
+  zoneCityPinion: {
+    name: 'City pinion',
+    description: 'A pinion turning on a post on the yoke. It meshes with the wheel of the city star when the crown is turned the other way.',
+  },
+  cityStar: {
+    name: 'City star',
+    description: 'A star with one step for each of the 24 cities, in one piece with the wheel that the city pinion drives. Its pipe carries the disc printed with the city names.',
+  },
+  cityJumper: {
+    name: 'City jumper',
+    description: 'Pressed into the tooth gaps of the city star, it stops the city name in the middle of the window when the crown is released.',
+  },
+  cityJumperSpring: {
+    name: 'City jumper spring',
+    description: 'A blade spring that presses the city jumper into the tooth gaps.',
   },
   handAlarmSoundTrain: {
     name: 'Alarm sound train',
@@ -1917,7 +1953,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   backDialPlate: {
     name: 'Back dial plate',
-    description: "A 0.7 mm solid silver back dial. Under the upper half-moon sky window a seat for the star chart disc is cut into the underside; it carries the tourbillon aperture at 6 o'clock, the sidereal, month/ISO week, weekday/second time zone, sunrise and sunset sub-dials, and five value windows.",
+    description: "A 0.7 mm solid silver back dial. Under the upper half-moon sky window a seat for the star chart disc is cut into the underside; it carries the tourbillon aperture at 6 o'clock, the sidereal, month/ISO week, weekday/second time zone, sunrise and sunset sub-dials, and the windows onto the display discs.",
   },
   frontHebrewYearDisc: {
     name: 'Hebrew year disc',
@@ -2005,11 +2041,11 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   backSecondZoneHourHand: {
     name: 'Second time zone hour hand',
-    description: 'The hour hand on the inner 12-hour scale of the left sub-dial. A gear train from the astronomical reduction wheel that turns four times a day drives it, and when the city changes only the pipe slips to the new offset.',
+    description: 'The hour hand on the inner 12-hour scale of the left sub-dial. A gear train from the astronomical reduction wheel that turns four times a day drives it, and when the crown is pulled one step and turned only the pipe slips to the new offset.',
   },
   backSecondZoneMinuteHand: {
     name: 'Second time zone minute hand',
-    description: 'The second time zone minute hand. It is geared up 12:1 from the hour hand pipe. The city name appears in the window above and day/night in the window beside it.',
+    description: 'The second time zone minute hand. It is geared up 12:1 from the hour hand pipe. The window above shows the name of the city chosen with the crown, and the window beside it day or night.',
   },
   backYearDisc: {
     name: 'Year disc',
@@ -2018,6 +2054,10 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   backSecondZoneDayDisc: {
     name: 'Second time zone day/night disc',
     description: 'Turns once a day, geared down by half from the second time zone hour pipe. The half with the sun shows from 6 a.m. to 6 p.m., and the moon and night sky show the rest of the time.',
+  },
+  backSecondCityDisc: {
+    name: 'Second time zone city disc',
+    description: 'A disc fitted to the pipe of the city star. With the crown pulled one step and turned one way it moves on step by step, bringing the names of the same 24 cities as the world time disc into the window in turn.',
   },
   backDayLengthDisc: {
     name: 'Day and night length disc',

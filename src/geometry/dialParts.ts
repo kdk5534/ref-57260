@@ -5,7 +5,7 @@ import {
   slabGeometry, CHAMFER_SLOPE, type PlateLoop,
 } from './flatPart';
 import {
-  DIAL_RADIUS, DIAL_THICKNESS, DIAL_CHAMFER, WINDOW_DEPTH, CANVAS_HALF, CHAPTER_RING, ROMAN_APPLIQUE, WORLD_ROSE, STAR_CHART, STAR_SUN,
+  DIAL_RADIUS, DIAL_THICKNESS, DIAL_CHAMFER, CANVAS_HALF, CHAPTER_RING, ROMAN_APPLIQUE, WORLD_ROSE, STAR_CHART, STAR_SUN,
   MOON_DISC, DISC_SEAT, eclipticRadius, handPipe, type DialLayout, type DialWindow,
 } from '../dials/dialLayout';
 import { DISPLAY_DISCS } from '../dials/displayDiscs';
@@ -201,7 +201,7 @@ export const underSeats = (layout: DialLayout): UnderSeat[] => [
 ];
 
 /**
- * 다이얼 판 한 장: 두께 0.7(z −0.35 ~ 0.35)의 원판에 오목 서브다이얼(바닥에 피벗 구멍·관통 창), 값 창(막힌 바닥),
+ * 다이얼 판 한 장: 두께 0.7(z −0.35 ~ 0.35)의 원판에 오목 서브다이얼(바닥에 피벗 구멍·관통 창),
  * 관통 개구부, 피벗 구멍을 판다. 밑면에는 문·별자리·표시 디스크가 들어앉는 자리를 파고, 그 위의 창과 피벗 구멍은 자리 천장으로
  * 나온다. UV는 다이얼 캔버스 좌표다.
  */
@@ -226,7 +226,7 @@ export function createDialPlateGeometry(layout: DialLayout): THREE.BufferGeometr
   // 오목 서브다이얼: 바닥에 그 자리 피벗 구멍과 그 안의 관통 창이 뚫린다.
   for (const p of layout.pockets) {
     const holes: Array<{ x: number; y: number; hole: PocketHole }> = [];
-    const windows = layout.windows.filter((w) => w.kind === 'through' && w.inPocket === p.key);
+    const windows = layout.windows.filter((w) => w.inPocket === p.key);
     // 피벗과 한가운데가 같은 창은 피벗 구멍을 대신한다.
     for (const pv of layout.pivots) {
       if (inside(pv.x, pv.y, p) && !windows.some((w) => w.x === pv.x && w.y === pv.y)) holes.push({ x: pv.x, y: pv.y, hole: pivotHole(pv.key, pv.x, pv.y) });
@@ -241,7 +241,7 @@ export function createDialPlateGeometry(layout: DialLayout): THREE.BufferGeometr
   }
   // 판 윗면에서 바로 뚫리는 창과 피벗 구멍.
   for (const w of layout.windows) {
-    if (w.kind !== 'through' || w.inPocket) continue;
+    if (w.inPocket) continue;
     const loop = w.key === 'starChart' ? starWindowLoop() : windowLoop(w);
     const seat = seatAt(w.x, w.y);
     if (seat) seat.holes.push({ points: loop, chamfer: 0.03, exitChamfer: DIAL_CHAMFER });
@@ -259,12 +259,6 @@ export function createDialPlateGeometry(layout: DialLayout): THREE.BufferGeometr
     }, z0, z1);
     bottom.push(r.open);
     top.push(...r.back);
-  }
-  // 값 창: 막힌 바닥(값이 찍히는 면).
-  for (const w of layout.windows) {
-    if (w.kind !== 'blind') continue;
-    const r = pushPocket(b, { rim: windowLoop(w), chamfer: POCKET_CHAMFER, floor: z1 - WINDOW_DEPTH, side: 1, holes: [] }, z0, z1);
-    top.push(r.open);
   }
   pushPlate(b, { points: circlePoints(DIAL_RADIUS, ringSteps(DIAL_RADIUS)), chamfer: DIAL_CHAMFER }, plateHoles, z0, z1, {
     top, bottom,

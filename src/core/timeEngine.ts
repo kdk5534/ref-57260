@@ -2,6 +2,8 @@
 
 /** 크라운의 자리: 감기(R), 제2시간대와 도시(C), 시각(M). */
 export type CrownPosition = 'winding' | 'zone' | 'setting';
+/** 크라운을 한 번씩 당길 때의 다음 자리. 끝까지 당긴 다음에는 밀어 넣는다. */
+export const NEXT_CROWN_POSITION: Readonly<Record<CrownPosition, CrownPosition>> = { winding: 'zone', zone: 'setting', setting: 'winding' };
 
 /** 무브먼트 배럴 만충 시 지속 시간(시간). 칼리버 3750 실사양. */
 export const MOVEMENT_MAX_HOURS = 60;

@@ -26,7 +26,7 @@ function show(utc: string, city = 'Seoul'): void {
     kinematics.update({
       trainMs: app.engine.trainMs, setMs: app.engine.setMs, running: true, movementWind: 1, strikingWind: 1, alarmWind: 1,
       wound: app.engine.wound, chronograph: app.chrono, elapsedSeconds: elapsed, dtSeconds: 0.05,
-      displayTimeZone: app.ownerCity.timeZone, secondTimeZone: app.secondCity.timeZone, crownPosition: 'winding', sonnerieMode: 'grande',
+      displayTimeZone: app.ownerCity.timeZone, secondZoneMs: app.secondZone.offsetMs, cityTurn: app.secondZone.cityTurn, crownPosition: 'winding', sonnerieMode: 'grande',
       nightSilence: true, alarmHour: 7, alarmMinute: 0, alarmEnabled: false, alarmSound: 'plain',
     });
   }

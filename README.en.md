@@ -2,7 +2,7 @@
 
 # Ref. 57260 — 3D Interactive Watch
 
-A web-based 3D interactive pocket watch modeled after the Vacheron Constantin Ref. 57260 (2015, 57 complications, 2,826 parts). Its 1,946 physical parts are linked by gears, cams, levers and springs all the way from four mainsprings (two going, one striking, one alarm) to the hands. The hands and discs are not assigned angles; they turn at the end of gear trains, and the calendar and astronomy calculations in `src/core` serve to check the result. The inside can be inspected through X-ray transparency, an exploded view and a cross-section.
+A web-based 3D interactive pocket watch modeled after the Vacheron Constantin Ref. 57260 (2015, 57 complications, 2,826 parts). Its 1,973 physical parts are linked by gears, cams, levers and springs all the way from four mainsprings (two going, one striking, one alarm) to the hands. The hands and discs are not assigned angles; they turn at the end of gear trains, and the calendar and astronomy calculations in `src/core` serve to check the result. The inside can be inspected through X-ray transparency, an exploded view and a cross-section.
 
 ![Front](docs/front.png)
 
@@ -19,7 +19,7 @@ Visit `http://localhost:5173/?showcase=<name>` to see a per-mechanism showcase s
 
 ## Key features
 
-- **Timekeeping**: regulator-style hours/minutes/seconds, a tri-axial armillary-cage tourbillon (spherical hairspring, 2.5 Hz Swiss lever escapement), a second time zone, 24-city world time, and a day/night indicator.
+- **Timekeeping**: regulator-style hours/minutes/seconds, a tri-axial armillary-cage tourbillon (spherical hairspring, 2.5 Hz Swiss lever escapement), a second time zone and city disc set with the crown, 24-city world time, and a day/night indicator.
 - **Gregorian perpetual calendar**: a 24-hour wheel spends the day loading the spring of the midnight cam; at midnight the cam snaps and a finger advances the weekday and date stars. In short months the grande bascule reads the twelve-month cam and a month-end pawl pushes past the missing days. A satellite cam seated in the February step decides leap years. Shows weekday, month, retrograde date, leap-year cycle and ISO 8601 week.
 - **Hebrew calendar**: the same midnight cam snaps a second finger arbor. A program ring with 19 years (5777–5795) cut into 13 steps a year, 247 in all, makes it skip the 30th of short months and the empty month of common years. Shows the date, month name, year, month length, 12/13 months, golden number and the date of the next Yom Kippur.
 - **Astronomy**: a two-stage sidereal train, a moon-phase reduction train, an annual wheel that turns once a tropical year (three stages), sunrise and sunset cams, the equation of time (kidney cam), a star chart (146 real stars, with a Sun that follows a groove along the ecliptic), the zodiac and the seasons.
@@ -31,11 +31,11 @@ Visit `http://localhost:5173/?showcase=<name>` to see a per-mechanism showcase s
 
 ![Cutaway](docs/cutaway.png)
 
-- **Korean/English language switch**: choose it in the Language section of the control panel; the page reloads, and the choice is saved to localStorage. Covers all 499 part descriptions and the dial printing.
+- **Korean/English language switch**: choose it in the Language section of the control panel; the page reloads, and the choice is saved to localStorage. Covers all 509 part descriptions and the dial printing.
 
 ## Does it run on its springs alone?
 
-Power reaches 29 of the hands and 11 of the discs (world time, star chart, Hebrew year, month, weekday and month length, ISO weekday, year and leap year, day and night length, second-time-zone day/night, alarm stop) from a mainspring, through parts that actually touch. The other four hands (alarm hour and minute, alarm S/R, sonnerie mode) and four discs (sonnerie mode, night silence, alarm sound, chronograph state) are set by turning a crown, moving a selector or pushing the pusher, and that motion reaches them through parts in the same way. Tests hold all of this in place, down to where each display starts.
+Power reaches 29 of the hands and 11 of the discs (world time, star chart, Hebrew year, month, weekday and month length, ISO weekday, year and leap year, day and night length, second-time-zone day/night, alarm stop) from a mainspring, through parts that actually touch. The other four hands (alarm hour and minute, alarm S/R, sonnerie mode) and five discs (sonnerie mode, night silence, alarm sound, chronograph state, second-time-zone city) are set by turning a crown, moving a selector or pushing the pusher, and that motion reaches them through parts in the same way. Tests hold all of this in place, down to where each display starts.
 
 - **Origin**: each hand and disc is traced back through its train to a barrel or to a control on the case (`tests/singleDrive.test.ts`).
 - **Linkage**: every joint of the gear trains is checked for real contact (`tests/linkage.test.ts`), and every arbor is checked to be held at two places and every fixed part to hang on a plate (`tests/structureSupport.test.ts`).
@@ -44,12 +44,9 @@ Power reaches 29 of the hands and 11 of the discs (world time, star chart, Hebre
 
 The scene is not a physics simulation that integrates forces every instant. Parts are turned to angles solved from the time and the state of wind through gear ratios, cams and contacts; the tests above work out separately whether there is enough force.
 
-The remaining displays are not mechanical.
+The other three (the alarm label, the zodiac boundary marks and the tourbillon 60-second ring) are fixed prints whose value never changes.
 
-- **One printed value**: the city name of the second time zone is printed from the chosen city instead of being carried by a disc.
-- **3 fixed prints**: the alarm label, the zodiac boundary marks and the tourbillon 60-second ring.
-
-Two functions of the original are still missing: the third position of the crown, and a carillon alarm that sounds differently in grande and petite sonnerie.
+One function of the original is still missing: a carillon alarm that sounds differently in grande and petite sonnerie.
 
 ## Part count
 
@@ -57,7 +54,7 @@ Physical part count (part meshes plus the actual number of screws, jewels, arbor
 
 | Group | Contents | Parts |
 |---|---|---:|
-| A | Going train, tourbillon, motion works | 226 |
+| A | Going train, tourbillon, motion works | 253 |
 | B | Perpetual calendar | 214 |
 | C | Hebrew calendar | 125 |
 | D | Astronomy | 216 |
@@ -68,13 +65,13 @@ Physical part count (part meshes plus the actual number of screws, jewels, arbor
 | I | Keyless works, power reserve | 155 |
 | case | Case exterior | 46 |
 | base | Plates, bridges, pillars | 173 |
-| **Total** | | **1,946** |
+| **Total** | | **1,973** |
 
 These include 94 jewels, 190 screws and 87 arbors. The real watch has 2,826 parts.
 
 ## Controls
 
-- **Mouse drag/wheel**: orbit rotation and zoom. **Wheel over the crown**: up winds the going barrels, down winds the striking barrel. Click the crown to pull it out and set the time.
+- **Mouse drag/wheel**: orbit rotation and zoom. **Wheel over the crown**: up winds the going barrels, down winds the striking barrel. Each click pulls the crown out one step. At the first step, up moves the second time zone hour hand an hour at a time and down moves the city disc one city at a time; at the second step the wheel sets the time. One more click pushes the crown back in.
 - **View**: presets (front/back/side/movement/tourbillon), case/dial opacity (X-ray) sliders, an exploded-view slider, and parts that light up on hover and show their name and description on click.
 - **Cross-section**: "Cutaway ON/OFF" plus direction presets (±X/±Y/±Z) or free cutting via azimuth/elevation/offset sliders. At high quality, a stencil cap (cross-section fill) is drawn on the cut plane.
 - **Mechanism group solo**: pick one group (A–I) to render in full detail while ghosting the rest. A "show plates/bridges" checkbox controls whether the base structure is shown alongside it.
@@ -101,6 +98,7 @@ These come from the principles of a mechanical watch.
 - **Leap-year exception of 2100**: the February satellite cam follows a pure 4-year cycle, so it shows 2100-02-29.
 - **Hebrew calendar range**: outside the 19-year window (2016-10-03 to 2035-10-02) the display is wrong, and the control panel shows a warning.
 - **Range of the year disc**: its 20 steps carry only 2016 to 2035, so any other year is shown wrong. The leap-year cycle stays right.
+- **The second time zone does not follow daylight saving time**. When it changes, move the hour hand with the crown. The hand only turns forward, so going back an hour means turning it through 23 hours.
 - **Day/night of the second time zone** changes at 6 a.m. and 6 p.m., not at the sunrise and sunset of that city.
 - **The Sun on the star chart is the mean Sun**, so it stands off the true Sun by the equation of time (up to about 4° of right ascension).
 - **The moon phase uses the mean synodic month**, so it differs from the true lunar age by up to ±0.7 days. Sidereal time drifts about 0.02 seconds a day because of the tooth-count ratio.
@@ -127,7 +125,7 @@ src/geometry/           Procedural parts (involute gears, mainsprings, tourbillo
 src/movement/graph/     MechanismGraph — input, gear, cam follower, snail rack, jumper, differential, lever, spring and slip nodes
 src/movement/modules/   Layout, shapes and graph registration of each mechanism (calendars, chronograph, astronomy, striking, alarm, keyless works, hand trains, etc.)
 src/movement/           Assembly (assembly.ts) and kinematics (kinematics.ts)
-src/dials/              Front/back dial structure and printing, and the 58 displays
+src/dials/              Front/back dial structure and printing, and the 59 displays
 src/scene/              Renderer, lighting, materials, post-processing, batching
 src/interaction/, src/ui/  View modes, picking, crown, cross-section, group solo, control panel
 src/i18n/               Korean and English texts and part descriptions

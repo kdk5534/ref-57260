@@ -1,4 +1,4 @@
-// 뒷면 다이얼 인쇄·구동 — 다이얼 구조에 정적 인쇄(월·황도·계절 링, 서브다이얼, 투르비용 60초 링)·값 글자 아틀라스·별자리 디스크 인쇄를 얹고 바늘 12개를 돌린다
+// 뒷면 다이얼 인쇄·구동 — 다이얼 구조에 정적 인쇄(월·황도·계절 링, 서브다이얼, 투르비용 60초 링)·표시 디스크·별자리 디스크 인쇄를 얹고 바늘 12개를 돌린다
 import { AppState } from '../appState';
 import { getLang, type Lang } from '../core/i18n';
 import { ZODIAC_BOUNDARY_PHASES } from '../movement/modules/astro';
@@ -6,7 +6,7 @@ import { EQUATION_RANGE_DEG, EQUATION_RANGE_MIN } from '../movement/modules/equa
 import { BRIGHT_STARS, CONSTELLATION_LINES } from '../core/stars';
 import {
   createDialCanvas, makeTexture, drawTicks, drawCircle, fillCircle, drawText, strokeArc, drawGaugeArc,
-  polarMM, toPx, mmPx, fontMM, ringText, fitText, fillRegion, createLiveAtlasPainter, type DialCanvas,
+  polarMM, toPx, mmPx, fontMM, ringText, type DialCanvas,
 } from './dialTextures';
 import {
   CANVAS_HALF, BACK_POCKETS, BACK_RINGS, BACK_LAYOUT, HORIZON_DEC, STAR_CHART, STAR_SUN, TOURBILLON_APERTURE, eclipticRadius, BACK_DATE_ARC,
@@ -14,7 +14,7 @@ import {
 import type { DialStructure } from './dialStructure';
 import { createDiscPainter, strokeWindows } from './discPrints';
 import { starWindowLoop } from '../geometry/dialParts';
-import { applyBackHands, backLiveContent, starProject, type DrivenHands } from './dialBindings';
+import { applyBackHands, starProject, type DrivenHands } from './dialBindings';
 import { DialHandle, DIAL_CANVAS_PX } from './frontDial';
 
 const STAR_PX = 2048;
@@ -233,12 +233,7 @@ function paintStarDisc(c: DialCanvas): void {
   }
 }
 
-function paintBackCell(c: DialCanvas, r: { x: number; y: number; w: number; h: number }, [text]: string[]): void {
-  fillRegion(c, r, BACK_PRINT.windowFloor);
-  fitText(c, r.x, r.y, text, 1.0, r.w - 0.4, { color: BACK_PRINT.ink, family: SERIF });
-}
-
-export function createBackDial(dial: DialStructure, app: AppState, canvasScale = 1): DialHandle {
+export function createBackDial(dial: DialStructure, canvasScale = 1): DialHandle {
   const sizePx = Math.round(DIAL_CANVAS_PX * canvasScale);
   const print = createDialCanvas(sizePx, CANVAS_HALF);
   const printTexture = makeTexture(print);
@@ -259,15 +254,8 @@ export function createBackDial(dial: DialStructure, app: AppState, canvasScale =
 
   const paintDiscs = createDiscPainter(dial, DISC_COLORS, canvasScale);
 
-  const atlas = createLiveAtlasPainter(dial.live!.atlas, sizePx / (2 * CANVAS_HALF), paintBackCell);
-  dial.live!.material.map = atlas.texture;
-
-  const content = (): Record<string, string[]> => backLiveContent({ app }, getLang());
-  atlas.paint(content(), true);
-
   function update(_app: AppState, _dt: number, driven: DrivenHands): void {
     applyBackHands(dial, { driven });
-    atlas.paint(content());
   }
 
   return {
@@ -276,7 +264,6 @@ export function createBackDial(dial: DialStructure, app: AppState, canvasScale =
     forceRedraw: () => {
       repaintStatic();
       paintDiscs();
-      atlas.paint(content(), true);
     },
   };
 }

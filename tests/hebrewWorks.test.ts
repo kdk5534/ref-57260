@@ -300,7 +300,8 @@ describe('배치와 조립', () => {
     // Q12f의 크로노 상태 전달 열과 디스크로 492이다.
     // Q12i에서 별자리 차트의 태양 바늘·태양 구슬과 그 전달 열이 더해져 495이다.
     // Q12j에서 크라운의 세 자리로 세팅 로커와 피니언 둘, 멈춤 스프링이 더해져 499이다.
-    expect(movement.parts).toHaveLength(499);
+    // Q12k에서 크라운이 돌리는 제2시간대 구동의 부품 아홉과 도시 디스크가 더해져 509이다.
+    expect(movement.parts).toHaveLength(509);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
 

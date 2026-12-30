@@ -6,7 +6,7 @@ import { createMaterials } from '../src/scene/materials';
 import { createMovement } from '../src/movement/assembly';
 import { valueToAngleDeg } from '../src/geometry/hands';
 import { createAppState } from '../src/appState';
-import { WORLD_CITIES, cityTime } from '../src/core/cities';
+import { WORLD_CITIES } from '../src/core/cities';
 import { initialChronoReadout, type ChronoReadout } from '../src/movement/modules/chronograph';
 import { initialAstroReadout, type AstroReadout } from '../src/movement/modules/astro';
 import { initialHebrewReadout, type HebrewReadout } from '../src/movement/modules/hebrewCalendar';
@@ -28,7 +28,7 @@ import {
 import { DEFAULT_OWNER_CITY } from '../src/core/cities';
 import { SYNODIC_MONTH } from '../src/core/astronomy';
 import {
-  applyFrontHands, applyBackHands, backLiveContent, alarmHours12, handTargets,
+  applyFrontHands, applyBackHands, alarmHours12, handTargets,
   SONNERIE_MODE_DEG, type DrivenHands,
 } from '../src/dials/dialBindings';
 
@@ -135,15 +135,18 @@ function baseInputs(): Inputs {
   };
 }
 
+/** 제2시간대 시침이 가리킬 시각(h). */
+const zoneHours = ({ engine, secondZone }: Inputs['app']): number => ((engine.now.getTime() + secondZone.offsetMs) % 86400000) / 3600000;
+
 /** 기어 열이 눈금식대로 바늘을 세운 상태. 실제 기어 열이 이 각을 내는지는 tests/handWorks.test.ts가 본다. */
 function driven(inp: Inputs): Inputs & { driven: DrivenHands } {
   const now = inp.app.engine.now;
-  const sec = cityTime(inp.app.secondCity, now);
   return {
     ...inp, driven: handTargets({
       ...inp, sonnerieMode: inp.app.striking.config.mode, nightSilence: inp.app.striking.config.nightSilence,
       alarmEnabled: inp.app.alarm.enabled, alarmSound: inp.app.alarm.sound, chronoPresses: inp.app.chrono.presses.crown,
-      utcHours: now.getUTCHours() + now.getUTCMinutes() / 60 + now.getUTCSeconds() / 3600, secondZoneHours: sec.hour + sec.minute / 60,
+      utcHours: now.getUTCHours() + now.getUTCMinutes() / 60 + now.getUTCSeconds() / 3600, secondZoneHours: zoneHours(inp.app),
+      cityTurn: inp.app.secondZone.cityTurn,
     }),
   };
 }
@@ -162,7 +165,7 @@ function textIn(s: DialStructures['front'], key: string): string {
 const underSunsetHand = (s: DialStructures['back']): number => (
   (((s.discs.dayLength.mesh.rotation.z - s.hands.sunset.mesh.rotation.z) / (15 * D2R)) % 24 + 24) % 24);
 
-/** 표시마다 관찰되는 값(바늘 각도·디스크 자세·값 글자)을 문자열로 뜬다. */
+/** 표시마다 관찰되는 값(바늘 각도·디스크 자세·창에 온 글자)을 문자열로 뜬다. */
 function snapshot(d: DialStructures, inp: Inputs): Map<string, string> {
   applyFrontHands(d.front, driven(inp));
   applyBackHands(d.back, driven(inp));
@@ -177,7 +180,6 @@ function snapshot(d: DialStructures, inp: Inputs): Map<string, string> {
     for (const ring of disc.rings) out.set(`${disc.side}:disc:${ring.key}`, `${textIn(d[disc.side], ring.key)}`);
     for (const band of disc.scale?.bands ?? []) out.set(`${disc.side}:disc:${band.key}`, band.text(underSunsetHand(d.back)));
   }
-  for (const [k, v] of Object.entries(backLiveContent(inp, 'ko'))) out.set(`back:live:${k}`, v.join('|'));
   return out;
 }
 
@@ -185,9 +187,9 @@ const mats = createMaterials();
 const movement = createMovement(mats);
 const dials = movement.dials;
 
-describe('표시 58개 전수', () => {
-  it('번호 1~58이 빠짐없이 한 번씩 있고, 모양에 맞는 부품·창·인쇄 자리가 새 배치에 있다', () => {
-    expect(DISPLAY_INVENTORY.map((e) => e.no).sort((a, b) => a - b)).toEqual(Array.from({ length: 58 }, (_, i) => i + 1));
+describe('표시 59개 전수', () => {
+  it('번호 1~59가 빠짐없이 한 번씩 있고, 모양에 맞는 부품·창·인쇄 자리가 새 배치에 있다', () => {
+    expect(DISPLAY_INVENTORY.map((e) => e.no).sort((a, b) => a - b)).toEqual(Array.from({ length: 59 }, (_, i) => i + 1));
     const discs: Record<string, THREE.Object3D | undefined> = {
       worldTimeDisc: dials.front.worldDisc, starChartDisc: dials.back.starDisc, starChartSun: dials.back.sunMarker,
       crownPositionIndicator: movement.caseExterior.indicator,
@@ -203,8 +205,8 @@ describe('표시 58개 전수', () => {
         const found = discRing(e.key);
         const scaled = DISPLAY_DISCS.find((disc) => disc.scale?.bands.some((band) => band.key === e.key));
         expect(discs[e.key] ?? (found && s.discs[found.disc.key].mesh) ?? (scaled && s.discs[scaled.key].mesh), where).toBeDefined();
-      } else if (!staticPrints.has(e.key)) {
-        expect(s.live?.atlas.cells.some((c) => c.region.key === e.key), where).toBe(true);
+      } else {
+        expect(staticPrints.has(e.key), where).toBe(true);
       }
     }
   });
@@ -219,12 +221,12 @@ describe('표시 58개 전수', () => {
     }
   });
 
-  // 표시 번호마다 값 출처를 바꾸면 그 표시(바늘·디스크·값 글자)가 바뀌어야 한다 — 바인딩이 살아 있다.
+  // 표시 번호마다 값 출처를 바꾸면 그 표시(바늘·디스크)가 바뀌어야 한다 — 바인딩이 살아 있다.
   const perturb: Record<number, (i: Inputs) => void> = {
     1: (i) => { i.hands.hourRad += 0.3; },
     2: (i) => { i.hands.minuteRad += 0.3; },
     3: (i) => { i.hands.secondRad += 0.3; },
-    4: (i) => { i.app.secondCity = WORLD_CITIES.find((c) => c.name === 'London')!; },
+    4: (i) => { i.app.secondZone.offsetMs += 5 * 3600000; },
     5: (i) => { i.app.engine.setTime(new Date(i.app.engine.now.getTime() + 7 * 60000)); },
     6: (i) => { i.app.engine.setTime(new Date(i.app.engine.now.getTime() + 12 * 3600000)); },
     7: (i) => { i.app.engine.setTime(new Date(i.app.engine.now.getTime() + 3600000)); },
@@ -275,6 +277,7 @@ describe('표시 58개 전수', () => {
     55: (i) => { i.astro.meanSunRad += 0.5; },
     56: (i) => { i.calendar.year += 1; },
     58: (i) => { i.calendar.dayOfWeek += 1; },
+    59: (i) => { i.app.secondZone.cityTurn += 1; },
   };
   // 29(알람 라벨)·54(황도 경계 눈금)·57(투르비용 60초 링)은 값이 바뀌지 않는 고정 인쇄다. 36(크라운 위치)은 키리스 웍스가 케이스 창의
   // 표시판을 옮기므로 tests/keylessLayout.test.ts가 본다.
@@ -285,8 +288,7 @@ describe('표시 58개 전수', () => {
     const dead: string[] = [];
     for (const e of DISPLAY_INVENTORY) {
       if (FIXED.has(e.no)) continue;
-      const kind = e.form === 'hand' ? 'hand' : e.form === 'disc' ? 'disc' : 'live';
-      const id = `${e.side}:${kind}:${e.key}`;
+      const id = `${e.side}:${e.form}:${e.key}`;
       const a = baseInputs();
       const before = snapshot(d, a).get(id);
       const b = baseInputs();
@@ -295,11 +297,6 @@ describe('표시 58개 전수', () => {
       if (before === undefined || before === after) dead.push(`#${e.no} ${e.nameKo} (${id})`);
     }
     expect(dead).toEqual([]);
-  });
-
-  it('영어 다이얼의 값 글자에는 한국어가 없다', () => {
-    const live = backLiveContent(baseInputs(), 'en');
-    expect(Object.entries(live).filter(([, lines]) => /[가-힣]/.test(lines.join('')))).toEqual([]);
   });
 });
 
@@ -331,9 +328,9 @@ describe('바인딩 — 기존 각도식 불변', () => {
   });
 
   it('뒷면: 제2시간대 2·항성시 2·시간방정식·일출·일몰·역행 날짜·연간 바늘·별자리 디스크·태양', () => {
-    const sec = cityTime(i.app.secondCity, now);
-    expect(b.secondZoneHour.mesh.rotation.z).toBeCloseTo(rz((sec.hour + sec.minute / 60) * 30), 9);
-    expect(b.secondZoneMinute.mesh.rotation.z).toBeCloseTo(rz((sec.hour + sec.minute / 60) * 360), 9);
+    const zone = zoneHours(i.app);
+    expect(b.secondZoneHour.mesh.rotation.z).toBeCloseTo(rz(zone * 30), 9);
+    expect(b.secondZoneMinute.mesh.rotation.z).toBeCloseTo(rz(zone * 360), 9);
     expect(b.siderealHour.mesh.rotation.z).toBe(i.astro.siderealDiscRad);
     expect(b.siderealMinute.mesh.rotation.z).toBe(i.astro.siderealMinuteRad);
     expect(b.equation.mesh.rotation.z).toBeCloseTo(rz(valueToAngleDeg(i.equationMinutes, -EQUATION_RANGE_MIN, EQUATION_RANGE_MIN, -60, 60)), 9);
@@ -674,15 +671,21 @@ describe('표시 디스크 — 창에 온 글자가 기구의 값이다', () => 
     for (let h = 0; h < 24; h += 2) expect(Number(day.text(h)) + Number(night.text(h))).toBe(24);
   });
 
+  it('제2시간대 도시 디스크는 한 칸마다 세계시 디스크와 같은 순서로 스물네 도시를 보인다', () => {
+    expect(range(24).map((k) => shown('city', (i) => { i.app.secondZone.cityTurn = k - 1; }))).toEqual(WORLD_CITIES.map((c) => c.name));
+    expect(shown('city', (i) => { i.app.secondZone.cityTurn = 24 * 3 + 6; })).toBe('New York');
+  });
+
   it('제2시간대의 오전 6시와 오후 6시 사이에는 해가, 나머지에는 밤하늘이 창에 온다', () => {
     const { disc, ring } = discRing('dayNight')!;
     expect(ring.marks.find((m) => m.text === '☾\uFE0E')!.turn).toBe(disc.nightHalf);
-    const { engine, secondCity } = baseInputs().app;
-    const start = cityTime(secondCity, engine.now);
+    const { app } = baseInputs();
+    const { engine } = app;
+    const start = zoneHours(app);
     for (let k = 0; k < 24; k += 1) {
       const i = baseInputs();
-      i.app.engine.setTime(new Date(engine.now.getTime() + (k * 60 + 30 - start.minute) * 60000));
-      const { hour } = cityTime(secondCity, i.app.engine.now);
+      i.app.engine.setTime(new Date(engine.now.getTime() + (k + 0.5 - (start % 1)) * 3600000));
+      const hour = Math.floor(zoneHours(i.app));
       const turn = -driven(i).driven.secondZoneDay / D2R;
       expect(Math.cos((turn - disc.nightHalf!) * D2R) > 0, `${hour}시`).toBe(hour < 6 || hour >= 18);
     }
@@ -780,14 +783,10 @@ describe('다이얼 부품 등록과 솔리드 무결성', () => {
     }
   });
 
-  it('스텐실 캡 재질 목록에 판·아플리케·표시 디스크 클론이 들어 있고, 값 글자 데칼은 시각 보조물이다', () => {
+  it('스텐실 캡 재질 목록에 판·아플리케·표시 디스크 클론이 들어 있다', () => {
     for (const s of [dials.front, dials.back]) {
       expect(s.capMaterials).toContain(s.printMaterial);
     }
-    const live = dials.back.live!;
-    expect(live.decal.userData.visualHelper).toBe(true);
-    expect(live.decal.userData.noStencilCap).toBe(true);
-    expect(dials.back.capMaterials).not.toContain(live.material);
     expect(dials.front.capMaterials).toContain(dials.front.worldDiscMaterial);
     expect(dials.back.capMaterials).toContain(dials.back.starDiscMaterial);
   });

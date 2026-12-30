@@ -50,6 +50,7 @@ import {
   registerHandWorks, readHandPipes, WORLD_SLIP_KEY, SIDEREAL_SLIP_KEY, STAR_SLIP_KEY, SUN_SLIP_KEY, SIDEREAL_MINUTE_SLIP_KEY, SECOND_ZONE_SLIP_KEY, type PipeKey,
 } from './modules/handWorks';
 import { registerYearWorks } from './modules/yearWorks';
+import { registerZoneWorks, CITY_TURN_KEY, ZONE_IDS } from './modules/zoneWorks';
 import { handTargets, type DrivenHands } from '../dials/dialBindings';
 import { Chronograph } from '../core/chronograph';
 import type { AlarmSound, SonnerieMode, StrikeSequence } from '../core/striking';
@@ -80,8 +81,9 @@ export interface KinematicsInput {
   dtSeconds: number;
   /** 레귤레이터 바늘이 가리켜야 할 벽시계의 IANA 시간대(오너 도시). */
   displayTimeZone: string;
-  /** 제2시간대 바늘이 가리켜야 할 도시의 IANA 시간대. */
-  secondTimeZone: string;
+  /** 크라운으로 맞춰 둔 제2시간대 시침이 UTC보다 앞선 시간(ms)과, 도시 디스크가 넘어온 칸수. */
+  secondZoneMs: number;
+  cityTurn: number;
   /** 크라운 위치. 키리스 웍스 클러치 슬라이드를 결정한다. */
   crownPosition: CrownPosition;
   /** 소네리 모드와 야간 침묵 설정. 케이스의 두 셀렉터가 설 자리를 정하고, 나머지는 셀렉터에 이어진 링과 레버가 한다. */
@@ -198,6 +200,7 @@ export class MovementKinematics {
     registerStrikingStop(this.graph, movement.strikingStop);
     registerHandWorks(this.graph, movement.handWorks);
     registerYearWorks(this.graph, movement.yearWorks);
+    registerZoneWorks(this.graph, movement.zoneWorks);
 
     // 바늘은 세 배럴을 가득 감아 두고 끼운다. 트레인이 HAND_MOUNT_MS까지 풀어낸 만큼 무브먼트 태엽도 감겨 있는 자세다.
     this.evaluateGraph(HAND_MOUNT_MS, 0, 0, 0, {
@@ -210,13 +213,14 @@ export class MovementKinematics {
         wound: { movement: (HAND_MOUNT_MS / 3600000) * (MOVEMENT_BARREL_TURNS / MOVEMENT_MAX_HOURS), striking: 0, alarm: 0 },
         alarmHour: 7, alarmMinute: 0,
       }),
+      [CITY_TURN_KEY]: 0,
     });
     this.carriersAtFull = readCarriers(this.out);
     this.powerReserveValues = readPowerReserve(this.out, this.carriersAtFull);
     const targets = handTargets({
       hands: this.handAngles, chrono: this.chronoValues, astro: this.astroValues, hebrew: this.hebrewValues,
       calendar: this.calendarValues, alarmSettingRad: this.alarmSettingAngleValue, utcHours: 12,
-      equationMinutes: this.equationValue, secondZoneHours: 12,
+      equationMinutes: this.equationValue, secondZoneHours: 12, cityTurn: 0,
       powerReserve: this.powerReserveValues, sonnerieMode: 'grande', nightSilence: true, alarmEnabled: false, alarmSound: 'plain', chronoPresses: 0,
     });
     this.handMounts = this.mapPipes((key) => targets[key] - this.pipeAngles[key]);
@@ -390,18 +394,18 @@ export class MovementKinematics {
     const releasedMs = input.trainMs + (steppedOuterAngle(smooth) - smooth) / this.tourbillonRate;
 
     const zoneMs = this.zoneOffsetMs(input, input.displayTimeZone);
-    const secondZoneMs = this.zoneOffsetMs(input, input.secondTimeZone);
     const strike = this.strikeDriver.sample(
       releasedAngle(input.wound.striking, STRIKING_BARREL_TURNS, input.strikingWind), input.elapsedSeconds,
     );
     this.moveSelectors(input);
-    this.evaluateGraph(releasedMs, input.setMs, zoneMs, secondZoneMs, {
+    this.evaluateGraph(releasedMs, input.setMs, zoneMs, input.secondZoneMs, {
       ...strikeGraphState(strike),
       ...selectorGraphState(this.selectors!),
       ...this.moveAlarm(input),
       ...chronoGraphState(this.chronoDriver.sample(input.chronograph, input.elapsedSeconds, (input.trainMs - releasedMs) / 1000)),
       ...this.auxState(input),
       [BEAT_LEAD_KEY]: input.trainMs - releasedMs,
+      [CITY_TURN_KEY]: input.cityTurn,
     });
     this.lockDrum(input);
     this.alarmHold = { lifted: readAlarmLifted(this.out), enabled: !brakesGovernor(this.out.get(ALARM_IDS.onOff)!) };
@@ -466,7 +470,7 @@ export class MovementKinematics {
       // 별자리 디스크는 항성시 바늘과 반대쪽으로 돌고, 태양 바늘은 지방 평균 태양시로 돈다.
       [STAR_SLIP_KEY]: mount,
       [SUN_SLIP_KEY]: -THREE.MathUtils.degToRad(this.ownerCity.longitudeDeg),
-      // 제2시간대 시침 관은 UTC로 도는 끝 휠에서 그 도시의 시차만큼 미끄러져 있다(뒷면 바늘이라 도는 방향이 반대다).
+      // 제2시간대 시침 관은 UTC로 도는 끝 휠에서 크라운으로 옮긴 만큼 미끄러져 있다(뒷면 바늘이라 도는 방향이 반대다).
       [SECOND_ZONE_SLIP_KEY]: -(CENTER_RAD_PER_MS / 12) * secondZoneMs,
       ...state,
     });
@@ -497,6 +501,8 @@ export class MovementKinematics {
   }
 
   private updateKeyless(input: KinematicsInput): void {
+    const { zoneWorks } = this.movement;
+    zoneWorks.update({ hourAngle: this.out.get('hand:secondZoneMinute:0')!, cityAngle: this.out.get(ZONE_IDS.star)!, dtSeconds: input.dtSeconds });
     this.movement.keyless.update({
       movementWound: input.wound.movement * Math.PI * 2,
       strikingWound: input.wound.striking * Math.PI * 2,
@@ -504,7 +510,7 @@ export class MovementKinematics {
       alarmWound: input.wound.alarm * Math.PI * 2,
       alarmSetting: this.out.get(ALARM_SETTING_IDS.crown)!,
       minuteWheelAngle: this.movement.motionWorks.minuteWheel.rotation.z,
-      zoneWheelAngle: 0,
+      zoneWheelAngle: zoneWorks.shaftAngle,
       mode: input.crownPosition,
       ratchetAngles: this.movement.clickBarrels.map((b) => b.wound.rotation.z),
       dtSeconds: input.dtSeconds,

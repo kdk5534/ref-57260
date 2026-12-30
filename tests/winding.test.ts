@@ -30,7 +30,7 @@ function makeRig() {
     kinematics.update({
       trainMs: engine.trainMs, setMs: engine.setMs, running: engine.isRunning, movementWind: engine.movementReserve,
       strikingWind: engine.strikingReserve, alarmWind: engine.alarmReserve, wound: engine.wound, chronograph: app.chrono,
-      elapsedSeconds: elapsed, dtSeconds: dt, displayTimeZone: app.ownerCity.timeZone, secondTimeZone: app.secondCity.timeZone, crownPosition: engine.crownPosition,
+      elapsedSeconds: elapsed, dtSeconds: dt, displayTimeZone: app.ownerCity.timeZone, secondZoneMs: app.secondZone.offsetMs, cityTurn: app.secondZone.cityTurn, crownPosition: engine.crownPosition,
       sonnerieMode: app.striking.config.mode, nightSilence: app.striking.config.nightSilence, alarmHour: app.alarm.hour, alarmMinute: app.alarm.minute, alarmEnabled: app.alarm.enabled, alarmSound: app.alarm.sound,
     });
   };
@@ -179,7 +179,7 @@ describe('클릭', () => {
 });
 
 describe('감기 버튼', () => {
-  const crown = new CrownController({} as SceneHandle, movement, engine, { addEventListener: () => {} } as unknown as HTMLElement);
+  const crown = new CrownController({} as SceneHandle, movement, engine, app.secondZone, { addEventListener: () => {} } as unknown as HTMLElement);
   const dt = 1 / 60;
   /** 알람을 맞추며 헛돈 휠과 크라운까지 이어 보도록, 프레임마다 두 크라운이 돈 각을 모은다. */
   const play = (frames: number): { crown: number; alarm: number }[] => Array.from({ length: frames }, () => {

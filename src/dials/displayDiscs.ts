@@ -1,4 +1,5 @@
 // 창 너머로 값을 보이는 표시 디스크(다이얼 판 밑면 자리에 앉는 원판)의 자리와 창, 찍힌 글자와 그 글자가 창에 오는 각의 표
+import { WORLD_CITIES } from '../core/cities';
 import type { Lang } from '../core/i18n';
 import { soundDiscDeg } from '../movement/modules/alarmDrum';
 import { CHRONO_STATE } from '../movement/modules/chronoLayout';
@@ -8,6 +9,7 @@ import { MONTH_DISC } from '../movement/modules/hebrewLayout';
 import { HEBREW_WINDOW_START_YEAR, monthNameAt, MONTH_NAME_KO } from '../movement/modules/hebrewProgram';
 import { SILENCE_DISC_DEG } from '../movement/modules/selectorLayout';
 import { YEAR_AXIS, YEAR_DISC_FIRST, YEAR_STAR } from '../movement/modules/yearLayout';
+import { CITY_STAR, ZONE_AXES } from '../movement/modules/zoneLayout';
 import type { DialSide, DialWindow, DisplayGroupId } from './dialLayout';
 
 /** 디스크에 찍은 값 하나. turn은 이 값이 창 가운데에 오는 디스크의 각(시계 방향, 도)이다. */
@@ -194,6 +196,18 @@ export const DISPLAY_DISCS: readonly DisplayDisc[] = [
     nightHalf: 0,
   },
   {
+    key: 'secondCity', side: 'back', x: -ZONE_AXES.city[0], y: ZONE_AXES.city[1], radius: 7.0, pipe: 'secondCity', level: 1, group: 'A',
+    nameKo: '제2시간대 도시 디스크',
+    description: '도시 스타의 관에 끼운 디스크다. 크라운을 한 번 당겨 한쪽으로 돌리면 한 칸씩 돌아, 세계시 디스크와 같은 스물네 도시의 이름을 차례로 창에 내놓는다.',
+    rings: [{
+      key: 'city', at: 270, rho: 4.5, window: { w: 4.3, h: 0.7, corner: 0.2 }, size: 0.55, tone: 'ink',
+      marks: evenly(CITY_STAR.teeth, (i) => {
+        const { nameKo, name } = WORLD_CITIES[(CITY_STAR.teeth - i) % CITY_STAR.teeth];
+        return { ko: nameKo, en: name };
+      }),
+    }],
+  },
+  {
     key: 'dayLength', side: 'back', x: 18.5, y: -19, radius: 3.75, pipe: 'dayLength', level: 1, group: 'D',
     nameKo: '낮·밤 길이 디스크',
     description: '일몰 바늘 밑에서 일출 바늘과 똑같이 도는 디스크다. 일몰 바늘이 이 눈금 위에서 일몰과 일출의 차이를 가리켜, 바깥 숫자로 낮의 길이를, 안쪽 숫자로 밤의 길이를 읽는다.',
@@ -216,10 +230,10 @@ export const ringCenter = (d: DisplayDisc, r: DiscRing): { x: number; y: number 
 /** 디스크마다 다이얼에 뚫는 창. */
 export const discWindows = (side: DialSide): DialWindow[] => DISPLAY_DISCS.filter((d) => d.side === side).flatMap((d) => [
   ...d.rings.map((r): DialWindow => ({
-    key: r.key, ...ringCenter(d, r), ...r.window, shape: 'r' in r.window ? 'round' : 'rect', kind: 'through',
+    key: r.key, ...ringCenter(d, r), ...r.window, shape: 'r' in r.window ? 'round' : 'rect',
     ...(r.inPocket && { inPocket: r.inPocket }),
   })),
-  ...(d.scale ? [{ key: d.scale.key, x: d.x, y: d.y, r: d.scale.window, shape: 'round', kind: 'through', inPocket: d.scale.inPocket } as const] : []),
+  ...(d.scale ? [{ key: d.scale.key, x: d.x, y: d.y, r: d.scale.window, shape: 'round', inPocket: d.scale.inPocket } as const] : []),
 ]);
 
 /** 디스크가 rotation(rotation.z, rad)만큼 돌았을 때 창에 가장 가까운 값과, 창 가운데에서 어긋난 각(도). */

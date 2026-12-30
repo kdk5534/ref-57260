@@ -48,6 +48,8 @@ import {
   buildHandWorks, HandWorksHandle, HAND_SHAFTS, MOON_DISC_BORE, SECONDS_ARBOR,
 } from './modules/handWorks';
 import { buildYearWorks, type YearWorksHandle } from './modules/yearWorks';
+import { ZONE_AXES } from './modules/zoneLayout';
+import { buildZoneWorks, type ZoneWorksHandle } from './modules/zoneWorks';
 import { buildCaseExterior, CaseExteriorHandle } from './modules/caseExterior';
 import { buildDialStructures, type DialStructures } from '../dials/dialStructure';
 import { DIAL_Z, MOON_DISC } from '../dials/dialLayout';
@@ -166,6 +168,7 @@ export interface MovementHandle {
   handWorks: HandWorksHandle;
   /** 연도 이송(월 바늘 열에서 갈라진 핑거, 20칸 스타와 점퍼). */
   yearWorks: YearWorksHandle;
+  zoneWorks: ZoneWorksHandle;
   /** 키리스 웍스 + 라체·클릭. */
   keyless: KeylessHandle;
   /** keyless.update에 넘길 래칫 각도 순서와 같은 배럴 배열. */
@@ -350,6 +353,8 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   /** 관통축이 도는 구멍. 앞 플레이트에는 모두, 뒤 플레이트에는 브릿지에 발을 딛지 않는 축만 뚫는다. */
   const shaftHole = ({ x, y }: { x: number; y: number }): { x: number; y: number; r: number } => ({ x, y, r: ARBOR_BODY_RATIO + 0.03 });
   const handShafts = Object.values(HAND_SHAFTS);
+  /** 크라운의 회전을 뒷면으로 넘기는 축은 크로노그래프 브릿지와 뒤 플레이트의 구멍에서 돈다. */
+  const ZONE_SHAFT = { x: ZONE_AXES.shaft[0], y: ZONE_AXES.shaft[1] };
   const frontCutouts = [
     // 12시·왼쪽 위 창은 막고 아래 창 셋은 줄였다(Q9d): 양쪽 면에 바늘로 가는 기어 열(핸드 웍스)의 스터드와 바늘 관의 핀이 선다.
     // 아래 양쪽 창은 8시·4시 쌍부채꼴의 바늘 핀과 관통축이 설 살을 남기려고 바깥으로 옮겨 좁혔다. 오른쪽과 6시 창은 표시 디스크로 가는
@@ -384,6 +389,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     { x: 0, y: 28, r: 6.5 },
     { x: 0, y: 0, r: 0.19 }, { x: -27, y: 0, r: 0.6 },
     ...handShafts.filter((s) => !('foot' in s) && !('hung' in s)).map(shaftHole),
+    shaftHole(ZONE_SHAFT),
   ];
   // 플레이트·브릿지 형상은 자기에게 박힌 하드웨어(보석·샤통·묻힌 나사)의 자리를 파야 하므로,
   // 하드웨어가 풀리는 맨 끝(hardware.build 뒤)에서 만들어 넣는다.
@@ -547,7 +553,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
       // 오른쪽 변은 무브먼트 리저브 차동과 이륜의 스터드, 관통축의 발이 서도록 바깥으로 넓혔다. 왼쪽 위와 위쪽 변은 컬럼 휠의 점퍼와
       // 푸셔 레버의 스프링이 매달리게 넓혔고, 크라운 푸셔 레버의 축이 구멍에서 돈다.
       bores: [
-        shaftBore(HAND_SHAFTS.movementReserve), shaftBore(HAND_SHAFTS.chronoState),
+        shaftBore(HAND_SHAFTS.movementReserve), shaftBore(HAND_SHAFTS.chronoState), shaftBore(ZONE_SHAFT),
         [PUSHER_LEVERS.crown.pivot[0], PUSHER_LEVERS.crown.pivot[1], CROWN_ARBOR_RADIUS + 0.03],
       ],
       outline: [
@@ -1239,6 +1245,10 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   group.add(yearWorks.group);
   parts.push(...yearWorks.parts);
   hardware.add(...yearWorks.hardware);
+  const zoneWorks = buildZoneWorks(mats);
+  group.add(zoneWorks.group);
+  parts.push(...zoneWorks.parts);
+  hardware.add(...zoneWorks.hardware);
 
   // ── 9. 인스턴스 하드웨어(나사·보석·샤통·아버) ──────────────────────────
   // 스펙은 위 구역과 각 모듈에서 모았다. 인스턴스는 부품 목록이 확정되는 맨 끝에서 만든다(hardware.build).
@@ -1310,6 +1320,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     strikingStop,
     handWorks,
     yearWorks,
+    zoneWorks,
     keyless,
     clickBarrels,
     hardware,

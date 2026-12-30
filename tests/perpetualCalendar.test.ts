@@ -418,7 +418,7 @@ describe('배치·조립', () => {
       chronograph: new Chronograph(),
       elapsedSeconds: 1,
       dtSeconds: 0.016,
-      displayTimeZone: 'UTC', secondTimeZone: 'UTC',
+      displayTimeZone: 'UTC', secondZoneMs: 0, cityTurn: 0,
       crownPosition: 'winding', sonnerieMode: 'grande', nightSilence: true,
       alarmHour: 7, alarmMinute: 0, alarmEnabled: false, alarmSound: 'plain',
     });

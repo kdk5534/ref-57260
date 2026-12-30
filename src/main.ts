@@ -60,7 +60,7 @@ if (location.search.includes('showcase')) {
   // 다이얼 구조(판·바늘)는 무브먼트 그룹 안에 있다 — 여기서는 인쇄 캔버스를 얹고 구동 핸들을 받는다.
   // 페이더가 재질을 복제하기 전에 맵을 달아야 하므로 ViewController보다 먼저 만든다.
   const frontDial = createFrontDial(movement.dials.front, quality.dialCanvasScale);
-  const backDial = createBackDial(movement.dials.back, appState, quality.dialCanvasScale);
+  const backDial = createBackDial(movement.dials.back, quality.dialCanvasScale);
 
   handle.scene.add(movement.group, movement.caseGroup);
 
@@ -72,7 +72,7 @@ if (location.search.includes('showcase')) {
   const chime = new ChimePlayer();
   const view = new ViewController(handle, movement, { front: frontDial, back: backDial });
   const picker = new PartPicker(handle, movement, container);
-  const crown = new CrownController(handle, movement, engine, container);
+  const crown = new CrownController(handle, movement, engine, appState.secondZone, container);
   const wiring = new StrikingWiring(appState, chime, kinematics);
   const groupSolo = new GroupSoloController(movement.parts, movement.hardware);
 
@@ -132,6 +132,8 @@ if (location.search.includes('showcase')) {
     picker,
     chime,
     wind: (job, turns) => crown.wind(job, turns),
+    pullCrown: () => crown.pull(),
+    setSecondCity: (city) => crown.setSecondCity(city),
     triggerRepeater: () => wiring.triggerRepeater(),
     forceDialRedraw,
     // 프로그램 휠 19년 창 밖으로 시간을 점프하면 패널에 재조정 경고를 띄운다.
@@ -162,7 +164,8 @@ if (location.search.includes('showcase')) {
       elapsedSeconds: elapsed,
       dtSeconds: dt,
       displayTimeZone: appState.ownerCity.timeZone,
-      secondTimeZone: appState.secondCity.timeZone,
+      secondZoneMs: appState.secondZone.offsetMs,
+      cityTurn: appState.secondZone.cityTurn,
       crownPosition: engine.crownPosition,
       sonnerieMode: appState.striking.config.mode,
       nightSilence: appState.striking.config.nightSilence,

@@ -200,10 +200,10 @@ export function buildCaseExterior(mats: WatchMaterials): CaseExteriorHandle {
   add('pendant', pendant, '펜던트',
     '밴드에서 솟아 크라운 튜브를 감싸는 목이다. 양옆 귀에 보우 피벗이 들어간다.', [0, 10, 0]);
   add('crownTube', crownTube, '크라운 튜브',
-    '밴드 구멍과 펜던트 보어에 박힌 관이다. 스템이 그 속을 지나고 크라운이 그 위를 미끄러지며 감기·세팅 위치를 오간다.',
+    '밴드 구멍과 펜던트 보어에 박힌 관이다. 스템이 그 속을 지나고 크라운이 그 위를 미끄러지며 감기·제2시간대·시각 세 자리를 오간다.',
     [0, 18, 0]);
   add('crown', crownMount, '와인딩 크라운',
-    '12시 방향 플루트 크라운이다. 감기 위치에서 한쪽으로 돌리면 무브먼트 배럴 둘을, 반대쪽으로 돌리면 타격 배럴을 감고, 당기면 시각 세팅으로 바뀐다.', [0, 26, 0], 'I');
+    '12시 방향 플루트 크라운이다. 감기 위치에서 한쪽으로 돌리면 무브먼트 배럴 둘을, 반대쪽으로 돌리면 타격 배럴을 감는다. 한 번 당기면 한쪽으로는 제2시간대 시침을, 반대쪽으로는 도시 디스크를 옮기고, 두 번 당기면 시각을 맞춘다.', [0, 26, 0], 'I');
   add('monopusher', monopusher, '모노푸셔',
     '크라운 중앙의 동축 푸셔다. 가는 대가 크라운과 스템 속을 지나 무브먼트 안의 크라운 레버를 누르고, 누를 때마다 크로노그래프를 시작 → 정지 → 귀령시킨다. 크라운을 당긴 동안에는 대가 레버에 닿지 않는다.', [0, 6, 0]);
   add('bow', bow, '보우',
@@ -228,7 +228,7 @@ export function buildCaseExterior(mats: WatchMaterials): CaseExteriorHandle {
   ]), engraving);
   windowMount.add(indicator);
   add('crownPositionIndicator', windowMount, '크라운 위치 표시판',
-    '밴드 창 속 R·C·M 글자판이다. 심이 밴드를 지나 크라운 위치 레버의 갈래에 물려 있어, 크라운을 당기고 밀 때 홈을 따라 미끄러지며 지금 위치(R 감기, M 시각 세팅)를 보여 준다.',
+    '밴드 창 속 R·C·M 글자판이다. 심이 밴드를 지나 크라운 위치 레버의 갈래에 물려 있어, 크라운을 당기고 밀 때 홈을 따라 미끄러지며 지금 위치(R 감기, C 제2시간대, M 시각)를 보여 준다.',
     radialOffset(C.crownWindow.theta, 10));
 
   const pusherMount = mount(C.rattrapante.theta, C.rattrapante.z);
@@ -316,6 +316,9 @@ function splitPusherFoot(): THREE.BufferGeometry[] {
   ];
 }
 
+/** 표시판의 기둥이 제2시간대 전달축의 앞 휠을 비켜 바깥쪽으로 가늘어지는 층(mm). */
+const POST_NECK = { bottom: 1.55, top: 2.4 } as const;
+
 /** 표시판의 심과, 무브먼트 가장자리를 올라가 캠의 갈래에 드는 기둥(표시판 방향이 로컬 +X). 각인이 없는 자리라 UV는 빈 칸을 가리킨다. */
 function indicatorPost(outer: number): THREE.BufferGeometry[] {
   const { halfWidth, halfHeight } = CASE_CONTROLS.stem;
@@ -323,7 +326,9 @@ function indicatorPost(outer: number): THREE.BufferGeometry[] {
   const inner = orbit - 0.4;
   const solids = [
     createCurvedBlockGeometry(inner, outer, halfWidth / outer, -halfHeight, halfHeight, 2),
-    createCurvedBlockGeometry(inner, orbit + 0.6, 0.4 / orbit, -halfHeight, fork.z - 0.14, 2),
+    createCurvedBlockGeometry(inner, orbit + 0.6, 0.4 / orbit, -halfHeight, POST_NECK.bottom, 2),
+    createCurvedBlockGeometry(orbit + 0.05, orbit + 0.6, 0.3 / orbit, POST_NECK.bottom - 0.05, POST_NECK.top + 0.05, 2),
+    createCurvedBlockGeometry(inner, orbit + 0.6, 0.4 / orbit, POST_NECK.top, fork.z - 0.14, 2),
     tube(0, pin, fork.z - 0.24, fork.z + 0.12).translate(orbit, 0, 0),
   ];
   for (const s of solids) {

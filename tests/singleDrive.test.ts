@@ -36,7 +36,7 @@ function makeRig(start = START) {
       trainMs: app.engine.trainMs, setMs: app.engine.setMs, running: app.engine.isRunning,
       movementWind: app.engine.movementReserve, strikingWind: app.engine.strikingReserve,
       alarmWind: app.engine.alarmReserve, wound: app.engine.wound, chronograph: app.chrono, elapsedSeconds: elapsed, dtSeconds: 0.05,
-      displayTimeZone: app.ownerCity.timeZone, secondTimeZone: app.secondCity.timeZone, crownPosition: app.engine.crownPosition,
+      displayTimeZone: app.ownerCity.timeZone, secondZoneMs: app.secondZone.offsetMs, cityTurn: app.secondZone.cityTurn, crownPosition: app.engine.crownPosition,
       sonnerieMode: app.striking.config.mode, nightSilence: app.striking.config.nightSilence, alarmHour: app.alarm.hour, alarmMinute: app.alarm.minute,
       alarmEnabled: app.alarm.enabled, alarmSound: 'plain',
     });
@@ -100,6 +100,8 @@ describe('표시마다 힘의 출발점', () => {
       chronoStartColumn: [20, 21, 23],
       // 배럴을 감은 각과 풀린 각.
       'barrelWheelA + prMovementWindingA': [35], 'prStrikingOutputA + prStrikingRatchetA': [32], 'prAlarmOutputA + prAlarmRatchetA': [26, 30],
+      // 크라운을 한 번 당겨 돌리는 도시 스타.
+      cityStar: [59],
       // 손으로 돌리는 알람 크라운과 케이스의 셀렉터.
       alarmSettingPipeA: [24, 25], alarmOnKnob: [27], alarmSoundKnob: [28], sonSilenceKnob: [34], 'sonSilenceKnob + sonStrikeKnob': [31, 33],
     });

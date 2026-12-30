@@ -5,26 +5,13 @@ import type { PartEntry } from '../movement/assembly';
 import { createHandGeometry } from '../geometry/hands';
 import {
   createDialPlateGeometry, createChapterRingGeometry, createWorldDiscGeometry, createStarDiscGeometry, createDisplayDiscGeometry,
-  createSunArmGeometry, createSunBeadGeometry, createRomanGlyphGeometry, remapPlanarUV, romanGlyphPlacements, windowLoop, type RomanGlyph,
+  createSunArmGeometry, createSunBeadGeometry, createRomanGlyphGeometry, remapPlanarUV, romanGlyphPlacements, type RomanGlyph,
 } from '../geometry/dialParts';
 import { DISPLAY_DISCS, packDiscAtlas, type DiscAtlas, type DisplayDisc } from './displayDiscs';
 import {
   DIAL_LAYOUTS, DIAL_Z, DISC_SEAT, FRONT_POCKETS, SUBDIAL_DEPTH, DIAL_TOP, computeHandStacks, handPipe,
-  type DialSide, type HandSpec, type HandStack, type LivePrintRegion,
+  type DialSide, type HandSpec, type HandStack,
 } from './dialLayout';
-
-/** 라이브 인쇄(값 글자) 아틀라스 한 칸: 다이얼의 영역과 아틀라스 안 자리(mm). */
-export interface LiveCell {
-  region: LivePrintRegion;
-  /** 아틀라스 안 왼쪽 위 모서리(mm, 아래로 +). */
-  ax: number; ay: number;
-}
-
-export interface LiveAtlas {
-  /** 아틀라스 전체 크기(mm). 화가(painter)가 mm당 픽셀 수를 곱해 캔버스 크기를 정한다. */
-  width: number; height: number;
-  cells: LiveCell[];
-}
 
 export interface DialHandRef {
   spec: HandSpec;
@@ -50,8 +37,6 @@ export interface DialStructure {
   plate: THREE.Mesh;
   /** 판·챕터 링이 함께 쓰는 정적 인쇄 재질(다이얼 템플릿 클론, 맵은 브라우저에서 단다). */
   printMaterial: THREE.MeshStandardMaterial;
-  /** 값 글자 데칼(판의 자식, 시각 보조물). 값 글자가 있는 면에만 있다. */
-  live?: { decal: THREE.Mesh; material: THREE.MeshStandardMaterial; atlas: LiveAtlas };
   hands: Record<string, DialHandRef>;
   /** 판 밑면 자리에 앉아 창으로 값을 보이는 디스크들. 인쇄는 캔버스 한 장(discAtlas)을 나눠 쓴다. */
   discs: Record<string, DialDiscRef>;
@@ -69,11 +54,6 @@ export interface DialStructure {
   parts: PartEntry[];
 }
 
-/** 데칼이 바닥 면에서 뜨는 높이(mm). */
-const DECAL_LIFT = 0.004;
-const ATLAS_WIDTH = 28;
-const ATLAS_PAD = 0.4;
-
 function cap(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
@@ -83,62 +63,6 @@ function cloneMaterial<T extends THREE.Material>(src: T): T {
   const m = src.clone() as T;
   m.clippingPlanes = src.clippingPlanes;
   return m;
-}
-
-/** 라이브 영역들을 선반식으로 아틀라스에 배치한다. */
-export function packLiveAtlas(regions: readonly LivePrintRegion[]): LiveAtlas {
-  const cells: LiveCell[] = [];
-  let x = ATLAS_PAD;
-  let y = ATLAS_PAD;
-  let row = 0;
-  for (const r of regions) {
-    if (x + r.w + ATLAS_PAD > ATLAS_WIDTH) {
-      x = ATLAS_PAD;
-      y += row + ATLAS_PAD;
-      row = 0;
-    }
-    cells.push({ region: r, ax: x, ay: y });
-    x += r.w + ATLAS_PAD;
-    row = Math.max(row, r.h);
-  }
-  return { width: ATLAS_WIDTH, height: y + row + ATLAS_PAD, cells };
-}
-
-/** 라이브 영역마다 판 면 위에 얇게 뜬 평면(창은 창 윤곽, 나머지는 사각형)을 만들고 UV를 아틀라스 칸에 맞춘다. */
-function createLiveDecalGeometry(side: DialSide, atlas: LiveAtlas): THREE.BufferGeometry {
-  const layout = DIAL_LAYOUTS[side];
-  const pos: number[] = [];
-  const uv: number[] = [];
-  const index: number[] = [];
-  for (const cell of atlas.cells) {
-    const r = cell.region;
-    const win = r.window ? layout.windows.find((w) => w.key === r.window) : undefined;
-    const loop = win ? windowLoop(win) : [
-      new THREE.Vector2(r.x - r.w / 2, r.y - r.h / 2), new THREE.Vector2(r.x + r.w / 2, r.y - r.h / 2),
-      new THREE.Vector2(r.x + r.w / 2, r.y + r.h / 2), new THREE.Vector2(r.x - r.w / 2, r.y + r.h / 2),
-    ];
-    const base = pos.length / 3;
-    for (const p of loop) {
-      pos.push(p.x, p.y, r.z + DECAL_LIFT);
-      const cx = cell.ax + (p.x - (r.x - r.w / 2));
-      const cy = cell.ay + ((r.y + r.h / 2) - p.y);
-      uv.push(cx / atlas.width, 1 - cy / atlas.height);
-    }
-    for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(loop, [])) {
-      const a = loop[i];
-      const b = loop[j];
-      const c = loop[k];
-      const ccw = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) > 0;
-      if (ccw) index.push(base + i, base + j, base + k);
-      else index.push(base + i, base + k, base + j);
-    }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geo.setIndex(index);
-  geo.computeVertexNormals();
-  return geo;
 }
 
 function buildDial(side: DialSide, mats: WatchMaterials): DialStructure {
@@ -171,25 +95,9 @@ function buildDial(side: DialSide, mats: WatchMaterials): DialStructure {
     side === 'front' ? '앞 다이얼 판' : '뒤 다이얼 판',
     side === 'front'
       ? '두께 0.7mm 솔리드 실버 다이얼. 12·3·9·6시 서브다이얼이 한 단 오목하게 파이고, 히브리력 창 3개는 테두리를 모따기한 막힌 창, 12시 문페이즈 창 2개는 판 밑면 오목 자리에 들어앉은 문 디스크까지 뚫린 관통 창이다. 인쇄는 고해상도 캔버스다.'
-      : '두께 0.7mm 솔리드 실버 뒷면 다이얼. 위 반원 별자리 창 밑으로 판 밑면에 별자리 디스크 자리를 파고, 6시에 투르비용 개구부, 항성시·월/ISO 주·요일/제2시간대·일출·일몰 서브다이얼과 값 창 5개가 있다.',
+      : '두께 0.7mm 솔리드 실버 뒷면 다이얼. 위 반원 별자리 창 밑으로 판 밑면에 별자리 디스크 자리를 파고, 6시에 투르비용 개구부, 항성시·월/ISO 주·요일/제2시간대·일출·일몰 서브다이얼과 표시 디스크가 보이는 창들이 있다.',
     32, 'case',
   );
-
-  // ── 값 글자 데칼(아틀라스 캔버스는 브라우저에서 그린다) ──
-  let live: DialStructure['live'];
-  if (layout.live.length > 0) {
-    const atlas = packLiveAtlas(layout.live);
-    const material = cloneMaterial(mats.dial) as unknown as THREE.MeshStandardMaterial;
-    material.polygonOffset = true;
-    material.polygonOffsetFactor = -1;
-    material.polygonOffsetUnits = -1;
-    const decal = new THREE.Mesh(createLiveDecalGeometry(side, atlas), material);
-    decal.name = `${side}DialLivePrint`;
-    decal.userData.visualHelper = true;
-    decal.userData.noStencilCap = true;
-    plate.add(decal);
-    live = { decal, material, atlas };
-  }
 
   let worldDisc: THREE.Mesh | undefined;
   let worldDiscMaterial: THREE.MeshStandardMaterial | undefined;
@@ -297,7 +205,7 @@ function buildDial(side: DialSide, mats: WatchMaterials): DialStructure {
   }
 
   return {
-    side, group, root, plate, printMaterial, live, hands, discs, discAtlas, discMaterial,
+    side, group, root, plate, printMaterial, hands, discs, discAtlas, discMaterial,
     worldDisc, worldDiscMaterial, starDisc, starDiscMaterial, sunArm, sunMarker, capMaterials, parts,
   };
 }

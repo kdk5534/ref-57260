@@ -1,6 +1,5 @@
-// 기구 readout을 다이얼 바늘 각도·디스크 회전·값 글자로 옮기는 순수 바인딩(노드에서도 돈다)
+// 기구 readout을 다이얼 바늘 각도·디스크 회전으로 옮기는 순수 바인딩(노드에서도 돈다)
 import * as THREE from 'three';
-import type { AppState } from '../appState';
 import { valueToAngleDeg } from '../geometry/hands';
 import type { RegulatorAngles } from '../movement/modules/motionWorks';
 import type { CalendarReadout } from '../movement/modules/perpetualCalendar';
@@ -15,11 +14,11 @@ import type { PowerReserveReadout } from '../movement/modules/powerReserve';
 import type { PipeKey } from '../movement/modules/handWorks';
 import { SILENCE_DISC_DEG } from '../movement/modules/selectorLayout';
 import { YEAR_DISC_FIRST, YEAR_STAR } from '../movement/modules/yearLayout';
+import { CITY_STAR } from '../movement/modules/zoneLayout';
 import { EQUATION_RANGE_DEG, EQUATION_RANGE_MIN } from '../movement/modules/equation';
 import { SYNODIC_MONTH } from '../core/astronomy';
 import type { AlarmSound, SonnerieMode } from '../core/striking';
 import { ALARM_BARREL_TURNS, MOVEMENT_BARREL_TURNS, STRIKING_BARREL_TURNS } from '../core/timeEngine';
-import type { Lang } from '../core/i18n';
 import { BACK_DATE_ARC, eclipticRadius, starRadius } from './dialLayout';
 import type { DialStructure } from './dialStructure';
 
@@ -64,6 +63,8 @@ export interface DrivenReadouts {
   equationMinutes: number;
   /** 제2시간대 도시의 시각(시, 소수). */
   secondZoneHours: number;
+  /** 도시 디스크가 넘어온 칸수. */
+  cityTurn: number;
   powerReserve: PowerReserveReadout;
   sonnerieMode: SonnerieMode;
   nightSilence: boolean;
@@ -78,7 +79,6 @@ export interface FrontInputs {
 }
 
 export interface BackInputs {
-  app: AppState;
   driven: DrivenHands;
 }
 
@@ -138,6 +138,8 @@ export function handTargets(r: DrivenReadouts): Record<PipeKey, number> {
     secondZoneMinute: deg(r.secondZoneHours * 360),
     // [6] 제2시간대 낮/밤 — 하루 1회전. [49][56] 연도·윤년 디스크.
     secondZoneDay: -deg(r.secondZoneHours * 15),
+    // [59] 제2시간대 도시 — 뒷면에서 볼 때 시계 반대 방향으로 한 칸씩 넘어간다.
+    secondCity: -deg((r.cityTurn * 360) / CITY_STAR.teeth),
     year: -deg(((calendar.year - YEAR_DISC_FIRST) * 360) / YEAR_STAR.teeth),
     // [26][32][35] 파워리저브, [27][31] 알람 S/R·소네리 모드, [12][13] 히브리 12/13개월.
     movementReserve: reserve(r.powerReserve.movement, MOVEMENT_RESERVE_DEG),
@@ -180,7 +182,7 @@ export function starProject(raHours: number, decDeg: number): [number, number] {
   return [r * Math.sin(a), r * Math.cos(a)];
 }
 
-export function applyBackHands(d: DialStructure, { driven }: Pick<BackInputs, 'driven'>): void {
+export function applyBackHands(d: DialStructure, { driven }: BackInputs): void {
   applyDriven(d, driven);
 
   // [38][55] 별자리 디스크와 태양 바늘. 구슬은 바늘의 홈과 디스크의 황도 홈이 만나는 자리에 선다.
@@ -190,18 +192,4 @@ export function applyBackHands(d: DialStructure, { driven }: Pick<BackInputs, 'd
     const r = eclipticRadius(driven.starDisc - driven.starSun);
     d.sunMarker.position.set(-r * Math.sin(driven.starSun), r * Math.cos(driven.starSun), 0);
   }
-}
-
-// ── 값 글자(라이브 인쇄) ────────────────────────────────────────────────
-
-/** 라이브 영역 key → 찍을 줄(빈 줄은 그리지 않는다). */
-export type LiveContent = Record<string, string[]>;
-
-export function backLiveContent({ app }: Pick<BackInputs, 'app'>, lang: Lang): LiveContent {
-  return { city: [lang === 'en' ? app.secondCity.name : app.secondCity.nameKo] };
-}
-
-/** 내용이 같으면 다시 그리지 않도록 비교하는 키. */
-export function liveContentKey(c: LiveContent): string {
-  return Object.keys(c).map((k) => `${k}=${c[k].join('|')}`).join(';');
 }

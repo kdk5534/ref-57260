@@ -75,7 +75,7 @@ export type PipeKey =
   | 'equation' | 'sunrise' | 'sunset' | 'gregorianDate' | 'secondZoneHour' | 'secondZoneMinute'
   | 'movementReserve' | 'strikingReserve' | 'alarmReserve' | 'sonnerieMode' | 'alarmOn' | 'monthsInYear'
   | 'hebrewMonth' | 'hebrewWeekday' | 'hebrewLength' | 'alarmEmpty' | 'alarmSound' | 'nightSilence'
-  | 'year' | 'dayLength' | 'secondZoneDay' | 'chronoState';
+  | 'year' | 'dayLength' | 'secondZoneDay' | 'chronoState' | 'secondCity';
 
 /** 관통축의 자리. foot이 있으면 뒤 플레이트까지 가지 않고 그 브릿지의 구멍에 발을 딛고, hung이면 앞 플레이트의 구멍 하나에 매달린다. */
 interface HandShaft { x: number; y: number; foot?: keyof typeof BRIDGE_FACES; hung?: true }
@@ -558,7 +558,7 @@ export const TRAINS: readonly Train[] = [
   },
   {
     id: 'handSecondZoneTrain', nameKo: '제2시간대 전달 열', groupId: 'A', explode: [6, -6, -31],
-    description: '하루 네 바퀴 도는 천문 감속 휠의 아버에서 제2시간대 시침의 관까지 반으로 줄여 가고, 거기서 12배로 증속해 분침을 돌리는 기어 열이다. 끝 휠과 시침 관은 마찰로 물려, 도시를 바꾸면 두 바늘만 함께 미끄러진다.',
+    description: '하루 네 바퀴 도는 천문 감속 휠의 아버에서 제2시간대 시침의 관까지 반으로 줄여 가고, 거기서 12배로 증속해 분침을 돌리는 기어 열이다. 끝 휠과 시침 관은 마찰로 물려, 크라운으로 시침을 옮기면 두 바늘만 함께 미끄러진다.',
     runs: [
       {
         key: 'secondZoneHour', driver: ASTRO_IDS.dayRed1, from: { x: -5.5685, y: 5.5685, wheel: [15, -17.5], bore: ASTRO_BORE },
@@ -850,7 +850,7 @@ const TIP_PIPE_LENGTH = 0.4;
 interface Pin { owner: string; innermost: PipeKey; seat: Seat; lowest: number }
 /**
  * 관들이 도는 고정 핀: 판 면에 박혀 맨 안쪽 관 속으로 올라가고, 밑동의 칼라가 맨 아래 휠을 받친다.
- * 앞면 중앙은 캐논 피니언에서 솟은 분침 축이 핀을 대신하고, 연도 스타의 핀은 yearWorks가 세운다.
+ * 앞면 중앙은 캐논 피니언에서 솟은 분침 축이 핀을 대신하고, 연도 스타와 도시 스타의 핀은 yearWorks와 zoneWorks가 세운다.
  */
 const PINS: readonly Pin[] = [
   { owner: 'handHourTrain', innermost: 'hour', seat: 'front', lowest: 15 },

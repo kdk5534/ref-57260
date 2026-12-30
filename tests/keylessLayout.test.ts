@@ -56,6 +56,8 @@ describe('크라운을 돌리고 당기는 동안', () => {
   };
   const object = (id: string): THREE.Object3D => movement.parts.find((p) => p.id === id)!.object;
   const minute0 = movement.motionWorks.minuteWheel.rotation.z;
+  const zoneShaft = object('zoneShaft');
+  const zone0 = zoneShaft.rotation.z;
   const wound = { movement: 0, striking: 0, alarm: 0 };
   /** 배럴을 더 감은 각·슬라이드 시간·미닛 휠 각을 주고 키리스를 한 번 갱신한다. */
   const pose = (
@@ -71,9 +73,10 @@ describe('크라운을 돌리고 당기는 동안', () => {
     const { pipe } = movement.alarmSetting;
     pipe.rotation.z += wind.setting ?? 0;
     movement.motionWorks.minuteWheel.rotation.z = minute0 + minuteTurn;
+    zoneShaft.rotation.z = zone0 + zoneTurn;
     movement.keyless.update({
       movementWound: wound.movement, strikingWound: wound.striking, strikingLimit: 1, alarmWound: wound.alarm, alarmSetting: pipe.rotation.z, mode,
-      minuteWheelAngle: minute0 + minuteTurn, zoneWheelAngle: zoneTurn, ratchetAngles: movement.clickBarrels.map((c) => c.wound.rotation.z), dtSeconds,
+      minuteWheelAngle: minute0 + minuteTurn, zoneWheelAngle: zone0 + zoneTurn, ratchetAngles: movement.clickBarrels.map((c) => c.wound.rotation.z), dtSeconds,
     });
     movement.crown.rotation.y = movement.keyless.stemAngle;
     movement.alarmCrown.rotation.x = movement.keyless.alarmStemAngle;

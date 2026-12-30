@@ -9,7 +9,7 @@ import { ALARM_RUN_SECONDS, STRIKING_RUN_SECONDS } from '../../src/core/timeEngi
 
 /** 자세 하나의 입력. now는 엔진에 맞출 시각이다. */
 export type PoseInput = Omit<
-  KinematicsInput, 'trainMs' | 'setMs' | 'chronograph' | 'elapsedSeconds' | 'dtSeconds' | 'displayTimeZone' | 'secondTimeZone'
+  KinematicsInput, 'trainMs' | 'setMs' | 'chronograph' | 'elapsedSeconds' | 'dtSeconds' | 'displayTimeZone' | 'secondZoneMs' | 'cityTurn'
 > & { now: Date };
 
 /** 무브먼트 하나를 자세에서 자세로 옮기는 장치. 자세는 POSES 순서대로만 입힌다(결정적). */
@@ -37,7 +37,7 @@ export class PoseRig {
       this.kinematics.update({
         ...input, strikingWind: input.strikingWind - this.struck / STRIKING_RUN_SECONDS,
         alarmWind: input.alarmWind - this.rung / ALARM_RUN_SECONDS, trainMs: engine.trainMs, setMs: engine.setMs, chronograph: this.app.chrono, elapsedSeconds: this.elapsed, dtSeconds: dt,
-        displayTimeZone: this.app.ownerCity.timeZone, secondTimeZone: this.app.secondCity.timeZone,
+        displayTimeZone: this.app.ownerCity.timeZone, secondZoneMs: this.app.secondZone.offsetMs, cityTurn: this.app.secondZone.cityTurn,
       });
     }
     this.applyHands();
