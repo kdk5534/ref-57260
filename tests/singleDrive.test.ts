@@ -82,7 +82,7 @@ describe('표시마다 힘의 출발점', () => {
     return node.inputs.length === 0 ? [id] : [...new Set(node.inputs.flatMap(rootsOf))];
   };
 
-  it('바늘과 디스크로 보이는 표시는 모두 태엽이나 케이스의 손잡이, 크로노의 클러치에서 시작한다', () => {
+  it('바늘과 디스크로 보이는 표시는 모두 태엽이나 케이스의 손잡이, 크로노의 클러치와 푸셔에서 시작한다', () => {
     const discs: Record<string, string> = {
       worldTimeDisc: 'worldDisc', starChartDisc: 'starDisc', ...Object.fromEntries(DISPLAY_DISCS.flatMap((d) => [...d.rings, ...(d.scale?.bands ?? [])].map((r) => [r.key, d.pipe]))),
     };
@@ -95,7 +95,9 @@ describe('표시마다 힘의 출발점', () => {
     expect(Object.fromEntries(groups)).toEqual({
       barrelWheelA: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 56, 58],
       // 클러치가 물려 있는 동안 4번 휠이 돌린다(chronoWorks).
-      chronoCenterWheel: [16, 17, 18], chronoSplitWheel: [19],
+      chronoCenterWheel: [16, 17, 18], chronoSplitWheel: [19, 22],
+      // 크라운 푸셔가 한 칸씩 넘기는 시작/정지 컬럼 휠.
+      chronoStartColumn: [20, 21, 23],
       // 배럴을 감은 각과 풀린 각.
       'barrelWheelA + prMovementWindingA': [35], 'prStrikingOutputA + prStrikingRatchetA': [32], 'prAlarmOutputA + prAlarmRatchetA': [26, 30],
       // 손으로 돌리는 알람 크라운과 케이스의 셀렉터.

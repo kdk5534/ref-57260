@@ -18,7 +18,8 @@ import { ALARM_DRUM_IDS } from './alarmPlan';
 import { ALARM_ON_SHAFT, ONOFF_TEETH } from './alarmSwitch';
 import { ALARM_SETTING_IDS, ALARM_SETTING_POS, ALARM_SETTING_SLOTS, ALARM_SETTING_TEETH } from './alarmSetting';
 import { ASTRO_BRIDGE_FACE_Z, ASTRO_IDS, ASTRO_JEWEL_RADIUS, ASTRO_POS } from './astro';
-import { CHRONO_IDS, CHRONO_POS } from './chronograph';
+import { CHRONO_IDS, CHRONO_POS, START_COLUMN_NODE } from './chronograph';
+import { CHRONO_STATE, COLUMN_WHEEL_POS } from './chronoLayout';
 import { EQUATION_IDS } from './equation';
 import { HEB_IDS, RING_TOOTH_GAP } from './hebrewCalendar';
 import { LENGTH_DISC, LENGTH_LEVER_PIVOT, LENGTH_SECTOR } from './hebrewGate';
@@ -74,7 +75,7 @@ export type PipeKey =
   | 'equation' | 'sunrise' | 'sunset' | 'gregorianDate' | 'secondZoneHour' | 'secondZoneMinute'
   | 'movementReserve' | 'strikingReserve' | 'alarmReserve' | 'sonnerieMode' | 'alarmOn' | 'monthsInYear'
   | 'hebrewMonth' | 'hebrewWeekday' | 'hebrewLength' | 'alarmEmpty' | 'alarmSound' | 'nightSilence'
-  | 'year' | 'dayLength' | 'secondZoneDay';
+  | 'year' | 'dayLength' | 'secondZoneDay' | 'chronoState';
 
 /** 관통축의 자리. foot이 있으면 뒤 플레이트까지 가지 않고 그 브릿지의 구멍에 발을 딛고, hung이면 앞 플레이트의 구멍 하나에 매달린다. */
 interface HandShaft { x: number; y: number; foot?: keyof typeof BRIDGE_FACES; hung?: true }
@@ -90,6 +91,8 @@ interface Run {
     bore?: number;
     /** 구동 축이 고정 스터드일 때 구동 부품과 이 휠을 한 몸으로 잇는 슬리브의 구동 부품 쪽 끝 z. */
     sleeveFrom?: number;
+    /** 구동 부품을 받치는 나사의 머리 둘레로 슬리브를 내려 그 밑에 휠을 매달 때 슬리브의 바깥 반지름. */
+    sleeveOuter?: number;
     /** 구동 휠이 안쪽에 이를 낸 링이면, 링의 각이 0일 때 이 골 하나가 선 방위(rad). */
     innerGap?: number;
   };
@@ -97,6 +100,8 @@ interface Run {
   to: HandShaft & { wheel: Wheel };
   /** 끝 휠이 싣는 관. 없으면 끝 휠은 관통축에 박힌다. */
   pipe?: PipeKey;
+  /** 관통축의 다이얼 쪽 끝에 바로 박혀 디스크를 싣는 관. */
+  tip?: PipeKey;
 }
 
 /** 부품(PartEntry) 하나가 되는 기어 열 묶음. */
@@ -132,6 +137,7 @@ export const HAND_SHAFTS = {
   chronoHour: { x: 26, y: 23 }, split: { x: -29.9084, y: 16.6503 }, chronoSeconds: { x: -22, y: 26.9 }, chronoMinute: { x: -9.6, y: 33.4 },
   movementReserve: { x: 20.9819, y: 24.2009, foot: 'chronoBridge' }, strikingReserve: { x: -20.6523, y: -21.569, foot: 'strikingBridge' },
   alarmSetting: { x: 2, y: 20, foot: 'barrelBridge' }, alarmReserve: { x: 19.7413, y: -19.4016, foot: 'alarmTrainBridge' }, alarmOn: { x: ALARM_ON_SHAFT[0], y: ALARM_ON_SHAFT[1], foot: 'alarmTrainBridge' },
+  chronoState: { x: CHRONO_STATE.shaft[0], y: CHRONO_STATE.shaft[1], foot: 'chronoBridge' },
   alarmSound: inRack(SOUND_RACK), nightSilence: { ...inRack(SILENCE_RACK), hung: true },
 } as const satisfies Record<string, HandShaft>;
 /**
@@ -333,7 +339,7 @@ export const TRAINS: readonly Train[] = [
       key: 'chronoSecondsRear', driver: CHRONO_IDS.mainRackPinion, from: { x: -10, y: 16, wheel: [20, -9.6], bore: PLATE_ARBOR_BORE },
       idlers: [
         axle(-13.6681, 18.282, 'chronoBridge', [34, -9.6]),
-        axle(-18.0247, 23.1864, 'chronoBridge', [48, -9.6]),
+        { ...axle(-18.0247, 23.1864, 'chronoBridge', [48, -9.6]), bare: true },
       ],
       to: { ...HAND_SHAFTS.chronoSeconds, wheel: [20, -9.6] },
     }],
@@ -787,6 +793,16 @@ export const TRAINS: readonly Train[] = [
       },
     ],
   },
+  {
+    id: 'handChronoStateTrain', nameKo: '크로노 상태 전달 열', groupId: 'F', explode: [-12, 18, 25],
+    description: '시작/정지 컬럼 휠 밑에 매단 휠이 이륜 하나를 거쳐 관통축을 돌리는 기어 열이다. 푸셔를 누를 때마다 컬럼 휠의 30°를 60°로 키워 축 끝의 디스크를 한 칸 옮긴다.',
+    runs: [{
+      key: 'chronoState', driver: START_COLUMN_NODE,
+      from: { ...at(COLUMN_WHEEL_POS[0]), wheel: [32, -9.2], bore: 0.55, sleeveFrom: -8.51, sleeveOuter: 0.75 },
+      idlers: [{ ...axle(-17.846, 25.3619, 'chronoBridge', [19, -9.2]), bare: true }],
+      to: { ...HAND_SHAFTS.chronoState, wheel: [16, -9.2] }, tip: 'chronoState',
+    }],
+  },
 ];
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -818,6 +834,9 @@ export const PIPES: Readonly<Record<PipeKey, Pipe>> = (() => {
   }
   return out as Record<PipeKey, Pipe>;
 })();
+
+/** 관통축의 끝에 바로 박히는 관의 길이(mm). 다이얼 판 밑의 휠들 위에서 디스크 윗면까지다. */
+const TIP_PIPE_LENGTH = 0.4;
 
 interface Pin { owner: string; innermost: PipeKey; seat: Seat; lowest: number }
 /**
@@ -922,7 +941,8 @@ export function buildHandWorks(mats: WatchMaterials): HandWorksHandle {
         if (from.sleeveFrom !== undefined) {
           // 위로 선 스터드에서는 와셔가 휠을 덮고, 매달린 스터드에서는 슬리브가 판까지 닿아 휠이 밀리지 않는다.
           const { face, dir } = SEATS[run.idlers[0].seat];
-          geometry = mergeSolids([geometry, tube(from.bore, SLEEVE_RADIUS, from.sleeveFrom - z, dir > 0 ? 0 : face + dir * 0.02 - z)]);
+          const end = dir > 0 || from.sleeveOuter ? 0 : face + dir * 0.02 - z;
+          geometry = mergeSolids([geometry, tube(from.bore, from.sleeveOuter ?? SLEEVE_RADIUS, from.sleeveFrom - z, end)]);
           if (dir > 0) hardware.push(...stopWashers({ [owner]: from }, slot + HAND_WHEEL_THICKNESS + 0.01));
         }
         place(`hand:${run.key}:0`, geometry, from.x, from.y, z);
@@ -950,6 +970,10 @@ export function buildHandWorks(mats: WatchMaterials): HandWorksHandle {
       const z = midZ(slot, lastDir(run));
       if (run.pipe === undefined) {
         place(endNode(run), handWheelGeometry(teeth, PLATE_ARBOR_BORE), to.x, to.y, z);
+        if (run.tip) {
+          const { level, end } = PIPES[run.tip];
+          place(`handPipe:${run.tip}`, tube(PLATE_ARBOR_BORE, handPipe(level).outer, -TIP_PIPE_LENGTH, 0), to.x, to.y, end, mats.polishedSteel);
+        }
         continue;
       }
       const p = PIPES[run.pipe];
@@ -1021,14 +1045,14 @@ export function buildHandWorks(mats: WatchMaterials): HandWorksHandle {
         const dir = firstDir(r);
         return [dir, midZ(r.from.wheel[1], dir) + dir * (HAND_WHEEL_THICKNESS / 2 + 0.02)];
       }));
-      const top = tips.get(1) ?? FRONT_PLATE_OUTER_Z - 0.02;
+      const top = run.tip ? PIPES[run.tip].end - 0.03 : tips.get(1) ?? FRONT_PLATE_OUTER_Z - 0.02;
       const collar = FRONT_PLATE_INNER_Z - 0.12;
       if (run.to.hung) {
         shaft(train.id, run.to, top, run.to.wheel[1] - 0.02, [collar, FRONT_PLATE_OUTER_Z + 0.02]);
         continue;
       }
       const [bottom, seat] = run.to.foot ? BRIDGE_FACES[run.to.foot] : [BACK_PLATE_OUTER_Z, BACK_PLATE_INNER_Z];
-      shaft(train.id, run.to, top, tips.get(-1) ?? bottom + 0.02, [collar, seat + 0.02]);
+      shaft(train.id, run.to, top, tips.get(-1) ?? Math.min(bottom, run.to.wheel[1]) + 0.02, [collar, seat + 0.02]);
     }
   }
 
@@ -1074,6 +1098,10 @@ export function registerHandWorks(graph: MechanismGraph, handle: HandWorksHandle
       driverTeeth = (a.wheels[1] ?? a.wheels[0])[0];
     });
     mesh(endNode(run), run.to, run.to.wheel[0]);
+    if (run.tip) {
+      const id = `handPipe:${run.tip}`;
+      graph.add(new GearNode({ id, driverId, driverTeeth: 1, teeth: 1, coaxial: true, object: at(id) }));
+    }
     const slip = run.pipe && SLIPS[run.pipe];
     if (slip) graph.add(new SlipNode({ id: `handPipe:${run.pipe}`, driverId, key: slip, object: at(`handPipe:${run.pipe}`) }));
   }

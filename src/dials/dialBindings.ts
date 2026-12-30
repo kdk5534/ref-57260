@@ -4,6 +4,7 @@ import type { AppState } from '../appState';
 import { valueToAngleDeg } from '../geometry/hands';
 import type { RegulatorAngles } from '../movement/modules/motionWorks';
 import type { CalendarReadout } from '../movement/modules/perpetualCalendar';
+import { CHRONO_STATE } from '../movement/modules/chronoLayout';
 import type { ChronoReadout } from '../movement/modules/chronograph';
 import type { AstroReadout } from '../movement/modules/astro';
 import type { HebrewReadout } from '../movement/modules/hebrewCalendar';
@@ -68,10 +69,11 @@ export interface DrivenReadouts {
   nightSilence: boolean;
   alarmEnabled: boolean;
   alarmSound: AlarmSound;
+  /** 크라운 푸셔를 누른 횟수. */
+  chronoPresses: number;
 }
 
 export interface FrontInputs {
-  app: AppState;
   driven: DrivenHands;
 }
 
@@ -152,6 +154,8 @@ export function handTargets(r: DrivenReadouts): Record<PipeKey, number> {
     alarmEmpty: -ALARM_EMPTY_RATIO * (reserve(r.powerReserve.alarm, ALARM_RESERVE_DEG) - reserve(0, ALARM_RESERVE_DEG)),
     alarmSound: deg(soundDiscDeg(r.alarmSound)),
     nightSilence: deg(SILENCE_DISC_DEG[knob]),
+    // [20][21][23] 크로노 상태.
+    chronoState: -deg(r.chronoPresses * CHRONO_STATE.step),
   };
 }
 
@@ -164,7 +168,7 @@ function applyDriven(d: DialStructure, driven: DrivenHands): void {
   for (const { spec, mesh } of Object.values(d.discs)) mesh.rotation.z = driven[spec.pipe];
 }
 
-export function applyFrontHands(d: DialStructure, { driven }: Pick<FrontInputs, 'driven'>): void {
+export function applyFrontHands(d: DialStructure, { driven }: FrontInputs): void {
   applyDriven(d, driven);
   if (d.worldDisc) d.worldDisc.rotation.z = driven.worldDisc;
 }
@@ -210,14 +214,6 @@ export function applyBackHands(d: DialStructure, { driven, astro }: Pick<BackInp
 
 /** 라이브 영역 key → 찍을 줄(빈 줄은 그리지 않는다). */
 export type LiveContent = Record<string, string[]>;
-
-export function frontLiveContent({ app }: Pick<FrontInputs, 'app'>, lang: Lang): LiveContent {
-  const en = lang === 'en';
-  return {
-    // [20-23] 크로노 상태.
-    chronoState: [app.chrono.running ? (en ? 'RUN' : '작동') : (en ? 'READY' : '대기'), app.chrono.splitLocked ? '● SPLIT' : ''],
-  };
-}
 
 export function backLiveContent({ app }: Pick<BackInputs, 'app'>, lang: Lang): LiveContent {
   return { city: [lang === 'en' ? app.secondCity.name : app.secondCity.nameKo] };

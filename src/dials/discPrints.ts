@@ -56,12 +56,12 @@ function paintAtlas(c: DialCanvas, dial: DialStructure, colors: DiscColors, lang
     }
     if (d.scale) paintScale(c, x, y, d.scale, colors, lang);
     for (const r of d.rings) {
-      for (const { turn, text } of r.marks) {
+      for (const { turn, text, tone } of r.marks) {
         // 디스크가 turn만큼 시계 방향으로 돌면 바로 서도록, 그만큼 반대로 기울여 찍는다.
         const [mx, my] = polarMM(x, y, r.rho, r.at - turn);
         const dark = d.nightHalf !== undefined && Math.cos(((turn - d.nightHalf) * Math.PI) / 180) > 0;
         fitText(c, mx, my, typeof text === 'string' ? text : text[lang], r.size, 'r' in r.window ? 2 * r.window.r : r.window.w - 0.1, {
-          color: colors[dark ? 'ground' : r.tone], family: SERIF, rotateDeg: -turn,
+          color: colors[dark ? 'ground' : tone ?? r.tone], family: SERIF, rotateDeg: -turn,
         });
       }
     }

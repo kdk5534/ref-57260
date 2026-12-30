@@ -71,6 +71,8 @@ const CLUTCH = circleMeet(DRIVING, centers(T.drivingWheel, T.clutch), CENTER, ce
 
 /** assembly.ts의 컬럼 휠 좌표. [0] 시작/정지, [1] 스플릿, [2] 귀령. */
 export const COLUMN_WHEEL_POS: readonly Pt[] = [[-14, 24], [0, 30], [14, 24]];
+/** 시작/정지 컬럼 휠을 따라 도는 상태 디스크의 축과, 푸셔 한 번에 디스크가 도는 각(도). */
+export const CHRONO_STATE = { shaft: [-18.65, 28.044], step: 60 } as const;
 
 // ── 컬럼 휠을 타는 레버 여섯 ────────────────────────────────────────────────
 

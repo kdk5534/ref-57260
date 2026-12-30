@@ -253,7 +253,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   columnWheel0: {
     name: 'Start/stop column wheel',
-    description: 'A 4-column wheel that distributes chronograph start and stop. Each press of the crown pusher makes the hook pull its ratchet one step (30 degrees), and only in the running step of three does a pillar stand under the levers.',
+    description: 'A 4-column wheel that distributes chronograph start and stop. Each press of the crown pusher makes the hook pull its ratchet one step (30 degrees), and only in the running step of three does a pillar stand under the levers. A wheel hung beneath it also turns the state disc on the front dial.',
   },
   columnWheel1: {
     name: 'Split column wheel',
@@ -1221,6 +1221,10 @@ export const PARTS_EN: Record<string, PartTranslation> = {
     name: 'Night silence train',
     description: 'The arbor of a pinion in mesh with the inner teeth of the silence selector ring rises above the front plate, where one pair of wheels passes the position of the S-N-C selector to its disc.',
   },
+  handChronoStateTrain: {
+    name: 'Chronograph state train',
+    description: 'A wheel hung below the start/stop column wheel turns a through-arbor by way of one idler. Each push of the crown pusher turns the column wheel by 30°, which the train doubles to 60° to move the disc at the tip of the arbor one step.',
+  },
   handDayLengthTrain: {
     name: 'Day length train',
     description: 'A gear train that branches off the sunrise train and runs below the tourbillon aperture to the sunset subdial. It turns the disc on the sunset axis exactly like the sunrise hand, so the difference between the two times appears on the disc scale.',
@@ -1922,6 +1926,10 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   frontNightSilenceDisc: {
     name: 'Night silence disc',
     description: 'Turned through a gear train by the S-N-C selector on the case. It shows the chosen position: SILENCE for always silent, NIGHT for silent at night only, CHIME for always striking.',
+  },
+  frontChronoStateDisc: {
+    name: 'Chronograph state disc',
+    description: 'Fitted to the tip of a through-arbor driven by the start/stop column wheel. Each push of the crown pusher turns it one step and brings READY, RUN and STOP into its window in turn.',
   },
   frontSonnerieTextDisc: {
     name: 'Sonnerie mode disc',

@@ -10,6 +10,7 @@ import type { AlarmSound, SonnerieMode } from '../src/core/striking';
 import { zonedParts } from '../src/core/timezone';
 import { handTargets } from '../src/dials/dialBindings';
 import { handPipe } from '../src/dials/dialLayout';
+import { DISPLAY_DISCS, markInWindow } from '../src/dials/displayDiscs';
 import { HAND_MODULE, HAND_WHEEL_THICKNESS, SLEEVE_RADIUS, midZ } from '../src/geometry/handWheel';
 import { BRIDGE_FACES } from '../src/movement/modules/hardware';
 import { HAND_SHAFTS, PIPES, SEATS, TRAINS, type PipeKey } from '../src/movement/modules/handWorks';
@@ -50,7 +51,7 @@ function mismatches(label: string): string[] {
     utcHours: (now.getTime() % 86400000) / 3600000, equationMinutes: kinematics.equationMinutes,
     secondZoneHours: second.hour + second.minute / 60 + (second.second + ms - late) / 3600,
     powerReserve: kinematics.powerReserveReadout, sonnerieMode: lever.mode, nightSilence: lever.night, alarmEnabled: lever.alarm,
-    alarmSound: lever.sound,
+    alarmSound: lever.sound, chronoPresses: app.chrono.presses.crown,
   });
   const driven = kinematics.drivenHands;
   return (Object.keys(target) as PipeKey[]).flatMap((key) => {
@@ -98,10 +99,10 @@ describe('기어 열의 물림', () => {
     expect(seen).toBeGreaterThan(20);
   });
 
-  it('바늘·디스크 43개의 관이 모두 배럴이나 사람이 맞춘 부품(알람 세팅·온오프 레버·소네리와 알람음 셀렉터·크로노 랙)까지 거슬러 올라간다', () => {
+  it('바늘·디스크 44개의 관이 모두 배럴이나 사람이 맞춘 부품(알람 세팅·온오프 레버·소네리와 알람음 셀렉터·크로노 랙과 컬럼 휠)까지 거슬러 올라간다', () => {
     const nodes = new Map(kinematics.graph.sorted().map((n) => [n.id, n]));
     const pipes = [...nodes.keys()].filter((id) => id.startsWith('handPipe:'));
-    expect(pipes).toHaveLength(43);
+    expect(pipes).toHaveLength(44);
     for (const id of pipes) {
       const chain: string[] = [];
       for (let at: string | undefined = id; at !== undefined; at = nodes.get(at)?.inputs[0]) chain.push(at);
@@ -291,20 +292,29 @@ describe('바늘의 각은 눈금식과 같다', () => {
   it('크로노가 돌고, 갈리고, 멈추고, 돌아가는 동안에도 맞는다', () => {
     const bad: string[] = [];
     const chrono = app.chrono;
-    const look = (label: string): void => { settle(); bad.push(...mismatches(label)); };
+    const { rings: [ring] } = DISPLAY_DISCS.find((d) => d.key === 'chronoState')!;
+    /** 눈금식과 견주고, 상태 디스크의 창에 온 글자가 지금 상태인지 본다. */
+    const look = (label: string, state: string): void => {
+      settle();
+      bad.push(...mismatches(label));
+      const { mark, off } = markInWindow(ring, kinematics.drivenHands.chronoState);
+      expect(off, label).toBeLessThan(0.01);
+      expect(mark.text, label).toMatchObject({ ko: state });
+    };
+    look('0점', '대기');
     chrono.press();
     chrono.tick(1897.3);
-    look('작동');
+    look('작동', '작동');
     chrono.split();
     chrono.tick(47.9);
-    look('스플릿');
+    look('스플릿', '작동');
     chrono.tick(8 * 3600 + 11);
     chrono.press();
-    look('정지');
+    look('정지', '정지');
     chrono.press();
-    look('스플릿을 세운 채 귀령');
+    look('스플릿을 세운 채 귀령', '대기');
     chrono.split();
-    look('스플릿 해제');
+    look('스플릿 해제', '대기');
     expect(bad).toEqual([]);
   });
 });

@@ -50,10 +50,8 @@ export interface DialStructure {
   plate: THREE.Mesh;
   /** 판·챕터 링이 함께 쓰는 정적 인쇄 재질(다이얼 템플릿 클론, 맵은 브라우저에서 단다). */
   printMaterial: THREE.MeshStandardMaterial;
-  /** 값 글자 데칼(판의 자식, 시각 보조물). */
-  liveDecal: THREE.Mesh;
-  liveMaterial: THREE.MeshStandardMaterial;
-  liveAtlas: LiveAtlas;
+  /** 값 글자 데칼(판의 자식, 시각 보조물). 값 글자가 있는 면에만 있다. */
+  live?: { decal: THREE.Mesh; material: THREE.MeshStandardMaterial; atlas: LiveAtlas };
   hands: Record<string, DialHandRef>;
   /** 판 밑면 자리에 앉아 창으로 값을 보이는 디스크들. 인쇄는 캔버스 한 장(discAtlas)을 나눠 쓴다. */
   discs: Record<string, DialDiscRef>;
@@ -176,16 +174,20 @@ function buildDial(side: DialSide, mats: WatchMaterials): DialStructure {
   );
 
   // ── 값 글자 데칼(아틀라스 캔버스는 브라우저에서 그린다) ──
-  const liveAtlas = packLiveAtlas(layout.live);
-  const liveMaterial = cloneMaterial(mats.dial) as unknown as THREE.MeshStandardMaterial;
-  liveMaterial.polygonOffset = true;
-  liveMaterial.polygonOffsetFactor = -1;
-  liveMaterial.polygonOffsetUnits = -1;
-  const liveDecal = new THREE.Mesh(createLiveDecalGeometry(side, liveAtlas), liveMaterial);
-  liveDecal.name = `${side}DialLivePrint`;
-  liveDecal.userData.visualHelper = true;
-  liveDecal.userData.noStencilCap = true;
-  plate.add(liveDecal);
+  let live: DialStructure['live'];
+  if (layout.live.length > 0) {
+    const atlas = packLiveAtlas(layout.live);
+    const material = cloneMaterial(mats.dial) as unknown as THREE.MeshStandardMaterial;
+    material.polygonOffset = true;
+    material.polygonOffsetFactor = -1;
+    material.polygonOffsetUnits = -1;
+    const decal = new THREE.Mesh(createLiveDecalGeometry(side, atlas), material);
+    decal.name = `${side}DialLivePrint`;
+    decal.userData.visualHelper = true;
+    decal.userData.noStencilCap = true;
+    plate.add(decal);
+    live = { decal, material, atlas };
+  }
 
   let worldDisc: THREE.Mesh | undefined;
   let worldDiscMaterial: THREE.MeshStandardMaterial | undefined;
@@ -286,7 +288,7 @@ function buildDial(side: DialSide, mats: WatchMaterials): DialStructure {
   }
 
   return {
-    side, group, root, plate, printMaterial, liveDecal, liveMaterial, liveAtlas, hands, discs, discAtlas, discMaterial,
+    side, group, root, plate, printMaterial, live, hands, discs, discAtlas, discMaterial,
     worldDisc, worldDiscMaterial, starDisc, starDiscMaterial, sunMarker, capMaterials, parts,
   };
 }

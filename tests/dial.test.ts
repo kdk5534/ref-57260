@@ -28,7 +28,7 @@ import {
 import { DEFAULT_OWNER_CITY } from '../src/core/cities';
 import { SYNODIC_MONTH } from '../src/core/astronomy';
 import {
-  applyFrontHands, applyBackHands, frontLiveContent, backLiveContent, alarmHours12, handTargets, solarRaDec, starProject,
+  applyFrontHands, applyBackHands, backLiveContent, alarmHours12, handTargets, solarRaDec, starProject,
   SONNERIE_MODE_DEG, type DrivenHands,
 } from '../src/dials/dialBindings';
 
@@ -142,7 +142,7 @@ function driven(inp: Inputs): Inputs & { driven: DrivenHands } {
   return {
     ...inp, driven: handTargets({
       ...inp, sonnerieMode: inp.app.striking.config.mode, nightSilence: inp.app.striking.config.nightSilence,
-      alarmEnabled: inp.app.alarm.enabled, alarmSound: inp.app.alarm.sound,
+      alarmEnabled: inp.app.alarm.enabled, alarmSound: inp.app.alarm.sound, chronoPresses: inp.app.chrono.presses.crown,
       utcHours: now.getUTCHours() + now.getUTCMinutes() / 60 + now.getUTCSeconds() / 3600, secondZoneHours: sec.hour + sec.minute / 60,
     }),
   };
@@ -177,7 +177,6 @@ function snapshot(d: DialStructures, inp: Inputs): Map<string, string> {
     for (const ring of disc.rings) out.set(`${disc.side}:disc:${ring.key}`, `${textIn(d[disc.side], ring.key)}`);
     for (const band of disc.scale?.bands ?? []) out.set(`${disc.side}:disc:${band.key}`, band.text(underSunsetHand(d.back)));
   }
-  for (const [k, v] of Object.entries(frontLiveContent(inp, 'ko'))) out.set(`front:live:${k}`, v.join('|'));
   for (const [k, v] of Object.entries(backLiveContent(inp, 'ko'))) out.set(`back:live:${k}`, v.join('|'));
   return out;
 }
@@ -205,7 +204,7 @@ describe('표시 58개 전수', () => {
         const scaled = DISPLAY_DISCS.find((disc) => disc.scale?.bands.some((band) => band.key === e.key));
         expect(discs[e.key] ?? (found && s.discs[found.disc.key].mesh) ?? (scaled && s.discs[scaled.key].mesh), where).toBeDefined();
       } else if (!staticPrints.has(e.key)) {
-        expect(s.liveAtlas.cells.some((c) => c.region.key === e.key), where).toBe(true);
+        expect(s.live?.atlas.cells.some((c) => c.region.key === e.key), where).toBe(true);
       }
     }
   });
@@ -243,7 +242,7 @@ describe('표시 58개 전수', () => {
     19: (i) => { i.chrono.splitRad -= 0.2; },
     20: (i) => { i.app.chrono.press(); },
     21: (i) => { i.app.chrono.press(); },
-    22: (i) => { i.app.chrono.press(); i.app.chrono.split(); },
+    22: (i) => { i.chrono.splitRad -= 0.2; },
     23: (i) => { i.app.chrono.press(); },
     24: (i) => { i.alarmSettingRad -= 0.6; },
     25: (i) => { i.alarmSettingRad -= 0.05; },
@@ -299,12 +298,8 @@ describe('표시 58개 전수', () => {
   });
 
   it('영어 다이얼의 값 글자에는 한국어가 없다', () => {
-    for (const running of [false, true]) {
-      const i = baseInputs();
-      if (running) i.app.chrono.press();
-      const live = { ...frontLiveContent(i, 'en'), ...backLiveContent(i, 'en') };
-      expect(Object.entries(live).filter(([, lines]) => /[가-힣]/.test(lines.join('')))).toEqual([]);
-    }
+    const live = backLiveContent(baseInputs(), 'en');
+    expect(Object.entries(live).filter(([, lines]) => /[가-힣]/.test(lines.join('')))).toEqual([]);
   });
 });
 
@@ -791,10 +786,11 @@ describe('다이얼 부품 등록과 솔리드 무결성', () => {
   it('스텐실 캡 재질 목록에 판·아플리케·표시 디스크 클론이 들어 있고, 값 글자 데칼은 시각 보조물이다', () => {
     for (const s of [dials.front, dials.back]) {
       expect(s.capMaterials).toContain(s.printMaterial);
-      expect(s.liveDecal.userData.visualHelper).toBe(true);
-      expect(s.liveDecal.userData.noStencilCap).toBe(true);
-      expect(s.capMaterials).not.toContain(s.liveMaterial);
     }
+    const live = dials.back.live!;
+    expect(live.decal.userData.visualHelper).toBe(true);
+    expect(live.decal.userData.noStencilCap).toBe(true);
+    expect(dials.back.capMaterials).not.toContain(live.material);
     expect(dials.front.capMaterials).toContain(dials.front.worldDiscMaterial);
     expect(dials.back.capMaterials).toContain(dials.back.starDiscMaterial);
   });

@@ -110,10 +110,11 @@ describe('물리 부품 수 집계', () => {
   // Q12c: 연도 이송의 이륜 셋·핑거·스타·점퍼와 스프링, 그 하드웨어와 디스크로 B가 193 → 214, 낮 길이 열의 이륜 여덟과 관·디스크로 D가 186 → 212, 제2시간대 낮밤 열과 디스크로 A가 216 → 226이다. 연도 점퍼의 피벗 나사로 나사는 187이다(1840 → 1897).
   // Q12d에서 알람 전용 공과 해머가 들어오고 해머 0의 알람 꼬리가 빠졌다(1897 → 1910).
   // Q12e의 타격 감기 정지 장치가 더해졌다(1910 → 1924).
+  // Q12f의 크로노 상태 열과 디스크, 그 관통축과 스터드·칼라가 더해졌다(1924 → 1936).
   const EXPECTED_BY_GROUP: Record<GroupId, number> = {
-    A: 226, B: 214, C: 125, D: 212, E: 25, F: 294, G: 285, H: 175, I: 149, case: 46, base: 173,
+    A: 226, B: 214, C: 125, D: 212, E: 25, F: 306, G: 285, H: 175, I: 149, case: 46, base: 173,
   };
-  const EXPECTED_TOTAL = 1924;
+  const EXPECTED_TOTAL = 1936;
 
   it('그룹별 물리 부품 수가 실측값과 일치한다', () => {
     const rows = GROUP_ORDER.map((g) => `${g}: ${byGroup.get(g)}`).join(', ');
@@ -211,8 +212,8 @@ describe('물리 부품 수 집계', () => {
     expect(chatons).toBe(7);
     // Q12e의 정지 점퍼 피벗 나사로 190이다.
     expect(screws).toBe(190);
-    // 침묵·알람음 링에서 다이얼로 올라오는 관통축 둘로 아버 85다.
-    expect(arbors).toBe(86);
+    // 침묵·알람음 링에서 다이얼로 올라오는 관통축 둘로 아버 85다. Q12f의 크로노 상태 관통축으로 87이다.
+    expect(arbors).toBe(87);
     // 목표 범위: 실물 칼리버 3750은 보석 242개다. 나사는 Q8에서 브릿지·코크와 함께 크게 늘 예정이라 상한을 넉넉히 둔다.
     expect(jewels).toBeGreaterThanOrEqual(80);
     expect(jewels).toBeLessThanOrEqual(260);

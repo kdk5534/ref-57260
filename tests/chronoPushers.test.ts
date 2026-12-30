@@ -11,6 +11,10 @@ import {
 } from '../src/movement/modules/chronoPushers';
 import { STEM_TRAVEL } from '../src/movement/modules/keyless';
 import { teethNear } from '../src/movement/modules/indexWorks';
+import { createMaterials } from '../src/scene/materials';
+import { createMovement } from '../src/movement/assembly';
+import { densities, frictionLoad } from './energy/bodies';
+import { BASE, PoseRig } from './interference/poses';
 import { convexGap, direction, distance, turn, turnLoop, type Pt } from '../src/movement/modules/planarContact';
 import { ASSUMED as A, bladeEnergy, bladeStrain, type Blade } from './energy/budget';
 
@@ -142,6 +146,26 @@ describe('푸셔에 드는 힘', () => {
         expect(force, `${key} ${from}`).toBeGreaterThan(0.5);
       }
     }
+  });
+
+  it('고비를 넘은 뒤에는 점퍼가 상태 디스크까지 이어진 열을 끌고 컬럼 휠을 골에 앉힌다', () => {
+    const mats = createMaterials();
+    const movement = createMovement(mats);
+    const rig = new PoseRig(movement);
+    // 한 번 누르는 동안 움직이는 모든 부품의 무게가 피벗에서 내는 마찰을 시작/정지 휠로 환산한다.
+    const drag = frictionLoad(movement.group, densities(mats), (q) => {
+      if (q > 0) rig.app.chrono.press();
+      rig.settle(BASE, 40);
+    }, 0, COLUMN_STEP, A.friction * A.pivotRadius);
+    const { gain, ...blade } = COLUMN_JUMPER_SPRINGS[0];
+    const stored = (x: number): number => bladeEnergy({ ...blade, thickness }, Math.abs(gain) * COLUMN_JUMPERS[0].lift(x) + A.preload);
+    const progress = Array.from({ length: 201 }, (_, i) => i / 200);
+    const crest = progress.reduce((a, b) => (stored(b) > stored(a) ? b : a));
+    const h = 1e-3;
+    const torque = [0.1, 0.4, 0.7, 0.95].map((k) => crest + k * (1 - crest)).map((x) => (stored(x - h) - stored(x + h)) / (2 * h * COLUMN_STEP));
+    expect(drag).toBeGreaterThan(0);
+    // 컬럼 휠에서 디스크의 축까지 물림이 둘이다.
+    expect(Math.min(...torque) * A.sliding * A.mesh ** 2).toBeGreaterThan(drag * 3);
   });
 
   it('놓으면 레버 스프링이 폴을 이의 등 너머로 끌고 돌아온다', () => {

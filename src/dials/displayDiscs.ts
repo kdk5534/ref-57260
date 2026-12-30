@@ -1,6 +1,7 @@
 // 창 너머로 값을 보이는 표시 디스크(다이얼 판 밑면 자리에 앉는 원판)의 자리와 창, 찍힌 글자와 그 글자가 창에 오는 각의 표
 import type { Lang } from '../core/i18n';
 import { soundDiscDeg } from '../movement/modules/alarmDrum';
+import { CHRONO_STATE } from '../movement/modules/chronoLayout';
 import type { PipeKey } from '../movement/modules/handWorks';
 import { LENGTH_DISC, LENGTH_DISC_STEP } from '../movement/modules/hebrewGate';
 import { MONTH_DISC } from '../movement/modules/hebrewLayout';
@@ -13,6 +14,8 @@ import type { DialSide, DialWindow, DisplayGroupId } from './dialLayout';
 export interface DiscMark {
   turn: number;
   text: string | Readonly<Record<Lang, string>>;
+  /** 고리의 색과 다르게 찍는 값. */
+  tone?: DiscRing['tone'];
 }
 
 /** 디스크의 한 고리와 그 고리를 보이는 창. 값은 창에 왔을 때 바로 읽히게 기울여 찍는다. */
@@ -74,6 +77,11 @@ const hebrewMonthText = (step: number): DiscMark['text'] => {
 const HEBREW_WEEKDAYS: readonly DiscMark['text'][] = [
   { ko: '셰니', en: 'SHENI' }, { ko: '슐리시', en: 'SHLISHI' }, { ko: '레비이', en: 'REVI‘I' }, { ko: '하미시', en: 'HAMISHI' },
   { ko: '시시', en: 'SHISHI' }, { ko: '샤바트', en: 'SHABBAT' }, { ko: '리숀', en: 'RISHON' },
+];
+
+/** 크라운 푸셔를 누르는 차례(0점 → 작동 → 정지 → 0점)의 상태. */
+const CHRONO_STATES: ReadonlyArray<Omit<DiscMark, 'turn'>> = [
+  { text: { ko: '대기', en: 'READY' } }, { text: { ko: '작동', en: 'RUN' }, tone: 'red' }, { text: { ko: '정지', en: 'STOP' } },
 ];
 
 /** 해마다 시계 반대 방향으로 한 칸 도는 연도 디스크의 값들. */
@@ -150,6 +158,15 @@ export const DISPLAY_DISCS: readonly DisplayDisc[] = [
     rings: [{
       key: 'sonnerieText', at: 0, rho: 5.6, window: { w: 2.5, h: 0.85, corner: 0.2 }, size: 0.6, tone: 'ink',
       marks: [{ turn: 305, text: 'SILENCE' }, { turn: 305 + 28.8, text: 'PETITE' }, { turn: 305 + 57.6, text: 'GRANDE' }],
+    }],
+  },
+  {
+    key: 'chronoState', side: 'front', x: CHRONO_STATE.shaft[0], y: CHRONO_STATE.shaft[1], radius: 2.85, pipe: 'chronoState', level: 2, group: 'F',
+    nameKo: '크로노 상태 디스크',
+    description: '시작/정지 컬럼 휠이 돌리는 관통축의 끝에 끼운 디스크다. 크라운 푸셔를 누를 때마다 한 칸 돌아 대기·작동·정지를 차례로 창에 내놓는다.',
+    rings: [{
+      key: 'chronoState', at: 180, rho: 1.95, window: { w: 1.75, h: 0.9, corner: 0.2 }, size: 0.7, tone: 'ink',
+      marks: Array.from({ length: 6 }, (_, i) => ({ turn: i * CHRONO_STATE.step, ...CHRONO_STATES[(6 - i) % 3] })),
     }],
   },
   {

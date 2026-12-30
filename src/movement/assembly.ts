@@ -452,7 +452,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
       description: '트윈 배럴의 아버 상단을 눌러 잡는 브릿지다. 곡선 외곽과 앙글라주 베벨로 마감했다.',
       // 윗면은 브릿지 위로 지나는 리피터 구동 휠·PR 차동 밑이다(Q8f). 아랫면(7.92)은 래칫 나사 머리(7.74) 위다.
       z: BARREL_BRIDGE_FACE_Z - bridgeFaceOffset(1.2), thickness: 1.2, explode: [0, 8, 20], side: 1,
-      bores: [CENTER_ARBOR_BORE, shaftBore(HAND_SHAFTS.alarmSetting)],
+      bores: [CENTER_ARBOR_BORE, shaftBore(HAND_SHAFTS.alarmSetting), shaftBore(HAND_SHAFTS.chronoState)],
       // 앞 플레이트 안쪽 면에서 내려온 필러 다섯에 밑면에서 나사로 매단다(Q8h). 캘린더 층(z 9.7~13)이 비는 자리만 골랐고,
       // 왼쪽은 문 아이들러·주차 스타가 자리를 다 차지해 귀 두 개를 바깥으로 뻗는다.
       // 왼쪽 아래 귀(−12.3, −2.6)~(−6, −3.4)는 윤년 축의 아래 보석이 박히는 자리다(Q8g).
@@ -546,7 +546,10 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
       standoff: BACK_PLATE_INNER_Z,
       // 오른쪽 변은 무브먼트 리저브 차동과 이륜의 스터드, 관통축의 발이 서도록 바깥으로 넓혔다. 왼쪽 위와 위쪽 변은 컬럼 휠의 점퍼와
       // 푸셔 레버의 스프링이 매달리게 넓혔고, 크라운 푸셔 레버의 축이 구멍에서 돈다.
-      bores: [shaftBore(HAND_SHAFTS.movementReserve), [PUSHER_LEVERS.crown.pivot[0], PUSHER_LEVERS.crown.pivot[1], CROWN_ARBOR_RADIUS + 0.03]],
+      bores: [
+        shaftBore(HAND_SHAFTS.movementReserve), shaftBore(HAND_SHAFTS.chronoState),
+        [PUSHER_LEVERS.crown.pivot[0], PUSHER_LEVERS.crown.pivot[1], CROWN_ARBOR_RADIUS + 0.03],
+      ],
       outline: [
         [-20.4, 20], [-20.9, 24.4], [-20.4, 26.6], [-19.6, 28.4], [-18.4, 28.9], [-16.8, 28.6], [-16.1, 29.6], [-15.9, 31.8], [-13.2, 33],
         [-11.2, 31], [-9.6, 31], [-8.2, 32.2], [-7.9, 34.2], [-6.6, 35], [-4.4, 34.9], [0, 35.4], [2.4, 35.9], [3.3, 34.8], [4.6, 33.8], [6.6, 33.8], [10, 34],
@@ -1073,7 +1076,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   const columnPositions: Array<[number, number]> = [[-14, 24], [0, 30], [14, 24]];
   const columnNames = ['시작/정지 컬럼 휠', '스플릿 컬럼 휠', '귀령 컬럼 휠'];
   const columnDescs = [
-    '크로노그래프 시작·정지를 분배하는 4열 컬럼 휠이다. 크라운 푸셔를 누를 때마다 갈고리가 래칫을 한 칸(30°)씩 당기고, 세 칸 가운데 작동 중인 칸에서만 기둥이 레버 밑에 온다.',
+    '크로노그래프 시작·정지를 분배하는 4열 컬럼 휠이다. 크라운 푸셔를 누를 때마다 갈고리가 래칫을 한 칸(30°)씩 당기고, 세 칸 가운데 작동 중인 칸에서만 기둥이 레버 밑에 온다. 밑에 매단 휠이 앞면의 상태 디스크를 함께 돌린다.',
     '라트라팡트(스플릿) 바늘 고정·해제를 담당하는 6열 컬럼 휠이다. 11시 푸셔를 누를 때마다 폴이 한 칸(30°)씩 밀어 기둥과 골이 번갈아 온다.',
     '크로노그래프 귀령(리셋)을 담당하는 4열 컬럼 휠이다. 시작/정지 휠과 늘 함께 한 칸씩 돌고, 세 칸 가운데 0점인 칸에서만 골이 와서 해머를 하트캠에 떨어뜨려 붙들어 둔다.',
   ];

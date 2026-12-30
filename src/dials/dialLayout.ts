@@ -218,9 +218,7 @@ export const FRONT_LAYOUT: DialLayout = {
     { key: 'alarmOn', display: 27, side: 'front', pivot: 'lowerR', style: 'sector', length: 3.2, width: 0.45, tail: 0.9, material: 'polishedGold', group: 'H', nameKo: '알람 S/R 바늘', description: '4시 부채꼴(S = 꺼짐, R = 울림)을 가리킨다. 알람 조속기를 붙드는 온/오프 레버가 기어 열로 이 바늘을 돌린다(S/R 뜻은 가정).' },
     { key: 'alarmReserve', display: 26, side: 'front', pivot: 'lowerR', style: 'sector', length: 3.2, width: 0.45, tail: 0.9, material: 'polishedGold', group: 'I', nameKo: '알람 파워리저브 바늘', description: '4시 부채꼴에서 남은 알람 태엽을 가리킨다. 알람 배럴의 유성 차동이 기어 열로 이 바늘을 돌린다.' },
   ],
-  live: [
-    { key: 'chronoState', x: -16.4, y: 23.8, w: 6.2, h: 2.4, z: DIAL_TOP },
-  ],
+  live: [],
 };
 
 // ── 뒷면 ───────────────────────────────────────────────────────────────
@@ -360,7 +358,7 @@ export function handSweepRadius(h: HandSpec): number {
 export type DisplayForm = 'hand' | 'print' | 'disc';
 
 export interface DisplayEntry {
-  /** 기존 다이얼 코드 주석의 번호. 20~23은 크로노 상태 글자 묶음이다. */
+  /** 기존 다이얼 코드 주석의 번호. 20·21·23은 크로노 상태 디스크 하나가, 22는 스플릿 초침이 보인다. */
   no: number;
   side: DialSide;
   nameKo: string;
@@ -391,10 +389,10 @@ export const DISPLAY_INVENTORY: readonly DisplayEntry[] = [
   { no: 17, side: 'front', nameKo: '크로노 12시간', source: 'chrono.hourRad', form: 'hand', key: 'chronoHour' },
   { no: 18, side: 'front', nameKo: '크로노 역행 초', source: 'chrono.secondRad', form: 'hand', key: 'chronoSeconds' },
   { no: 19, side: 'front', nameKo: '스플릿 역행 초', source: 'chrono.splitRad', form: 'hand', key: 'splitSeconds' },
-  { no: 20, side: 'front', nameKo: '크로노 작동', source: 'app.chrono.running', form: 'print', key: 'chronoState' },
-  { no: 21, side: 'front', nameKo: '크로노 대기', source: 'app.chrono.running', form: 'print', key: 'chronoState' },
-  { no: 22, side: 'front', nameKo: '스플릿 고정', source: 'app.chrono.splitLocked', form: 'print', key: 'chronoState' },
-  { no: 23, side: 'front', nameKo: '크로노 상태 색', source: 'app.chrono.running', form: 'print', key: 'chronoState' },
+  { no: 20, side: 'front', nameKo: '크로노 작동', source: '시작/정지 컬럼 휠', form: 'disc', key: 'chronoState' },
+  { no: 21, side: 'front', nameKo: '크로노 대기', source: '시작/정지 컬럼 휠', form: 'disc', key: 'chronoState' },
+  { no: 22, side: 'front', nameKo: '스플릿 고정', source: 'chrono.splitRad', form: 'hand', key: 'splitSeconds' },
+  { no: 23, side: 'front', nameKo: '크로노 상태 색', source: '시작/정지 컬럼 휠', form: 'disc', key: 'chronoState' },
   { no: 24, side: 'front', nameKo: '알람 시', source: 'alarmSettingRad', form: 'hand', key: 'alarmHour' },
   { no: 25, side: 'front', nameKo: '알람 분', source: 'alarmSettingRad', form: 'hand', key: 'alarmMinute' },
   { no: 26, side: 'front', nameKo: '알람 파워리저브', source: 'powerReserve.alarm', form: 'hand', key: 'alarmReserve' },

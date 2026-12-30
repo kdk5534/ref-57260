@@ -59,7 +59,7 @@ if (location.search.includes('showcase')) {
 
   // 다이얼 구조(판·바늘)는 무브먼트 그룹 안에 있다 — 여기서는 인쇄 캔버스를 얹고 구동 핸들을 받는다.
   // 페이더가 재질을 복제하기 전에 맵을 달아야 하므로 ViewController보다 먼저 만든다.
-  const frontDial = createFrontDial(movement.dials.front, appState, quality.dialCanvasScale);
+  const frontDial = createFrontDial(movement.dials.front, quality.dialCanvasScale);
   const backDial = createBackDial(movement.dials.back, appState, quality.dialCanvasScale);
 
   handle.scene.add(movement.group, movement.caseGroup);

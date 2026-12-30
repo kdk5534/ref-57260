@@ -1,4 +1,4 @@
-// 앞면 다이얼 인쇄·구동 — 다이얼 구조(dialStructure)에 고해상도 정적 인쇄·값 글자 아틀라스·세계시 디스크 인쇄를 얹고 바늘 19개를 돌린다
+// 앞면 다이얼 인쇄·구동 — 다이얼 구조(dialStructure)에 고해상도 정적 인쇄·세계시와 표시 디스크 인쇄를 얹고 바늘 19개를 돌린다
 import * as THREE from 'three';
 import { AppState } from '../appState';
 import { getLang, type Lang } from '../core/i18n';
@@ -8,7 +8,7 @@ import { valueToAngleDeg } from '../geometry/hands';
 import { WORLD_CITIES } from '../core/cities';
 import {
   createDialCanvas, makeTexture, drawTicks, drawCircle, fillCircle, drawText, strokeArc, drawGaugeArc,
-  polarMM, fontMM, ringText, fitText, fillRegion, createLiveAtlasPainter, type DialCanvas,
+  polarMM, fontMM, ringText, type DialCanvas,
 } from './dialTextures';
 import {
   CANVAS_HALF, CHAPTER_RING, FRONT_POCKETS, FRONT_SECTORS, RETRO_SCALE, WORLD_ROSE, FRONT_LAYOUT, ROMAN_APPLIQUE,
@@ -16,7 +16,7 @@ import {
 import type { DialStructure } from './dialStructure';
 import { createDiscPainter, strokeWindows } from './discPrints';
 import {
-  applyFrontHands, frontLiveContent, MOVEMENT_RESERVE_DEG, STRIKING_RESERVE_DEG, ALARM_RESERVE_DEG, ALARM_MODE_DEG, SONNERIE_MODE_DEG,
+  applyFrontHands, MOVEMENT_RESERVE_DEG, STRIKING_RESERVE_DEG, ALARM_RESERVE_DEG, ALARM_MODE_DEG, SONNERIE_MODE_DEG,
   MONTHS_IN_YEAR_DEG, YOM_KIPPUR_DEG, type DrivenHands,
 } from './dialBindings';
 
@@ -24,7 +24,7 @@ export interface DialHandle {
   /** 다이얼 바깥 그룹(무브먼트 그룹 안에 이미 들어 있다). 투명도 페이더가 이 그룹을 흐린다. */
   group: THREE.Group;
   /**
-   * 매 프레임 호출. 바늘은 매번 돌리고, 값 글자 아틀라스는 내용이 바뀐 칸만 다시 그린다.
+   * 매 프레임 호출. 바늘은 매번 돌리고, 뒷면의 값 글자 아틀라스는 내용이 바뀐 칸만 다시 그린다.
    * driven은 기어 열이 바늘 관을 돌린 각이다 — 관에 끼운 바늘과 디스크가 이 각에 선다.
    * astro는 천문 기구 출력이다 — 앞면 다이얼은 쓰지 않는다.
    */
@@ -245,24 +245,7 @@ function paintWorldDisc(c: DialCanvas): void {
   }
 }
 
-/** 값 글자 칸을 그린다. */
-function paintFrontCell(c: DialCanvas, r: { key: string; x: number; y: number; w: number; h: number }, lines: string[]): void {
-  const win = FRONT_LAYOUT.windows.some((w) => w.key === r.key);
-  fillRegion(c, r, win ? PRINT.windowFloor : PRINT.ground);
-  const [a = '', b = ''] = lines;
-  switch (r.key) {
-    case 'chronoState': {
-      const running = a === '작동' || a === 'RUN';
-      fitText(c, r.x - (b ? 1.4 : 0), r.y, a, 0.95, 3.4, { color: running ? PRINT.red : PRINT.soft });
-      if (b) fitText(c, r.x + 1.9, r.y, b, 0.6, 2.8, { color: PRINT.red });
-      break;
-    }
-    default:
-      fitText(c, r.x, r.y, a, 1.25, r.w - 0.6, { color: PRINT.ink, family: SERIF });
-  }
-}
-
-export function createFrontDial(dial: DialStructure, app: AppState, canvasScale = 1): DialHandle {
+export function createFrontDial(dial: DialStructure, canvasScale = 1): DialHandle {
   // ── 판·챕터 링 정적 인쇄 ──
   const sizePx = Math.round(DIAL_CANVAS_PX * canvasScale);
   const print = createDialCanvas(sizePx, CANVAS_HALF);
@@ -285,16 +268,8 @@ export function createFrontDial(dial: DialStructure, app: AppState, canvasScale 
 
   const paintDiscs = createDiscPainter(dial, DISC_COLORS, canvasScale);
 
-  // ── 값 글자 아틀라스 ──
-  const atlas = createLiveAtlasPainter(dial.liveAtlas, (sizePx / (2 * CANVAS_HALF)), paintFrontCell);
-  dial.liveMaterial.map = atlas.texture;
-
-  const content = (): Record<string, string[]> => frontLiveContent({ app }, getLang());
-  atlas.paint(content(), true);
-
   function update(_app: AppState, _dt: number, driven: DrivenHands, _astro: AstroReadout): void {
     applyFrontHands(dial, { driven });
-    atlas.paint(content());
   }
 
   return {
@@ -303,7 +278,6 @@ export function createFrontDial(dial: DialStructure, app: AppState, canvasScale 
     forceRedraw: () => {
       repaintStatic();
       paintDiscs();
-      atlas.paint(content(), true);
     },
   };
 }

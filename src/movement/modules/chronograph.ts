@@ -263,6 +263,8 @@ export const CHRONO_IDS = {
   resetJumperSpring: 'chronoResetJumperSpring',
 } as const;
 type ChronoKey = keyof typeof CHRONO_IDS;
+/** 시작/정지 컬럼 휠의 각을 내는 노드. 휠은 assembly가 세우고, 이 휠에 매단 기어 열이 이 노드를 따라 돈다. */
+export const START_COLUMN_NODE = 'chronoStartColumn';
 
 export interface ChronographHandle {
   group: THREE.Group;
@@ -712,6 +714,7 @@ export function registerChronograph(graph: MechanismGraph, h: ChronographHandle)
     graph.add(new GearNode({ id: ids[key], driverId: ids[arbor], driverTeeth: 1, teeth: 1, coaxial: true, object: h.objects[key] }));
   };
 
+  graph.add({ id: START_COLUMN_NODE, inputs: [], evaluate: (ctx) => driveState(ctx).columns[0] });
   // 컬럼 휠이 모는 레버들.
   const levers: [ChronoKey, ColumnLever][] = [
     ['clutchCarrier', CLUTCH_LEVER], ['brake', BRAKE_LEVER], ['clampLeft', CLAMP_LEFT_LEVER], ['clampRight', CLAMP_RIGHT_LEVER],

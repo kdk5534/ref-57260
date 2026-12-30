@@ -250,8 +250,8 @@ export function createBackDial(dial: DialStructure, app: AppState, canvasScale =
 
   const paintDiscs = createDiscPainter(dial, DISC_COLORS, canvasScale);
 
-  const atlas = createLiveAtlasPainter(dial.liveAtlas, sizePx / (2 * CANVAS_HALF), paintBackCell);
-  dial.liveMaterial.map = atlas.texture;
+  const atlas = createLiveAtlasPainter(dial.live!.atlas, sizePx / (2 * CANVAS_HALF), paintBackCell);
+  dial.live!.material.map = atlas.texture;
 
   const content = (): Record<string, string[]> => backLiveContent({ app }, getLang());
   atlas.paint(content(), true);
