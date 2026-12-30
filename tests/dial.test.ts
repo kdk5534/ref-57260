@@ -32,7 +32,15 @@ import {
   SONNERIE_MODE_DEG, type DrivenHands,
 } from '../src/dials/dialBindings';
 
+import { DISPLAY_DISCS, markInWindow, ringCenter, type DisplayDisc } from '../src/dials/displayDiscs';
+import { handPipe } from '../src/dials/dialLayout';
+import { pivotHoleRadius, underSeats, windowLoop } from '../src/geometry/dialParts';
+import type { SonnerieMode } from '../src/core/striking';
+
 const D2R = Math.PI / 180;
+/** 표시 key가 찍힌 디스크와 그 고리. */
+const discRing = (key: string): { disc: DisplayDisc; ring: DisplayDisc['rings'][number] } | undefined => (
+  DISPLAY_DISCS.flatMap((disc) => disc.rings.map((ring) => ({ disc, ring }))).find((x) => x.ring.key === key));
 
 // ── 솔리드 검사(다른 형상 테스트와 같은 규칙) ──
 function triangles(geo: THREE.BufferGeometry): THREE.Vector3[][] {
@@ -139,6 +147,14 @@ function driven(inp: Inputs): Inputs & { driven: DrivenHands } {
   };
 }
 
+/** 창에 온 디스크의 글자. 글자가 창 가운데에서 어긋나 있으면 실패한다. */
+function textIn(s: DialStructures['front'], key: string): string {
+  const { disc, ring } = discRing(key)!;
+  const { mark, off } = markInWindow(ring, s.discs[disc.key].mesh.rotation.z);
+  expect(off, key).toBeLessThan(0.01);
+  return typeof mark.text === 'string' ? mark.text : mark.text.en;
+}
+
 /** 표시마다 관찰되는 값(바늘 각도·디스크 자세·값 글자)을 문자열로 뜬다. */
 function snapshot(d: DialStructures, inp: Inputs): Map<string, string> {
   applyFrontHands(d.front, driven(inp));
@@ -150,6 +166,9 @@ function snapshot(d: DialStructures, inp: Inputs): Map<string, string> {
   out.set('front:disc:worldTimeDisc', d.front.worldDisc!.rotation.z.toFixed(6));
   out.set('back:disc:starChartDisc', d.back.starDisc!.rotation.z.toFixed(6));
   out.set('back:disc:starChartSun', `${d.back.sunMarker!.position.x.toFixed(5)},${d.back.sunMarker!.position.y.toFixed(5)}`);
+  for (const disc of DISPLAY_DISCS) {
+    for (const ring of disc.rings) out.set(`${disc.side}:disc:${ring.key}`, `${textIn(d[disc.side], ring.key)}`);
+  }
   for (const [k, v] of Object.entries(frontLiveContent(inp, 'ko'))) out.set(`front:live:${k}`, v.join('|'));
   for (const [k, v] of Object.entries(backLiveContent(inp, 'ko', isDay))) out.set(`back:live:${k}`, v.join('|'));
   return out;
@@ -173,7 +192,8 @@ describe('57개 표시 전수', () => {
         expect(s.hands[e.key], where).toBeDefined();
         expect(movement.parts.some((p) => p.object === s.hands[e.key].pivot), where).toBe(true);
       } else if (e.form === 'disc') {
-        expect(discs[e.key], where).toBeDefined();
+        const found = discRing(e.key);
+        expect(discs[e.key] ?? (found && s.discs[found.disc.key].mesh), where).toBeDefined();
       } else if (e.form === 'window') {
         expect(DIAL_LAYOUTS[e.side].windows.some((w) => w.key === e.key), where).toBe(true);
         expect(s.liveAtlas.cells.some((c) => c.region.key === e.key), where).toBe(true);
@@ -204,7 +224,7 @@ describe('57개 표시 전수', () => {
     7: (i) => { i.app.engine.setTime(new Date(i.app.engine.now.getTime() + 3600000)); },
     8: (i) => { i.hebrew.day += 1; },
     9: (i) => { i.hebrew.monthName = 'Nisan'; i.hebrew.monthNameKo = '니산'; },
-    10: (i) => { i.hebrew.year += 1; },
+    10: (i) => { i.hebrew.goldenNumber += 1; },
     11: (i) => { i.hebrew.monthLength = i.hebrew.monthLength === 30 ? 29 : 30; },
     12: (i) => { i.hebrew.monthsInYear = i.hebrew.monthsInYear === 13 ? 12 : 13; },
     13: (i) => { i.hebrew.isLeapYear = !i.hebrew.isLeapYear; i.hebrew.monthsInYear = i.hebrew.isLeapYear ? 13 : 12; },
@@ -606,6 +626,95 @@ describe('문페이즈 창 — 창 너머에는 문 디스크만 보인다', () 
     for (let k = 0; k < pos.count; k++) if (pipe.position.z + pos.getZ(k) > top - 1e-4) outer = Math.max(outer, Math.hypot(pos.getX(k), pos.getY(k)));
     expect(MOON_DISC_BORE - outer).toBeGreaterThan(0);
     expect(MOON_DISC_BORE - outer).toBeLessThan(0.03);
+  });
+});
+
+describe('표시 디스크 — 창에 온 글자가 기구의 값이다', () => {
+  const shown = (key: string, set: (i: Inputs) => void): string => {
+    const i = baseInputs();
+    set(i);
+    applyFrontHands(dials.front, driven(i));
+    applyBackHands(dials.back, driven(i));
+    return textIn(dials[discRing(key)!.disc.side], key);
+  };
+  const range = (n: number): number[] => Array.from({ length: n }, (_, k) => k + 1);
+
+  it('히브리 연도는 골든 넘버 1~19에 5777~5795년, ISO 요일은 월요일부터 1~7이다', () => {
+    expect(range(19).map((g) => shown('hebrewYear', (i) => { i.hebrew.goldenNumber = g; }))).toEqual(range(19).map((g) => `${5776 + g}`));
+    expect(range(7).map((d) => shown('isoDay', (i) => { i.calendar.dayOfWeek = d; }))).toEqual(range(7).map(String));
+  });
+
+  it('소네리 모드는 침묵·쁘띠·그랑이다', () => {
+    const at = (mode: SonnerieMode): string => shown('sonnerieText', (i) => { i.app.striking.config.mode = mode; });
+    expect([at('silence'), at('petite'), at('grande')]).toEqual(['SILENCE', 'PETITE', 'GRANDE']);
+  });
+
+  it('밑면 자리는 서로 0.2 넘게 떨어지고, 제 피벗이 아닌 관이 지나는 구멍을 품지 않는다', () => {
+    const bad: string[] = [];
+    for (const side of ['front', 'back'] as DialSide[]) {
+      const layout = DIAL_LAYOUTS[side];
+      const seats = underSeats(layout);
+      seats.forEach((a, i) => {
+        if (Math.hypot(a.x, a.y) + a.r > 37.3) bad.push(`${side} 자리 ${i}: 다이얼 받침 밖`);
+        for (const b of seats.slice(i + 1)) {
+          const gap = Math.hypot(a.x - b.x, a.y - b.y) - a.r - b.r;
+          if (gap < 0.2) bad.push(`${side} (${a.x},${a.y})↔(${b.x},${b.y}): ${gap.toFixed(2)}`);
+        }
+        for (const p of layout.pivots) {
+          const d = Math.hypot(a.x - p.x, a.y - p.y);
+          if (d > 1e-6 && d < a.r + pivotHoleRadius(layout, p.key) + 0.2) bad.push(`${side} (${a.x},${a.y}): 피벗 ${p.key}`);
+        }
+      });
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('창은 통째로 디스크 위에 있고, 이웃 글자가 창에 걸리지 않는다', () => {
+    const bad: string[] = [];
+    for (const d of DISPLAY_DISCS) {
+      for (const r of d.rings) {
+        const w = DIAL_LAYOUTS[d.side].windows.find((x) => x.key === r.key)!;
+        const reach = windowLoop(w).map((p) => Math.hypot(p.x - d.x, p.y - d.y));
+        if (Math.max(...reach) > d.radius - 0.1 || Math.min(...reach) < handPipe(d.level).outer + 0.2) bad.push(`${r.key}: 창이 디스크를 벗어난다`);
+        const c = ringCenter(d, r);
+        const [hw, hh] = 'r' in r.window ? [r.window.r, r.window.r] : [r.window.w / 2, r.window.h / 2];
+        const half = (text: string): number => Math.min(hw - 0.05, 0.28 * r.size * text.length);
+        for (const shownMark of r.marks) {
+          for (const m of r.marks) {
+            if (m === shownMark) continue;
+            // 이웃 글자의 네 귀와 가운데가 창 밖에 있는지 본다.
+            const t = (shownMark.turn - m.turn) * D2R;
+            const len = typeof m.text === 'string' ? m.text : m.text.en;
+            for (const [u, v] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]]) {
+              const [lx, ly] = [c.x - d.x + u * half(len), c.y - d.y + v * 0.36 * r.size];
+              const [x, y] = [lx * Math.cos(t) + ly * Math.sin(t) + d.x - c.x, -lx * Math.sin(t) + ly * Math.cos(t) + d.y - c.y];
+              if (Math.abs(x) < hw && Math.abs(y) < hh) bad.push(`${r.key}: ${len}이 창에 걸린다`);
+            }
+          }
+        }
+      }
+    }
+    expect([...new Set(bad)]).toEqual([]);
+  });
+
+  it('창 너머로는 디스크만 보인다', () => {
+    movement.group.updateMatrixWorld(true);
+    const raycaster = new THREE.Raycaster();
+    const bad: string[] = [];
+    for (const d of DISPLAY_DISCS) {
+      const s = dials[d.side];
+      for (const r of d.rings) {
+        const w = DIAL_LAYOUTS[d.side].windows.find((x) => x.key === r.key)!;
+        const c = new THREE.Vector2(w.x, w.y);
+        for (const p of [c, ...windowLoop(w).map((q) => q.lerp(c, 0.06))]) {
+          const from = s.group.localToWorld(new THREE.Vector3(p.x, p.y, 1.9));
+          raycaster.set(from, new THREE.Vector3(0, 0, d.side === 'front' ? -1 : 1));
+          const hit = raycaster.intersectObjects([s.plate, ...Object.values(s.discs).map((x) => x.mesh)], false)[0];
+          if (hit?.object !== s.discs[d.key].mesh) bad.push(`${r.key} (${p.x.toFixed(2)},${p.y.toFixed(2)})`);
+        }
+      }
+    }
+    expect(bad).toEqual([]);
   });
 });
 

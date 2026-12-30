@@ -307,7 +307,8 @@ describe('기구 배치·조립', () => {
     // 해머·해머 스프링을 저마다 한 부품으로 더하고, 드럼 잠금을 더해 394, 랙 훅과 드럼 캠·트리거의 스프링 9개를 더해 403,
     // 케이스의 셀렉터에서 침묵 레버와 모드 바늘까지 잇는 링·점퍼·레버를 더해 410, 알람 핀 드럼과 릴리즈 장치를 더해 421,
     // 시각과 설정의 차동과 크라운의 설정 관을 더하고 옛 세팅 디스크를 빼 430, 달력을 자정 캠과 폴로 다시 짜 437, 시 스타 점퍼 스프링까지 438, 크로노 푸셔의 레버·폴·점퍼와 스템 코크로 455이다. 알람 켬/끔 점퍼와 케이스의 켬/끔 셀렉터까지 457이다.
-    expect(movement.parts).toHaveLength(457);
+    // 값 글자 대신 도는 디스크 셋(히브리 연도·소네리 모드·ISO 요일)을 더해 460이다.
+    expect(movement.parts).toHaveLength(460);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
     for (const id of ['astroCenterPinion', 'astroSolarDayWheel', 'astroSiderealDayWheel',

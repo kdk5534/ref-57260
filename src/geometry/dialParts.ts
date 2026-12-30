@@ -6,8 +6,9 @@ import {
 } from './flatPart';
 import {
   DIAL_RADIUS, DIAL_THICKNESS, DIAL_CHAMFER, WINDOW_DEPTH, CANVAS_HALF, CHAPTER_RING, ROMAN_APPLIQUE, WORLD_ROSE, STAR_CHART,
-  MOON_DISC, handPipe, type DialLayout, type DialWindow,
+  MOON_DISC, DISC_SEAT, handPipe, type DialLayout, type DialWindow,
 } from '../dials/dialLayout';
+import { DISPLAY_DISCS } from '../dials/displayDiscs';
 
 /** 꼭짓점이 이보다 작게 꺾이면 매끈하게 잇는다(원·둥근 모서리). */
 const SMOOTH_COS = Math.cos((40 * Math.PI) / 180);
@@ -119,6 +120,8 @@ export interface PocketHole {
   chamfer: number;
   /** 반대쪽 면으로 나오는 모서리의 모따기 폭. */
   exitChamfer: number;
+  /** 구멍이 나오는 z. 생략하면 반대쪽 면이고, 반대쪽에서 판 다른 자리의 천장으로 나오게 할 때 준다. */
+  exitZ?: number;
 }
 
 export interface PocketSpec {
@@ -131,8 +134,6 @@ export interface PocketSpec {
   side: 1 | -1;
   /** 바닥에서 반대쪽 면까지 뚫는 구멍(관통 창·피벗 구멍). */
   holes: readonly PocketHole[];
-  /** 구멍이 나오는 z. 생략하면 반대쪽 면이고, 반대쪽에서 판 다른 자리의 천장으로 나오게 할 때 준다. */
-  exitZ?: number;
   /** 다른 자리의 구멍이 이 바닥으로 나오는 윤곽(그 자리가 벽을 이미 세웠다). */
   floorHoles?: readonly THREE.Vector2[][];
 }
@@ -146,7 +147,6 @@ export function pushPocket(
 ): { open: THREE.Vector2[]; back: THREE.Vector2[][] } {
   const s = spec.side;
   const zOpen = s > 0 ? z1 : z0;
-  const zBack = spec.exitZ ?? (s > 0 ? z0 : z1);
   const rim = ccw(spec.rim);
   const c = Math.min(spec.chamfer, (Math.abs(zOpen - spec.floor) * 0.45) / CHAMFER_SLOPE);
   const rimOpen = c > 0 ? offsetLoop(rim, c) : rim;
@@ -156,8 +156,9 @@ export function pushPocket(
 
   const floorHoleRims: THREE.Vector2[][] = [];
   const back: THREE.Vector2[][] = [];
-  const span = Math.abs(spec.floor - zBack);
   for (const h of spec.holes) {
+    const zBack = h.exitZ ?? (s > 0 ? z0 : z1);
+    const span = Math.abs(spec.floor - zBack);
     const loop = ccw(h.points);
     const ce = Math.min(h.chamfer, (span * 0.3) / CHAMFER_SLOPE);
     const cx = Math.min(h.exitChamfer, (span * 0.3) / CHAMFER_SLOPE);
@@ -185,11 +186,21 @@ export function remapPlanarUV(geo: THREE.BufferGeometry, half: number, cx = 0, c
   uv.needsUpdate = true;
 }
 
+/** 판 밑면에 파는 둥근 자리와 그 천장 z. */
+interface UnderSeat { x: number; y: number; r: number; ceiling: number }
+/** 문·별자리·표시 디스크가 앉는 밑면 자리들. */
+export const underSeats = (layout: DialLayout): UnderSeat[] => [
+  layout.side === 'front'
+    ? { x: MOON_DISC.x, y: MOON_DISC.y, r: MOON_DISC.pocketRadius, ceiling: MOON_DISC.pocketCeiling }
+    : { x: 0, y: 0, r: STAR_CHART.pocketRadius, ceiling: STAR_CHART.pocketCeiling },
+  ...DISPLAY_DISCS.filter((d) => d.side === layout.side).map((d) => (
+    { x: d.x, y: d.y, r: d.radius + DISC_SEAT.clearance, ceiling: DISC_SEAT.ceiling })),
+];
+
 /**
  * 다이얼 판 한 장: 두께 0.7(z −0.35 ~ 0.35)의 원판에 오목 서브다이얼(바닥에 피벗 구멍·관통 창), 값 창(막힌 바닥),
- * 관통 개구부, 피벗 구멍을 판다. 뒷면은 밑면에 별자리 디스크가 들어앉는 자리를 파고, 그 천장을 별자리 창과
- * 중앙 피벗 구멍이 뚫는다. 앞면은 12시 서브다이얼 밑 판 밑면에 문 디스크 자리를 파고, 서브다이얼 바닥의 문 창
- * 2개와 피벗 구멍이 그 천장으로 나온다. UV는 다이얼 캔버스 좌표다.
+ * 관통 개구부, 피벗 구멍을 판다. 밑면에는 문·별자리·표시 디스크가 들어앉는 자리를 파고, 그 위의 창과 피벗 구멍은 자리 천장으로
+ * 나온다. UV는 다이얼 캔버스 좌표다.
  */
 export function createDialPlateGeometry(layout: DialLayout): THREE.BufferGeometry {
   const z0 = -DIAL_THICKNESS / 2;
@@ -205,63 +216,52 @@ export function createDialPlateGeometry(layout: DialLayout): THREE.BufferGeometr
   const inside = (x: number, y: number, p: { x: number; y: number; r: number }): boolean =>
     Math.hypot(x - p.x, y - p.y) < p.r;
 
-  // 앞면 문 디스크 자리(밑면): 그 위 서브다이얼의 구멍은 판 밑면이 아니라 이 자리 천장으로 나온다.
-  const moon = layout.side === 'front' ? MOON_DISC : null;
-  const moonCeilingHoles: THREE.Vector2[][] = [];
+  // 밑면 자리마다: 판 윗면에서 바로 뚫린 구멍과, 위쪽 오목 자리의 바닥에서 뚫려 내려온 구멍의 윤곽.
+  const seats = underSeats(layout).map((seat) => ({ ...seat, holes: [] as PocketHole[], fromPockets: [] as THREE.Vector2[][] }));
+  const seatAt = (x: number, y: number): (typeof seats)[number] | undefined => seats.find((s) => inside(x, y, s));
 
   // 오목 서브다이얼: 바닥에 그 자리 피벗 구멍과 그 안의 관통 창이 뚫린다.
   for (const p of layout.pockets) {
-    const holes: PocketHole[] = [];
-    for (const pv of layout.pivots) if (inside(pv.x, pv.y, p)) holes.push(pivotHole(pv.key, pv.x, pv.y));
+    const holes: Array<{ x: number; y: number; hole: PocketHole }> = [];
+    for (const pv of layout.pivots) if (inside(pv.x, pv.y, p)) holes.push({ x: pv.x, y: pv.y, hole: pivotHole(pv.key, pv.x, pv.y) });
     for (const w of layout.windows) {
       if (w.kind === 'through' && w.inPocket === p.key) {
-        holes.push({ points: windowLoop(w), chamfer: POCKET_CHAMFER, exitChamfer: HOLE_CHAMFER });
+        holes.push({ x: w.x, y: w.y, hole: { points: windowLoop(w), chamfer: POCKET_CHAMFER, exitChamfer: HOLE_CHAMFER } });
       }
     }
-    const overMoon = moon !== null && inside(moon.x, moon.y, p);
     const r = pushPocket(b, {
       rim: circlePoints(p.r, ringSteps(p.r), p.x, p.y), chamfer: POCKET_CHAMFER,
-      floor: z1 - p.depth, side: 1, holes, exitZ: overMoon ? moon.pocketCeiling : undefined,
+      floor: z1 - p.depth, side: 1, holes: holes.map(({ x, y, hole }) => ({ ...hole, exitZ: seatAt(x, y)?.ceiling })),
     }, z0, z1);
     top.push(r.open);
-    (overMoon ? moonCeilingHoles : bottom).push(...r.back);
+    r.back.forEach((loop, i) => (seatAt(holes[i].x, holes[i].y)?.fromPockets ?? bottom).push(loop));
   }
-  if (moon) {
+  // 판 윗면에서 바로 뚫리는 창과 피벗 구멍.
+  for (const w of layout.windows) {
+    if (w.kind !== 'through' || w.inPocket) continue;
+    const loop = w.key === 'starChart' ? starWindowLoop() : windowLoop(w);
+    const seat = seatAt(w.x, w.y);
+    if (seat) seat.holes.push({ points: loop, chamfer: 0.03, exitChamfer: DIAL_CHAMFER });
+    else plateHoles.push({ points: loop, chamfer: DIAL_CHAMFER });
+  }
+  for (const pv of layout.pivots) {
+    if (layout.pockets.some((p) => inside(pv.x, pv.y, p))) continue;
+    const seat = seatAt(pv.x, pv.y);
+    if (seat) seat.holes.push(pivotHole(pv.key, pv.x, pv.y));
+    else plateHoles.push({ points: pivotHole(pv.key, pv.x, pv.y).points, chamfer: HOLE_CHAMFER });
+  }
+  for (const s of seats) {
     const r = pushPocket(b, {
-      rim: circlePoints(moon.pocketRadius, ringSteps(moon.pocketRadius), moon.x, moon.y),
-      chamfer: 0, floor: moon.pocketCeiling, side: -1, holes: [], floorHoles: moonCeilingHoles,
+      rim: circlePoints(s.r, ringSteps(s.r), s.x, s.y), chamfer: 0, floor: s.ceiling, side: -1, holes: s.holes, floorHoles: s.fromPockets,
     }, z0, z1);
     bottom.push(r.open);
+    top.push(...r.back);
   }
   // 값 창: 막힌 바닥(값이 찍히는 면).
   for (const w of layout.windows) {
     if (w.kind !== 'blind') continue;
     const r = pushPocket(b, { rim: windowLoop(w), chamfer: POCKET_CHAMFER, floor: z1 - WINDOW_DEPTH, side: 1, holes: [] }, z0, z1);
     top.push(r.open);
-  }
-  // 뒷면 별자리 자리: 밑면에서 파고, 천장을 별자리 창(위 반원)과 중앙 피벗 구멍이 뚫는다.
-  const starWindow = layout.windows.find((w) => w.key === 'starChart');
-  if (starWindow) {
-    const r = pushPocket(b, {
-      rim: circlePoints(STAR_CHART.pocketRadius, ringSteps(STAR_CHART.pocketRadius)),
-      chamfer: 0, floor: STAR_CHART.pocketCeiling, side: -1,
-      holes: [
-        { points: starWindowLoop(), chamfer: 0.03, exitChamfer: DIAL_CHAMFER },
-        pivotHole('center', 0, 0),
-      ],
-    }, z0, z1);
-    bottom.push(r.open);
-    top.push(...r.back);
-  }
-  // 판을 바로 뚫는 창(투르비용 개구부)과 자리 밖 피벗 구멍.
-  for (const w of layout.windows) {
-    if (w.kind === 'through' && !w.inPocket && w.key !== 'starChart') {
-      plateHoles.push({ points: windowLoop(w), chamfer: DIAL_CHAMFER });
-    }
-  }
-  for (const pv of layout.pivots) {
-    const inPocket = layout.pockets.some((p) => inside(pv.x, pv.y, p)) || (starWindow && pv.key === 'center');
-    if (!inPocket) plateHoles.push({ points: pivotHole(pv.key, pv.x, pv.y).points, chamfer: HOLE_CHAMFER });
   }
   pushPlate(b, { points: circlePoints(DIAL_RADIUS, ringSteps(DIAL_RADIUS)), chamfer: DIAL_CHAMFER }, plateHoles, z0, z1, {
     top, bottom,
@@ -300,7 +300,7 @@ export function createChapterRingGeometry(): THREE.BufferGeometry {
   return geo;
 }
 
-/** 가운데 구멍이 난 표시 디스크(세계시 24시 디스크·별자리 디스크). UV는 자기 캔버스(절반 폭 = 바깥 반지름)다. */
+/** 가운데 구멍이 난 표시 디스크. UV는 자기 캔버스(절반 폭 = 바깥 반지름)다. */
 export function createDisplayDiscGeometry(outer: number, inner: number, z0: number, z1: number): THREE.BufferGeometry {
   const b = new SolidBuilder();
   pushPlate(

@@ -1,5 +1,6 @@
 // 앞·뒤 다이얼 배치(서브다이얼·창·피벗·바늘 스택)와 57개 표시 전수 표를 한곳에 둔 상수 모듈
 import { handReach, type HandStyle } from '../geometry/hands';
+import { discWindows } from './displayDiscs';
 
 /**
  * 좌표는 다이얼 로컬 mm(+Y = 12시). 뒷면은 뒤에서 본 좌표다(로컬 X가 보는 사람의 오른쪽, main 조립이 Y축 180°로
@@ -72,6 +73,12 @@ export const MOON_DISC = {
   moonRadius: 2.4, moonOffset: 4.4, moonThickness: 0.03,
   windowRadius: 2.2,
 } as const;
+
+/**
+ * 표시 디스크(displayDiscs)가 앉는 판 밑면 자리. 문 디스크와 같은 높이에 앉아, 오목 서브다이얼 밑에서도 자리 천장과 바닥 사이에 살 0.32가 남는다.
+ * clearance는 디스크와 자리 벽 사이의 틈이다. z는 다이얼 로컬이다.
+ */
+export const DISC_SEAT = { z0: MOON_DISC.z0, thickness: MOON_DISC.thickness, ceiling: MOON_DISC.pocketCeiling, clearance: 0.2 } as const;
 
 export type DialSide = 'front' | 'back';
 export type HandMaterialKey = 'bluedSteel' | 'polishedSteel' | 'polishedGold';
@@ -177,7 +184,7 @@ export const FRONT_LAYOUT: DialLayout = {
     { key: 'moonR', shape: 'round', x: MOON_DISC.x + MOON_DISC.moonOffset, y: MOON_DISC.y, r: MOON_DISC.windowRadius, kind: 'through', inPocket: 'hour' },
     { key: 'hebrewMonth', shape: 'rect', x: 14.6, y: -20, w: 7.2, h: 2.6, corner: 0.5, kind: 'blind' },
     { key: 'hebrewMonthLength', shape: 'rect', x: -14.6, y: -20, w: 5.0, h: 2.6, corner: 0.5, kind: 'blind' },
-    { key: 'hebrewYear', shape: 'rect', x: 0, y: -31.6, w: 7.6, h: 2.6, corner: 0.5, kind: 'blind' },
+    ...discWindows('front'),
   ],
   pivots: [
     { key: 'center', x: 0, y: 0, base: DIAL_TOP, bladeThickness: 0.11 },
@@ -216,11 +223,10 @@ export const FRONT_LAYOUT: DialLayout = {
   live: [
     { key: 'hebrewMonth', x: 14.6, y: -20, w: 7.2, h: 2.6, z: WIN_FLOOR, window: 'hebrewMonth' },
     { key: 'hebrewMonthLength', x: -14.6, y: -20, w: 5.0, h: 2.6, z: WIN_FLOOR, window: 'hebrewMonthLength' },
-    { key: 'hebrewYear', x: 0, y: -31.6, w: 7.6, h: 2.6, z: WIN_FLOOR, window: 'hebrewYear' },
     { key: 'chronoState', x: -16.4, y: 23.8, w: 6.2, h: 2.4, z: DIAL_TOP },
     { key: 'crownPosition', x: -16.4, y: 20.6, w: 3.0, h: 2.2, z: DIAL_TOP },
     { key: 'alarmText', x: 23.3, y: -13.0, w: 7.2, h: 3.4, z: DIAL_TOP },
-    { key: 'sonnerieText', x: -23.3, y: -13.0, w: 7.2, h: 3.4, z: DIAL_TOP },
+    { key: 'nightSilence', x: -21.5, y: -13.9, w: 0.8, h: 0.8, z: DIAL_TOP },
   ],
 };
 
@@ -252,10 +258,10 @@ export const BACK_LAYOUT: DialLayout = {
     { key: 'starChart', shape: 'round', x: 0, y: 0, r: STAR_CHART.windowRadius, kind: 'through' },
     { key: 'tourbillon', shape: 'round', x: TOURBILLON_APERTURE.x, y: TOURBILLON_APERTURE.y, r: TOURBILLON_APERTURE.r, kind: 'through' },
     { key: 'leapYear', shape: 'round', x: 20.5, y: 13.2, r: 1.4, kind: 'blind' },
-    { key: 'isoDay', shape: 'round', x: 27.0, y: 13.2, r: 1.4, kind: 'blind' },
     { key: 'city', shape: 'rect', x: -24.5, y: 13.4, w: 7.4, h: 2.4, corner: 0.5, kind: 'blind' },
     { key: 'dayNight', shape: 'round', x: -17.5, y: 16.0, r: 1.2, kind: 'blind' },
     { key: 'year', shape: 'rect', x: 0, y: -31.4, w: 7.6, h: 2.4, corner: 0.5, kind: 'blind' },
+    ...discWindows('back'),
   ],
   pivots: [
     { key: 'center', x: 0, y: 0, base: DIAL_TOP, bladeThickness: 0.11 },
@@ -281,7 +287,6 @@ export const BACK_LAYOUT: DialLayout = {
   ],
   live: [
     { key: 'leapYear', x: 20.5, y: 13.2, w: 2.8, h: 2.8, z: WIN_FLOOR, window: 'leapYear' },
-    { key: 'isoDay', x: 27.0, y: 13.2, w: 2.8, h: 2.8, z: WIN_FLOOR, window: 'isoDay' },
     { key: 'city', x: -24.5, y: 13.4, w: 7.4, h: 2.4, z: WIN_FLOOR, window: 'city' },
     { key: 'dayNight', x: -17.5, y: 16.0, w: 2.4, h: 2.4, z: WIN_FLOOR, window: 'dayNight' },
     { key: 'year', x: 0, y: -31.4, w: 7.6, h: 2.4, z: WIN_FLOOR, window: 'year' },
@@ -378,7 +383,7 @@ export interface DisplayEntry {
   /** 값 출처(기구 readout·상태 필드). */
   source: string;
   form: DisplayForm;
-  /** form에 따라 바늘 key, 창 key, 라이브 인쇄 영역 key, 디스크·고정 인쇄 이름. */
+  /** form에 따라 바늘 key, 창 key, 라이브 인쇄 영역 key, 디스크의 고리 key나 이름, 고정 인쇄 이름. */
   key: string;
 }
 
@@ -392,7 +397,7 @@ export const DISPLAY_INVENTORY: readonly DisplayEntry[] = [
   { no: 7, side: 'front', nameKo: '세계시 24도시', source: 'UTC + WORLD_CITIES', form: 'disc', key: 'worldTimeDisc' },
   { no: 8, side: 'front', nameKo: '히브리 날짜', source: 'hebrew.day', form: 'hand', key: 'hebrewDate' },
   { no: 9, side: 'front', nameKo: '히브리 월 이름', source: 'hebrew.monthName', form: 'window', key: 'hebrewMonth' },
-  { no: 10, side: 'front', nameKo: '히브리 연도', source: 'hebrew.year', form: 'window', key: 'hebrewYear' },
+  { no: 10, side: 'front', nameKo: '히브리 연도', source: 'hebrew.year', form: 'disc', key: 'hebrewYear' },
   { no: 11, side: 'front', nameKo: '히브리 달 길이', source: 'hebrew.monthLength', form: 'window', key: 'hebrewMonthLength' },
   { no: 12, side: 'front', nameKo: '1년 달 수', source: 'hebrew.monthsInYear', form: 'hand', key: 'monthsInYear' },
   { no: 13, side: 'front', nameKo: '히브리 윤년', source: 'hebrew.isLeapYear', form: 'hand', key: 'monthsInYear' },
@@ -415,8 +420,8 @@ export const DISPLAY_INVENTORY: readonly DisplayEntry[] = [
   { no: 30, side: 'front', nameKo: '알람 정지', source: 'powerReserve.alarm <= 0', form: 'print', key: 'alarmText' },
   { no: 31, side: 'front', nameKo: '소네리 모드', source: 'striking.config.mode', form: 'hand', key: 'sonnerieMode' },
   { no: 32, side: 'front', nameKo: '타종 파워리저브', source: 'powerReserve.striking', form: 'hand', key: 'strikingReserve' },
-  { no: 33, side: 'front', nameKo: '소네리 모드 글자', source: 'striking.config.mode', form: 'print', key: 'sonnerieText' },
-  { no: 34, side: 'front', nameKo: '야간 침묵', source: 'striking.config.nightSilence', form: 'print', key: 'sonnerieText' },
+  { no: 33, side: 'front', nameKo: '소네리 모드 글자', source: 'striking.config.mode', form: 'disc', key: 'sonnerieText' },
+  { no: 34, side: 'front', nameKo: '야간 침묵', source: 'striking.config.nightSilence', form: 'print', key: 'nightSilence' },
   { no: 35, side: 'front', nameKo: '무브먼트 파워리저브', source: 'powerReserve.movement', form: 'hand', key: 'movementReserve' },
   { no: 36, side: 'front', nameKo: '크라운 위치', source: 'engine.crownPosition', form: 'print', key: 'crownPosition' },
   { no: 37, side: 'front', nameKo: '월령·문페이즈', source: 'astro.moonAgeDays + 문 원판', form: 'hand', key: 'moonAge' },
@@ -433,7 +438,7 @@ export const DISPLAY_INVENTORY: readonly DisplayEntry[] = [
   { no: 48, side: 'back', nameKo: '월', source: 'calendar.month', form: 'hand', key: 'month' },
   { no: 49, side: 'back', nameKo: '윤년 주기', source: 'calendar.leapCycleYear', form: 'window', key: 'leapYear' },
   { no: 50, side: 'back', nameKo: 'ISO 주', source: 'calendar.isoWeek', form: 'hand', key: 'isoWeek' },
-  { no: 51, side: 'back', nameKo: 'ISO 요일 번호', source: 'calendar.dayOfWeek', form: 'window', key: 'isoDay' },
+  { no: 51, side: 'back', nameKo: 'ISO 요일 번호', source: 'calendar.dayOfWeek', form: 'disc', key: 'isoDay' },
   { no: 52, side: 'back', nameKo: '황도(연간 바늘)', source: 'astro.yearPhase', form: 'hand', key: 'annual' },
   { no: 53, side: 'back', nameKo: '계절', source: 'astro.seasonIndex', form: 'print', key: 'season' },
   { no: 54, side: 'back', nameKo: '분점·지점 경계', source: 'ZODIAC_BOUNDARY_PHASES', form: 'print', key: 'zodiacRing' },

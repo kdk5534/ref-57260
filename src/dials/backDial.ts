@@ -15,6 +15,7 @@ import {
   CANVAS_HALF, BACK_POCKETS, BACK_RINGS, BACK_LAYOUT, STAR_CHART, TOURBILLON_APERTURE, BACK_DATE_ARC,
 } from './dialLayout';
 import type { DialStructure } from './dialStructure';
+import { createDiscPainter, strokeWindows } from './discPrints';
 import { starWindowLoop } from '../geometry/dialParts';
 import { applyBackHands, backLiveContent, starProject, HORIZON_DEC, type DrivenHands } from './dialBindings';
 import { DialHandle, DIAL_CANVAS_PX } from './frontDial';
@@ -29,6 +30,10 @@ const BACK_PRINT = {
   blue: '#1d3a78',
   gold: '#8a6a1c',
   sky: '#0c1534',
+} as const;
+
+const DISC_COLORS = {
+  ground: BACK_PRINT.windowFloor, ink: BACK_PRINT.ink, gold: BACK_PRINT.gold, blue: BACK_PRINT.blue, red: '#8a1c1c',
 } as const;
 
 const SERIF = "'Times New Roman', serif";
@@ -188,8 +193,9 @@ function paintBackStatic(c: DialCanvas, lang: Lang): void {
   // ── 창 캡션 ──
   const leap = BACK_LAYOUT.windows.find((w) => w.key === 'leapYear')!;
   const iso = BACK_LAYOUT.windows.find((w) => w.key === 'isoDay')!;
+  strokeWindows(c, 'back', BACK_PRINT.gold);
   drawText(c, leap.x, leap.y - 2.0, en ? 'LEAP' : 'BISSEXTILE', { font: fontMM(c, 0.36), color: BACK_PRINT.soft });
-  drawText(c, iso.x, iso.y - 2.0, en ? 'ISO DAY' : 'JOUR ISO', { font: fontMM(c, 0.36), color: BACK_PRINT.soft });
+  drawText(c, iso.x, iso.y - 1.3, en ? 'ISO DAY' : 'JOUR ISO', { font: fontMM(c, 0.36), color: BACK_PRINT.soft });
 }
 
 /** [38] 별자리 디스크(1 항성일 1회전). 지평선(서울 위도)까지를 projectionRadius 안에 투영한다. */
@@ -261,6 +267,8 @@ export function createBackDial(dial: DialStructure, app: AppState, canvasScale =
   paintStarDisc(star);
   if (dial.starDiscMaterial) dial.starDiscMaterial.map = makeTexture(star);
 
+  const paintDiscs = createDiscPainter(dial, DISC_COLORS, canvasScale);
+
   const atlas = createLiveAtlasPainter(dial.liveAtlas, sizePx / (2 * CANVAS_HALF), paintBackCell);
   dial.liveMaterial.map = atlas.texture;
 
@@ -285,6 +293,7 @@ export function createBackDial(dial: DialStructure, app: AppState, canvasScale =
     update,
     forceRedraw: () => {
       repaintStatic();
+      paintDiscs();
       atlas.paint(content(), true);
     },
   };

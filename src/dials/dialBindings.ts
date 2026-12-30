@@ -136,12 +136,13 @@ export function handTargets(r: DrivenReadouts): Record<PipeKey, number> {
   };
 }
 
-/** 관에 끼운 바늘을 관이 정한 각에 세운다. */
+/** 관에 끼운 바늘과 표시 디스크를 관이 정한 각에 세운다. */
 function applyDriven(d: DialStructure, driven: DrivenHands): void {
   for (const [key, hand] of Object.entries(d.hands)) {
     const angle = (driven as Readonly<Record<string, number | undefined>>)[key];
     if (angle !== undefined) hand.mesh.rotation.z = angle;
   }
+  for (const { spec, mesh } of Object.values(d.discs)) mesh.rotation.z = driven[spec.pipe];
 }
 
 export function applyFrontHands(d: DialStructure, { driven }: Pick<FrontInputs, 'driven'>): void {
@@ -219,7 +220,6 @@ export function frontLiveContent(input: Omit<FrontInputs, 'driven'>, lang: Lang)
   return {
     hebrewMonth: [en ? hebrew.monthName : hebrew.monthNameKo],
     hebrewMonthLength: [en ? `${hebrew.monthLength}d` : `${hebrew.monthLength}일`],
-    hebrewYear: [`${hebrew.year}`],
     // [20-23] 크로노 상태.
     chronoState: [app.chrono.running ? (en ? 'RUN' : '작동') : (en ? 'READY' : '대기'), app.chrono.splitLocked ? '● SPLIT' : ''],
     crownPosition: [app.engine.crownPosition === 'winding' ? 'W' : 'S'],
@@ -227,7 +227,7 @@ export function frontLiveContent(input: Omit<FrontInputs, 'driven'>, lang: Lang)
       'ALARME', app.alarm.sound === 'carillon' ? 'CARILLON' : 'PLAIN',
       powerReserve.alarm <= 0 ? (en ? 'STOP' : '정지') : '',
     ],
-    sonnerieText: ['SONNERIE', app.striking.config.mode.toUpperCase(), app.striking.config.nightSilence ? '●' : ''],
+    nightSilence: [app.striking.config.nightSilence ? '●' : ''],
   };
 }
 
@@ -237,7 +237,6 @@ export function backLiveContent(input: Omit<BackInputs, 'driven'>, lang: Lang, s
   const dayLen = Math.max(0, Math.min(24, astro.dayLengthHours));
   return {
     leapYear: [`${calendar.leapCycleYear}`],
-    isoDay: [`${calendar.dayOfWeek}`],
     city: [en ? app.secondCity.name : app.secondCity.nameKo],
     dayNight: [secondZoneIsDay ? 'day' : 'night'],
     year: [`${calendar.year}`],

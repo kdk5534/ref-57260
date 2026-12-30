@@ -96,7 +96,8 @@ describe('배치', () => {
     expect(new Set(movement.chronoWorks.parts.map((p) => p.id))).toEqual(new Set(Object.values(CHRONO_IDS)));
     for (const p of movement.chronoWorks.parts) expect(p.groupId).toBe('F');
     // 부품 28개이던 크로노그래프를 실제로 맞닿아 움직이는 42개로 다시 짜(Q9e) 355에서 369, 타격 트레인과 잠금·셀렉터를 더해(Q9f) 410, 알람 드럼까지 421, 알람 차동까지 430, 다시 짠 달력으로 437, 시 스타 점퍼 스프링까지 438, 푸셔에서 컬럼 휠까지 잇는 레버·폴·점퍼 16개와 스템 코크로 455가 됐다. 알람 켬/끔 점퍼와 케이스의 켬/끔 셀렉터까지 457이다.
-    expect(movement.parts).toHaveLength(457);
+    // 값 글자 대신 도는 디스크 셋(히브리 연도·소네리 모드·ISO 요일)을 더해 460이다.
+    expect(movement.parts).toHaveLength(460);
     expect(new Set(movement.parts.map((p) => p.id)).size).toBe(movement.parts.length);
   });
 });

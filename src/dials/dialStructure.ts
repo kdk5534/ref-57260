@@ -4,11 +4,12 @@ import type { WatchMaterials } from '../scene/materials';
 import type { PartEntry } from '../movement/assembly';
 import { createHandGeometry } from '../geometry/hands';
 import {
-  createDialPlateGeometry, createChapterRingGeometry, createWorldDiscGeometry, createStarDiscGeometry,
-  createSunMarkerGeometry, createRomanGlyphGeometry, romanGlyphPlacements, windowLoop, type RomanGlyph,
+  createDialPlateGeometry, createChapterRingGeometry, createWorldDiscGeometry, createStarDiscGeometry, createDisplayDiscGeometry,
+  createSunMarkerGeometry, createRomanGlyphGeometry, remapPlanarUV, romanGlyphPlacements, windowLoop, type RomanGlyph,
 } from '../geometry/dialParts';
+import { DISPLAY_DISCS, packDiscAtlas, type DiscAtlas, type DisplayDisc } from './displayDiscs';
 import {
-  DIAL_LAYOUTS, DIAL_Z, FRONT_POCKETS, STAR_CHART, SUBDIAL_DEPTH, DIAL_TOP, computeHandStacks, handPipe,
+  DIAL_LAYOUTS, DIAL_Z, DISC_SEAT, FRONT_POCKETS, STAR_CHART, SUBDIAL_DEPTH, DIAL_TOP, computeHandStacks, handPipe,
   type DialSide, type HandSpec, type HandStack, type LivePrintRegion,
 } from './dialLayout';
 
@@ -38,6 +39,8 @@ export interface DialHandRef {
   reach: number;
 }
 
+export interface DialDiscRef { spec: DisplayDisc; mesh: THREE.Mesh }
+
 export interface DialStructure {
   side: DialSide;
   /** 씬에 놓는 바깥 그룹(z = ±DIAL_Z, 뒷면은 Y축 180° 회전). 다이얼 투명도 페이더가 이 그룹을 흐린다. */
@@ -52,6 +55,10 @@ export interface DialStructure {
   liveMaterial: THREE.MeshStandardMaterial;
   liveAtlas: LiveAtlas;
   hands: Record<string, DialHandRef>;
+  /** 판 밑면 자리에 앉아 창으로 값을 보이는 디스크들. 인쇄는 캔버스 한 장(discAtlas)을 나눠 쓴다. */
+  discs: Record<string, DialDiscRef>;
+  discAtlas: DiscAtlas;
+  discMaterial: THREE.MeshStandardMaterial;
   worldDisc?: THREE.Mesh;
   worldDiscMaterial?: THREE.MeshStandardMaterial;
   starDisc?: THREE.Mesh;
@@ -233,6 +240,23 @@ function buildDial(side: DialSide, mats: WatchMaterials): DialStructure {
     add('starChartDisc', starDisc, '별자리 디스크', '뒷면 판 밑면 자리에 들어앉아 항성일 1회전하는 하늘 지도. 위 반원 창으로 보이고, 그 위 금 원판(태양)이 연간 휠 위상의 황경 자리에 놓인다.', 30, 'D');
   }
 
+  // ── 표시 디스크 ──
+  const discAtlas = packDiscAtlas(side);
+  const discMaterial = cloneMaterial(mats.dial) as unknown as THREE.MeshStandardMaterial;
+  capMaterials.push(discMaterial);
+  const discs: Record<string, DialDiscRef> = {};
+  for (const spec of DISPLAY_DISCS.filter((d) => d.side === side)) {
+    const geometry = createDisplayDiscGeometry(spec.radius, handPipe(spec.level).bore, DISC_SEAT.z0, DISC_SEAT.z0 + DISC_SEAT.thickness);
+    geometry.userData.boreRadius = handPipe(spec.level).bore;
+    const cell = discAtlas.cells.get(spec.key)!;
+    remapPlanarUV(geometry, discAtlas.half, -cell.x, -cell.y);
+    const mesh = new THREE.Mesh(geometry, discMaterial);
+    mesh.position.set(spec.x, spec.y, 0);
+    root.add(mesh);
+    add(`${side}${cap(spec.key)}Disc`, mesh, spec.nameKo, spec.description, 30, spec.group);
+    discs[spec.key] = { spec, mesh };
+  }
+
   // ── 바늘 ──
   const stacks = computeHandStacks(layout);
   const hands: Record<string, DialHandRef> = {};
@@ -262,7 +286,7 @@ function buildDial(side: DialSide, mats: WatchMaterials): DialStructure {
   }
 
   return {
-    side, group, root, plate, printMaterial, liveDecal, liveMaterial, liveAtlas, hands,
+    side, group, root, plate, printMaterial, liveDecal, liveMaterial, liveAtlas, hands, discs, discAtlas, discMaterial,
     worldDisc, worldDiscMaterial, starDisc, starDiscMaterial, sunMarker, capMaterials, parts,
   };
 }

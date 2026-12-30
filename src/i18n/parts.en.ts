@@ -1811,6 +1811,18 @@ export const PARTS_EN: Record<string, PartTranslation> = {
     name: 'Back dial plate',
     description: "A 0.7 mm solid silver back dial. Under the upper half-moon sky window a seat for the star chart disc is cut into the underside; it carries the tourbillon aperture at 6 o'clock, the sidereal, month/ISO week, weekday/second time zone, sunrise and sunset sub-dials, and five value windows.",
   },
+  frontHebrewYearDisc: {
+    name: 'Hebrew year disc',
+    description: 'Fitted to the same pipe as the golden number hand, it advances one place a year. The years 5777 to 5795, the span of the 19-year program ring, are printed around it, and the current one stands in the lower window of the 3 o\'clock subdial.',
+  },
+  frontSonnerieTextDisc: {
+    name: 'Sonnerie mode disc',
+    description: 'Fitted to the same pipe as the sonnerie mode hand. When the mode lever moves the hand, the disc turns with it and brings SILENCE, PETITE or GRANDE into its window.',
+  },
+  backIsoDayDisc: {
+    name: 'ISO weekday disc',
+    description: 'Fitted to the same pipe as the weekday hand, it turns a seventh of a revolution at midnight. It shows the ISO weekday number, 1 for Monday to 7 for Sunday, in the window below the subdial.',
+  },
   starChartDisc: {
     name: 'Star chart disc',
     description: 'A sky map sitting in the seat on the underside of the back dial, turning once per sidereal day. Seen through the upper half-moon window; the gold disc (the Sun) on it sits at the ecliptic longitude given by the annual wheel phase.',

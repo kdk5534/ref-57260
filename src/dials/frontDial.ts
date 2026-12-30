@@ -17,6 +17,7 @@ import {
   CANVAS_HALF, CHAPTER_RING, FRONT_POCKETS, FRONT_SECTORS, RETRO_SCALE, WORLD_ROSE, FRONT_LAYOUT, ROMAN_APPLIQUE,
 } from './dialLayout';
 import type { DialStructure } from './dialStructure';
+import { createDiscPainter, strokeWindows } from './discPrints';
 import {
   applyFrontHands, frontLiveContent, MOVEMENT_RESERVE_DEG, STRIKING_RESERVE_DEG, ALARM_RESERVE_DEG, ALARM_MODE_DEG, SONNERIE_MODE_DEG,
   MONTHS_IN_YEAR_DEG, YOM_KIPPUR_DEG, type DrivenHands,
@@ -54,6 +55,8 @@ const PRINT = {
   red: '#8a1c1c',
   gold: '#8a6a1c',
 } as const;
+
+const DISC_COLORS = { ground: PRINT.windowFloor, ink: PRINT.ink, gold: PRINT.gold, blue: PRINT.blue, red: PRINT.red } as const;
 
 const SERIF = "'Times New Roman', serif";
 
@@ -135,7 +138,7 @@ function paintFrontStatic(c: DialCanvas, lang: Lang): void {
   }
   drawCircle(c, ch.x, ch.y, 4.95, { color: PRINT.gold, lineWidth: 0.05 });
   drawText(c, ch.x, ch.y + 5.9, '12 H', { font: fontMM(c, 0.5), color: PRINT.soft });
-  drawText(c, ch.x, ch.y - 5.9, lang === 'en' ? 'GOLDEN No.' : "NOMBRE D'OR", { font: fontMM(c, 0.42), color: PRINT.gold });
+  drawText(c, ch.x, ch.y - 2.3, lang === 'en' ? 'GOLDEN No.' : "NOMBRE D'OR", { font: fontMM(c, 0.42), color: PRINT.gold });
 
   // ── 9시: 크로노 60분 ──
   const cm = FRONT_POCKETS.chronoMinute;
@@ -202,6 +205,10 @@ function paintFrontStatic(c: DialCanvas, lang: Lang): void {
   reserveSector(lowerR, ALARM_RESERVE_DEG, lower);
   stateMarks(lowerR, [[ALARM_MODE_DEG.off, 'S'], [ALARM_MODE_DEG.on, 'R']], lower, PRINT.gold);
 
+  const mode = FRONT_LAYOUT.windows.find((w) => w.key === 'sonnerieText')!;
+  drawText(c, mode.x, mode.y + 1.05, 'SONNERIE', { font: fontMM(c, 0.42), color: PRINT.soft });
+  strokeWindows(c, 'front', PRINT.gold);
+
   // ── 중앙 세계시 로즈: 고정 도시 약자 24개(회전 24시 디스크는 따로 그린다) ──
   drawCircle(c, 0, 0, WORLD_ROSE.pocketRadius + 0.1, { color: PRINT.gold, lineWidth: 0.07 });
   for (let i = 0; i < 24; i += 1) {
@@ -258,11 +265,12 @@ function paintFrontCell(c: DialCanvas, r: { key: string; x: number; y: number; w
       drawText(c, r.x, r.y, a, { font: fontMM(c, 1.0, SERIF), color: PRINT.ink });
       break;
     case 'alarmText':
-    case 'sonnerieText':
       fitText(c, r.x, r.y + 1.0, a, 0.6, r.w, { color: PRINT.soft });
       fitText(c, r.x, r.y - 0.05, b, 0.62, r.w, { color: PRINT.ink });
-      if (r.key === 'alarmText' && d) fitText(c, r.x, r.y - 1.05, d, 0.62, r.w, { color: PRINT.red });
-      if (r.key === 'sonnerieText' && d) fillCircle(c, r.x, r.y - 1.05, 0.22, PRINT.blue);
+      if (d) fitText(c, r.x, r.y - 1.05, d, 0.62, r.w, { color: PRINT.red });
+      break;
+    case 'nightSilence':
+      if (a) fillCircle(c, r.x, r.y, 0.22, PRINT.blue);
       break;
     default:
       fitText(c, r.x, r.y, a, 1.25, r.w - 0.6, { color: PRINT.ink, family: SERIF });
@@ -290,6 +298,8 @@ export function createFrontDial(dial: DialStructure, app: AppState, canvasScale 
   paintWorldDisc(disc);
   if (dial.worldDiscMaterial) dial.worldDiscMaterial.map = makeTexture(disc);
 
+  const paintDiscs = createDiscPainter(dial, DISC_COLORS, canvasScale);
+
   // ── 값 글자 아틀라스 ──
   const atlas = createLiveAtlasPainter(dial.liveAtlas, (sizePx / (2 * CANVAS_HALF)), paintFrontCell);
   dial.liveMaterial.map = atlas.texture;
@@ -314,6 +324,7 @@ export function createFrontDial(dial: DialStructure, app: AppState, canvasScale 
     update,
     forceRedraw: () => {
       repaintStatic();
+      paintDiscs();
       atlas.paint(content(), true);
     },
   };
