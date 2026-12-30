@@ -1,6 +1,7 @@
 // 시뮬레이션 시각과 3개 배럴(무브먼트·타격·알람) 파워리저브를 관리하는 코어 엔진
 
-export type CrownPosition = 'winding' | 'setting';
+/** 크라운의 자리: 감기(R), 제2시간대와 도시(C), 시각(M). */
+export type CrownPosition = 'winding' | 'zone' | 'setting';
 
 /** 무브먼트 배럴 만충 시 지속 시간(시간). 칼리버 3750 실사양. */
 export const MOVEMENT_MAX_HOURS = 60;

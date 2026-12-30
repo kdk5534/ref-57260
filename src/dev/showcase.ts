@@ -257,6 +257,7 @@ function buildKeylessShowcase(handle: SceneHandle): void {
       alarmWound: 0,
       alarmSetting: 0,
       minuteWheelAngle: motion.minuteWheel.rotation.z,
+      zoneWheelAngle: 0,
       mode,
       ratchetAngles: [elapsed * 1.2, elapsed * 1.2],
       dtSeconds: dt,

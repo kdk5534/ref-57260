@@ -9,7 +9,7 @@ import {
   COLUMN_JUMPERS, COLUMN_JUMPER_SPRINGS, PAWLS, PUSHER_LAYER, PUSHER_LEVERS, PUSHER_ROD_END, PUSHER_SPRINGS, PUSHER_STROKE, PUSHER_SWING, RATCHET,
   columnPushed, pawlAngle, pawlSpringAngle, pusherLeverAngle, type PusherKey,
 } from '../src/movement/modules/chronoPushers';
-import { STEM_TRAVEL } from '../src/movement/modules/keyless';
+import { STEM_PULL } from '../src/movement/modules/settingLayout';
 import { teethNear } from '../src/movement/modules/indexWorks';
 import { createMaterials } from '../src/scene/materials';
 import { createMovement } from '../src/movement/assembly';
@@ -206,7 +206,7 @@ describe('푸셔에 드는 힘', () => {
 
 describe('크라운 푸셔의 대', () => {
   it('크라운을 당기면 대가 레버에서 떨어져, 눌러도 닿지 않는다', () => {
-    expect(STEM_TRAVEL).toBeGreaterThanOrEqual(PUSHER_STROKE);
+    expect(STEM_PULL.zone).toBeGreaterThanOrEqual(PUSHER_STROKE);
   });
 
   it('칼라가 쉴 때 크라운 바닥에 걸리고, 끝까지 눌러도 스템의 자리 안에서 멈춘다', () => {

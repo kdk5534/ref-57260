@@ -1,4 +1,4 @@
-// 모션 웍스 12:1 정확성·바늘 각도 관계와 키리스 웍스 클러치 슬라이드 매핑 검증
+// 모션 웍스 12:1 정확성·바늘 각도 관계와 키리스 웍스의 크라운 세 자리 매핑 검증
 
 import { describe, it, expect } from 'vitest';
 import { createMaterials } from '../src/scene/materials';
@@ -13,9 +13,10 @@ import {
   MOTION_WORKS_CENTER, MOTION_WORKS_MINUTE_ARBOR,
 } from '../src/movement/modules/motionWorks';
 import {
-  buildKeylessWorks, clutchY, clickAngle, CLUTCH_SLIDE_SECONDS, CLICK_LIFT,
-  KEYLESS_POS, KEYLESS_TEETH, KEYLESS_MODULE, MINUTES_PER_CROWN_TURN, ROCKER_SWING, ROCKER_SWING_SECONDS, SETTING_MODULE, STEM_X, type ClickSpec,
+  buildKeylessWorks, crownPull, clickAngle, CLUTCH_SLIDE_SECONDS, CLICK_LIFT,
+  KEYLESS_POS, KEYLESS_TEETH, KEYLESS_MODULE, MINUTES_PER_CROWN_TURN, ROCKER_SWING, ROCKER_SWING_SECONDS, STEM_X, type ClickSpec,
 } from '../src/movement/modules/keyless';
+import { clutchAt, rockerPinionAt, SETTING_AXES, SETTING_MODULE, SETTING_ROCKER, SETTING_TEETH } from '../src/movement/modules/settingLayout';
 import { BRIDGE_FACES } from '../src/movement/modules/hardware';
 
 const TWO_PI = Math.PI * 2;
@@ -139,35 +140,36 @@ describe('바늘 각도 관계 (임의 시각 스윕)', () => {
   });
 });
 
-describe('키리스 웍스 클러치 슬라이드 상태 매핑', () => {
+describe('키리스 웍스의 크라운 세 자리', () => {
   const specs: ClickSpec[] = [{
     id: 'testClick', nameKo: '테스트 클릭', description: '',
     center: KEYLESS_POS.ratchetWheel, radius: 6.05, z: 7.7, teeth: 24,
     bearing: 0.5, face: BRIDGE_FACES.barrelBridge[0], groupId: 'I',
   }];
 
-  it('진행도 0/1이 감기·세팅 위치에 정확히 매핑된다', () => {
-    expect(clutchY(0)).toBe(KEYLESS_POS.clutchWindingY);
-    expect(clutchY(1)).toBe(KEYLESS_POS.clutchSettingY);
-    expect(clutchY(0.5)).toBeCloseTo(
-      (KEYLESS_POS.clutchWindingY + KEYLESS_POS.clutchSettingY) / 2, 10,
-    );
+  it('진행도 0/1/2가 클러치의 감기·세팅 위치에 정확히 매핑된다', () => {
+    const y = (progress: number): number => clutchAt(crownPull(progress).pull);
+    expect([y(0), y(1), y(2)]).toEqual([KEYLESS_POS.clutchWindingY, KEYLESS_POS.clutchSettingY, KEYLESS_POS.clutchSettingY]);
     // 세팅 위치가 무브먼트 안쪽(-Y)이라 진행도가 오를수록 y가 준다.
-    expect(clutchY(0.25)).toBeGreaterThan(clutchY(0.75));
+    expect(y(0.25)).toBeGreaterThan(y(0.75));
   });
 
-  it('세팅으로 당기면 0.15초 안에 슬라이드가 끝난다', () => {
+  it('한 자리를 당기고 미는 데 0.15초가 걸린다', () => {
     const keyless = buildKeylessWorks(mats, specs);
-    expect(keyless.clutchProgress).toBe(0);
-    const step = { movementWound: 0, strikingWound: 0, strikingLimit: 1, alarmWound: 0, alarmSetting: 0, minuteWheelAngle: 0, ratchetAngles: [0], dtSeconds: 0.05 };
+    expect(keyless.crownProgress).toBe(0);
+    const step = { movementWound: 0, strikingWound: 0, strikingLimit: 1, alarmWound: 0, alarmSetting: 0, minuteWheelAngle: 0, zoneWheelAngle: 0, ratchetAngles: [0], dtSeconds: 0.05 };
     keyless.update({ ...step, mode: 'setting' });
-    expect(keyless.clutchProgress).toBeGreaterThan(0);
-    expect(keyless.clutchProgress).toBeLessThan(1);
+    expect(keyless.crownProgress).toBeGreaterThan(0);
+    expect(keyless.crownProgress).toBeLessThan(1);
+    keyless.update({ ...step, mode: 'zone', dtSeconds: CLUTCH_SLIDE_SECONDS });
+    expect(keyless.crownProgress).toBe(1);
+    expect([keyless.engage('zone'), keyless.engage('setting')]).toEqual([true, false]);
     keyless.update({ ...step, mode: 'setting', dtSeconds: CLUTCH_SLIDE_SECONDS });
-    expect(keyless.clutchProgress).toBe(1);
+    expect(keyless.crownProgress).toBe(2);
+    expect([keyless.engage('zone'), keyless.engage('setting')]).toEqual([false, true]);
     // 다시 밀어 넣으면 감기 위치로 돌아온다.
-    keyless.update({ ...step, mode: 'winding', dtSeconds: CLUTCH_SLIDE_SECONDS });
-    expect(keyless.clutchProgress).toBe(0);
+    keyless.update({ ...step, mode: 'winding', dtSeconds: 2 * CLUTCH_SLIDE_SECONDS });
+    expect(keyless.crownProgress).toBe(0);
   });
 
   it('감기 트레인은 감긴 태엽에, 세팅 트레인은 늘 물려 있는 미닛 휠에 맞춰 돈다', () => {
@@ -177,7 +179,7 @@ describe('키리스 웍스 클러치 슬라이드 상태 매핑', () => {
       if (!part) throw new Error(`부품 없음: ${id}`);
       return part.object.rotation.z;
     };
-    const base = { movementWound: 0, strikingWound: 0, strikingLimit: 1, alarmWound: 0, alarmSetting: 0, minuteWheelAngle: 0, ratchetAngles: [0], dtSeconds: 0.016 };
+    const base = { movementWound: 0, strikingWound: 0, strikingLimit: 1, alarmWound: 0, alarmSetting: 0, minuteWheelAngle: 0, zoneWheelAngle: 0, ratchetAngles: [0], dtSeconds: 0.016 };
     keyless.update({ ...base, mode: 'winding' });
     const before = { A: find('ratchetWheelA'), B: find('ratchetWheel'), sw2: find('settingWheel2'), stem: keyless.stemAngle };
 
@@ -188,7 +190,7 @@ describe('키리스 웍스 클러치 슬라이드 상태 매핑', () => {
     expect(Math.abs(keyless.stemAngle - before.stem)).toBeCloseTo(1.2 * 2.6, 9);
     expect(find('settingWheel2')).toBe(before.sw2);
 
-    // 미닛 휠이 돌면 모드와 관계없이 잇수비대로 따라 돈다(30 : 32, 32 : 12, 20 : 28).
+    // 미닛 휠이 돌면 세팅 휠 1까지는 자리와 관계없이 잇수비대로 따라 돈다(30 : 32, 32 : 12). 중간 휠은 다 당겼을 때만 따라 돈다.
     const still = { sw1: find('settingWheel1'), idler: find('settingIdler'), stem: keyless.stemAngle };
     keyless.update({ ...base, movementWound: 1.2, mode: 'winding', minuteWheelAngle: 0.2 });
     const t = KEYLESS_TEETH;
@@ -196,13 +198,23 @@ describe('키리스 웍스 클러치 슬라이드 상태 매핑', () => {
     const sw1 = -sw2 * (t.settingWheel2 / t.settingWheel1Pinion);
     expect(find('settingWheel2') - before.sw2).toBeCloseTo(sw2, 9);
     expect(find('settingWheel1') - still.sw1).toBeCloseTo(sw1, 9);
-    expect(find('settingIdler') - still.idler).toBeCloseTo(-sw1 * (t.settingWheel1 / t.settingIdler), 9);
+    expect(find('settingIdler')).toBe(still.idler);
     expect(keyless.stemAngle).toBe(still.stem);
+    keyless.update({ ...base, movementWound: 1.2, mode: 'setting', dtSeconds: 1 });
+    const pulled = find('settingIdler');
+    keyless.update({ ...base, movementWound: 1.2, mode: 'setting', minuteWheelAngle: 0.2 });
+    expect(find('settingIdler') - pulled).toBeCloseTo(sw1 * (t.settingWheel1 / t.settingIdler), 9);
+
+    // 한 번 당긴 자리에서는 제2시간대 전달 휠(12 : 28)을 따라 돈다.
+    keyless.update({ ...base, movementWound: 1.2, mode: 'zone', dtSeconds: 1 });
+    const zone = find('settingIdler');
+    keyless.update({ ...base, movementWound: 1.2, mode: 'zone', zoneWheelAngle: 0.2, minuteWheelAngle: 0.5 });
+    expect(find('settingIdler') - zone).toBeCloseTo(0.2 * (SETTING_TEETH.zoneWheel / t.settingIdler), 9);
   });
 
   it('크라운을 거꾸로 돌리면 전환 요크가 건너가 타격 배럴이 감기고, 크라운의 각은 튀지 않는다', () => {
     const keyless = buildKeylessWorks(mats, specs);
-    const base = { strikingLimit: 1, alarmWound: 0, alarmSetting: 0, minuteWheelAngle: 0, ratchetAngles: [0], dtSeconds: 0.01, mode: 'winding' as const };
+    const base = { strikingLimit: 1, alarmWound: 0, alarmSetting: 0, minuteWheelAngle: 0, zoneWheelAngle: 0, ratchetAngles: [0], dtSeconds: 0.01, mode: 'winding' as const };
     const rocker = keyless.parts.find((p) => p.id === 'windingRocker')!.object;
     let [movementWound, strikingWound] = [0, 0];
     const step = (going: number, striking: number): number => {
@@ -233,14 +245,14 @@ describe('키리스 웍스 클러치 슬라이드 상태 매핑', () => {
     expect(step(0.02, 0)).toBeCloseTo(forward * 0.02 * (t.ratchetWheel / t.windingPinion), 9);
   });
 
-  it('세팅 위치에서는 크라운 한 바퀴에 바늘이 36분 돈다', () => {
+  it('두 번 당긴 자리에서는 크라운 한 바퀴에 바늘이 48분 돈다', () => {
     const keyless = buildKeylessWorks(mats, specs);
-    const base = { movementWound: 0, strikingWound: 0, strikingLimit: 1, alarmWound: 0, alarmSetting: 0, ratchetAngles: [0], dtSeconds: 1, mode: 'setting' as const };
+    const base = { movementWound: 0, strikingWound: 0, strikingLimit: 1, alarmWound: 0, alarmSetting: 0, zoneWheelAngle: 0, ratchetAngles: [0], dtSeconds: 1, mode: 'setting' as const };
     keyless.update({ ...base, minuteWheelAngle: 0 });
     const from = keyless.stemAngle;
     const minuteWheelTurns = (MINUTES_PER_CROWN_TURN / 60) * (MOTION_WORKS_TEETH.cannonPinion / MOTION_WORKS_TEETH.minuteWheel);
     keyless.update({ ...base, minuteWheelAngle: minuteWheelTurns * Math.PI * 2 });
-    expect(MINUTES_PER_CROWN_TURN).toBeCloseTo(36, 12);
+    expect(MINUTES_PER_CROWN_TURN).toBeCloseTo(48, 12);
     expect(Math.abs(keyless.stemAngle - from)).toBeCloseTo(Math.PI * 2, 9);
   });
 
@@ -268,8 +280,16 @@ describe('키리스 웍스 클러치 슬라이드 상태 매핑', () => {
     expect(dist(P.crownWheel, P.intermediateWheel)).toBeGreaterThan(r(t.crownWheel) + r(t.intermediateWheel) + 2 * KEYLESS_MODULE + 0.2);
     expect(dist(P.intermediateWheel, P.ratchetWheel))
       .toBeCloseTo(r(t.intermediateWheel) + r(t.ratchetWheel), 2);
-    expect(dist(P.settingIdler, P.settingWheel1))
-      .toBeCloseTo(r(t.settingIdler, SETTING_MODULE) + r(t.settingWheel1, SETTING_MODULE), 2);
+    // 세팅 중간 휠은 로커의 피니언을 거쳐서만 두 열에 닿는다.
+    const v = ([x, y]: readonly [number, number]): { x: number; y: number } => ({ x, y });
+    for (const [which, teeth, axis, wheel, rocker] of [
+      ['time', t.settingTimePinion, SETTING_AXES.wheel, t.settingWheel1, -SETTING_ROCKER.swing], ['zone', t.settingZonePinion, SETTING_AXES.zoneWheel, SETTING_TEETH.zoneWheel, 0],
+    ] as const) {
+      const pinion = v(rockerPinionAt(which, rocker));
+      expect(dist(P.settingIdler, pinion)).toBeCloseTo(r(t.settingIdler, SETTING_MODULE) + r(teeth, SETTING_MODULE), 9);
+      expect(dist(pinion, v(axis))).toBeCloseTo(r(teeth, SETTING_MODULE) + r(wheel, SETTING_MODULE), 9);
+      expect(dist(P.settingIdler, v(axis))).toBeGreaterThan(r(t.settingIdler, SETTING_MODULE) + r(wheel, SETTING_MODULE) + 2 * SETTING_MODULE + 0.15);
+    }
     expect(dist(P.settingWheel1, P.settingWheel2))
       .toBeCloseTo(r(t.settingWheel1Pinion) + r(t.settingWheel2), 2);
     expect(dist(P.settingWheel2, P.minuteArbor))
@@ -304,7 +324,7 @@ describe('조립 통합', () => {
 
   it('신규 부품 24개가 PartEntry로 등록된다', () => {
     expect(movement.motionWorks.parts).toHaveLength(4);
-    expect(movement.keyless.parts).toHaveLength(33);
+    expect(movement.keyless.parts).toHaveLength(37);
     // 총합은 단계마다 늘어난다: P2까지 64 + P4 캘린더 24 + P5 크로노 28 + P6 천문 25 + 이퀘이션 3 + P7 히브리력 23
     // + P8a 리피터 23 + P8b 소네리 19 + P9 알람 7 + P9 파워리저브 12 = 228. Q4a에서 나사·보석 세트 항목 2개가
     // 인스턴스 하드웨어 레지스트리로 옮겨 가 226이 됐다. Q5에서 투르비용 부품 7개(고정 크라운 휠, 중간·안쪽 케이지,
@@ -330,7 +350,8 @@ describe('조립 통합', () => {
     // Q12e의 타격 감기 정지 스타·점퍼·지레와 스프링 둘로 490이다.
     // Q12f의 크로노 상태 전달 열과 디스크로 492이다.
     // Q12i에서 별자리 차트의 태양 바늘·태양 구슬과 그 전달 열이 더해져 495이다.
-    expect(movement.parts).toHaveLength(495);
+    // Q12j에서 크라운의 세 자리로 세팅 로커와 피니언 둘, 멈춤 스프링이 더해져 499이다.
+    expect(movement.parts).toHaveLength(499);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
     for (const id of ['cannonPinion', 'minuteWheel', 'minutePinion', 'hourWheel',
@@ -381,6 +402,6 @@ describe('조립 통합', () => {
     expect(angleGap(hands.hourRad, hands.minuteRad / 12)).toBeLessThan(1e-9);
     expect(movement.motionWorks.hourWheel.rotation.z).not.toBe(0);
     // 크라운을 당긴 상태라 클러치가 세팅 쪽으로 움직이기 시작한다.
-    expect(movement.keyless.clutchProgress).toBeGreaterThan(0);
+    expect(movement.keyless.crownProgress).toBeGreaterThan(0);
   });
 });

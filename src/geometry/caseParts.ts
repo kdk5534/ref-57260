@@ -1039,10 +1039,10 @@ export const ENGRAVING_ATLAS = {
     alarmSound: { x: 336, y: 128, w: 320, h: 112, glyphs: [{ text: 'N', a: 0.25 }, { text: 'C', a: 0.75 }] },
     /** 알람 켬/끔 셀렉터 위 R·S. */
     alarmSwitch: { x: 496, y: 0, w: 320, h: 112, glyphs: [{ text: 'R', a: 0.25 }, { text: 'S', a: 0.75 }] },
-    /** 크라운 위치 표시판(간격 3mm, 판 길이 9.2mm). 감기 자리에서 창에 R이 오고, 당기면 판이 왼쪽으로 가며 M이 온다. */
+    /** 크라운 위치 표시판(판 길이 9.2mm). 크라운을 당기면 판이 왼쪽으로 3.6mm, 다시 2.4mm 가며 창에 R·C·M이 차례로 온다. */
     crownPosition: {
       x: 0, y: 256, w: 736, h: 176,
-      glyphs: [{ text: 'M', a: 1.6 / 9.2 }, { text: 'C', a: 0.5 }, { text: 'R', a: 7.6 / 9.2 }],
+      glyphs: [{ text: 'M', a: 1.6 / 9.2 }, { text: 'C', a: 4.0 / 9.2 }, { text: 'R', a: 7.6 / 9.2 }],
     },
     /** 뒤 베젤 안쪽 홀마크(폭 15mm). */
     hallmark: { x: 0, y: 440, w: 960, h: 70, glyphs: [{ text: '750  ·  18K', a: 0.5 }] },

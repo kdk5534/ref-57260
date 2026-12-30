@@ -504,6 +504,7 @@ export class MovementKinematics {
       alarmWound: input.wound.alarm * Math.PI * 2,
       alarmSetting: this.out.get(ALARM_SETTING_IDS.crown)!,
       minuteWheelAngle: this.movement.motionWorks.minuteWheel.rotation.z,
+      zoneWheelAngle: 0,
       mode: input.crownPosition,
       ratchetAngles: this.movement.clickBarrels.map((b) => b.wound.rotation.z),
       dtSeconds: input.dtSeconds,

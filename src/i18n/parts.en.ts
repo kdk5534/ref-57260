@@ -373,7 +373,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   // ── src/movement/modules/keyless.ts ───────────────────────────────────
   windingStem: {
     name: 'Winding stem',
-    description: 'The stem running from the crown through the crown tube into the movement. Turning the crown turns this shaft; pulling it draws the shaft out along its axis and swings the setting lever.',
+    description: 'The stem running from the crown through the crown tube into the movement. Turning the crown turns this shaft; pulling it draws the shaft out along its axis in two steps and swings the setting lever.',
   },
   stemCock: {
     name: 'Stem cock',
@@ -389,7 +389,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   yoke: {
     name: 'Yoke (bascule)',
-    description: "A lever whose fingertip rides in the clutch's groove. Pushed by the setting lever, it pivots and shifts the clutch along the stem's axis.",
+    description: "A lever whose fingertip rides in the clutch's groove. During the crown's first step the setting lever pushes it and it shifts the clutch along the stem's axis; its upper edge is an arc concentric with that lever, so it stays put during the second step.",
   },
   yokeSpring: {
     name: 'Yoke spring',
@@ -397,11 +397,15 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   settingLever: {
     name: 'Setting lever',
-    description: "A lever whose pin engages the groove on the stem's neck. Pulling the crown pivots this lever first, and the beak on its other side pushes the yoke. The arm rising above it turns the crown position lever along with it.",
+    description: "A lever whose pin engages the groove on the stem's neck. Pulling the crown pivots this lever first, and the beak on its other side pushes the yoke. The arm rising above it turns the crown position lever along with it, and the three notches in its sector hold the crown in its three positions.",
+  },
+  settingLeverSpring: {
+    name: 'Crown detent spring',
+    description: "A blade spring whose nose drops into one of the setting lever's three notches. The crown clicks into its winding, second time zone and time-setting positions and does not drift out of them.",
   },
   crownPositionLever: {
     name: 'Crown position lever',
-    description: "The setting lever's pin pushes the short fork, and the long fork pushes the stem of the indicator plate in the band. It magnifies the crown's travel nearly fourfold to swap R and M in the window.",
+    description: "The setting lever's pin pushes the short fork, and the long fork pushes the stem of the indicator plate in the band. The plate slides to show R, C or M in the window. The pin at the end of its third arm runs in a slot of the setting rocker and swings the rocker on the crown's second step.",
   },
   crownWheel: {
     name: 'Crown wheel',
@@ -461,11 +465,23 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   settingIdler: {
     name: 'Setting intermediate wheel',
-    description: 'A wheel lying over the stem. When the clutch comes down to the setting position it meshes at right angles and turns setting wheel 1 beside it.',
+    description: 'A wheel lying over the stem. When the crown is pulled and the clutch comes down it meshes at right angles and turns both pinions carried by the setting rocker.',
+  },
+  settingRocker: {
+    name: 'Setting rocker',
+    description: "A plate that swings about the axis of the setting intermediate wheel. With the crown pulled one step it engages the pinion leading to the second time zone, and with the crown pulled two steps the pinion that sets the time. Both ends of its slot are arcs about the pin's own pivot, so the rocker is locked in either position.",
+  },
+  settingTimePinion: {
+    name: 'Time-setting pinion',
+    description: 'The pinion on the left arm of the setting rocker. It meshes with setting wheel 1 and turns the hands only when the crown is pulled two steps.',
+  },
+  settingZonePinion: {
+    name: 'Second time zone setting pinion',
+    description: 'The pinion on the right arm of the setting rocker. With the crown pulled one step it meshes with the wheel on the second time zone transfer shaft.',
   },
   settingWheel1: {
     name: 'Setting wheel 1',
-    description: 'A setting wheel meshing with the setting intermediate wheel. A long arbor links the layer beside the stem to the dial-side motion works layer.',
+    description: 'The wheel driven by the time-setting pinion. A long arbor links the layer beside the stem to the dial-side motion works layer.',
   },
   settingWheel2: {
     name: 'Setting wheel 2',

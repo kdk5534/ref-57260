@@ -103,7 +103,8 @@ describe('배치', () => {
     // Q12e의 타격 감기 정지 스타·점퍼·지레와 스프링 둘로 490이다.
     // Q12f의 크로노 상태 전달 열과 디스크로 492이다.
     // Q12i에서 별자리 차트의 태양 바늘·태양 구슬과 그 전달 열이 더해져 495이다.
-    expect(movement.parts).toHaveLength(495);
+    // Q12j에서 크라운의 세 자리로 세팅 로커와 피니언 둘, 멈춤 스프링이 더해져 499이다.
+    expect(movement.parts).toHaveLength(499);
     expect(new Set(movement.parts.map((p) => p.id)).size).toBe(movement.parts.length);
   });
 });

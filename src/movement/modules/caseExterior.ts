@@ -13,7 +13,8 @@ import {
 } from '../../geometry/caseParts';
 import { PUSHER_LAYER, PUSHER_LEVERS, PUSHER_ROD_END, type PusherKey } from './chronoPushers';
 import { SWITCH, SWITCH_POSITIONS } from './alarmSwitch';
-import { ALARM_STEM_THETA, CROWN_INDICATOR, KEYLESS_Z } from './keyless';
+import { ALARM_STEM_THETA, KEYLESS_Z } from './keyless';
+import { CROWN_INDICATOR } from './settingLayout';
 
 const deg = (d: number): number => (d * Math.PI) / 180;
 
