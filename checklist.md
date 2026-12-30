@@ -305,3 +305,4 @@
 - [x] ⑦ 크라운 세 번째 자리(`settingLayout.ts`, `tests/settingLayout.test.ts`, 당기는 훑기는 `tests/keylessLayout.test.ts`)
 - [x] ⑦-1 그 자리에서 제2시간대 시침과 도시 디스크로 가는 열(`zoneLayout.ts`·`zoneWorks.ts`, 물림·힘·돌리는 훑기는 `tests/zoneWorks.test.ts`)
 - [x] ⑧ README 한·영, 부품 설명, 스크린샷, 전체 검수
+- [x] ⑨ 단면 사진과 성능 표 갱신, 마지막 전체 검수

@@ -76,18 +76,18 @@ These include 94 jewels, 190 screws and 87 arbors. The real watch has 2,826 part
 - **Quality**: low/high presets (switched via page reload). Low uses pixel ratio 1 without post-processing, shadows or surface finishing; high uses a pixel ratio of up to 2 with post-processing (MSAA, GTAO, bloom), shadows and stencil caps.
 - **Time/sound**: speed multiplier (1×/60×/3600×) with real-time sync, and controls for the chronograph, sonnerie, alarm, owner/second-time-zone city, and volume.
 
-## Performance (times measured 2026-12-29, draw calls 2026-12-31)
+## Performance (measured 2026-12-31)
 
 Medians on integrated graphics (Intel Arc B390) at 1512×1538, high quality. Parts that share a material are drawn as one `BatchedMesh`.
 
 | View | Draw calls | CPU | Whole frame |
 |---|---:|---:|---:|
-| Front | 119 | 2.9 ms | 11.6 ms |
-| Back | 119 | 2.9 ms | 12.0 ms |
-| Movement | 149 | 3.9 ms | 14.5 ms |
-| Cross-section | 289 | 4.4 ms | 19.0 ms |
+| Front | 116 | 8.7 ms | 16.8 ms |
+| Back | 116 | 8.6 ms | 17.1 ms |
+| Movement | 150 | 9.7 ms | 19.2 ms |
+| Cross-section | 286 | 12.8 ms | 24.7 ms |
 
-The front view takes 37 calls at low quality. The display discs, the alarm gong and the winding release were added after the times were measured, and solving the mechanism now takes about 1.3 times as long. Turning on the cross-section for the first time pauses for a little over a second while shaders compile. `tests/drawCalls.test.ts` pins the number of meshes left after batching.
+The front view takes 36 calls at low quality. The times depend heavily on the state of the machine: the version with 455 parts took 11.6 ms for the front on December 29, but 15.2 ms when measured again under the same conditions as this table. Turning on the cross-section for the first time pauses for a little over a second while shaders compile. `tests/drawCalls.test.ts` pins the number of meshes left after batching.
 
 ## Known limitations
 
