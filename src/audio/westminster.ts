@@ -2,8 +2,8 @@
 import type { StrikeEvent, GongIndex } from '../core/striking';
 
 /**
- * 공 5개의 기본 주파수 (Hz). E장조 웨스트민스터 차임.
- * 0 = 최저음 (시각 타종, E3), 1~4 = 멜로디 4음 (B3, E4, F#4, G#4).
+ * 공 6개의 기본 주파수 (Hz). E장조 웨스트민스터 차임과 알람 전용 공.
+ * 0 = 최저음 (시각 타종, E3), 1~4 = 멜로디 4음 (B3, E4, F#4, G#4), 5 = 알람 (B4).
  */
 const GONG_FREQUENCIES: Record<GongIndex, number> = {
   0: 164.81,
@@ -11,6 +11,7 @@ const GONG_FREQUENCIES: Record<GongIndex, number> = {
   2: 329.63,
   3: 369.99,
   4: 415.3,
+  5: 493.88,
 };
 
 /** 와이어 공 특유의 밝은 금속성 배음 구성 (배음비, 상대 세기, 감쇠 배율) */

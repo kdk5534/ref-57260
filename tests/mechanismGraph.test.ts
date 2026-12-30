@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import {
   MechanismGraph, SourceNode, GearNode, meshedAngle,
   CamFollowerNode, followerAngle, SnailRackNode, JumperNode, smoothStep,
-  DifferentialNode, StateLeverNode, rational, mulRational, lcmInt,
+  DifferentialNode, SlipNode, rational, drivingAngle,
   type CamProfile, type FollowerGeometry,
 } from '../src/movement/graph';
 
@@ -26,34 +26,24 @@ describe('rational', () => {
     expect(rational(4, -6)).toEqual({ n: -2, d: 3 });
     expect(rational(-1, 1)).toEqual({ n: -1, d: 1 });
   });
-
-  it('곱과 LCM', () => {
-    expect(mulRational(rational(5, 13), rational(3, 5))).toEqual({ n: 3, d: 13 });
-    expect(lcmInt(13, 1)).toBe(13);
-    expect(lcmInt(6, 4)).toBe(12);
-  });
 });
 
 describe('SourceNode', () => {
-  it('주기 모듈로로 각도를 묶는다', () => {
-    const src = new SourceNode({ id: 's', turnsPerHour: rational(-1, 1) });
-    src.setPeriodHours(13);
-    const g = new MechanismGraph().add(src);
-    // 13시간 주기 안의 2시간 지점.
-    expect(g.evaluate(13 * 5 * HOUR + 2 * HOUR).get('s')).toBeCloseTo(-TWO_PI * 2, 12);
-    expect(g.evaluate(2 * HOUR).get('s')).toBeCloseTo(-TWO_PI * 2, 12);
-  });
-
-  it('unbounded면 모듈로 없이 에폭 상대 시간을 그대로 쓴다', () => {
-    const src = new SourceNode({ id: 's', turnsPerHour: rational(1, 24), unbounded: true });
+  it('구동 시간에 비례해 돌고 바퀴 수가 쌓인다', () => {
+    const src = new SourceNode({ id: 's', turnsPerHour: rational(1, 24), phase: 0.5 });
     const g = new MechanismGraph().add(src);
     // 하루 1회전 → 100일이면 100바퀴.
-    expect(g.evaluate(100 * 24 * HOUR).get('s')).toBeCloseTo(TWO_PI * 100, 9);
+    expect(g.evaluate(100 * 24 * HOUR).get('s')).toBeCloseTo(TWO_PI * 100 + 0.5, 9);
   });
+});
 
-  it('주기는 유한한 양수만 받는다', () => {
-    const src = new SourceNode({ id: 's', turnsPerHour: 1 });
-    expect(() => src.setPeriodHours(0)).toThrow(/양수/);
+describe('SlipNode', () => {
+  it('구동 축을 따라 돌고, 손으로 돌린 각만큼만 어긋난다', () => {
+    const g = new MechanismGraph()
+      .add(new SourceNode({ id: 's', turnsPerHour: -1 }))
+      .add(new SlipNode({ id: 'arbor', driverId: 's', key: 'setting' }));
+    expect(g.evaluate(HOUR).get('arbor')).toBeCloseTo(-TWO_PI, 12);
+    expect(g.evaluate(HOUR, { setting: 0.7 }).get('arbor')).toBeCloseTo(0.7 - TWO_PI, 12);
   });
 });
 
@@ -63,6 +53,17 @@ describe('GearNode', () => {
       .add(new ConstNode('drv', 1.234))
       .add(new GearNode({ id: 'gear', driverId: 'drv', driverTeeth: 30, teeth: 6, theta: 0.4 }));
     expect(g.evaluate(0).get('gear')).toBe(meshedAngle(1.234, 30, 6, 0.4));
+  });
+
+  it('drivingAngle은 물림 공식의 역함수다', () => {
+    expect(meshedAngle(drivingAngle(1.7, 26, 10, 0.4), 26, 10, 0.4)).toBeCloseTo(1.7, 12);
+  });
+
+  it('조립 각은 물림이 정한 각에 더해진다', () => {
+    const g = new MechanismGraph()
+      .add(new ConstNode('drv', 1.234))
+      .add(new GearNode({ id: 'gear', driverId: 'drv', driverTeeth: 30, teeth: 6, theta: 0.4, keying: 0.3 }));
+    expect(g.evaluate(0).get('gear')).toBeCloseTo(meshedAngle(1.234, 30, 6, 0.4) + 0.3, 12);
   });
 
   it('동축이면 각도를 그대로 복사하고 회전비가 1이다', () => {
@@ -244,8 +245,19 @@ describe('JumperNode', () => {
       .add(new JumperNode({
         id: 'j', driverId: 'drv', steps: STEPS, jumpWindow: 0, offset: at(0.2), direction: -1,
       }));
-    // offset 뒤로 밀리면 위상이 음수 → 마지막 스텝으로 감긴다.
-    expect(g.evaluate(0).get('j')).toBeCloseTo(-3 * step, 9);
+    // offset 뒤로 밀리면 위상이 음수 → 앞 바퀴의 마지막 스텝(−1)이다.
+    expect(g.evaluate(0).get('j')).toBeCloseTo(step, 9);
+  });
+
+  it('입력이 한 바퀴를 넘으면 출력도 이어서 돈다', () => {
+    const drv = new ConstNode('drv', at(3));
+    const g = new MechanismGraph()
+      .add(drv)
+      .add(new JumperNode({ id: 'j', driverId: 'drv', steps: STEPS, jumpWindow: 0.2 }));
+    for (const [input, output] of [[3.5, 3], [4.1, 4], [9.1, 9], [-0.5, -1]]) {
+      drv.value = at(input);
+      expect(g.evaluate(0).get('j')).toBeCloseTo(output * step, 9);
+    }
   });
 
   it('stepAngle을 지정하면 입력 1회전당 1스텝(제네바)도 표현된다', () => {
@@ -273,51 +285,5 @@ describe('DifferentialNode', () => {
       .add(new ConstNode('b', 3))
       .add(new DifferentialNode({ id: 'd', inputA: 'a', inputB: 'b', weightA: 1, weightB: 2 }));
     expect(g.evaluate(0).get('d')).toBe(8);
-  });
-});
-
-describe('StateLeverNode', () => {
-  const lever = new StateLeverNode({
-    id: 'mode', key: 'sonnerie',
-    angles: { grande: 0.4, petite: 0.2, silence: 0 },
-    fallback: -0.1,
-  });
-
-  it('state 값에 대응하는 각도를 낸다', () => {
-    const g = new MechanismGraph().add(lever);
-    expect(g.evaluate(0, { sonnerie: 'grande' }).get('mode')).toBe(0.4);
-    expect(g.evaluate(0, { sonnerie: 'silence' }).get('mode')).toBe(0);
-  });
-
-  it('키가 없거나 표에 없는 값이면 fallback이다', () => {
-    const g = new MechanismGraph().add(lever);
-    expect(g.evaluate(0, {}).get('mode')).toBe(-0.1);
-    expect(g.evaluate(0, { sonnerie: 'unknown' }).get('mode')).toBe(-0.1);
-  });
-
-  it('불리언은 String(값) 키로 조회한다', () => {
-    const g = new MechanismGraph().add(new StateLeverNode({
-      id: 'chrono', key: 'running', angles: { true: 0.3, false: 0 },
-    }));
-    expect(g.evaluate(0, { running: true }).get('chrono')).toBe(0.3);
-    expect(g.evaluate(0, { running: false }).get('chrono')).toBe(0);
-  });
-});
-
-describe('autoPeriodHours', () => {
-  it('도달 가능한 기어 회전수 분모의 LCM을 낸다', () => {
-    const src = new SourceNode({ id: 's', turnsPerHour: rational(-1, 1) });
-    const g = new MechanismGraph()
-      .add(src)
-      // 10 → 26: 시간당 5/13 회전.
-      .add(new GearNode({ id: 'a', driverId: 's', driverTeeth: 10, teeth: 26 }))
-      // 3 → 7: 5/13 × 3/7 = 15/91 회전 → 분모 91.
-      .add(new GearNode({ id: 'b', driverId: 'a', driverTeeth: 3, teeth: 7 }));
-    expect(g.autoPeriodHours('s')).toBe(91);
-  });
-
-  it('SourceNode가 아니면 에러다', () => {
-    const g = new MechanismGraph().add(new ConstNode('c', 0));
-    expect(() => g.autoPeriodHours('c')).toThrow(/SourceNode/);
   });
 });

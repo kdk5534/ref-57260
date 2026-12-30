@@ -1,97 +1,69 @@
-// 24시간 휠·날짜 핑거·스타 휠·그랑 르비에·12개월 스네일·48개월 윤년 캠으로 이루어진 퍼페추얼 캘린더 기구 모듈.
+// 자정 캠·날짜 핑거·스타 휠·그랑 르비에·열두 달 캠과 2월 위성 캠·주차 폴로 이루어진 퍼페추얼 캘린더 기구 모듈.
 import * as THREE from 'three';
 import { WatchMaterials } from '../../scene/materials';
-import { createGearGeometry } from '../../geometry/involuteGear';
+import { createGearGeometry, WHEEL_TIP_ROUND } from '../../geometry/involuteGear';
+import { ARBOR_FIT_CLEARANCE } from '../../geometry/hardware';
 import {
-  MechanismGraph, SourceNode, GearNode, CamFollowerNode, rational,
-  requireInput, followerAngle,
-  type CamProfile, type EvalContext, type MechanismNode, type OutputChannel,
+  starWheelGeometry, camGeometry, bladeGeometry, createFlatPartGeometry, slabGeometry, arcLineTo, detailSteps,
+  BLADE_BOW, BLADE_WIDTH, PIVOT_HOLE_RADIUS, SPRING_PIN_HOLE, SPRING_PIN_RADIUS,
+} from '../../geometry/flatPart';
+import { capsuleLoop, discLoop, loopShape, unionShape } from '../../geometry/outlineUnion';
+import { mergeSolids } from '../../geometry/cageParts';
+import { SLEEVE_RADIUS, STUD_BORE, tube } from '../../geometry/handWheel';
+import {
+  MechanismGraph, GearNode, CamFollowerNode, SolvedLeverNode,
+  requireInput, followerAngle, camRadiusFromFollower, followerEnvelopeProfile, meshedAngle, drivingAngle, steppedCamProfile, LeverSpringNode,
+  type CamProfile, type EvalContext, type MechanismNode,
 } from '../graph';
 import type { PartEntry } from '../assembly';
-import { arborJewels, pivotScrews, type JewelPlacement, type ScrewPlacement } from './hardware';
+import { jewelSeatZ } from '../hardware';
+import { HOUR_WHEEL_PHASE, MOTION_WORKS_IDS, MOTION_WORKS_TEETH, benchHourWheel } from './motionWorks';
+import {
+  arborJewels, arborBore, springPins, stopWashers, studAxles, studScrews, DIAL_STUD_RADIUS, DISPLAY_JEWEL_RADIUS, BARREL_BRIDGE_FACE_Z, BRIDGE_FACES,
+  FRONT_PLATE_INNER_Z, CENTER_TUBE, SLEEVE_GAP, type HardwareSpec,
+} from './hardware';
+import { convexGap, direction, distance, polar, turn, type Loop, type Pt } from './planarContact';
+import { clearOfTeeth, IndexStarNode, jumperLoops, jumperSpring, pushStar, StarJumperNode } from './indexWorks';
+import { sideBlade, sideSpring, sideSpringSwing, type SideSpring } from './sideSpring';
+import {
+  CAL_AXIS, CAL_JUMPER, CAL_LAYER, CAL_SPIN, CAL_STAR, CAL_THICKNESS, CAM_RISE, FLICK, FLICK_START, JUMPER_SPRING, MONTH_FINGER_ANGLE,
+  dateFingerLoop, datePitch, monthFingerLoop, placed, type CalStar,
+} from './calendarLayout';
+import { HEB_FINGER_MODULE, HEB_TEETH } from './hebrewLayout';
+import {
+  BEAT_LEAD_KEY, camTurn, DAY_PIN, FINGER_ZERO, FLICK_CAM, FLICK_GEOMETRY, FLICK_LEVER, FLICK_SPRING_THICKNESS, flickOutline, flickPhase, flickProfile, flickSpring,
+} from './midnightWorks';
+import {
+  BASCULE_GEOMETRY, BASCULE_PIVOT, FEBRUARY_FACES, MONTH_END_TOOTH, PAWL, PAWL_LEAD, PAWL_ROOT, SATELLITE, SATELLITE_AZIMUTH, TOOTH_ANGLE,
+  basculeAngleAt, basculeLoops, basculeSpring, basculeSpringSwing, beakAt, cycleYearFromSatellite, monthCamLoop, monthEndToothLoop, monthLengthFromCams,
+  pawlBeakLoop, pawlFold, pawlHub, pawlHubLoops, railEndAt, railEndFor, satelliteAngleAt, satelliteProfile, shieldFor, shieldLoops, shieldPostLoops, shieldRailLoop,
+  toothAt, type MonthLength,
+} from './monthEnd';
+import {
+  DATE_RING, WEEK_FINGER_ANGLE, WEEK_LEVER_GEOMETRY, WEEK_LEVER_HIGH, WEEK_LEVER_LOW, WEEK_LEVER_PIVOT, WEEK_PAWL, WEEK_PAWL_ANGLE, WEEK_TOOTH,
+  WEEK_TOOTH_ANGLE, dateRingProfile, dayPitch, weekBeakAt, weekBeakLoop, weekFingerLoop, weekLeverLoops, weekLeverSpring, weekPawlFold, weekPawlLoops,
+  weekPitch, weekToothAt, weekToothLoop,
+} from './weekWorks';
 
 const TWO_PI = Math.PI * 2;
 const MS_PER_DAY = 86400000;
 
 /** 각도를 [0, 2π)로 감는다. */
-function wrap2pi(a: number): number {
-  return ((a % TWO_PI) + TWO_PI) % TWO_PI;
-}
-
 // ────────────────────────────────────────────────────────────────────────────
-// 1. 캠 프로파일 데이터 — 월 길이의 단일 출처
+// 1. 캠 데이터로 굴러가는 기계식 달력 (시간의 순수 함수)
 // ────────────────────────────────────────────────────────────────────────────
 
-/**
- * 12개월 스네일 캠의 칸별 월 길이. 2월 칸은 캠에서 가장 깊은 자리(28)이고,
- * 실제 2월 길이(28/29)는 48개월 윤년 캠이 결정한다.
- */
-export const MONTH_SNAIL_LENGTHS: readonly number[] =
-  [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-
-/** 48개월 캠의 4년 주기 위치(0~3)별 2월 길이. 위치 3이 윤년 칸이다. */
-export const LEAP_CAM_FEBRUARY: readonly number[] = [28, 28, 28, 29];
-
-/** 스네일 캠 반지름(mm). 월 길이 ↔ 반지름은 1:1이라 팔로워가 길이를 그대로 읽는다. */
-const SNAIL_RADIUS: Readonly<Record<number, number>> = { 28: 4.0, 30: 4.4, 31: 4.8 };
-/** 윤년 캠 2월 칸 반지름(mm). */
-const LEAP_FEB_RADIUS: Readonly<Record<number, number>> = { 28: 4.5, 29: 4.75 };
-/** 윤년 캠에서 2월이 아닌 칸의 반지름(mm). 윤년 레버가 걸리지 않는 자리다. */
-const LEAP_BASE_RADIUS = 5.0;
-
-/** 스네일 반지름을 월 길이로 되읽는다(팔로워가 하는 일). */
-function lengthFromSnailRadius(r: number): number {
-  for (const key of [28, 30, 31]) {
-    if (SNAIL_RADIUS[key] === r) return key;
-  }
-  throw new Error(`perpetualCalendar: 스네일 반지름 ${r}에 대응하는 월 길이가 없다`);
-}
-
-/** 윤년 캠 반지름을 2월 길이로 되읽는다. */
-function februaryFromLeapRadius(r: number): number {
-  if (LEAP_FEB_RADIUS[28] === r) return 28;
-  if (LEAP_FEB_RADIUS[29] === r) return 29;
-  throw new Error(`perpetualCalendar: 윤년 캠 반지름 ${r}는 2월 칸이 아니다`);
-}
-
-/** 스네일 캠 칸(0=1월)의 반지름(mm). */
-export function monthSnailRadiusAt(step: number): number {
-  return SNAIL_RADIUS[MONTH_SNAIL_LENGTHS[((step % 12) + 12) % 12]];
-}
-
-/** 48개월 윤년 캠 칸(0~47)의 반지름(mm). 칸 = 주기연도×12 + (월-1). */
-export function leapCamRadiusAt(step: number): number {
-  const s = ((step % 48) + 48) % 48;
-  const month = (s % 12) + 1;
-  if (month !== 2) return LEAP_BASE_RADIUS;
-  return LEAP_FEB_RADIUS[LEAP_CAM_FEBRUARY[Math.floor(s / 12)]];
-}
-
-/**
- * 두 캠 각도(칸)에서 월 길이를 읽는다. 퍼페추얼 캘린더의 유일한 월 길이 출처다.
- * 스네일이 30/31을 주고, 그 값이 28(2월 최심 칸)이면 윤년 캠이 28/29를 준다.
- */
-export function monthLengthFromCams(monthStep: number, leapStep: number): number {
-  const base = lengthFromSnailRadius(monthSnailRadiusAt(monthStep));
-  if (base !== 28) return base;
-  return februaryFromLeapRadius(leapCamRadiusAt(leapStep));
-}
-
-// ────────────────────────────────────────────────────────────────────────────
-// 2. 캠 데이터로 굴러가는 기계식 달력 (시간의 순수 함수)
-// ────────────────────────────────────────────────────────────────────────────
-
-/** 48개월 캠 주기의 시작 연도. 1973 % 4 === 1이라 주기 위치 0이 된다. */
+/** 4년 주기의 시작 연도. 1973 % 4 === 1이라 주기 위치 0이 된다. */
 export const CYCLE_ANCHOR_YEAR = 1973;
 /** 1970-01-01 기준 CYCLE_ANCHOR_YEAR 1월 1일의 일련번호. */
 const CYCLE_ANCHOR_DAY = 1096;
-/** 48개월 캠 한 바퀴의 일수. 365×3 + 366. */
+/** 4년 주기의 일수. 365×3 + 366. */
 export const CYCLE_DAYS = 1461;
 
-/** 48개월 캠 칸별 월 길이. 캠 프로파일에서 그대로 굽는다. */
+/** 4년 주기의 칸별 월 길이. 두 캠에서 그대로 굽는다. */
 const CYCLE_MONTH_LENGTHS: readonly number[] = (() => {
   const out: number[] = [];
-  for (let step = 0; step < 48; step += 1) out.push(monthLengthFromCams(step % 12, step));
+  for (let step = 0; step < 48; step += 1) out.push(monthLengthFromCams(step % 12, Math.floor(step / 12)));
   return out;
 })();
 
@@ -110,8 +82,6 @@ export interface DayState {
   /** 1~12. */
   month: number;
   day: number;
-  /** 48개월 캠 칸(0~47). */
-  leapCamStep: number;
   /** 4년 주기 표시 칸(1~4). 4가 윤년 칸이다. */
   leapCycleYear: 1 | 2 | 3 | 4;
   /** 캠이 읽은 이번 달 길이. */
@@ -122,7 +92,7 @@ export interface DayState {
   isoWeekYear: number;
 }
 
-/** 일련번호 → 연/월/일 + 캠 칸. 48개월 캠 테이블만 사용한다. */
+/** 일련번호 → 연/월/일 + 4년 주기의 몇째 달인지. 두 캠이 정한 월 길이만 사용한다. */
 function mechanicalYmd(dayIndex: number): {
   year: number; month: number; day: number; cycleMonth: number;
 } {
@@ -160,7 +130,7 @@ export function dayStateOf(dayIndex: number): DayState {
   if (hit) return hit;
   const ymd = mechanicalYmd(dayIndex);
   const isoDow = isoDowOf(dayIndex);
-  // 그 주의 목요일이 속한 해가 ISO 주 연도다 — 주차 휠의 연 1회 보정 핑거가 하는 일.
+  // 그 주의 목요일이 속한 해가 ISO 주 연도다 — 12월 끝의 월요일에 주차 폴이 한 칸을 더 밀어 하는 일.
   const thursday = dayIndex + (4 - isoDow);
   const isoWeekYear = mechanicalYmd(thursday).year;
   const isoWeek = Math.floor((thursday - mechanicalDayIndex(isoWeekYear, 1, 1)) / 7) + 1;
@@ -170,9 +140,8 @@ export function dayStateOf(dayIndex: number): DayState {
     year: ymd.year,
     month: ymd.month,
     day: ymd.day,
-    leapCamStep: ymd.cycleMonth,
     leapCycleYear: (cyclePos + 1) as 1 | 2 | 3 | 4,
-    monthLength: monthLengthFromCams(ymd.month - 1, ymd.cycleMonth),
+    monthLength: monthLengthFromCams(ymd.month - 1, cyclePos),
     isoDow,
     isoWeek,
     isoWeekYear,
@@ -199,86 +168,19 @@ export function calendarDriveMs(
 }
 
 // ────────────────────────────────────────────────────────────────────────────
-// 3. 스타 노드 — 캠이 정한 스텝 수만큼 자정에 점프한다
+// 2. 날수를 세는 24시간 휠과 스타의 되읽기
 // ────────────────────────────────────────────────────────────────────────────
 
-/** 자정 점프 창(시간). 23:59:00부터 자정까지 1분에 걸쳐 넘어간다. */
-export const JUMP_WINDOW_HOURS = 1 / 60;
-
-function smoothStep(t: number): number {
-  const x = t < 0 ? 0 : t > 1 ? 1 : t;
-  return x * x * (3 - 2 * x);
-}
-
-export interface CalendarStarOptions {
+/** 하루에 한 바퀴 도는 휠. 자정마다 핑거를 스타로 데려오므로 돈 바퀴 수가 곧 지난 날수다. */
+export interface DayWheelClock {
   id: string;
-  /** 이 스타를 미는 핑거를 달고 있는 노드(24시간 휠 등). 점프 위상 판정의 기준이다. */
-  driverId: string;
-  teeth: number;
-  /** 하루 상태 → 스타 스텝 인덱스(0 ~ teeth-1). */
-  step: (day: DayState) => number;
-  jumpWindowHours?: number;
-  /** 출력 회전 방향(+1/-1). 기존 캘린더 디스크와 맞추려면 -1이다. */
-  direction?: 1 | -1;
-  easing?: (t: number) => number;
-  object?: THREE.Object3D;
-  channel?: OutputChannel;
+  /** 구동 시간 0(1970-01-01 자정)에서의 휠 각도(rad). */
+  zero: number;
 }
 
-/**
- * 캠이 정한 스텝 수만큼 자정 창에서 넘어가는 스타 휠 노드.
- * 월말에는 그랑 르비에가 여러 칸을 한 번에 밀기 때문에 advance가 2 이상이 된다.
- */
-export class CalendarStarNode implements MechanismNode {
-  readonly id: string;
-  readonly inputs: readonly string[];
-  readonly object?: THREE.Object3D;
-  readonly channel?: OutputChannel;
-  readonly teeth: number;
-  readonly stepAngle: number;
-  private readonly stepOf: (day: DayState) => number;
-  private readonly window: number;
-  private readonly direction: number;
-  private readonly easing: (t: number) => number;
-
-  constructor(o: CalendarStarOptions) {
-    if (!Number.isInteger(o.teeth) || o.teeth <= 0) {
-      throw new Error(`CalendarStarNode '${o.id}': 잇수는 양의 정수여야 한다 (${o.teeth})`);
-    }
-    this.id = o.id;
-    this.inputs = [o.driverId];
-    this.teeth = o.teeth;
-    this.stepAngle = TWO_PI / o.teeth;
-    this.stepOf = o.step;
-    this.window = o.jumpWindowHours ?? JUMP_WINDOW_HOURS;
-    this.direction = o.direction ?? -1;
-    this.easing = o.easing ?? smoothStep;
-    this.object = o.object;
-    this.channel = o.channel;
-  }
-
-  /** 이 시각에 스타가 몇 칸을 넘어가는지(0이면 그날은 정지). */
-  advanceAt(day: DayState): number {
-    const cur = this.stepOf(day);
-    const next = this.stepOf(dayStateOf(day.dayIndex + 1));
-    return (((next - cur) % this.teeth) + this.teeth) % this.teeth;
-  }
-
-  /** 연속 스텝 위치(정수부 = 현재 표시 칸). */
-  progressAt(driveMs: number): number {
-    const { day, dayFraction } = calendarPhaseAt(driveMs);
-    const cur = this.stepOf(day);
-    const advance = this.advanceAt(day);
-    if (advance === 0 || this.window <= 0) return cur;
-    const hour = dayFraction * 24;
-    const start = 24 - this.window;
-    if (hour <= start) return cur;
-    return cur + advance * this.easing((hour - start) / this.window);
-  }
-
-  evaluate(ctx: EvalContext): number {
-    return this.direction * this.progressAt(ctx.epochMs) * this.stepAngle;
-  }
+/** 하루 휠의 누적각을 캘린더 구동 밀리초로 되읽는다. 각도의 부동소수 오차(1e-3ms 아래)는 0.01ms에서 끊는다. */
+export function dayWheelDriveMs(angle: number, clock: DayWheelClock): number {
+  return Math.round(((clock.zero - angle) / TWO_PI) * MS_PER_DAY * 100) / 100;
 }
 
 /** 스타 각도에서 표시 칸(0 ~ teeth-1)을 되읽는다. 점프 중에는 출발 칸을 유지한다. */
@@ -288,358 +190,173 @@ export function readStarStep(angle: number, teeth: number): number {
   return ((idx % teeth) + teeth) % teeth;
 }
 
-/** 점퍼(자리 고정 레버)가 톱니를 타 넘을 때의 젖힘각. 스타 스텝 소수부의 순수 함수다. */
-export function jumperLift(stepProgress: number, lift: number): number {
-  const frac = stepProgress - Math.floor(stepProgress);
-  const s = Math.sin(Math.PI * frac);
-  return lift * s * s;
-}
-
-export interface JumperLeverOptions {
-  id: string;
-  /** 이 점퍼가 누르는 스타 노드 id. */
-  starId: string;
-  teeth: number;
-  /** 최대 젖힘각(rad). */
-  lift: number;
-  /** 레버 기준 각도(rad). 출력 = base + 방향 × 젖힘각. */
-  base?: number;
-  direction?: 1 | -1;
-  object?: THREE.Object3D;
-  channel?: OutputChannel;
-}
-
-/** 스타 각도에서 점퍼 레버의 젖힘을 유도하는 노드. */
-export class JumperLeverNode implements MechanismNode {
-  readonly id: string;
-  readonly inputs: readonly string[];
-  readonly object?: THREE.Object3D;
-  readonly channel?: OutputChannel;
-  private readonly starId: string;
-  private readonly teeth: number;
-  private readonly lift: number;
-  private readonly base: number;
-  private readonly direction: number;
-
-  constructor(o: JumperLeverOptions) {
-    this.id = o.id;
-    this.starId = o.starId;
-    this.inputs = [o.starId];
-    this.teeth = o.teeth;
-    this.lift = o.lift;
-    this.base = o.base ?? 0;
-    this.direction = o.direction ?? 1;
-    this.object = o.object;
-    this.channel = o.channel;
-  }
-
-  evaluate(ctx: EvalContext): number {
-    const angle = requireInput(ctx, this.starId, this.id);
-    const progress = -angle / (TWO_PI / this.teeth);
-    return this.base + this.direction * jumperLift(progress, this.lift);
-  }
-}
-
 // ────────────────────────────────────────────────────────────────────────────
-// 4. 배치 좌표 (근거는 context-notes.md P4 절)
+// 3. 배치 — 층·축·스타의 치수는 calendarLayout.ts에 있다
 // ────────────────────────────────────────────────────────────────────────────
 
-/**
- * 캘린더 기구 z 슬라이스(mm). 앞 플레이트 아래면 13.2와 요일/월/히브리 디스크 윗면 11.6 사이
- * 1.5mm 띠를 두께 0.22 슬라이스 6장으로 나눴다. 반지름 21 안쪽이라 날짜 링(r 21~26.1)과 겹치지 않는다.
- * s1 = 날짜/요일 스타 + 날짜 핑거, s2 = 월 이송 핑거 + 월 휠, s3 = 24시간 휠·전달 피니언 + 주차 계열,
- * s4 = 12개월 스네일 + 그랑 르비에, s5 = 48개월 캠 이송 핑거 + 캠 스타, s6 = 윤년 캠 + 윤년 레버.
- * 핑거와 그 핑거가 미는 스타는 반드시 같은 슬라이스에 있고, 동축 부품은 서로 다른 슬라이스로 나눴다.
- */
-export const CAL_SLICE = {
-  s1: 11.82, s2: 12.06, s3: 12.30, s4: 12.54, s5: 12.78, s6: 13.02,
-} as const;
-/** 슬라이스 두께(mm). */
-export const CAL_THICKNESS = 0.22;
+/** 날짜 스네일을 읽는 레버의 z(mm). 날짜 스타 바로 밑이다. */
+export const DATE_SNAIL_Z = 11.3;
+/** 날짜 스네일의 아래·위 면 z와 보어(mm). 날짜 스타 밑면에 붙어 돌며, 센터 튜브의 칼라를 넉넉히 비켜 간다. */
+const DATE_SNAIL = { bottom: 11.21, top: 11.5, bore: CENTER_TUBE.collar + 0.08 } as const;
 
 /** 모션 웍스 아워 휠과 물리는 층간 전달 휠의 z(mm). motionWorks의 아워 휠과 같은 평면이다. */
 export const CAL_TRANSFER_UPPER_Z = 15.35;
 
-/** 잇수. 전달 휠 계열은 모션 웍스와 같은 모듈 0.5를 쓴다. */
+/** 잇수. 전달 휠 위 단은 모션 웍스와 같은 모듈 0.5, 아래 단은 CAL_LOWER_MODULE을 쓴다. */
 export const CAL_TEETH = {
   /** 아워 휠(32)과 물리는 층간 전달 휠. 32/20 = 1.6배 증속. */
   transferUpper: 20,
-  /** 24시간 휠(16)을 미는 아래쪽 피니언. 5/16 = 0.3125배 감속 → 합계 정확히 1/2. */
-  transferLower: 5,
-  twentyFourHour: 16,
-  dateStar: 31,
-  dayStar: 7,
-  monthStar: 12,
-  weekStar: 53,
-  leapStar: 48,
+  /** 24시간 휠(32)을 미는 아래쪽 피니언. 10/32 = 0.3125배 감속 → 합계 정확히 1/2. 잎 5개로는 휠 이끝이 플랭크를 파고든다(Q8g). */
+  transferLower: 10,
+  twentyFourHour: 32,
+  /** 자정 캠의 관에서 핑거 축으로 1:1로 넘기는 두 휠. 히브리 핑거 축의 휠은 hebrewLayout.ts에 있다. */
+  finger: 36,
 } as const;
 
-/** 전달 휠 계열 모듈(mm). */
-export const CAL_MODULE = 0.5;
-
-/**
- * 스타 이끝 반지름과 핑거 도달 반지름(mm).
- * 스타는 기존 표시 디스크와 동축이라 중심이 고정이고, 핑거 반지름은
- * "핑거 도달 반지름 + 스타 이끝 반지름 = 축간거리"가 되도록 아래에서 유도한다.
- */
-const STAR_TIP = {
-  date: 6.4,
-  day: 3.0,
-  month: 4.7,
-  week: 5.5,
-  leap: 5.6,
-} as const;
-
-/** 스타 휠 이뿌리 반지름(mm). */
-const STAR_ROOT = {
-  date: 5.4,
-  day: 1.9,
-  month: 3.8,
-  week: 4.8,
-  leap: 5.0,
-} as const;
-
-/** 24시간 휠에 붙은 날짜·요일 핑거의 도달 반지름(mm). 두 스타에 동시에 접하게 정했다. */
-const DATE_FINGER_REACH = 5.6;
-
-const O = new THREE.Vector2(0, 0);
-/** 날짜 스타 — 기존 날짜 링(dateWheel)과 동축. */
-const P_DATE = new THREE.Vector2(0, 0);
-/** 요일 스타 — 기존 요일 휠과 동축. */
-const P_DAY = new THREE.Vector2(0, 10);
-/** 월 휠·스네일 캠·48개월 캠 이송 핑거 — 기존 월 휠과 동축. */
-const P_MONTH = new THREE.Vector2(-15, 6);
-const P_WEEK = new THREE.Vector2(-9, 12);
-const P_LEAP = new THREE.Vector2(-12.09, -1.99);
-
-/** 모션 웍스 아워 휠 피치 반지름(mm). 32날 × 모듈 0.5 ÷ 2. */
-const HOUR_WHEEL_PITCH = 8;
-
-/** 두 원의 교점. sign이 법선 방향을 고른다. */
-function circleIntersection(
-  c1: THREE.Vector2, r1: number, c2: THREE.Vector2, r2: number, sign: 1 | -1,
-): THREE.Vector2 {
-  const d = c1.distanceTo(c2);
-  const a = (r1 * r1 - r2 * r2 + d * d) / (2 * d);
-  const h = Math.sqrt(Math.max(0, r1 * r1 - a * a));
-  const ux = (c2.x - c1.x) / d;
-  const uy = (c2.y - c1.y) / d;
-  return new THREE.Vector2(
-    c1.x + a * ux + sign * h * uy,
-    c1.y + a * uy - sign * h * ux,
-  );
-}
-
-/** 24시간 휠 중심. 날짜 스타·요일 스타 두 이끝 원에 핑거가 동시에 접하는 자리다. */
-const P_24H = circleIntersection(
-  P_DATE, DATE_FINGER_REACH + STAR_TIP.date,
-  P_DAY, DATE_FINGER_REACH + STAR_TIP.day, 1,
-);
-
-/**
- * 층간 전달 휠 중심. 위는 아워 휠, 아래는 24시간 휠에 물린다.
- * 원점에서 13mm라 앞 플레이트 중앙 컷아웃(r15) 안이고 아버가 플레이트를 뚫지 않는다.
- */
-const P_TRANSFER = circleIntersection(
-  O, HOUR_WHEEL_PITCH + (CAL_TEETH.transferUpper * CAL_MODULE) / 2,
-  P_24H, ((CAL_TEETH.transferLower + CAL_TEETH.twentyFourHour) * CAL_MODULE) / 2, 1,
-);
-
-/** 스타·핑거·캠 중심 좌표(mm). */
+const vec = ([x, y]: Pt): THREE.Vector2 => new THREE.Vector2(x, y);
+/** 축과 피벗의 자리(mm). */
 export const CAL_POS = {
-  dateStar: P_DATE,
-  dayStar: P_DAY,
-  monthStar: P_MONTH,
-  twentyFourHour: P_24H,
-  transfer: P_TRANSFER,
-  weekStar: P_WEEK,
-  leapStar: P_LEAP,
-  /** 그랑 르비에 피벗. */
-  bascule: new THREE.Vector2(-15, -3.5),
-  /** 윤년 레버 피벗. */
-  leapLever: new THREE.Vector2(-12.09, -10.99),
-  dateJumper: new THREE.Vector2(0, -9.9),
-  dayJumper: new THREE.Vector2(0, 15.5),
-  monthJumper: new THREE.Vector2(-15, -2.5),
-  weekJumper: new THREE.Vector2(-4, 17),
+  dateStar: vec(CAL_AXIS.date),
+  dayStar: vec(CAL_AXIS.day),
+  monthStar: vec(CAL_AXIS.month),
+  weekStar: vec(CAL_AXIS.week),
+  dateFinger: vec(CAL_AXIS.finger),
+  twentyFourHour: vec(CAL_AXIS.midnight),
+  transfer: vec(CAL_AXIS.transfer),
+  /** 날짜 스네일을 읽는 레버의 피벗. */
+  dateLever: new THREE.Vector2(-7.07, -8.43),
 } as const;
 
-/** 스타 이끝/이뿌리 반지름과 핑거 도달 반지름(mm). */
-export const CAL_RADIUS = {
-  dateStarTip: STAR_TIP.date,
-  dateStarRoot: STAR_ROOT.date,
-  dayStarTip: STAR_TIP.day,
-  dayStarRoot: STAR_ROOT.day,
-  monthStarTip: STAR_TIP.month,
-  monthStarRoot: STAR_ROOT.month,
-  weekStarTip: STAR_TIP.week,
-  weekStarRoot: STAR_ROOT.week,
-  leapStarTip: STAR_TIP.leap,
-  leapStarRoot: STAR_ROOT.leap,
-  /** 24시간 휠에 붙어 날짜 스타와 요일 스타를 동시에 미는 핑거. */
-  dateFinger: DATE_FINGER_REACH,
-  /** 날짜 스타에 붙어 월 휠을 미는 이송 핑거. */
-  monthFinger: P_DATE.distanceTo(P_MONTH) - STAR_TIP.month,
-  /** 요일 스타에 붙어 주차 휠을 미는 주 1회 이송 핑거. */
-  weekFinger: P_DAY.distanceTo(P_WEEK) - STAR_TIP.week,
-  /** 월 휠에 붙은 주차 휠 연 1회 보정 핑거. */
-  yearFinger: P_MONTH.distanceTo(P_WEEK) - STAR_TIP.week,
-  /** 월 휠에 붙은 48개월 캠 이송 핑거. */
-  leapFinger: P_MONTH.distanceTo(P_LEAP) - STAR_TIP.leap,
-} as const;
+/** 전달 휠 위 단(아워 휠 물림) 모듈(mm). */
+export const CAL_MODULE = 0.5;
+/** 전달 피니언-24시간 휠 단과, 자정 캠-핑거 축 단의 모듈(mm). 두 축의 거리에서 나온다. */
+export const CAL_LOWER_MODULE = (2 * CAL_POS.transfer.distanceTo(CAL_POS.twentyFourHour)) / (CAL_TEETH.transferLower + CAL_TEETH.twentyFourHour);
+const FINGER_MODULE = CAL_POS.twentyFourHour.distanceTo(CAL_POS.dateFinger) / CAL_TEETH.finger;
 
-/** 그랑 르비에 캠 팔로워 기하. 12개월 스네일 프로파일을 그대로 읽는다. */
-export const BASCULE_GEOMETRY = {
-  pivotDistance: CAL_POS.monthStar.distanceTo(CAL_POS.bascule),
+/** 날짜 레버 캠 팔로워 기하. 날짜 스네일을 읽는다. */
+export const DATE_LEVER_GEOMETRY = {
+  pivotDistance: CAL_POS.dateStar.distanceTo(CAL_POS.dateLever),
   pivotAngle: Math.atan2(
-    CAL_POS.bascule.y - CAL_POS.monthStar.y, CAL_POS.bascule.x - CAL_POS.monthStar.x,
+    CAL_POS.dateLever.y - CAL_POS.dateStar.y, CAL_POS.dateLever.x - CAL_POS.dateStar.x,
   ),
-  armLength: 5.2,
-  rollerRadius: 0.6,
+  armLength: 8,
+  rollerRadius: 0.4,
 } as const;
 
-/** 윤년 레버 캠 팔로워 기하. 48개월 캠 프로파일을 읽는다. */
-export const LEAP_LEVER_GEOMETRY = {
-  pivotDistance: CAL_POS.leapStar.distanceTo(CAL_POS.leapLever),
-  pivotAngle: Math.atan2(
-    CAL_POS.leapLever.y - CAL_POS.leapStar.y, CAL_POS.leapLever.x - CAL_POS.leapStar.x,
-  ),
-  armLength: 5.0,
-  rollerRadius: 0.5,
-} as const;
+/** 날짜 레버가 하루에 도는 각(rad). 핸드 웍스가 5배로 키워 역행 날짜 바늘을 하루 6°씩, 31일에 180°까지 보낸다. */
+export const DATE_LEVER_STEP = Math.PI / 30 / 5;
+/** 1일 칸에서의 날짜 레버 각(rad). 스네일의 가장 깊은 자리(반지름 4.0)다. */
+const DATE_LEVER_FIRST = followerAngle(() => 4.0, DATE_LEVER_GEOMETRY, 0);
+
+/** 날짜 스네일 칸(0 = 1일)의 반지름(mm). 레버 각이 날짜에 비례하도록 31일까지 올라가고, 거기서 1일로 떨어진다. */
+export function dateSnailRadiusAt(step: number): number {
+  return camRadiusFromFollower(DATE_LEVER_GEOMETRY, DATE_LEVER_FIRST + step * DATE_LEVER_STEP);
+}
+
+/** 날짜 스네일의 운동 법칙. 캠 각도 0(1일)일 때 팔로워가 1일 칸을 읽고, 날짜 스타가 CAM_RISE만큼 넘어간 자리에서 다음 칸으로 올라간다. */
+export const dateSnailProfile: CamProfile = steppedCamProfile(
+  dateSnailRadiusAt, 31, DATE_LEVER_GEOMETRY.pivotAngle + (CAM_RISE.date[0] - 1) * datePitch, CAM_RISE.date[1],
+);
+
+function angleBetween(from: THREE.Vector2, to: THREE.Vector2): number {
+  return Math.atan2(to.y - from.y, to.x - from.x);
+}
+
+/** 자정에 24시간 휠이 서 있는 각(rad). 휠의 핀은 이 방위에 있고, 자정 캠의 홈은 여기서 튕기는 각만큼 반시계로 뻗는다. */
+const TWENTY_FOUR_PHASE = 0;
+/** 구동 시간 0(자정)에 전달 아버가 서 있는 각(rad). */
+export const CAL_TRANSFER_ZERO = drivingAngle(
+  TWENTY_FOUR_PHASE, CAL_TEETH.transferLower, CAL_TEETH.twentyFourHour, angleBetween(CAL_POS.transfer, CAL_POS.twentyFourHour),
+);
+/** 전달 아버에 위 휠을 끼우는 각(rad). 자정에 아워 휠과 맞물리는 각에서 아버 각을 뺀 값이다. */
+const TRANSFER_UPPER_MOUNT = meshedAngle(
+  HOUR_WHEEL_PHASE, MOTION_WORKS_TEETH.hourWheel, CAL_TEETH.transferUpper, angleBetween(CAL_POS.dateStar, CAL_POS.transfer),
+) - CAL_TRANSFER_ZERO;
+/** 핑거 축에 휠을 끼우는 각(rad). 자정 캠이 튕기기 시작할 때 날짜 핑거가 FINGER_ZERO를 향하게 한다. */
+const FINGER_WHEEL_MOUNT = FINGER_ZERO - TWO_PI
+  - meshedAngle(0, CAL_TEETH.finger, CAL_TEETH.finger, angleBetween(CAL_POS.twentyFourHour, CAL_POS.dateFinger));
+
+/** 1973년 1월 1일부터 스타마다 넘어온 칸수. 하루도 줄지 않으므로 스타의 각은 이 값에서 곧장 나온다. */
+export const monthsSince = (d: DayState): number => (d.year - CYCLE_ANCHOR_YEAR) * 12 + d.month - 1;
+const STAR_COUNT: Readonly<Record<CalStar, (dayIndex: number) => number>> = {
+  date: (n) => { const d = dayStateOf(n); return monthsSince(d) * 31 + d.day - 1; },
+  day: (n) => n + 3,
+  month: (n) => monthsSince(dayStateOf(n)),
+  week: (n) => { const d = dayStateOf(n); return (d.isoWeekYear - CYCLE_ANCHOR_YEAR) * 53 + d.isoWeek - 1; },
+};
+
+const memo = new Map<string, readonly number[]>();
+const once = (key: string, solve: () => readonly number[]): readonly number[] => {
+  if (!memo.has(key)) memo.set(key, solve());
+  return memo.get(key)!;
+};
 
 /**
- * 캠 프로파일의 위상. 캠 각도 0(= 스텝 0)일 때 팔로워가 스텝 0 칸을 읽도록
- * 피벗 방향에서 반 칸 앞을 프로파일 원점으로 잡는다.
+ * 자정의 튕김 동안 날짜 스타가 넘어가는 표(칸). 날짜 핑거는 늘 마지막 한 칸을 밀고, advance가 2 이상이면 그 앞의 칸들을
+ * 가림판이 놓아준 월말 폴이 민다.
  */
-const MONTH_SNAIL_PHASE = BASCULE_GEOMETRY.pivotAngle - TWO_PI / 24;
-const LEAP_CAM_PHASE = LEAP_LEVER_GEOMETRY.pivotAngle - TWO_PI / 96;
-
-/** 12개월 스네일 캠 극좌표 프로파일. 지오메트리와 팔로워가 같은 함수를 쓴다. */
-export const monthSnailProfile: CamProfile = (phi) => {
-  const step = Math.min(Math.floor(wrap2pi(phi - MONTH_SNAIL_PHASE) / (TWO_PI / 12)), 11);
-  return monthSnailRadiusAt(step);
-};
-
-/** 48개월 윤년 캠 극좌표 프로파일. */
-export const leapCamProfile: CamProfile = (phi) => {
-  const step = Math.min(Math.floor(wrap2pi(phi - LEAP_CAM_PHASE) / (TWO_PI / 48)), 47);
-  return leapCamRadiusAt(step);
-};
-
-// ────────────────────────────────────────────────────────────────────────────
-// 5. 지오메트리 헬퍼
-// ────────────────────────────────────────────────────────────────────────────
-
-function boreHole(shape: THREE.Shape, radius: number): void {
-  if (radius <= 0) return;
-  const hole = new THREE.Path();
-  hole.absarc(0, 0, radius, 0, TWO_PI, true);
-  shape.holes.push(hole);
-}
-
-/** 뾰족한 이끝과 골이 번갈아 나오는 스타 휠. 잇수만큼 골이 있어 점퍼가 자리를 잡는다. */
-function starWheelGeometry(
-  teeth: number, tipRadius: number, rootRadius: number, thickness: number, bore: number,
-): THREE.BufferGeometry {
-  const shape = new THREE.Shape();
-  const pitch = TWO_PI / teeth;
-  for (let i = 0; i < teeth; i += 1) {
-    const aRoot = i * pitch;
-    const aTip = (i + 0.5) * pitch;
-    const p = i === 0 ? shape.moveTo.bind(shape) : shape.lineTo.bind(shape);
-    p(rootRadius * Math.cos(aRoot), rootRadius * Math.sin(aRoot));
-    shape.lineTo(tipRadius * Math.cos(aTip), tipRadius * Math.sin(aTip));
-  }
-  shape.closePath();
-  boreHole(shape, bore);
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false });
-  geo.translate(0, 0, -thickness / 2);
-  return geo;
-}
-
-/** 극좌표 프로파일 함수 그대로 잘라낸 캠 원판. CamFollowerNode와 같은 함수를 받는다. */
-function camGeometry(
-  profile: CamProfile, thickness: number, bore: number, samples = 480,
-): THREE.BufferGeometry {
-  const shape = new THREE.Shape();
-  for (let i = 0; i < samples; i += 1) {
-    const phi = (i / samples) * TWO_PI;
-    const r = profile(phi);
-    const x = r * Math.cos(phi);
-    const y = r * Math.sin(phi);
-    if (i === 0) shape.moveTo(x, y);
-    else shape.lineTo(x, y);
-  }
-  shape.closePath();
-  boreHole(shape, bore);
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false });
-  geo.translate(0, 0, -thickness / 2);
-  return geo;
-}
-
-/** 허브 + 방사형 팔 하나로 이루어진 이송 핑거. 팔 끝이 reach 반지름에 닿는다. */
-function fingerGeometry(
-  hubRadius: number, reach: number, width: number, thickness: number, bore: number,
-): THREE.BufferGeometry {
-  const shape = new THREE.Shape();
-  const half = width / 2;
-  shape.absarc(0, 0, hubRadius, Math.asin(Math.min(1, half / hubRadius)), TWO_PI - Math.asin(Math.min(1, half / hubRadius)), false);
-  shape.lineTo(reach - half, -half);
-  shape.absarc(reach - half, 0, half, -Math.PI / 2, Math.PI / 2, false);
-  shape.closePath();
-  boreHole(shape, bore);
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false });
-  geo.translate(0, 0, -thickness / 2);
-  return geo;
-}
-
-/** 점퍼·르비에 레버: 피벗 허브에서 뻗어 나가 V자 끝으로 톱니 골을 누르는 팔. */
-function leverGeometry(armLength: number, thickness: number): THREE.BufferGeometry {
-  const s = new THREE.Shape();
-  const w = 0.42;
-  s.moveTo(-w, -w);
-  s.lineTo(-w * 0.8, armLength - 0.5);
-  s.lineTo(0, armLength);
-  s.lineTo(w * 0.8, armLength - 0.5);
-  s.lineTo(w, -w);
-  s.absarc(0, -w, w, 0, Math.PI, true);
-  s.closePath();
-  const geo = new THREE.ExtrudeGeometry(s, { depth: thickness, bevelEnabled: false });
-  geo.translate(0, 0, -thickness / 2);
-  return geo;
-}
-
-/** 점퍼를 톱니 골로 눌러 붙이는 판스프링. */
-function bladeGeometry(length: number, width: number, thickness: number): THREE.BufferGeometry {
-  const s = new THREE.Shape();
-  s.moveTo(0, -width / 2);
-  s.quadraticCurveTo(length * 0.5, -width * 1.6, length, -width * 0.3);
-  s.lineTo(length, width * 0.3);
-  s.quadraticCurveTo(length * 0.5, -width * 0.6, 0, width / 2);
-  s.closePath();
-  const geo = new THREE.ExtrudeGeometry(s, { depth: thickness, bevelEnabled: false });
-  geo.translate(0, 0, -thickness / 2);
-  return geo;
-}
-
-function makeCalendarGear(teeth: number, thickness: number, mat: THREE.Material, bore = 0): THREE.Mesh {
-  return new THREE.Mesh(createGearGeometry({
-    module: CAL_MODULE, teeth, thickness, boreRadius: bore, spokes: 0,
-  }), mat);
-}
+export const dateTable = (advance: number, length: MonthLength = (32 - advance) as MonthLength, day: number = length): readonly number[] => (
+  once(`date${length}/${day}`, () => {
+    const jumper = CAL_JUMPER.date;
+    const azimuth = direction(CAL_AXIS.date, CAL_AXIS.finger);
+    return pushStar({
+      jumper, spin: CAL_SPIN.date,
+      clear: (x, angle) => {
+        const finger = FLICK_START + FLICK * x;
+        const hub = pawlHub(finger);
+        return clearOfTeeth(CAL_STAR.date, CAL_AXIS.date, azimuth, angle, [placed(dateFingerLoop(), finger, CAL_AXIS.finger)])
+          && convexGap(toothAt(angle - jumper.seat - (day - 1) * datePitch), beakAt(hub, pawlFold(hub, railEndFor(length)))) > 0;
+      },
+    });
+  })
+);
+/** 자정의 튕김 동안 요일 스타가 넘어가는 표. 날짜 핑거가 날짜 스타보다 먼저 지나며 민다. */
+export const dayTable = (): readonly number[] => once('day', () => pushStar({
+  jumper: CAL_JUMPER.day, spin: CAL_SPIN.day,
+  clear: (x, angle) => clearOfTeeth(CAL_STAR.day, CAL_AXIS.day, direction(CAL_AXIS.day, CAL_AXIS.finger), angle, [
+    placed(dateFingerLoop(), FLICK_START + FLICK * x, CAL_AXIS.finger),
+  ]),
+}));
+/** 날짜 스타가 31일 자리에서 1일로 넘어가는 동안 월 스타가 넘어가는 표. */
+export const monthTable = (): readonly number[] => once('month', () => pushStar({
+  jumper: CAL_JUMPER.month, spin: CAL_SPIN.month,
+  clear: (x, angle) => clearOfTeeth(CAL_STAR.month, CAL_AXIS.month, direction(CAL_AXIS.month, CAL_AXIS.date), angle, [
+    placed(monthFingerLoop(), MONTH_FINGER_ANGLE + (1 - x) * datePitch, CAL_AXIS.date),
+  ]),
+}));
+/** 요일 스타가 일요일에서 월요일로 넘어가는 동안 주차 스타가 넘어가는 표. week는 떠나는 주, lever는 날짜 고리를 읽은 가림 레버의 각이다. */
+export const weekTable = (week: number, lever: number): readonly number[] => once(`week${week}/${lever}`, () => {
+  const jumper = CAL_JUMPER.week;
+  const azimuth = direction(CAL_AXIS.week, CAL_AXIS.day);
+  return pushStar({
+    jumper, spin: CAL_SPIN.week,
+    clear: (x, angle) => {
+      const day = (1 - x) * dayPitch;
+      const hub = WEEK_PAWL_ANGLE + day;
+      return clearOfTeeth(CAL_STAR.week, CAL_AXIS.week, azimuth, angle, [placed(weekFingerLoop(), WEEK_FINGER_ANGLE + day, CAL_AXIS.day)])
+        && convexGap(weekToothAt(angle - jumper.seat + (week - 1) * weekPitch), weekBeakAt(hub, weekPawlFold(hub, lever))) > 0;
+    },
+  });
+});
 
 // ────────────────────────────────────────────────────────────────────────────
-// 6. 부품 조립
+// 4. 부품 조립
 // ────────────────────────────────────────────────────────────────────────────
 
 /** 그래프 노드 id. */
 export const CAL_IDS = {
-  twentyFourHour: 'calTwentyFourHourWheel',
   transfer: 'calTransferWheel',
+  twentyFourHour: 'calTwentyFourHourWheel',
+  midnightCam: 'calMidnightCam',
+  midnightLever: 'calMidnightLever',
   dateFinger: 'calDateFinger',
+  monthEndPawl: 'calMonthEndPawl',
+  monthEndBeak: 'calMonthEndBeak',
+  monthEndShield: 'calMonthEndShield',
+  monthEndTooth: 'calMonthEndTooth',
   dateStar: 'calDateStar',
-  dateWheel: 'calDateRing',
+  dateSnail: 'calDateSnail',
+  dateLever: 'calDateLever',
   dateJumper: 'calDateJumper',
   dayStar: 'calDayStar',
   dayWheel: 'calDayRing',
@@ -649,551 +366,567 @@ export const CAL_IDS = {
   monthWheel: 'calMonthRing',
   monthJumper: 'calMonthJumper',
   monthSnail: 'calMonthSnail',
+  februaryCam: 'calFebruaryCam',
   bascule: 'calGrandeBascule',
-  leapFinger: 'calLeapCamFinger',
-  leapStar: 'calLeapStar',
-  leapCam: 'calLeapCam',
-  leapLever: 'calLeapLever',
   weekFinger: 'calWeekAdvanceFinger',
-  yearFinger: 'calWeekCorrectionFinger',
+  weekPawl: 'calWeekPawl',
+  weekBeak: 'calWeekBeak',
+  weekLever: 'calWeekLever',
   weekStar: 'calWeekStar',
   weekJumper: 'calWeekJumper',
 } as const;
 
+/** 퍼페추얼 캘린더의 하루 휠. */
+export const CAL_DAY_CLOCK: DayWheelClock = { id: CAL_IDS.twentyFourHour, zero: TWENTY_FOUR_PHASE };
+
 export interface PerpetualCalendarHandle {
   group: THREE.Group;
   parts: PartEntry[];
-  transferWheel: THREE.Group;
-  twentyFourHourWheel: THREE.Group;
-  dateFinger: THREE.Mesh;
-  dateStar: THREE.Mesh;
-  dateJumper: THREE.Group;
-  dayStar: THREE.Mesh;
-  dayJumper: THREE.Group;
-  monthTransferFinger: THREE.Mesh;
-  monthStar: THREE.Mesh;
-  monthJumper: THREE.Group;
-  monthSnail: THREE.Mesh;
-  grandeBascule: THREE.Group;
-  leapCamFinger: THREE.Mesh;
-  leapStar: THREE.Mesh;
-  leapCam: THREE.Mesh;
-  leapLever: THREE.Group;
-  weekAdvanceFinger: THREE.Mesh;
-  weekCorrectionFinger: THREE.Mesh;
-  weekStar: THREE.Mesh;
-  weekJumper: THREE.Group;
-  /** 회전 아버(날짜·요일·월·주차·윤년 스타 + 24시간 휠·전달 휠) 상하 보석. */
-  jewels: JewelPlacement[];
-  /** 그랑 르비에·윤년 레버·점퍼 4세트 피벗 고정 나사. */
-  screws: ScrewPlacement[];
+  /** 그래프 노드 id → 그 각으로 도는 오브젝트. */
+  objects: Readonly<Record<string, THREE.Object3D>>;
+  /** 레버를 미는 판스프링. */
+  springs: Readonly<Record<CalStar | 'dateLever' | 'midnight' | 'bascule' | 'weekLever', THREE.Mesh>>;
+  hardware: HardwareSpec[];
+  /** 열두 달 캠과 함께 도는 위성 캠의 축. */
+  satellitePost: { parent: THREE.Object3D; specs: HardwareSpec[] };
 }
 
-/** 피벗 그룹 + 자식 레버. 회전은 그룹의 rotation.z로 준다. */
-function makeLever(
-  pos: THREE.Vector2, z: number, armLength: number, mat: THREE.Material, restAngle: number,
-): THREE.Group {
-  const pivot = new THREE.Group();
-  pivot.position.set(pos.x, pos.y, z);
-  const lever = new THREE.Mesh(leverGeometry(armLength, CAL_THICKNESS), mat);
-  // 팔의 로컬 +Y를 기준으로 만들었으므로 -90° 돌려 +X 기준으로 맞춘다.
-  lever.rotation.z = -Math.PI / 2;
-  pivot.add(lever);
-  pivot.rotation.z = restAngle;
-  return pivot;
+/** 캘린더 축 아버의 양 끝 보석 중심 z. 배럴 브릿지 윗면과 앞 플레이트 안쪽 면 사이를 한 축으로 잇는다. */
+export const CAL_ARBOR_BOTTOM_Z = jewelSeatZ(BARREL_BRIDGE_FACE_Z, 1, 1.0);
+const CAL_ARBOR_TOP_Z = jewelSeatZ(FRONT_PLATE_INNER_Z, -1, 1.0);
+/** 월 아버의 위 보석은 태양 휠의 플랜지가 판에 붙을 수 있게 판 속에 묻는다. */
+const MONTH_ARBOR_TOP_Z = FRONT_PLATE_INNER_Z + 0.25;
+
+/** 전달 아버의 끝 z(mm). 시침과 세계시 바늘로 가는 첫 휠(핸드 웍스)의 윗면 바로 위다. */
+const TRANSFER_ARBOR_TOP_Z = 17.26;
+
+/**
+ * 날짜 레버의 눈 반지름과 꼬리(반폭·길이), 롤러로 가는 팔의 두 옆선(팔 축에서 옆으로 떨어진 거리 x, 피벗에서의 거리 y).
+ * 스네일은 +x 쪽에 있다. 롤러가 28일 칸에 있을 때 팔은 뒤따라오는 더 높은 29~31일 칸 옆을 지나므로 바깥으로 휘고,
+ * 끝의 코가 되돌아와 롤러를 문다(스네일과 0.15 이상 떨어진다).
+ */
+const DATE_LEVER_SHAPE = {
+  eye: 0.75, tail: 0.35, tailLength: 2.0,
+  outer: [[-0.42, 0.622], [-0.5, 2.5], [-0.65, 5], [-0.6, 7.6], [-0.3, 8.2]],
+  inner: [[0.15, 8.2], [0.15, 7.75], [-0.12, 7.5], [-0.12, 5], [0.3, 2.5], [0.42, 0.622]],
+} as const;
+function dateLeverGeometry(): THREE.BufferGeometry {
+  const { eye, tail, tailLength, outer, inner } = DATE_LEVER_SHAPE;
+  const s = new THREE.Shape();
+  const a = Math.atan2(outer[0][1], -outer[0][0]);
+  const b = Math.acos(tail / eye);
+  [...outer, ...inner].forEach(([x, y], i) => (i === 0 ? s.moveTo(x, y) : s.lineTo(x, y)));
+  arcLineTo(s, 0, 0, eye, a, -b);
+  s.lineTo(tail, -tailLength);
+  s.lineTo(-tail, -tailLength);
+  s.lineTo(-tail, -eye * Math.sin(b));
+  arcLineTo(s, 0, 0, eye, -Math.PI + b, -Math.PI - a);
+  s.closePath();
+  return createFlatPartGeometry(s, CAL_THICKNESS, { bore: DIAL_STUD_RADIUS + 0.03 });
+}
+
+/** 날짜 레버 리턴 스프링. 16일 자세의 레버 꼬리를 피벗에서 reach인 자리에서 옆으로 밀어 롤러를 스네일에 붙인다. */
+const DATE_LEVER_MID = DATE_LEVER_FIRST + 15 * DATE_LEVER_STEP;
+const DATE_TAIL = { pivot: [CAL_POS.dateLever.x, CAL_POS.dateLever.y] as Pt, azimuth: DATE_LEVER_MID + Math.PI, reach: 1.72 };
+const DATE_SPRING = sideSpring(
+  DATE_TAIL.pivot, DATE_TAIL.azimuth, 2 * DATE_LEVER_SHAPE.tail, DATE_TAIL.reach, [-7.0, -16.85], BLADE_WIDTH, 15 * DATE_LEVER_STEP,
+);
+
+/** 자정 캠의 관: 히브리 날짜 축을 감싸고 돌며, 바깥을 24시간 휠이 헛돈다. 아래 끝은 축의 보석 위에 얹힌다. */
+const CAM_SLEEVE = { inner: arborBore({ r: DISPLAY_JEWEL_RADIUS }) - ARBOR_FIT_CLEARANCE + SLEEVE_GAP, outer: 0.76, bottom: 9.72 } as const;
+/** 날의 각. 레버가 월말 쪽으로 기울면 날 끝 대신 꼬리의 모서리가 날의 옆면에 먼저 닿으므로 더 밀려난 쪽을 쓴다. */
+function dateSpringAngle(lever: number): number {
+  const { pivot, azimuth, reach } = DATE_TAIL;
+  const { tail, tailLength } = DATE_LEVER_SHAPE;
+  const lift = lever - DATE_LEVER_MID;
+  const corner = turn(polar(tail, azimuth + Math.PI / 2, polar(tailLength, azimuth, pivot)), lift, pivot);
+  const far = distance(DATE_SPRING.root, corner);
+  const u = far / DATE_SPRING.length;
+  // 날은 꼬리에서 먼 쪽으로 휘어 있어, 모서리 옆에서는 그만큼 물러나 있다.
+  const beside = direction(DATE_SPRING.root, corner) - Math.asin((BLADE_WIDTH * 0.35 + 0.01 - 2 * u * (1 - u) * BLADE_BOW) / far);
+  return Math.min(DATE_SPRING.angle + sideSpringSwing(DATE_SPRING, pivot, azimuth, 2 * tail, reach, lift), beside);
+}
+
+/** 층 사이의 틈(mm)만큼 판을 겹쳐 한 몸으로 잇는 폭. */
+const LAP = 0.03;
+/** 날짜 스타·스네일·월 이송 핑거·월말 원판을 꿰는 리벳의 자리와 반지름(mm). */
+const DATE_RIVET = { at: 2.6, radius: 0.18 } as const;
+const HALF = CAL_THICKNESS / 2;
+const SATELLITE_BORE = SATELLITE.post + SLEEVE_GAP;
+/** 태양 휠의 플랜지: 반지름과 아래 면의 z, 판에 박는 핀 둘의 자리(mm). */
+const SUN_FLANGE = { radius: 2.1, bottom: 12.96, pinAt: 1.6 } as const;
+/** 자정 스프링이 놓이는 z(mm). 레버보다 한 층 위라 롤러 위를 지나간다. */
+const MIDNIGHT_SPRING_Z = 11.19;
+const JUMPER_LAYER = { date: 'u1', day: 'u1', month: 'u2', week: 'l4' } as const satisfies Record<CalStar, keyof typeof CAL_LAYER>;
+
+/** 탄성 폴: 날의 뿌리와 부리 쪽 끝, 날의 폭, 위로 선 핀(허브가 원점, mm). */
+export interface SpringPawlSpec { root: Pt; heel: Pt; width: number; pin: Pt; pinRadius: number }
+/** 날과 부리와 핀이 한 몸인 탄성 폴의 끝(날의 둥근 뿌리가 원점). 뿌리는 허브의 집게에 눌려 끼워진다. */
+export function springPawl(spec: SpringPawlSpec, beak: readonly Loop[], pinTop: number, thickness = CAL_THICKNESS - 0.06): THREE.BufferGeometry {
+  const local = ([x, y]: Pt): Pt => [x - spec.root[0], y - spec.root[1]];
+  const heel = local(spec.heel);
+  const pin = local(spec.pin);
+  const geometry = mergeSolids([
+    createFlatPartGeometry(
+      unionShape([...beak.map((loop) => loop.map(local)), discLoop(pin, spec.pinRadius + 0.12), discLoop([0, 0], PAWL_ROOT.radius), capsuleLoop([0, 0], heel, spec.width)]),
+      thickness, { chamfer: 0.01 },
+    ),
+    slabGeometry(loopShape(discLoop(pin, spec.pinRadius)), 0, pinTop, { chamfer: 0.02 }),
+  ]);
+  geometry.userData.blade = { length: distance([0, 0], heel), width: spec.width, thickness };
+  return geometry;
 }
 
 /** 퍼페추얼 캘린더 기구 부품을 만들어 배치한다. 그래프 배선은 registerPerpetualCalendar가 맡는다. */
 export function buildPerpetualCalendar(mats: WatchMaterials): PerpetualCalendarHandle {
   const group = new THREE.Group();
   const parts: PartEntry[] = [];
-  const P = CAL_POS;
-  const R = CAL_RADIUS;
-  const S = CAL_SLICE;
+  const objects: Record<string, THREE.Object3D> = {};
+  const A = CAL_AXIS;
+  const L = CAL_LAYER;
+  // 아버에 끼우는 휠·스타·캠·핑거의 보어(아래 arborJewels와 같은 축 길이). 요일·월 스타 축은 표시 휠 아버
+  // (assembly.ts)와 하나로 합쳐지므로 그 굵기를 따른다. 날짜 스타와 월 핑거는 아버 대신 앞 플레이트의 센터 튜브에 끼워 돈다.
+  const shaftBore = arborBore({ span: CAL_ARBOR_TOP_Z - CAL_ARBOR_BOTTOM_Z });
+  const tubeBore = CENTER_TUBE.outer + ARBOR_FIT_CLEARANCE;
+  const displayBore = arborBore({ r: DISPLAY_JEWEL_RADIUS });
 
   const add = (
-    id: string, object: THREE.Object3D, nameKo: string, description: string,
-    ex: [number, number, number],
+    id: string, object: THREE.Object3D, [x, y]: Pt, z: number, nameKo: string, description: string, ex: [number, number, number], parent: THREE.Object3D = group,
   ): void => {
+    object.position.set(x, y, z);
+    parent.add(object);
     parts.push({ id, object, nameKo, description, explodeOffset: new THREE.Vector3(...ex), groupId: 'B' });
   };
-
-  // ── 층간 전달 휠 (아워 휠 → 24시간 휠, 합계 2:1 감속) ────────────────────
-  const transferRise = CAL_TRANSFER_UPPER_Z - S.s3;
-  const transferWheel = new THREE.Group();
-  const transferUpper = makeCalendarGear(CAL_TEETH.transferUpper, 0.55, mats.gold, 0.9);
-  transferUpper.position.z = transferRise;
-  const transferLower = makeCalendarGear(CAL_TEETH.transferLower, CAL_THICKNESS, mats.steel);
-  const transferArbor = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.35, 0.35, transferRise, 10), mats.steel,
+  const mesh = (geometry: THREE.BufferGeometry, mat: THREE.Material): THREE.Mesh => new THREE.Mesh(geometry, mat);
+  const plate = (loops: readonly Loop[], bore: number): THREE.BufferGeometry => createFlatPartGeometry(unionShape(loops), CAL_THICKNESS, { bore });
+  const grouped = (...children: THREE.Object3D[]): THREE.Group => new THREE.Group().add(...children);
+  const at = (object: THREE.Object3D, x: number, y: number, z: number): THREE.Object3D => { object.position.set(x, y, z); return object; };
+  const roller = (radius: number, arm: number): THREE.Object3D => (
+    at(mesh(new THREE.CylinderGeometry(radius, radius, CAL_THICKNESS, 16).rotateX(Math.PI / 2), mats.ruby), arm, 0, 0)
   );
-  transferArbor.rotation.x = Math.PI / 2;
-  transferArbor.position.z = transferRise / 2;
-  transferWheel.add(transferUpper, transferLower, transferArbor);
-  transferWheel.position.set(P.transfer.x, P.transfer.y, S.s3);
-  group.add(transferWheel);
-  add('calendarTransferWheel', transferWheel, '캘린더 전달 휠',
-    '모션 웍스 아워 휠에서 힘을 받아 캘린더 층으로 내려보내는 층간 전달 휠이다. 위 20날·아래 5날로 24시간 휠을 정확히 2배 감속한다.',
+  const star = (key: CalStar, bore: number): THREE.BufferGeometry => {
+    const { teeth, tip, root } = CAL_STAR[key];
+    return starWheelGeometry(teeth, tip, root, CAL_THICKNESS, bore).rotateZ(CAL_JUMPER[key].seat);
+  };
+
+  // ── 아워 휠 → 24시간 휠(합계 2:1 감속) ──────────────────────────────────
+  const transferUpper = mesh(createGearGeometry({
+    module: CAL_MODULE, teeth: CAL_TEETH.transferUpper, thickness: 0.55, boreRadius: shaftBore, spokes: 0,
+  }), mats.wheel);
+  // 위 휠은 아워 휠에, 아래 피니언은 24시간 휠에 동시에 물린다. 두 물림의 치아 위상 차이만큼 위 휠을 돌려 아버에 끼운다.
+  transferUpper.rotation.z = TRANSFER_UPPER_MOUNT;
+  const transferLower = mesh(createGearGeometry({
+    module: CAL_LOWER_MODULE, teeth: CAL_TEETH.transferLower, thickness: CAL_THICKNESS, boreRadius: shaftBore, spokes: 0,
+  }), mats.pinion);
+  objects[CAL_IDS.transfer] = grouped(at(transferUpper, 0, 0, CAL_TRANSFER_UPPER_Z - L.l4), transferLower);
+  add('calendarTransferWheel', objects[CAL_IDS.transfer], A.transfer, L.l4, '캘린더 전달 휠',
+    '모션 웍스 아워 휠에서 힘을 받아 캘린더 층으로 내려보내는 층간 전달 휠이다. 위 20날·아래 10날로 24시간 휠을 정확히 2배 감속한다.',
     [10, 4, 12]);
-
-  // ── 24시간 휠 + 날짜/요일 핑거 ──────────────────────────────────────────
-  // 휠은 전달 피니언과 같은 슬라이스(s3), 핑거는 두 스타와 같은 슬라이스(s1)라 아버로 잇는다.
-  const twentyFourHourWheel = new THREE.Group();
-  const twentyFourGear = makeCalendarGear(CAL_TEETH.twentyFourHour, CAL_THICKNESS, mats.gold, 0.8);
-  const twentyFourArbor = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.35, 0.35, S.s3 - S.s1, 10), mats.steel,
-  );
-  twentyFourArbor.rotation.x = Math.PI / 2;
-  twentyFourArbor.position.z = -(S.s3 - S.s1) / 2;
-  twentyFourHourWheel.add(twentyFourGear, twentyFourArbor);
-  twentyFourHourWheel.position.set(P.twentyFourHour.x, P.twentyFourHour.y, S.s3);
-  group.add(twentyFourHourWheel);
-  add('twentyFourHourWheel', twentyFourHourWheel, '24시간 휠',
-    '하루에 정확히 한 바퀴 도는 휠이다. 아워 휠에서 2:1로 감속받아 날짜 핑거를 자정 위치로 데려간다.',
+  objects[CAL_IDS.twentyFourHour] = mesh(mergeSolids([
+    createGearGeometry({
+      module: CAL_LOWER_MODULE, teeth: CAL_TEETH.twentyFourHour, thickness: CAL_THICKNESS, boreRadius: CAM_SLEEVE.outer + SLEEVE_GAP,
+      spokes: 0, tipRound: WHEEL_TIP_ROUND,
+    }),
+    slabGeometry(loopShape(discLoop([DAY_PIN.at, 0], DAY_PIN.radius)), 0, L.l5 + HALF - L.l4, { chamfer: 0.02 }),
+  ]), mats.wheel);
+  add('twentyFourHourWheel', objects[CAL_IDS.twentyFourHour], A.midnight, L.l4, '24시간 휠',
+    '하루에 정확히 한 바퀴 도는 휠이다. 위로 선 핀이 자정 캠을 밀어 하루 내내 스프링을 당겨 두고, 자정에 캠이 튕겨 나가면 핀이 빈 홈을 따라가 이튿날 새벽에 다시 만난다.',
     [6, 6, 14]);
 
-  const dateFinger = new THREE.Mesh(
-    fingerGeometry(1.2, R.dateFinger, 0.9, CAL_THICKNESS, 0.7), mats.steel,
+  // ── 자정 캠과 레버: 하루 동안 모은 힘을 자정에 한꺼번에 내준다 ─────────────
+  const outline = flickOutline();
+  const camShape = loopShape(Array.from({ length: 480 }, (_, i): Pt => polar(outline((i * TWO_PI) / 480), (i * TWO_PI) / 480)));
+  camShape.holes.push(slotPath(DAY_PIN.at, DAY_PIN.slot, FLICK));
+  const wheelBore = (CAM_SLEEVE.inner + CAM_SLEEVE.outer) / 2;
+  objects[CAL_IDS.midnightCam] = mesh(mergeSolids([
+    tube(CAM_SLEEVE.inner, CAM_SLEEVE.outer, CAM_SLEEVE.bottom - L.l5, HALF + 0.01),
+    createFlatPartGeometry(camShape, CAL_THICKNESS, { bore: wheelBore }),
+    createGearGeometry({
+      module: FINGER_MODULE, teeth: CAL_TEETH.finger, thickness: CAL_THICKNESS, boreRadius: wheelBore, spokes: 4, boss: false,
+    }).clone().translate(0, 0, L.l1 - L.l5),
+    createGearGeometry({
+      module: HEB_FINGER_MODULE, teeth: HEB_TEETH.finger, thickness: CAL_THICKNESS, boreRadius: wheelBore, spokes: 4, boss: false,
+    }).clone().translate(0, 0, L.l2 - L.l5),
+  ]), mats.polishedSteel);
+  add('midnightCam', objects[CAL_IDS.midnightCam], A.midnight, L.l5, '자정 캠',
+    '24시간 휠이 하루에 한 바퀴 밀어 돌리는 캠이다. 낮 동안 롤러를 1.8mm 밀어 올려 스프링에 힘을 모으고, 자정에 롤러가 꼭대기를 넘으면 100°를 단숨에 튕겨 나가 같은 관의 휠 둘로 그레고리력과 히브리력의 핑거 축을 돌린다.',
+    [12, 8, 15]);
+  objects[CAL_IDS.midnightLever] = grouped(
+    mesh(mergeSolids([
+      plate([discLoop([0, 0], 0.75), capsuleLoop([0, 0], [FLICK_LEVER.arm, 0], FLICK_LEVER.width)], PIVOT_HOLE_RADIUS),
+      slabGeometry(loopShape(discLoop([FLICK_LEVER.post, 0], FLICK_LEVER.postRadius)), 0, MIDNIGHT_SPRING_Z + FLICK_SPRING_THICKNESS / 2 - L.l5, { chamfer: 0.02 }),
+    ]), mats.leverSteel),
+    roller(FLICK_GEOMETRY.rollerRadius, FLICK_LEVER.arm),
   );
-  dateFinger.position.set(P.twentyFourHour.x, P.twentyFourHour.y, S.s1);
-  group.add(dateFinger);
-  add('dateFinger', dateFinger, '날짜 핑거',
-    '24시간 휠에 리벳으로 박힌 이송 핑거다. 자정 직전에 날짜 스타와 요일 스타를 동시에 밀어 한 칸씩 넘긴다.',
+  add('midnightLever', objects[CAL_IDS.midnightLever], FLICK_LEVER.pivot, L.l5, '자정 레버',
+    '루비 롤러로 자정 캠을 누르는 레버다. 하루 동안 18° 들렸다가 자정에 떨어지며 캠을 떠민다.', [18, 8, 15]);
+
+  // ── 핑거 축: 날짜·요일 핑거와 월말 폴 ───────────────────────────────────
+  const fingerWheel = mesh(createGearGeometry({
+    module: FINGER_MODULE, teeth: CAL_TEETH.finger, thickness: CAL_THICKNESS, boreRadius: shaftBore, spokes: 4, boss: false,
+  }), mats.wheel);
+  fingerWheel.rotation.z = -FINGER_WHEEL_MOUNT;
+  objects[CAL_IDS.dateFinger] = grouped(
+    mesh(plate([discLoop([0, 0], 1.2), dateFingerLoop()], shaftBore), mats.leverSteel), at(fingerWheel, 0, 0, L.l1 - L.u1),
+  );
+  add('dateFinger', objects[CAL_IDS.dateFinger], A.finger, L.u1, '날짜 핑거',
+    '자정 캠과 1:1로 물린 축에 박힌 이송 핑거다. 자정에 100°를 돌며 요일 스타를 먼저, 날짜 스타를 나중에 한 칸씩 민다.',
     [7, 7, 16]);
+  const beak = mesh(springPawl(PAWL, [pawlBeakLoop()], L.u4 + HALF - L.u3), mats.springSteel);
+  objects[CAL_IDS.monthEndBeak] = beak;
+  objects[CAL_IDS.monthEndPawl] = grouped(mesh(plate(pawlHubLoops(), shaftBore), mats.leverSteel), at(beak, ...PAWL.root, 0));
+  add('monthEndPawl', objects[CAL_IDS.monthEndPawl], A.finger, L.u3, '월말 폴',
+    '날짜 핑거와 같은 축에서 45° 앞서 도는 탄성 폴이다. 가림판의 벽이 핀을 누르고 있으면 접힌 채 지나가고, 달의 마지막 날에는 벽을 벗어나 펴지면서 남은 날수만큼 날짜 스타를 민다.',
+    [9, 9, 20]);
+  objects[CAL_IDS.monthEndShield] = mesh(mergeSolids([
+    slabGeometry(unionShape(shieldLoops()), -HALF, HALF, { bore: shaftBore }),
+    slabGeometry(loopShape(shieldRailLoop()), L.u4 - HALF - L.u5, -HALF - 0.04),
+    ...shieldPostLoops().map((post) => slabGeometry(loopShape(post), -HALF - 0.04 - LAP, -HALF + LAP)),
+    slabGeometry(loopShape(discLoop([0, 0], 0.9)), L.u4 - HALF - L.u5, -HALF + LAP, { bore: shaftBore }),
+  ]), mats.steelWheel);
+  add('monthEndShield', objects[CAL_IDS.monthEndShield], A.finger, L.u5, '월말 가림판',
+    '핑거 축 둘레를 도는 판으로, 월말 폴의 핀을 누르는 둥근 벽을 달고 있다. 그랑 르비에가 달의 길이만큼 돌려 두어, 벽의 끝이 폴을 놓아주는 자리가 28일부터 31일까지 바뀐다.',
+    [10, 10, 24]);
 
-  // ── 31치 날짜 스타 + 점퍼 ───────────────────────────────────────────────
-  const dateStar = new THREE.Mesh(
-    starWheelGeometry(CAL_TEETH.dateStar, R.dateStarTip, R.dateStarRoot, CAL_THICKNESS, 1.2), mats.steel,
-  );
-  dateStar.position.set(P.dateStar.x, P.dateStar.y, S.s1);
-  group.add(dateStar);
-  add('dateStar', dateStar, '31치 날짜 스타',
-    '날짜 링과 동축인 31날 스타 휠이다. 자정마다 한 칸, 월말에는 그랑 르비에가 밀어 여러 칸을 한 번에 넘어간다.',
+  // ── 센터 튜브 위의 날짜 부품들 ──────────────────────────────────────────
+  // 스타에 박은 리벳 셋이 밑의 스네일과 위의 월 이송 핑거·월말 원판을 꿰어 넷이 한 몸으로 돈다.
+  const rivets = [0, 1, 2].flatMap((k) => {
+    const shape = loopShape(discLoop(polar(DATE_RIVET.at, (k * TWO_PI) / 3), DATE_RIVET.radius));
+    return [
+      slabGeometry(shape, DATE_SNAIL.bottom - LAP - L.u1, LAP - HALF),
+      slabGeometry(shape, HALF - LAP, L.u3 + HALF + LAP - L.u1),
+    ];
+  });
+  objects[CAL_IDS.dateStar] = mesh(mergeSolids([star('date', tubeBore), ...rivets]), mats.steelWheel);
+  add('dateStar', objects[CAL_IDS.dateStar], A.date, L.u1, '31치 날짜 스타',
+    '날짜 스네일을 데리고 도는 31날 스타 휠이다. 센터 아버를 감싼 센터 튜브에 끼워져 센터 아버와 따로 돈다. 자정마다 핑거가 한 칸을 밀고, 월말에는 폴이 남은 날들을 먼저 밀어 넘긴다.',
     [0, 0, 30]);
-
-  const dateJumper = makeLever(
-    P.dateJumper, S.s1, P.dateJumper.distanceTo(P.dateStar) - R.dateStarTip, mats.steel, Math.PI / 2,
+  objects[CAL_IDS.monthEndTooth] = mesh(
+    plate([rimLoop(MONTH_END_TOOTH.base + 0.05), monthEndToothLoop()], tubeBore).rotateZ(TOOTH_ANGLE), mats.steelWheel,
   );
-  group.add(dateJumper);
-  add('dateJumper', dateJumper, '날짜 점퍼',
-    '날짜 스타의 톱니 골에 눌려 있는 점퍼다. 스타가 넘어가는 순간을 딱 잡아 날짜가 어중간하게 서지 않게 한다.',
-    [0, -6, 26]);
-  const dateJumperSpring = new THREE.Mesh(bladeGeometry(4.2, 0.55, CAL_THICKNESS), mats.springSteel);
-  dateJumperSpring.position.set(P.dateJumper.x - 2.2, P.dateJumper.y - 1.6, S.s1);
-  dateJumperSpring.rotation.z = 0.7;
-  group.add(dateJumperSpring);
-  add('dateJumperSpring', dateJumperSpring, '날짜 점퍼 스프링',
-    '날짜 점퍼를 톱니 골로 눌러 붙이는 판스프링이다.', [-2, -8, 26]);
+  add('monthEndTooth', objects[CAL_IDS.monthEndTooth], A.date, L.u3, '월말 이',
+    '날짜 스타와 함께 도는 원판에 이가 하나만 달려 있다. 28일부터 월말 폴이 닿는 자리로 들어와, 폴이 펴지면 1일 앞까지 밀려간다.',
+    [0, 0, 22]);
+  const snailZ = (DATE_SNAIL.top + DATE_SNAIL.bottom) / 2;
+  objects[CAL_IDS.dateSnail] = mesh(mergeSolids([
+    camGeometry(followerEnvelopeProfile(dateSnailProfile, DATE_LEVER_GEOMETRY), DATE_SNAIL.top - DATE_SNAIL.bottom, DATE_SNAIL.bore, 720),
+    camGeometry(followerEnvelopeProfile(dateRingProfile, WEEK_LEVER_GEOMETRY), CAL_THICKNESS, DATE_RING.bore, 480).translate(0, 0, L.l6 - snailZ),
+    // 날짜 레버의 롤러가 고리 위로 들어오므로 고리는 안쪽의 좁은 목으로만 스네일에 붙는다.
+    tube(DATE_RING.bore, DATE_RING.neck, L.l6 - snailZ, DATE_SNAIL.bottom + LAP - snailZ),
+  ]), mats.polishedSteel);
+  add('dateSnail', objects[CAL_IDS.dateSnail], A.date, snailZ, '날짜 스네일 캠',
+    '날짜 스타 밑면에 붙어 함께 도는 31칸 달팽이 캠이다. 하루에 한 칸씩 높아지다가 31일에서 1일로 단번에 떨어져, 월말에 역행 날짜 바늘을 되돌린다. 밑면의 고리는 5~27일에만 높아 주차 가림 레버를 밀어 둔다.',
+    [0, 0, 28]);
+  const dateLeverBody = mesh(dateLeverGeometry(), mats.leverSteel);
+  dateLeverBody.rotation.z = -Math.PI / 2;
+  objects[CAL_IDS.dateLever] = grouped(dateLeverBody, roller(DATE_LEVER_GEOMETRY.rollerRadius, DATE_LEVER_GEOMETRY.armLength));
+  add('dateLever', objects[CAL_IDS.dateLever], [CAL_POS.dateLever.x, CAL_POS.dateLever.y], DATE_SNAIL_Z, '날짜 레버',
+    '루비 롤러로 날짜 스네일의 높이를 읽는 레버다. 하루에 1.2°씩 밀려 올라가고, 기어 열이 5배로 키워 뒷면 역행 날짜 바늘을 하루 6°씩 보낸다.',
+    [-6, -8, 27]);
 
-  // ── 7치 요일 스타 + 점퍼 ────────────────────────────────────────────────
-  const dayStar = new THREE.Mesh(
-    starWheelGeometry(CAL_TEETH.dayStar, R.dayStarTip, R.dayStarRoot, CAL_THICKNESS, 1.0), mats.gold,
-  );
-  dayStar.position.set(P.dayStar.x, P.dayStar.y, S.s1);
-  group.add(dayStar);
-  add('dayStar', dayStar, '7치 요일 스타',
-    '요일 휠과 동축인 7날 스타다. 날짜 핑거가 같은 자정에 함께 밀어 요일을 한 칸 넘긴다.', [-4, 14, 30]);
+  // ── 요일 스타 ───────────────────────────────────────────────────────────
+  objects[CAL_IDS.dayStar] = mesh(star('day', displayBore), mats.steelWheel);
+  add('dayStar', objects[CAL_IDS.dayStar], A.day, L.u1, '7치 요일 스타',
+    '요일 휠과 동축인 7날 스타다. 날짜 핑거가 같은 자정에 날짜보다 먼저 밀어 요일을 한 칸 넘긴다.', [-4, 14, 30]);
 
-  const dayJumper = makeLever(
-    P.dayJumper, S.s1, P.dayJumper.distanceTo(P.dayStar) - R.dayStarTip, mats.steel, -Math.PI / 2,
-  );
-  group.add(dayJumper);
-  add('dayJumper', dayJumper, '요일 점퍼',
-    '요일 스타를 톱니 골에 고정하는 점퍼다.', [0, 8, 26]);
-  const dayJumperSpring = new THREE.Mesh(bladeGeometry(3.2, 0.5, CAL_THICKNESS), mats.springSteel);
-  dayJumperSpring.position.set(P.dayJumper.x + 1.9, P.dayJumper.y + 1.3, S.s1);
-  dayJumperSpring.rotation.z = -2.3;
-  group.add(dayJumperSpring);
-  add('dayJumperSpring', dayJumperSpring, '요일 점퍼 스프링',
-    '요일 점퍼를 눌러 붙이는 판스프링이다.', [2, 10, 26]);
-
-  // ── 월 이송 핑거 + 12스텝 월 휠 + 점퍼 ───────────────────────────────────
-  const monthTransferFinger = new THREE.Mesh(
-    fingerGeometry(2.2, R.monthFinger, 1.0, CAL_THICKNESS, 1.2), mats.steel,
-  );
-  monthTransferFinger.position.set(P.dateStar.x, P.dateStar.y, S.s2);
-  group.add(monthTransferFinger);
-  add('monthTransferFinger', monthTransferFinger, '월 이송 핑거',
-    '날짜 스타 아버에 붙은 긴 핑거다. 날짜가 31칸을 한 바퀴 돌아 1일로 넘어갈 때 월 휠을 한 칸 민다.',
+  // ── 월 스타와 두 캠 ─────────────────────────────────────────────────────
+  objects[CAL_IDS.monthFinger] = mesh(plate([discLoop([0, 0], DATE_RIVET.at + 0.4), monthFingerLoop()], tubeBore).rotateZ(MONTH_FINGER_ANGLE), mats.leverSteel);
+  add('monthTransferFinger', objects[CAL_IDS.monthFinger], A.date, L.u2, '월 이송 핑거',
+    '날짜 스타와 함께 센터 튜브를 도는 긴 핑거다. 날짜가 31칸을 한 바퀴 돌아 1일로 넘어갈 때 월 스타를 한 칸 민다.',
     [0, 0, 24]);
-
-  const monthStar = new THREE.Mesh(
-    starWheelGeometry(CAL_TEETH.monthStar, R.monthStarTip, R.monthStarRoot, CAL_THICKNESS, 1.0), mats.gold,
-  );
-  monthStar.position.set(P.monthStar.x, P.monthStar.y, S.s2);
-  group.add(monthStar);
-  add('monthStar', monthStar, '12스텝 월 휠',
-    '월 표시 휠과 동축인 12날 스타다. 1년에 한 바퀴 돌며 12개월 스네일 캠과 48개월 캠 이송 핑거를 함께 데리고 다닌다.',
+  objects[CAL_IDS.monthStar] = mesh(star('month', displayBore), mats.steelWheel);
+  add('monthStar', objects[CAL_IDS.monthStar], A.month, L.u2, '12스텝 월 휠',
+    '월 표시 휠과 동축인 12날 스타다. 1년에 한 바퀴 돌며 열두 달 캠을 데리고 다닌다.',
     [-18, 8, 28]);
-
-  const monthJumper = makeLever(
-    P.monthJumper, S.s2, P.monthJumper.distanceTo(P.monthStar) - R.monthStarTip, mats.steel, Math.PI / 2,
-  );
-  group.add(monthJumper);
-  add('monthJumper', monthJumper, '월 점퍼',
-    '월 휠을 톱니 골에 고정하는 점퍼다.', [-18, -2, 24]);
-  const monthJumperSpring = new THREE.Mesh(bladeGeometry(3.6, 0.5, CAL_THICKNESS), mats.springSteel);
-  monthJumperSpring.position.set(P.monthJumper.x - 1.8, P.monthJumper.y - 1.4, S.s2);
-  monthJumperSpring.rotation.z = 0.8;
-  group.add(monthJumperSpring);
-  add('monthJumperSpring', monthJumperSpring, '월 점퍼 스프링',
-    '월 점퍼를 눌러 붙이는 판스프링이다.', [-20, -4, 24]);
-
-  // ── 53치 ISO 주차 휠 + 주 1회 이송 + 연 1회 보정 ─────────────────────────
-  const weekAdvanceFinger = new THREE.Mesh(
-    fingerGeometry(1.6, R.weekFinger, 0.8, CAL_THICKNESS, 1.0), mats.steel,
-  );
-  weekAdvanceFinger.position.set(P.dayStar.x, P.dayStar.y, S.s3);
-  group.add(weekAdvanceFinger);
-  add('weekAdvanceFinger', weekAdvanceFinger, '주차 이송 핑거',
-    '요일 스타 아버에 붙어 월요일 자정마다 주차 휠을 한 칸 미는 핑거다.', [-2, 12, 22]);
-
-  const weekStar = new THREE.Mesh(
-    starWheelGeometry(CAL_TEETH.weekStar, R.weekStarTip, R.weekStarRoot, CAL_THICKNESS, 1.0), mats.gold,
-  );
-  weekStar.position.set(P.weekStar.x, P.weekStar.y, S.s3);
-  group.add(weekStar);
-  add('weekStar', weekStar, '53치 ISO 주차 휠',
-    'ISO 8601 주 번호를 표시하는 53날 휠이다. 53주 해를 담을 수 있고, 52주 해에는 연말에 보정 핑거가 한 칸을 더 밀어 W01로 되돌린다.',
-    [-12, 16, 22]);
-
-  const weekCorrectionFinger = new THREE.Mesh(
-    fingerGeometry(1.5, R.yearFinger, 0.8, CAL_THICKNESS, 1.0), mats.bluedSteel,
-  );
-  weekCorrectionFinger.position.set(P.monthStar.x, P.monthStar.y, S.s3);
-  group.add(weekCorrectionFinger);
-  add('weekCorrectionFinger', weekCorrectionFinger, '주차 보정 핑거',
-    '월 휠 아버에 붙은 연 1회 보정 핑거다. ISO 주 연도가 바뀌는 자정에 주차 휠을 W01로 되돌린다.',
-    [-18, 6, 22]);
-
-  const weekJumper = makeLever(
-    P.weekJumper, S.s3, P.weekJumper.distanceTo(P.weekStar) - R.weekStarTip, mats.steel, -2.4,
-  );
-  group.add(weekJumper);
-  add('weekJumper', weekJumper, '주차 점퍼',
-    '주차 휠을 톱니 골에 고정하는 점퍼다.', [-4, 14, 22]);
-  const weekJumperSpring = new THREE.Mesh(bladeGeometry(2.4, 0.45, CAL_THICKNESS), mats.springSteel);
-  weekJumperSpring.position.set(P.weekJumper.x + 1.4, P.weekJumper.y + 1.0, S.s3);
-  weekJumperSpring.rotation.z = -1.2;
-  group.add(weekJumperSpring);
-  add('weekJumperSpring', weekJumperSpring, '주차 점퍼 스프링',
-    '주차 점퍼를 눌러 붙이는 판스프링이다.', [-2, 16, 22]);
-
-  // ── 12개월 스네일 캠 + 그랑 르비에 ──────────────────────────────────────
-  const monthSnail = new THREE.Mesh(
-    camGeometry(monthSnailProfile, CAL_THICKNESS, 1.0), mats.bluedSteel,
-  );
-  monthSnail.position.set(P.monthStar.x, P.monthStar.y, S.s4);
-  group.add(monthSnail);
-  add('monthSnail', monthSnail, '12개월 스네일 캠',
-    '월 휠과 동축인 계단형 캠이다. 31일 달은 얕고 30일 달은 깊으며 2월 칸이 가장 깊다. 그랑 르비에가 이 깊이를 읽어 월말 이송량을 정한다.',
+  objects[CAL_IDS.monthSnail] = mesh(mergeSolids([
+    createFlatPartGeometry(loopShape(monthCamLoop()), CAL_THICKNESS, { bore: displayBore }),
+    slabGeometry(loopShape(discLoop([0, 0], 1.1)), L.u4 - L.u5, 0, { bore: displayBore }),
+    slabGeometry(loopShape(rimLoop(SATELLITE.orbit + 0.5)), L.u4 - HALF - L.u5, L.u4 + HALF - L.u5, { bore: displayBore }),
+  ]), mats.polishedSteel);
+  add('monthSnail', objects[CAL_IDS.monthSnail], A.month, L.u5, '12개월 스네일 캠',
+    '월 휠과 동축인 계단형 캠이다. 달이 길수록 높고, 2월 칸은 둥글게 파여 그 자리에 앉은 2월 위성 캠이 높이를 대신 정한다. 그랑 르비에가 이 높이를 읽어 월말 이송량을 정한다.',
     [-20, 6, 26]);
-
-  const grandeBascule = makeLever(P.bascule, S.s4, BASCULE_GEOMETRY.armLength, mats.steel, 0);
-  const basculeRoller = new THREE.Mesh(
-    new THREE.CylinderGeometry(BASCULE_GEOMETRY.rollerRadius, BASCULE_GEOMETRY.rollerRadius, CAL_THICKNESS, 12),
-    mats.ruby,
+  objects[CAL_IDS.februaryCam] = mesh(mergeSolids([
+    camGeometry(satelliteProfile, CAL_THICKNESS, SATELLITE_BORE, 240),
+    tube(SATELLITE_BORE, 0.7, 0, L.u6 - L.u5),
+    createGearGeometry({
+      module: SATELLITE.module, teeth: SATELLITE.teeth, thickness: CAL_THICKNESS, boreRadius: SATELLITE_BORE, spokes: 0, boss: false,
+    }).clone().rotateZ(meshedAngle(0, SATELLITE.sun, SATELLITE.teeth, SATELLITE_AZIMUTH) - satelliteAngleAt(0)).translate(0, 0, L.u6 - L.u5),
+  ]), mats.steelWheel);
+  add('februaryCam', objects[CAL_IDS.februaryCam], polar(SATELLITE.orbit, SATELLITE_AZIMUTH), 0, '2월 위성 캠',
+    '열두 달 캠의 2월 칸에 앉아 고정된 태양 휠 둘레를 구르는 작은 캠이다. 한 해에 3/4바퀴씩 돌아 네 면을 번갈아 내놓고, 하나만 높은 면이 바깥을 보는 해의 2월이 29일이 된다. 실물과 같은 순수 4년 주기라 2100년처럼 4의 배수이면서 평년인 해는 틀린다(2100-02-29를 표시한다).',
+    [0, 0, 6], objects[CAL_IDS.monthSnail]);
+  const sunPins = [0, Math.PI].map((a) => polar(SUN_FLANGE.pinAt, a));
+  const flange = loopShape(rimLoop(SUN_FLANGE.radius));
+  flange.holes.push(...sunPins.map((p) => loopPath(discLoop(p, SPRING_PIN_HOLE))));
+  const sunBore = displayBore + SLEEVE_GAP;
+  add('februarySunWheel', mesh(mergeSolids([
+    createGearGeometry({
+      module: SATELLITE.module, teeth: SATELLITE.sun, thickness: CAL_THICKNESS, boreRadius: sunBore, spokes: 0, boss: false,
+    }),
+    tube(sunBore, 0.9, 0, SUN_FLANGE.bottom + LAP - L.u6),
+    slabGeometry(flange, SUN_FLANGE.bottom - L.u6, FRONT_PLATE_INNER_Z - 0.005 - L.u6, { bore: sunBore }),
+  ]), mats.pinion), A.month, L.u6, '2월 태양 휠',
+  '앞 플레이트에 핀 둘로 고정한 15날 휠이다. 월 휠이 도는 동안 2월 위성 캠의 20날 휠이 이 둘레를 굴러, 한 해에 3/4바퀴를 더 돈다.',
+  [-20, 6, 30]);
+  objects[CAL_IDS.bascule] = grouped(
+    mesh(plate(basculeLoops(), PIVOT_HOLE_RADIUS), mats.leverSteel), roller(BASCULE_GEOMETRY.rollerRadius, BASCULE_GEOMETRY.armLength),
   );
-  basculeRoller.rotation.x = Math.PI / 2;
-  basculeRoller.position.set(BASCULE_GEOMETRY.armLength, 0, 0);
-  grandeBascule.add(basculeRoller);
-  group.add(grandeBascule);
-  add('grandeBascule', grandeBascule, '그랑 르비에',
-    '스네일 캠 깊이를 루비 롤러로 읽어 월말에 날짜 스타를 여러 칸 한 번에 밀어주는 큰 레버다. 2월 28일 다음날 3월 1일이 나오는 것이 이 레버의 일이다.',
-    [-22, -6, 26]);
+  add('grandeBascule', objects[CAL_IDS.bascule], BASCULE_PIVOT, L.u5, '그랑 르비에',
+    '루비 롤러로 열두 달 캠의 높이를 읽는 큰 레버다. 반대쪽 끝이 월말 가림판의 홈에 들어 있어, 달의 길이에 따라 가림판을 돌려 둔다. 2월 28일 다음날 3월 1일이 나오는 것이 이 레버의 일이다.',
+    [-10, 12, 26]);
 
-  // ── 48개월 윤년 캠 계열 ─────────────────────────────────────────────────
-  const leapCamFinger = new THREE.Mesh(
-    fingerGeometry(1.5, R.leapFinger, 0.8, CAL_THICKNESS, 1.0), mats.steel,
-  );
-  leapCamFinger.position.set(P.monthStar.x, P.monthStar.y, S.s5);
-  group.add(leapCamFinger);
-  add('leapCamFinger', leapCamFinger, '윤년 캠 이송 핑거',
-    '월 휠 아버에 붙어 매달 48개월 캠을 한 칸씩 미는 핑거다.', [-18, 4, 20]);
+  // ── ISO 주차 ────────────────────────────────────────────────────────────
+  objects[CAL_IDS.weekFinger] = mesh(plate([discLoop([0, 0], 1.2), weekFingerLoop()], displayBore).rotateZ(WEEK_FINGER_ANGLE), mats.leverSteel);
+  add('weekAdvanceFinger', objects[CAL_IDS.weekFinger], A.day, L.l4, '주차 이송 핑거',
+    '요일 스타 아버에 붙어 월요일이 되는 자정마다 주차 휠을 한 칸 미는 핑거다.', [-2, 12, 22]);
+  const weekBeak = mesh(springPawl(WEEK_PAWL, [weekBeakLoop()], L.l6 + HALF - L.l5), mats.springSteel);
+  objects[CAL_IDS.weekBeak] = weekBeak;
+  objects[CAL_IDS.weekPawl] = grouped(mesh(plate(weekPawlLoops(), displayBore), mats.leverSteel), at(weekBeak, ...WEEK_PAWL.root, 0));
+  add('weekPawl', objects[CAL_IDS.weekPawl], A.day, L.l5, '주차 폴',
+    '주차 이송 핑거를 10° 뒤에서 따라 도는 탄성 폴이다. 52주로 끝나는 해에 핑거가 53주로 넘긴 휠을 한 칸 더 밀어 1주로 보낸다. 12월 28일보다 이른 월요일에는 가림 레버가 접어 두어 53주가 그대로 남는다.',
+    [-1, 13, 23]);
+  objects[CAL_IDS.weekStar] = mesh(mergeSolids([
+    star('week', shaftBore),
+    slabGeometry(loopShape(discLoop([0, 0], 1.2)), 0, L.l5 - L.l4, { bore: shaftBore }),
+    plate([rimLoop(WEEK_TOOTH.base + 0.05), weekToothLoop()], shaftBore).rotateZ(WEEK_TOOTH_ANGLE).translate(0, 0, L.l5 - L.l4),
+  ]), mats.steelWheel);
+  add('weekStar', objects[CAL_IDS.weekStar], A.week, L.l4, '53치 ISO 주차 휠',
+    'ISO 8601 주 번호를 표시하는 53날 휠이다. 위에 겹친 원판의 이 하나가 53주 자리에서 주차 폴과 만나, 52주로 끝나는 해에는 한 칸을 더 넘어 W01로 간다.',
+    [-12, 16, 22]);
+  objects[CAL_IDS.weekLever] = mesh(mergeSolids([
+    plate(weekLeverLoops(), STUD_BORE), tube(STUD_BORE, SLEEVE_RADIUS, BARREL_BRIDGE_FACE_Z + 0.01 - L.l6, 0),
+  ]), mats.leverSteel);
+  add('weekLever', objects[CAL_IDS.weekLever], WEEK_LEVER_PIVOT, L.l6, '주차 가림 레버',
+    '날짜 스네일 밑의 고리를 코로 읽는 레버다. 고리가 높은 5~27일에는 둥근 벽을 요일 축으로 다가붙여 지나가는 주차 폴을 접고, 월말과 월초에는 물러나 폴을 놓아준다.',
+    [2, 8, 21]);
 
-  const leapStar = new THREE.Mesh(
-    starWheelGeometry(CAL_TEETH.leapStar, R.leapStarTip, R.leapStarRoot, CAL_THICKNESS, 1.0), mats.steel,
-  );
-  leapStar.position.set(P.leapStar.x, P.leapStar.y, S.s5);
-  group.add(leapStar);
-  add('leapStar', leapStar, '48개월 캠 스타',
-    '4년에 한 바퀴 도는 48날 스타다. 매달 한 칸씩 전진해 윤년 캠 원판을 데리고 돈다.', [-14, -4, 20]);
+  // ── 점퍼와 스프링 ───────────────────────────────────────────────────────
+  const blade = (id: string, spec: SideSpring, z: number, nameKo: string, description: string, ex: [number, number, number], thickness: number = CAL_THICKNESS): THREE.Mesh => {
+    const spring = sideBlade(spec, mats.springSteel, thickness);
+    spring.userData.leverGain = spec.gain;
+    add(id, spring, spec.root, z, nameKo, description, ex);
+    return spring;
+  };
+  const jumper = (key: CalStar, nameKo: string, starKo: string, description: string, ex: [number, number, number]): THREE.Mesh => {
+    const z = L[JUMPER_LAYER[key]];
+    const lever = mesh(plate(jumperLoops(CAL_JUMPER[key]), PIVOT_HOLE_RADIUS), mats.leverSteel);
+    objects[CAL_IDS[`${key}Jumper`]] = lever;
+    add(`${key}Jumper`, lever, CAL_JUMPER[key].pivot, z, `${nameKo} 점퍼`, description, ex);
+    return blade(`${key}JumperSpring`, jumperSpring(CAL_JUMPER[key], ...JUMPER_SPRING[key]), z, `${nameKo} 점퍼 스프링`,
+      `${nameKo} 점퍼를 ${starKo}의 톱니 골로 눌러 붙이는 판스프링이다.`, [ex[0] - 2, ex[1] - 2, ex[2]]);
+  };
+  const low = followerAngle(() => FLICK_CAM.low, FLICK_GEOMETRY, 0);
+  const high = followerAngle(() => FLICK_CAM.high, FLICK_GEOMETRY, 0);
+  const dateLeverSpring = mesh(bladeGeometry(DATE_SPRING.length, BLADE_WIDTH, CAL_THICKNESS), mats.springSteel);
+  dateLeverSpring.rotation.z = DATE_SPRING.angle;
+  dateLeverSpring.userData.leverGain = DATE_SPRING.gain;
+  add('dateLeverSpring', dateLeverSpring, DATE_SPRING.root, DATE_SNAIL_Z, '날짜 레버 리턴 스프링',
+    '날짜 레버의 꼬리를 밀어 롤러를 스네일에 붙이는 판스프링이다. 31일 칸에서 레버가 떨어지는 순간 바늘을 1일로 되돌리는 힘을 낸다.',
+    [-4, -14, 27]);
+  const springs = {
+    date: jumper('date', '날짜', '날짜 스타',
+      '날짜 스타의 톱니 골에 눌려 있는 점퍼다. 핑거가 이끝을 넘기면 나머지 반 칸을 끌어당겨 날짜가 어중간하게 서지 않게 한다.', [0, -6, 26]),
+    day: jumper('day', '요일', '요일 스타', '요일 스타를 톱니 골에 고정하는 점퍼다.', [0, 8, 26]),
+    month: jumper('month', '월', '월 휠', '월 휠을 톱니 골에 고정하는 점퍼다.', [-18, -2, 24]),
+    week: jumper('week', '주차', '주차 휠', '주차 휠을 톱니 골에 고정하는 점퍼다.', [-4, 14, 22]),
+    dateLever: dateLeverSpring,
+    midnight: blade('midnightSpring', flickSpring(low, high), MIDNIGHT_SPRING_Z, '자정 스프링',
+      '자정 레버를 캠으로 누르는 판스프링이다. 태엽이 하루 동안 조금씩 당겨 두고, 자정에 0.3초 만에 되돌아오며 날짜·요일·월·주차를 넘길 힘을 한 번에 낸다.',
+      [16, 0, 15], FLICK_SPRING_THICKNESS),
+    bascule: blade('basculeSpring', basculeSpring(), L.u5, '그랑 르비에 스프링',
+      '그랑 르비에의 팔을 떠받쳐 롤러를 열두 달 캠에 붙이는 판스프링이다.', [2, 4, 26]),
+    weekLever: blade('weekLeverSpring', weekLeverSpring(), L.l6, '주차 가림 레버 스프링',
+      '주차 가림 레버의 꼬리를 들어 코를 날짜 고리에 붙이는 판스프링이다.', [6, 4, 21]),
+  };
 
-  const leapCam = new THREE.Mesh(camGeometry(leapCamProfile, CAL_THICKNESS, 1.0), mats.bluedSteel);
-  leapCam.position.set(P.leapStar.x, P.leapStar.y, S.s6);
-  group.add(leapCam);
-  add('leapCam', leapCam, '48개월 윤년 캠',
-    '4년 48칸 캠이다. 2월 칸 네 개 중 하나만 얕아 그 해 2월이 29일이 된다. 실물과 같은 순수 4년 주기 기계 캠이라 2100년처럼 4의 배수이면서 평년인 해는 틀린다(2100-02-29를 표시한다).',
-    [-14, -6, 20]);
-
-  const leapLever = makeLever(P.leapLever, S.s6, LEAP_LEVER_GEOMETRY.armLength, mats.steel, 0);
-  const leapRoller = new THREE.Mesh(
-    new THREE.CylinderGeometry(LEAP_LEVER_GEOMETRY.rollerRadius, LEAP_LEVER_GEOMETRY.rollerRadius, CAL_THICKNESS, 12),
-    mats.ruby,
-  );
-  leapRoller.rotation.x = Math.PI / 2;
-  leapRoller.position.set(LEAP_LEVER_GEOMETRY.armLength, 0, 0);
-  leapLever.add(leapRoller);
-  group.add(leapLever);
-  add('leapCamLever', leapLever, '윤년 레버',
-    '48개월 캠의 2월 칸 깊이를 읽어 그랑 르비에에 28일과 29일의 차이를 알려주는 레버다.', [-12, -12, 20]);
-
-  // 회전 아버 7개(날짜/요일/월/주차/윤년 스타 + 24시간 휠 + 전달 휠) 상하 보석.
-  const jewels = arborJewels(
-    [CAL_POS.dateStar, CAL_POS.dayStar, CAL_POS.monthStar, CAL_POS.weekStar,
-      CAL_POS.leapStar, CAL_POS.twentyFourHour, CAL_POS.transfer],
-    CAL_SLICE.s6 + CAL_THICKNESS, CAL_SLICE.s1 - CAL_THICKNESS,
-  );
-  // 그랑 르비에·윤년 레버·점퍼 4세트 피벗 고정 나사.
-  const screws = pivotScrews(
-    [CAL_POS.bascule, CAL_POS.leapLever, CAL_POS.dateJumper,
-      CAL_POS.dayJumper, CAL_POS.monthJumper, CAL_POS.weekJumper],
-    CAL_SLICE.s3, false,
-  );
-
+  const hardware: HardwareSpec[] = [
+    // 회전 아버 넷(요일·월·주차 스타와 핑거 축): 배럴 브릿지 윗면 보석에서 앞 플레이트 보석까지. 날짜 스타는 센터 튜브에 끼워져
+    // 아버가 없고, 자정 캠은 히브리 날짜 축을 감싸고 돈다.
+    ...arborJewels(
+      { dayStar: CAL_POS.dayStar, weekStar: CAL_POS.weekStar, dateFinger: CAL_POS.dateFinger }, CAL_ARBOR_TOP_Z, CAL_ARBOR_BOTTOM_Z,
+    ).map((s) => ({ ...s, top: { mount: 'frontPlate' }, bottom: { mount: 'barrelBridge' } })),
+    ...arborJewels({ monthStar: CAL_POS.monthStar }, MONTH_ARBOR_TOP_Z, CAL_ARBOR_BOTTOM_Z)
+      .map((s) => ({ ...s, top: { mount: 'frontPlate', chaton: false }, bottom: { mount: 'barrelBridge' } })),
+    // 전달 아버는 앞 플레이트의 베어링 구멍을 지나 다이얼 밑까지 올라가, 시침과 세계시 바늘로 가는 휠을 싣는다.
+    ...arborJewels({ calendarTransferWheel: CAL_POS.transfer }, TRANSFER_ARBOR_TOP_Z, CAL_ARBOR_BOTTOM_Z)
+      .map((s) => ({ ...s, top: 'plain' as const, bottom: { mount: 'barrelBridge' } })),
+    // 레버와 점퍼는 가까운 판에 선(또는 매달린) 스터드에 건다. 스프링 고정단의 핀도 같은 판에 박는다.
+    ...studScrews(parts, ['grandeBascule', 'dateJumper', 'dayJumper'], HALF, FRONT_PLATE_INNER_Z),
+    ...studScrews(parts, ['midnightLever', 'weekJumper'], HALF, BARREL_BRIDGE_FACE_Z),
+    ...studScrews(parts, ['monthJumper'], HALF, BRIDGE_FACES.sonnerieTopBridge[1]),
+    ...springPins(parts, ['dateLeverSpring', 'dateJumperSpring', 'dayJumperSpring', 'basculeSpring'], HALF, FRONT_PLATE_INNER_Z),
+    ...springPins(parts, ['weekJumperSpring', 'weekLeverSpring'], HALF, BARREL_BRIDGE_FACE_Z),
+    ...springPins(parts, ['midnightSpring'], FLICK_SPRING_THICKNESS / 2, BARREL_BRIDGE_FACE_Z),
+    ...springPins(parts, ['monthJumperSpring'], HALF, BRIDGE_FACES.sonnerieTopBridge[1]),
+    // 날짜 레버는 앞 플레이트에 매달린 스터드를 돈다. 같은 스터드 위쪽에는 바늘로 가는 첫 휠(핸드 웍스)이 슬리브로 이어져 돈다.
+    ...studAxles({ dateLever: CAL_POS.dateLever }, FRONT_PLATE_INNER_Z, DATE_SNAIL_Z - HALF - 0.01, DIAL_STUD_RADIUS),
+    // 주차 가림 레버는 배럴 브릿지에 선 스터드를 슬리브로 감싸고 돈다. 바로 위의 날짜 스네일이 덮어 빠지지 않는다.
+    ...studAxles({ weekLever: vec(WEEK_LEVER_PIVOT) }, BARREL_BRIDGE_FACE_Z, L.l6 + HALF, DIAL_STUD_RADIUS, false),
+    // 자정 캠의 관과 가림판이 축을 따라 올라가지 않게 와셔로 막는다.
+    ...stopWashers({ midnightCam: CAL_POS.twentyFourHour }, L.l5 + HALF + 0.02, CAM_SLEEVE.inner - SLEEVE_GAP),
+    ...stopWashers({ monthEndShield: CAL_POS.dateFinger }, L.u5 + HALF + 0.01, shaftBore - ARBOR_FIT_CLEARANCE),
+    ...sunPins.map(([x, y]): HardwareSpec => ({
+      kind: 'steadyPin', owner: 'februarySunWheel', x: A.month[0] + x, y: A.month[1] + y, z: FRONT_PLATE_INNER_Z - 0.005,
+      r: SPRING_PIN_RADIUS, length: FRONT_PLATE_INNER_Z - SUN_FLANGE.bottom - 0.01, back: true,
+    })),
+  ];
+  const [postX, postY] = polar(SATELLITE.orbit, SATELLITE_AZIMUTH);
+  const postRoot = L.u4 + HALF - L.u5 + 0.005;
   return {
-    group, parts,
-    transferWheel, twentyFourHourWheel, dateFinger,
-    dateStar, dateJumper, dayStar, dayJumper,
-    monthTransferFinger, monthStar, monthJumper, monthSnail, grandeBascule,
-    leapCamFinger, leapStar, leapCam, leapLever,
-    weekAdvanceFinger, weekCorrectionFinger, weekStar, weekJumper,
-    jewels, screws,
+    group, parts, objects, springs, hardware,
+    satellitePost: {
+      parent: objects[CAL_IDS.monthSnail],
+      specs: [{
+        kind: 'stud', owner: 'februaryCam', x: postX, y: postY, z: postRoot, r: SATELLITE.post, height: L.u6 + HALF - L.u5 - postRoot, plain: true,
+      }],
+    },
   };
 }
 
+/** 큰 원판의 둘레. 이가 붙는 뿌리가 현 밖으로 드러나지 않게 촘촘히 나눈다. */
+export function rimLoop(radius: number): Pt[] {
+  const n = detailSteps(120, 72);
+  return Array.from({ length: n }, (_, i) => polar(radius, ((i + 0.37) / n) * TWO_PI));
+}
+/** 닫힌 다각형을 구멍 Path로 바꾼다. */
+const loopPath = (loop: Loop): THREE.Path => new THREE.Path(loop.map(([x, y]) => new THREE.Vector2(x, y)));
+/** 원점에서 반지름 r인 자리에 각 0부터 span까지 파인 폭 2 × half의 둥근 홈. */
+function slotPath(r: number, half: number, span: number): THREE.Path {
+  const arc = (radius: number, from: number, to: number, n: number, c: Pt = [0, 0]): Pt[] => (
+    Array.from({ length: n + 1 }, (_, i) => polar(radius, from + ((to - from) * i) / n, c)));
+  return loopPath([
+    ...arc(r + half, 0, span, 24), ...arc(half, span, span + Math.PI, 8, polar(r, span)).slice(1, -1),
+    ...arc(r - half, span, 0, 24), ...arc(half, -Math.PI, 0, 8, [r, 0]).slice(1, -1),
+  ]);
+}
+
 // ────────────────────────────────────────────────────────────────────────────
-// 7. 그래프 배선
+// 5. 그래프 배선
 // ────────────────────────────────────────────────────────────────────────────
 
 /** 기존 캘린더 표시 디스크. 스타 휠과 동축으로 묶어 스타 각도를 그대로 받는다. */
 export interface CalendarDiscs {
-  dateWheel: THREE.Object3D;
   dayWheel: THREE.Object3D;
   monthWheel: THREE.Object3D;
 }
 
-/** 24시간 휠 위상. 자정(하루 진행도 0)에 날짜 핑거가 날짜 스타를 향한다. */
-const TWENTY_FOUR_PHASE = Math.atan2(-CAL_POS.twentyFourHour.y, -CAL_POS.twentyFourHour.x);
+/** 24시간 휠에 밀려 돌다가 자정에 튕겨 나가는 캠. 튕긴 뒤에는 휠의 핀이 따라올 때까지 서 있다. */
+export class MidnightCamNode implements MechanismNode {
+  readonly id = CAL_IDS.midnightCam;
+  readonly inputs = [CAL_IDS.twentyFourHour];
 
-function angleBetween(from: THREE.Vector2, to: THREE.Vector2): number {
-  return Math.atan2(to.y - from.y, to.x - from.x);
+  constructor(readonly object: THREE.Object3D) {}
+
+  evaluate(ctx: EvalContext): number {
+    const ms = dayWheelDriveMs(requireInput(ctx, CAL_IDS.twentyFourHour, this.id), CAL_DAY_CLOCK);
+    const day = Math.floor(ms / MS_PER_DAY);
+    const lead = (ctx.state[BEAT_LEAD_KEY] as number | undefined) ?? 0;
+    return -TWO_PI * (day + camTurn(Math.min(1, (ms + lead) / MS_PER_DAY - day)));
+  }
 }
 
 /**
  * 퍼페추얼 캘린더를 그래프에 배선한다.
- * 24시간 휠이 구동원(1일 1회전, unbounded)이고 스타 휠들은 캠 테이블이 정한 칸 수만큼 자정에 점프한다.
- * 층간 전달 휠은 표시와 무관한 위상이라 24시간 휠에서 역방향으로 유도해 모션 웍스 그래프와의 결합을 피했다.
+ * 모션 웍스의 아워 휠이 층간 전달 휠을, 전달 휠이 24시간 휠(1일 1회전)을 돌린다. 24시간 휠이 하루 동안 당겨 둔 자정 캠이
+ * 튕기며 핑거 축을 돌리고, 스타들은 핑거와 폴이 이를 미는 만큼 넘어간다.
  */
 export function registerPerpetualCalendar(
   graph: MechanismGraph, handle: PerpetualCalendarHandle, discs: CalendarDiscs,
 ): void {
   const ids = CAL_IDS;
   const P = CAL_POS;
+  const O = handle.objects;
+  const coaxial = (id: string, driverId: string, object: THREE.Object3D, keying = 0): void => {
+    graph.add(new GearNode({ id, driverId, driverTeeth: 1, teeth: 1, coaxial: true, keying, object }));
+  };
+  const follow = (id: string, inputs: string[], solve: (...inputs: number[]) => number): void => {
+    graph.add(new SolvedLeverNode(id, inputs, O[id], solve));
+  };
+  const dayAt = (angle: number): number => Math.floor(dayWheelDriveMs(angle, CAL_DAY_CLOCK) / MS_PER_DAY);
+  const starNode = (
+    key: CalStar, driverId: string, phase: (driverAngle: number, day: number) => number, table: (day: number, advance: number) => readonly number[],
+  ): void => {
+    const id = ids[`${key}Star`];
+    graph.add(new IndexStarNode({
+      id, driverId, clockId: ids.twentyFourHour, dayAt, star: CAL_STAR[key], spin: CAL_SPIN[key], count: STAR_COUNT[key], phase, table, object: O[id],
+    }));
+    graph.add(new StarJumperNode(ids[`${key}Jumper`], id, CAL_JUMPER[key], O[ids[`${key}Jumper`]]));
+    spring(`cal${key[0].toUpperCase()}${key.slice(1)}JumperSpring`, ids[`${key}Jumper`], 0, handle.springs[key]);
+  };
+  const spring = (id: string, leverId: string, leverRest: number, object: THREE.Mesh): void => {
+    graph.add(new LeverSpringNode({ id, leverId, leverRest, object, gain: object.userData.leverGain }));
+  };
 
-  graph.add(new SourceNode({
-    id: ids.twentyFourHour,
-    turnsPerHour: rational(-1, 24),
-    unbounded: true,
-    phase: TWENTY_FOUR_PHASE,
-    object: handle.twentyFourHourWheel,
+  graph.add(new GearNode({
+    id: ids.transfer, driverId: MOTION_WORKS_IDS.hourWheel, driverTeeth: MOTION_WORKS_TEETH.hourWheel, teeth: CAL_TEETH.transferUpper,
+    theta: angleBetween(P.dateStar, P.transfer), keying: -TRANSFER_UPPER_MOUNT, object: O[ids.transfer],
   }));
   graph.add(new GearNode({
-    id: ids.dateFinger,
-    driverId: ids.twentyFourHour,
-    driverTeeth: CAL_TEETH.twentyFourHour,
-    teeth: CAL_TEETH.twentyFourHour,
-    coaxial: true,
-    object: handle.dateFinger,
-  }));
-  graph.add(new GearNode({
-    id: ids.transfer,
-    driverId: ids.twentyFourHour,
-    driverTeeth: CAL_TEETH.twentyFourHour,
-    teeth: CAL_TEETH.transferLower,
-    theta: angleBetween(P.twentyFourHour, P.transfer),
-    object: handle.transferWheel,
-  }));
-
-  // ── 날짜 스타: 캠이 정한 월 길이에 따라 월말에 여러 칸을 넘어간다 ──────────
-  graph.add(new CalendarStarNode({
-    id: ids.dateStar,
-    driverId: ids.dateFinger,
-    teeth: CAL_TEETH.dateStar,
-    step: (d) => d.day - 1,
-    object: handle.dateStar,
-  }));
-  graph.add(new GearNode({
-    id: ids.dateWheel,
-    driverId: ids.dateStar,
-    driverTeeth: CAL_TEETH.dateStar,
-    teeth: CAL_TEETH.dateStar,
-    coaxial: true,
-    object: discs.dateWheel,
-  }));
-  graph.add(new JumperLeverNode({
-    id: ids.dateJumper,
-    starId: ids.dateStar,
-    teeth: CAL_TEETH.dateStar,
-    lift: 0.22,
-    base: Math.PI / 2,
-    object: handle.dateJumper,
+    id: ids.twentyFourHour, driverId: ids.transfer, driverTeeth: CAL_TEETH.transferLower, teeth: CAL_TEETH.twentyFourHour,
+    theta: angleBetween(P.transfer, P.twentyFourHour), object: O[ids.twentyFourHour],
   }));
 
-  // ── 요일 스타 ───────────────────────────────────────────────────────────
-  graph.add(new CalendarStarNode({
-    id: ids.dayStar,
-    driverId: ids.dateFinger,
-    teeth: CAL_TEETH.dayStar,
-    step: (d) => d.isoDow - 1,
-    object: handle.dayStar,
-  }));
-  graph.add(new GearNode({
-    id: ids.dayWheel,
-    driverId: ids.dayStar,
-    driverTeeth: CAL_TEETH.dayStar,
-    teeth: CAL_TEETH.dayStar,
-    coaxial: true,
-    object: discs.dayWheel,
-  }));
-  graph.add(new JumperLeverNode({
-    id: ids.dayJumper,
-    starId: ids.dayStar,
-    teeth: CAL_TEETH.dayStar,
-    lift: 0.26,
-    base: -Math.PI / 2,
-    direction: -1,
-    object: handle.dayJumper,
-  }));
-
-  // ── 월 휠 ───────────────────────────────────────────────────────────────
-  graph.add(new GearNode({
-    id: ids.monthFinger,
-    driverId: ids.dateStar,
-    driverTeeth: CAL_TEETH.dateStar,
-    teeth: CAL_TEETH.dateStar,
-    coaxial: true,
-    object: handle.monthTransferFinger,
-  }));
-  graph.add(new CalendarStarNode({
-    id: ids.monthStar,
-    driverId: ids.monthFinger,
-    teeth: CAL_TEETH.monthStar,
-    step: (d) => d.month - 1,
-    object: handle.monthStar,
-  }));
-  graph.add(new GearNode({
-    id: ids.monthWheel,
-    driverId: ids.monthStar,
-    driverTeeth: CAL_TEETH.monthStar,
-    teeth: CAL_TEETH.monthStar,
-    coaxial: true,
-    object: discs.monthWheel,
-  }));
-  graph.add(new JumperLeverNode({
-    id: ids.monthJumper,
-    starId: ids.monthStar,
-    teeth: CAL_TEETH.monthStar,
-    lift: 0.24,
-    base: Math.PI / 2,
-    object: handle.monthJumper,
-  }));
-
-  // ── 12개월 스네일 캠 + 그랑 르비에 ──────────────────────────────────────
-  graph.add(new GearNode({
-    id: ids.monthSnail,
-    driverId: ids.monthStar,
-    driverTeeth: CAL_TEETH.monthStar,
-    teeth: CAL_TEETH.monthStar,
-    coaxial: true,
-    object: handle.monthSnail,
-  }));
+  // ── 자정 캠과 핑거 축 ───────────────────────────────────────────────────
+  graph.add(new MidnightCamNode(O[ids.midnightCam]));
   graph.add(new CamFollowerNode({
-    id: ids.bascule,
-    driverId: ids.monthSnail,
-    profile: monthSnailProfile,
-    geometry: BASCULE_GEOMETRY,
-    object: handle.grandeBascule,
+    id: ids.midnightLever, driverId: ids.midnightCam, profile: flickProfile, geometry: FLICK_GEOMETRY, object: O[ids.midnightLever],
+  }));
+  spring('calMidnightSpring', ids.midnightLever, followerAngle(() => FLICK_CAM.low, FLICK_GEOMETRY, 0), handle.springs.midnight);
+  graph.add(new GearNode({
+    id: ids.dateFinger, driverId: ids.midnightCam, driverTeeth: CAL_TEETH.finger, teeth: CAL_TEETH.finger,
+    theta: angleBetween(P.twentyFourHour, P.dateFinger), keying: FINGER_WHEEL_MOUNT, object: O[ids.dateFinger],
   }));
 
-  // ── 48개월 윤년 캠 + 윤년 레버 ──────────────────────────────────────────
-  graph.add(new GearNode({
-    id: ids.leapFinger,
-    driverId: ids.monthStar,
-    driverTeeth: CAL_TEETH.monthStar,
-    teeth: CAL_TEETH.monthStar,
-    coaxial: true,
-    object: handle.leapCamFinger,
-  }));
-  graph.add(new CalendarStarNode({
-    id: ids.leapStar,
-    driverId: ids.leapFinger,
-    teeth: CAL_TEETH.leapStar,
-    step: (d) => d.leapCamStep,
-    object: handle.leapStar,
-  }));
-  graph.add(new GearNode({
-    id: ids.leapCam,
-    driverId: ids.leapStar,
-    driverTeeth: CAL_TEETH.leapStar,
-    teeth: CAL_TEETH.leapStar,
-    coaxial: true,
-    object: handle.leapCam,
-  }));
+  // ── 날짜 스타와 함께 도는 부품들 ────────────────────────────────────────
+  starNode('date', ids.dateFinger, flickPhase, (_, advance) => (advance === 1 ? dateTable(1, 31, 15) : dateTable(advance)));
+  coaxial(ids.dateSnail, ids.dateStar, O[ids.dateSnail]);
+  coaxial(ids.monthFinger, ids.dateStar, O[ids.monthFinger]);
+  coaxial(ids.monthEndTooth, ids.dateStar, O[ids.monthEndTooth]);
   graph.add(new CamFollowerNode({
-    id: ids.leapLever,
-    driverId: ids.leapCam,
-    profile: leapCamProfile,
-    geometry: LEAP_LEVER_GEOMETRY,
-    object: handle.leapLever,
+    id: ids.dateLever, driverId: ids.dateSnail, profile: dateSnailProfile, geometry: DATE_LEVER_GEOMETRY, object: O[ids.dateLever],
   }));
+  graph.add(new SolvedLeverNode('calDateLeverSpring', [ids.dateLever], handle.springs.dateLever, dateSpringAngle));
 
-  // ── ISO 주차 휠 ─────────────────────────────────────────────────────────
-  graph.add(new GearNode({
-    id: ids.weekFinger,
-    driverId: ids.dayStar,
-    driverTeeth: CAL_TEETH.dayStar,
-    teeth: CAL_TEETH.dayStar,
-    coaxial: true,
-    object: handle.weekAdvanceFinger,
+  // ── 요일·월 스타 ────────────────────────────────────────────────────────
+  starNode('day', ids.dateFinger, flickPhase, dayTable);
+  coaxial(ids.dayWheel, ids.dayStar, discs.dayWheel);
+  starNode('month', ids.monthFinger, (angle, day) => -angle / datePitch - (STAR_COUNT.date(day + 1) - 1), monthTable);
+  coaxial(ids.monthWheel, ids.monthStar, discs.monthWheel);
+
+  // ── 달의 길이: 두 캠 → 그랑 르비에 → 가림판 → 월말 폴 ────────────────────
+  coaxial(ids.monthSnail, ids.monthStar, O[ids.monthSnail]);
+  follow(ids.februaryCam, [ids.monthSnail], satelliteAngleAt);
+  follow(ids.bascule, [ids.monthSnail], basculeAngleAt);
+  const rest = basculeSpring();
+  graph.add(new SolvedLeverNode('calBasculeSpring', [ids.bascule], handle.springs.bascule, (lever) => rest.angle + basculeSpringSwing(rest, lever)));
+  follow(ids.monthEndShield, [ids.bascule], shieldFor);
+  coaxial(ids.monthEndPawl, ids.dateFinger, O[ids.monthEndPawl], PAWL_LEAD);
+  follow(ids.monthEndBeak, [ids.monthEndPawl, ids.monthEndShield], (pawl, shield) => pawlFold(pawlHub(pawl - PAWL_LEAD), railEndAt(shield)));
+
+  // ── ISO 주차 ────────────────────────────────────────────────────────────
+  graph.add(new CamFollowerNode({
+    id: ids.weekLever, driverId: ids.dateSnail, profile: dateRingProfile, geometry: WEEK_LEVER_GEOMETRY, object: O[ids.weekLever],
   }));
-  graph.add(new GearNode({
-    id: ids.yearFinger,
-    driverId: ids.monthStar,
-    driverTeeth: CAL_TEETH.monthStar,
-    teeth: CAL_TEETH.monthStar,
-    coaxial: true,
-    object: handle.weekCorrectionFinger,
-  }));
-  graph.add(new CalendarStarNode({
-    id: ids.weekStar,
-    driverId: ids.weekFinger,
-    teeth: CAL_TEETH.weekStar,
-    step: (d) => d.isoWeek - 1,
-    object: handle.weekStar,
-  }));
-  graph.add(new JumperLeverNode({
-    id: ids.weekJumper,
-    starId: ids.weekStar,
-    teeth: CAL_TEETH.weekStar,
-    lift: 0.18,
-    base: -2.4,
-    direction: -1,
-    object: handle.weekJumper,
-  }));
+  spring('calWeekLeverSpring', ids.weekLever, WEEK_LEVER_LOW, handle.springs.weekLever);
+  coaxial(ids.weekFinger, ids.dayStar, O[ids.weekFinger]);
+  coaxial(ids.weekPawl, ids.dayStar, O[ids.weekPawl], WEEK_PAWL_ANGLE);
+  follow(ids.weekBeak, [ids.weekPawl, ids.weekLever], weekPawlFold);
+  starNode('week', ids.weekFinger, (angle, day) => -angle / dayPitch - STAR_COUNT.day(day), (_, advance) => (
+    advance === 1 ? weekTable(20, WEEK_LEVER_HIGH) : weekTable(52, WEEK_LEVER_LOW)));
 }
 
-/** 퍼페추얼 캘린더 전용 그래프. 캘린더 구동 밀리초(로컬 벽시계)를 시간 기준으로 쓴다. */
+/** 퍼페추얼 캘린더만 시험대에 올린 그래프. 구동 시간은 캘린더 구동 밀리초(로컬 벽시계)다. */
 export function buildPerpetualCalendarGraph(
   handle: PerpetualCalendarHandle, discs: CalendarDiscs,
 ): MechanismGraph {
-  const graph = new MechanismGraph();
+  const graph = new MechanismGraph().add(benchHourWheel());
   registerPerpetualCalendar(graph, handle, discs);
   return graph;
 }
 
 // ────────────────────────────────────────────────────────────────────────────
-// 8. 다이얼이 읽는 기구 출력
+// 6. 다이얼이 읽는 기구 출력
 // ────────────────────────────────────────────────────────────────────────────
 
 /** 스타 각도에서만 유도한 다이얼 표시값. */
@@ -1206,13 +939,13 @@ export interface CalendarReadout {
   dayOfWeekEn: string;
   /** 1~12. 월 휠 각도. */
   month: number;
-  /** 4년 주기 표시 칸 1~4. 48개월 캠 각도. */
+  /** 4년 주기 표시 칸 1~4. 2월 위성 캠의 각도. */
   leapCycleYear: 1 | 2 | 3 | 4;
-  /** 48개월 캠이 이 해를 윤년 칸으로 보는지. */
+  /** 위성 캠이 이 해의 2월에 29일 면을 내놓는지. */
   isLeapCamYear: boolean;
   /** ISO 주 번호. 주차 휠 각도. */
   isoWeek: number;
-  /** 스네일 + 윤년 캠이 읽은 이번 달 길이. */
+  /** 열두 달 캠과 위성 캠이 정한 이번 달 길이. */
   daysInMonth: number;
   /** 연도 창. 캠에 없는 표시라 월 휠 회전 누적(기구 상태)에서 가져온다. */
   year: number;
@@ -1231,22 +964,20 @@ export function readCalendar(out: ReadonlyMap<string, number>, year: number): Ca
     if (v === undefined) throw new Error(`perpetualCalendar: 그래프 출력에 '${id}'가 없다`);
     return v;
   };
-  const dayStep = readStarStep(angle(CAL_IDS.dateStar), CAL_TEETH.dateStar);
-  const dowStep = readStarStep(angle(CAL_IDS.dayStar), CAL_TEETH.dayStar);
-  const monthStep = readStarStep(angle(CAL_IDS.monthStar), CAL_TEETH.monthStar);
-  const weekStep = readStarStep(angle(CAL_IDS.weekStar), CAL_TEETH.weekStar);
-  const leapStep = readStarStep(angle(CAL_IDS.leapCam), CAL_TEETH.leapStar);
-  const cyclePos = Math.floor(leapStep / 12);
+  const step = (key: CalStar): number => readStarStep(-CAL_SPIN[key] * angle(CAL_IDS[`${key}Star`]), CAL_STAR[key].teeth);
+  const dowStep = step('day');
+  const monthStep = step('month');
+  const cycleYear = cycleYearFromSatellite(angle(CAL_IDS.februaryCam), monthStep);
   return {
-    day: dayStep + 1,
+    day: step('date') + 1,
     dayOfWeek: dowStep + 1,
     dayOfWeekKo: DAY_OF_WEEK_KO[dowStep],
     dayOfWeekEn: DAY_OF_WEEK_EN[dowStep],
     month: monthStep + 1,
-    leapCycleYear: (cyclePos + 1) as 1 | 2 | 3 | 4,
-    isLeapCamYear: LEAP_CAM_FEBRUARY[cyclePos] === 29,
-    isoWeek: weekStep + 1,
-    daysInMonth: monthLengthFromCams(monthStep, leapStep),
+    leapCycleYear: (cycleYear + 1) as 1 | 2 | 3 | 4,
+    isLeapCamYear: FEBRUARY_FACES[cycleYear] === 29,
+    isoWeek: step('week') + 1,
+    daysInMonth: monthLengthFromCams(monthStep, cycleYear),
     year,
   };
 }
@@ -1259,6 +990,3 @@ export function initialCalendarReadout(): CalendarReadout {
     year: CYCLE_ANCHOR_YEAR,
   };
 }
-
-/** followerAngle을 테스트에서 그대로 쓸 수 있게 재노출한다. */
-export { followerAngle };

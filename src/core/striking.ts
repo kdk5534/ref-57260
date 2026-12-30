@@ -1,10 +1,14 @@
-// 그랑/쁘띠 소네리, 미닛 리피터, 알람의 타격 시퀀스를 만드는 상태 머신 모듈
+// 그랑/쁘띠 소네리와 알람의 타격 시퀀스를 만드는 상태 머신 모듈(미닛 리피터는 랙이 읽은 값으로 strikePlan.ts가 친다)
+
+import { zonedParts } from './timezone';
 
 export type SonnerieMode = 'grande' | 'petite' | 'silence';
 export type AlarmSound = 'plain' | 'carillon';
 
-/** 공 번호. 0은 시각 타종용 최저음, 1~4는 웨스트민스터 멜로디 4음(1=G#, 2=F#, 3=E, 4=B). */
-export type GongIndex = 0 | 1 | 2 | 3 | 4;
+/** 차임 공 번호. 0은 시각 타종용 최저음, 1~4는 웨스트민스터 멜로디 4음(1=G#, 2=F#, 3=E, 4=B). */
+export type ChimeGong = 0 | 1 | 2 | 3 | 4;
+/** 모든 공 번호. 5는 단일 공 알람만 치는 전용 공이다. */
+export type GongIndex = ChimeGong | 5;
 
 export interface StrikeEvent {
   /** 시퀀스 시작으로부터의 오프셋(밀리초). */
@@ -15,18 +19,13 @@ export interface StrikeEvent {
 }
 
 /** 멜로디 음 간격. */
-const NOTE_INTERVAL_MS = 700;
+const NOTE_INTERVAL_MS = 655;
 /** 4음 한 세트가 끝난 뒤의 추가 여백. */
-const SET_PAUSE_MS = 500;
+const SET_PAUSE_MS = 580;
 /** 시각 타종 간격. */
-const HOUR_INTERVAL_MS = 1100;
-/** 멜로디가 끝나고 시각 타종이 시작되기까지의 여백. */
-const MELODY_TO_HOUR_GAP_MS = 1400;
-/** 리피터의 쿼터 2음(딩동) 간격. */
-const REPEATER_DING_MS = 260;
-const REPEATER_QUARTER_MS = 700;
-const REPEATER_MINUTE_MS = 380;
-const REPEATER_SECTION_GAP_MS = 900;
+const HOUR_INTERVAL_MS = 1200;
+/** 멜로디의 마지막 음에서 시각 타종의 첫 타까지. 드럼이 0.235초를 더 돌고 잠긴 뒤 시 축이 첫 해머를 놓는 자리까지 돈다. */
+const MELODY_TO_HOUR_GAP_MS = 1015;
 
 const QUARTER_MS = 900000;
 
@@ -110,7 +109,7 @@ function lastQuarterBoundary(prevMs: number, currMs: number): number | null {
 
 /**
  * 소네리 상태 머신.
- * 시각 해석은 호스트 로컬 시간대를 따른다(Date의 getHours/getMinutes 기준).
+ * 시각은 바늘과 스네일이 가리키는 시간대(오너 도시)로 읽는다. 랙이 떨어지는 깊이가 그 스네일에서 정해지기 때문이다.
  */
 export class StrikingEngine {
   config: StrikingConfig = { mode: 'grande', nightSilence: true };
@@ -119,17 +118,17 @@ export class StrikingEngine {
    * 시뮬레이션 시각이 prev→curr로 전진했을 때 울려야 할 시퀀스를 돌려준다.
    * 배속 때문에 여러 쿼터가 한 번에 지나가도 가장 최근 쿼터 하나만 처리해 폭주를 막는다.
    */
-  update(prev: Date, curr: Date): StrikeSequence[] {
+  update(prev: Date, curr: Date, timeZone: string): StrikeSequence[] {
     const mode = this.config.mode;
     if (mode === 'silence') return [];
     const boundary = lastQuarterBoundary(prev.getTime(), curr.getTime());
     if (boundary === null) return [];
 
-    const at = new Date(boundary);
-    const hour = at.getHours();
+    const at = zonedParts(new Date(boundary), timeZone);
+    const hour = at.hour;
     if (this.config.nightSilence && (hour >= 22 || hour < 8)) return [];
 
-    const quarter = quarterOfMinute(at.getMinutes());
+    const quarter = quarterOfMinute(at.minute);
     const melody = westminsterQuarter(quarter);
     const kind: 'grande' | 'petite' = mode;
     const result: StrikeSequence[] = [{ kind, events: melody }];
@@ -141,102 +140,35 @@ export class StrikingEngine {
     }
     return result;
   }
-
-  /**
-   * 미닛 리피터. 요청 시각의 시(최저음) → 쿼터(딩동 2음) → 분(고음) 순으로 타격한다.
-   * 야간 무음이나 소네리 모드의 영향을 받지 않는다.
-   */
-  repeater(time: Date): StrikeEvent[] {
-    const events: StrikeEvent[] = [];
-    let t = 0;
-
-    const hour12 = time.getHours() % 12 === 0 ? 12 : time.getHours() % 12;
-    for (let i = 0; i < hour12; i += 1) {
-      events.push({ atMs: t, gong: 0, strength: 1 });
-      t += HOUR_INTERVAL_MS;
-    }
-    t += REPEATER_SECTION_GAP_MS;
-
-    const minute = time.getMinutes();
-    const quarters = Math.floor(minute / 15);
-    for (let i = 0; i < quarters; i += 1) {
-      events.push({ atMs: t, gong: 3, strength: 1 });
-      events.push({ atMs: t + REPEATER_DING_MS, gong: 1, strength: 1 });
-      t += REPEATER_QUARTER_MS;
-    }
-    if (quarters > 0) t += REPEATER_SECTION_GAP_MS;
-
-    const minutes = minute % 15;
-    for (let i = 0; i < minutes; i += 1) {
-      events.push({ atMs: t, gong: 1, strength: 1 });
-      t += REPEATER_MINUTE_MS;
-    }
-    return events;
-  }
 }
 
-/** plain 알람의 총 타격 수. */
-const ALARM_PLAIN_STRIKES = 24;
-const ALARM_PLAIN_START_MS = 420;
-const ALARM_PLAIN_END_MS = 150;
-/** carillon 알람이 반복하는 정각 멜로디 횟수. */
-const ALARM_CARILLON_REPEATS = 3;
-const ALARM_CARILLON_GAP_MS = 1600;
+const DAY_MS = 86400000;
 
-/** 알람 상태 머신. hour/minute는 24시간제 로컬 시각. */
+/** 지정 시간대의 벽시계를 UTC처럼 다룬 밀리초. */
+function wallMs(at: Date, timeZone: string): number {
+  const p = zonedParts(at, timeZone);
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second, at.getUTCMilliseconds());
+}
+
+/** 알람 상태 머신. hour/minute는 바늘이 가리키는 시간대(오너 도시)의 24시간제 시각. */
 export class AlarmEngine {
   enabled = false;
   sound: AlarmSound = 'plain';
   hour = 7;
   minute = 0;
 
-  /** 설정 시각을 지나갔으면 타격 시퀀스를, 아니면 null을 돌려준다. 한 번의 update에서 최대 1회만 울린다. */
-  update(prev: Date, curr: Date): StrikeEvent[] | null {
-    if (!this.enabled) return null;
-    const prevMs = prev.getTime();
-    const currMs = curr.getTime();
-    if (currMs <= prevMs) return null;
-
-    const candidates = [this.instantOn(prev), this.instantOn(curr)];
-    const fired = candidates.some((ms) => ms > prevMs && ms <= currMs);
-    if (!fired) return null;
-    return this.sequence();
+  /** 설정 시각을 지나갔는지. 울리는 것은 릴리즈 레버가 놓은 드럼(movement/modules/alarmPlan.ts)이 한다. */
+  update(prev: Date, curr: Date, timeZone: string): boolean {
+    if (!this.enabled) return false;
+    if (curr.getTime() <= prev.getTime()) return false;
+    const prevMs = wallMs(prev, timeZone);
+    const currMs = wallMs(curr, timeZone);
+    const candidates = [this.instantOn(prevMs), this.instantOn(currMs)];
+    return candidates.some((ms) => ms > prevMs && ms <= currMs);
   }
 
-  /** 지정 Date의 로컬 날짜에 대한 알람 시각(에폭 밀리초). */
-  private instantOn(day: Date): number {
-    return new Date(
-      day.getFullYear(),
-      day.getMonth(),
-      day.getDate(),
-      this.hour,
-      this.minute,
-      0,
-      0,
-    ).getTime();
-  }
-
-  /** 설정된 소리 종류에 맞는 타격 시퀀스. */
-  sequence(): StrikeEvent[] {
-    if (this.sound === 'carillon') {
-      const events: StrikeEvent[] = [];
-      let offset = 0;
-      for (let i = 0; i < ALARM_CARILLON_REPEATS; i += 1) {
-        const melody = westminsterQuarter(4);
-        events.push(...shift(melody, offset));
-        offset += endOf(melody) + ALARM_CARILLON_GAP_MS;
-      }
-      return events;
-    }
-
-    // plain: 최저음 연타를 점진적으로 가속한다.
-    const events: StrikeEvent[] = [];
-    let t = 0;
-    for (let i = 0; i < ALARM_PLAIN_STRIKES; i += 1) {
-      const ratio = i / (ALARM_PLAIN_STRIKES - 1);
-      events.push({ atMs: t, gong: 0, strength: 0.6 + 0.4 * ratio });
-      t += ALARM_PLAIN_START_MS + (ALARM_PLAIN_END_MS - ALARM_PLAIN_START_MS) * ratio;
-    }
-    return events;
+  /** 벽시계 밀리초가 속한 날의 알람 시각(벽시계 밀리초). */
+  private instantOn(ms: number): number {
+    return Math.floor(ms / DAY_MS) * DAY_MS + (this.hour * 60 + this.minute) * 60000;
   }
 }

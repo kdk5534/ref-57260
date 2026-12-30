@@ -1,6 +1,9 @@
-// 기구 그룹 솔로 모드의 고스트 판정 순수 로직(isGhosted) 전수 검증
+// 기구 그룹 솔로 모드의 고스트 판정 순수 로직(isGhosted) 전수 검증과 솔로를 푼 뒤의 재질 복원 검증
 import { describe, it, expect } from 'vitest';
-import { isGhosted, MechGroupId, SoloOptions } from '../src/interaction/groupSolo';
+import * as THREE from 'three';
+import { GroupSoloController, isGhosted, MechGroupId, SoloOptions } from '../src/interaction/groupSolo';
+import { createMaterials } from '../src/scene/materials';
+import { createMovement } from '../src/movement/assembly';
 
 const ALL_GROUP_IDS: MechGroupId[] = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'case', 'base'];
 
@@ -49,5 +52,20 @@ describe('isGhosted', () => {
         }
       }
     }
+  });
+});
+
+describe('GroupSoloController', () => {
+  it('솔로를 켰다 끄면 부품 안에 든 부품(투르비용 케이지, 푸셔)까지 모든 메시가 원래 재질로 돌아온다', () => {
+    const movement = createMovement(createMaterials());
+    const originals = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
+    for (const root of [movement.group, movement.caseGroup]) {
+      root.traverse((o) => { if ((o as THREE.Mesh).isMesh) originals.set(o as THREE.Mesh, (o as THREE.Mesh).material); });
+    }
+    const solo = new GroupSoloController(movement.parts, movement.hardware);
+    solo.setSelection('F');
+    expect([...originals].filter(([mesh, material]) => mesh.material !== material).length).toBeGreaterThan(500);
+    solo.setSelection('all');
+    expect([...originals].filter(([mesh, material]) => mesh.material !== material)).toHaveLength(0);
   });
 });

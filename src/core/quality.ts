@@ -5,18 +5,30 @@ export interface QualityConfig {
   level: QualityLevel;
   /** renderer.setPixelRatio에 넘길 값. */
   pixelRatio: number;
-  /** WebGLRenderer antialias 옵션. */
+  /** WebGLRenderer antialias 옵션(캔버스 기본 프레임버퍼 MSAA). 후처리를 쓰면 컴포저 MSAA가 대신한다. */
   antialias: boolean;
+  /** EffectComposer 후처리(MSAA 렌더타깃·GTAO·블룸·OutputPass) 사용 여부. false면 캔버스에 직접 그린다. */
+  postProcessing: boolean;
+  /** 후처리 렌더타깃 MSAA 샘플 수. */
+  msaaSamples: number;
+  /** 키 라이트 그림자 맵 한 변(px). 0이면 그림자를 끈다. */
+  shadowMapSize: number;
   /** 헤어스프링 TubeGeometry 세그먼트 수 (escapement.ts). */
   hairspringTubeSegments: number;
   /** 차임 공(gong) TubeGeometry 세그먼트 수 (geometry/parts.ts). */
   gongTubeSegments: number;
-  /** 다이얼 캔버스 해상도 배율 (1이면 현행 2048/1536/1024px 그대로). */
+  /** 인스턴스 하드웨어(나사·보석·아버 등) 둘레 세그먼트 수 (geometry/hardware.ts). */
+  hardwareSegments: number;
+  /** 기어·판재 부품의 곡선 분할 수 배율 — 치형 플랭크·필렛·호·보어 둘레 (geometry/flatPart.ts). 1이면 전체. */
+  partDetail: number;
+  /** 다이얼 캔버스 해상도 배율 (1이면 판 인쇄 4096·별자리 2048·세계시 디스크 1024px). */
   dialCanvasScale: number;
   /** ui/panel.ts Panel.update() 스로틀 주기(ms). */
   panelThrottleMs: number;
   /** 단면 뷰에서 스텐실 3패스 캡을 그릴지 여부. */
   stencilCutawayCaps: boolean;
+  /** 프로시저럴 표면 마감(페를라주·코트 드 제네브·그레이닝·오팔린) 셰이더 사용 여부 (scene/materials.ts). */
+  surfaceFinish: boolean;
 }
 
 /** localStorage 접근을 추상화한다 (테스트에서 인메모리 구현으로 대체 가능). */
@@ -73,21 +85,33 @@ export function buildQualityConfig(level: QualityLevel, hint: DeviceHint): Quali
       level,
       pixelRatio: 1,
       antialias: false,
+      postProcessing: false,
+      msaaSamples: 0,
+      shadowMapSize: 0,
       hairspringTubeSegments: 80,
       gongTubeSegments: 60,
+      hardwareSegments: 10,
+      partDetail: 0.5,
       dialCanvasScale: 0.5,
       panelThrottleMs: 500,
       stencilCutawayCaps: false,
+      surfaceFinish: false,
     };
   }
   return {
     level,
     pixelRatio: Math.min(hint.devicePixelRatio, 2),
-    antialias: true,
+    antialias: false,
+    postProcessing: true,
+    msaaSamples: 4,
+    shadowMapSize: 2048,
     hairspringTubeSegments: 220,
     gongTubeSegments: 120,
+    hardwareSegments: 24,
+    partDetail: 1,
     dialCanvasScale: 1,
     panelThrottleMs: 100,
     stencilCutawayCaps: true,
+    surfaceFinish: true,
   };
 }

@@ -3,16 +3,17 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { createMaterials } from '../src/scene/materials';
 import { createMovement } from '../src/movement/assembly';
-import { MechanismGraph } from '../src/movement/graph';
+import { MechanismGraph, followerAngle } from '../src/movement/graph';
 import {
   buildAstroWorks, registerAstroWorks, setAstroOwnerCity, readAstro, astroDriveMs,
-  ASTRO_ANCHOR_MS, ASTRO_TEETH, ASTRO_POS, ASTRO_SLICE_Z, ASTRO_MODULE,
-  MOON_RING_MODULE, MOON_RED_MODULE, MOON_TRANSFER_MODULE, MOON_RING_Z, MOON_RING_THICKNESS,
+  ASTRO_ANCHOR_MS, ASTRO_TEETH, ASTRO_POS, ASTRO_SLICE_Z, ASTRO_MODULE, ASTRO_CENTER_MODULE, ASTRO_SIDMIN_MODULE,
+  MOON_RED_MODULE, MOON_TRANSFER_MODULE,
   SIDEREAL_RATIO, TROPICAL_YEAR_DAYS, MOON_DISC_PERIOD_DAYS,
   siderealTrainRatio, annualTrainPeriodDays, moonTrainPeriodDays, meanMoonAge,
-  ZODIAC_BOUNDARY_PHASES, solarLongitudeAtPhase,
+  ZODIAC_BOUNDARY_PHASES, solarLongitudeAtPhase, annualCamProfile, SUNRISE_FOLLOWER, SUNSET_FOLLOWER,
   type AstroWorksHandle,
 } from '../src/movement/modules/astro';
+import { benchCenterArbor } from '../src/movement/modules/motionWorks';
 import { buildEquationWorks, registerEquationWorks, readEquation } from '../src/movement/modules/equation';
 import { WORLD_CITIES, DEFAULT_OWNER_CITY } from '../src/core/cities';
 import {
@@ -34,15 +35,15 @@ interface Rig {
 function makeRig(city = SEOUL): Rig {
   const handle = buildAstroWorks(mats, city);
   const equation = buildEquationWorks(mats);
-  const graph = new MechanismGraph();
-  registerAstroWorks(graph, handle, { moonDisc: new THREE.Object3D() });
+  const graph = new MechanismGraph().add(benchCenterArbor());
+  registerAstroWorks(graph, handle);
   registerEquationWorks(graph, equation);
   return { handle, graph };
 }
 
 function sampleAt(rig: Rig, date: Date, city = SEOUL) {
   const out = rig.graph.evaluate(astroDriveMs(date));
-  return { astro: readAstro(out, rig.handle, city), equationMinutes: readEquation(out) };
+  return { astro: readAstro(out, city), equationMinutes: readEquation(out) };
 }
 
 /** 주기 p에서의 순환 거리(부호 있는 최단 차). */
@@ -206,6 +207,34 @@ describe('일출·일몰 연간 캠', () => {
   });
 });
 
+describe('일출·일몰 캠의 기울기', () => {
+  it('어느 도시의 캠이든 서머타임이 바뀌는 자리까지 롤러가 타고 오른다', () => {
+    const STEP = 1 / 730;
+    for (const city of WORLD_CITIES) {
+      const { sunCams } = buildAstroWorks(mats, city);
+      for (const [cam, geom, samples] of [['일출', SUNRISE_FOLLOWER, sunCams.sunrise], ['일몰', SUNSET_FOLLOWER, sunCams.sunset]] as const) {
+        const profile = annualCamProfile(samples, geom.pivotAngle);
+        /** 캠에 붙은 좌표에서 본 롤러 중심. */
+        const roller = (turn: number): THREE.Vector2 => {
+          const a = followerAngle(profile, geom, turn);
+          return new THREE.Vector2(geom.pivotDistance * Math.cos(geom.pivotAngle) + geom.armLength * Math.cos(a),
+            geom.pivotDistance * Math.sin(geom.pivotAngle) + geom.armLength * Math.sin(a)).rotateAround(new THREE.Vector2(), -turn);
+        };
+        let worst = 0;
+        for (let u = 0; u < 1; u += STEP) {
+          const turn = u * TWO_PI;
+          // 미는 힘은 롤러 중심이 그리는 길에 수직이고, 롤러는 팔에 수직으로 움직인다.
+          const path = roller(turn + STEP * TWO_PI).sub(roller(turn - STEP * TWO_PI));
+          const arm = followerAngle(profile, geom, turn) - turn;
+          const along = Math.abs(path.normalize().dot(new THREE.Vector2(Math.cos(arm), Math.sin(arm))));
+          worst = Math.max(worst, Math.acos(Math.min(1, along)));
+        }
+        expect((worst * 180) / Math.PI, `${city.nameKo} ${cam}`).toBeLessThan(60);
+      }
+    }
+  });
+});
+
 describe('황도·계절 표시', () => {
   it('분점·지점 시각에 연간 휠 위상이 각인된 경계 위상과 일치한다', () => {
     // 2026년의 분점·지점 4개를 astronomy.ts 오라클로 뽑는다.
@@ -254,16 +283,45 @@ describe('기구 배치·조립', () => {
   const movement = createMovement(mats);
 
   it('신규 부품이 그룹 D/E로 등록되고 총합이 144개다', () => {
-    expect(movement.astroWorks.parts).toHaveLength(25);
+    // Q9d: 문 아이들러 3개와 문 링이 핸드 웍스의 문 열로 바뀌어 27 → 23이다.
+    expect(movement.astroWorks.parts).toHaveLength(23);
     for (const p of movement.astroWorks.parts) expect(p.groupId).toBe('D');
     expect(movement.equationWorks.parts).toHaveLength(3);
     for (const p of movement.equationWorks.parts) expect(p.groupId).toBe('E');
-    // P7 히브리력 23개, P8 리피터/소네리 42개, P9 알람/파워리저브 19개가 더해져 228이다.
-    expect(movement.parts).toHaveLength(228);
+    // P7 히브리력 23개, P8 리피터/소네리 42개, P9 알람/파워리저브 19개가 더해져 228이었고,
+    // Q4a에서 나사·보석 세트 항목 2개가 인스턴스 하드웨어 레지스트리로 옮겨 가 226이 됐다.
+    // Q5에서 투르비용 부품 7개(고정 크라운 휠, 중간·안쪽 케이지, 밸런스 휠, 헤어스프링, 이스케이프 휠, 팔레트 포크)가 더해져 233이다.
+    // Q6에서 케이스 외장 부품 9개(크라운 튜브, 모노푸셔, 크라운 위치 창 지시판, 라트라팡트 푸셔, 리피터 밴드 슬라이드, 셀렉터 3개, 알람 크라운)가 더해져 242다.
+    // Q7에서 다이얼 부품 37개(앞·뒤 다이얼 판, 챕터 링, 어플라이드 로마 숫자, 세계시 디스크, 별자리 디스크, 바늘 31개)가 더해져 279다.
+    // Q8b에서 브릿지 3개(센터 휠 브릿지, 알람 브릿지, 투르비용 뒤 코크)가 더해져 282다.
+    // Q8c에서 천문 축의 뒤 다이얼 쪽 보석을 받는 천문 브릿지 1개가 더해져 283이다.
+    // Q8e에서 클러치와 세팅 휠 1 사이에 세팅 중간 휠 1개가 더해져 284다.
+    // Q8g에서 문 아이들러가 1개에서 3개가 되고 센터 튜브와 골든 넘버 점퍼 스프링이 더해져 288이다.
+    // Q8h에서 받침이 없던 축을 잡는 브릿지 7개가 더해져 295다.
+    // Q9b에서 세 배럴을 감는 전환 요크·피니언·휠 10개가 더해져 305다.
+    // Q9d에서 바늘·디스크를 돌리는 기어 열 26개와 분침 축, 핸드 코크가 더해지고 문 아이들러 3개·문 링이 빠져 329다.
+    // Q9d②에서 캠 팔로워 바늘 셋·역행 날짜·제2시간대의 기어 열 6개와 날짜 스네일·레버·스프링이 더해지고 날짜 링이 빠져 337이다.
+    // 이어서 파워리저브 셋·소네리 모드·알람 S/R·12/13개월 바늘의 기어 열 6개, 차동의 피니언과 이륜 7개, 윤년 캠·레버·스프링이 더해져 353이다.
+    // 야간 캠을 시 스네일 축에서 모는 피니언과 레버 스프링이 더해져 355다.
+    // Q9e에서 크로노그래프를 28개에서 실제로 맞닿아 움직이는 42개로 다시 짜 369, Q9f에서 타격 트레인과
+    // 해머·해머 스프링을 저마다 한 부품으로 더하고, 드럼 잠금을 더해 394, 랙 훅과 드럼 캠·트리거의 스프링 9개를 더해 403,
+    // 케이스의 셀렉터에서 침묵 레버와 모드 바늘까지 잇는 링·점퍼·레버를 더해 410, 알람 핀 드럼과 릴리즈 장치를 더해 421,
+    // 시각과 설정의 차동과 크라운의 설정 관을 더하고 옛 세팅 디스크를 빼 430, 달력을 자정 캠과 폴로 다시 짜 437, 시 스타 점퍼 스프링까지 438, 크로노 푸셔의 레버·폴·점퍼와 스템 코크로 455이다. 알람 켬/끔 점퍼와 케이스의 켬/끔 셀렉터까지 457이다.
+    // 값 글자 대신 도는 디스크 셋(히브리 연도·소네리 모드·ISO 요일)을 더해 460이다.
+    // 히브리 월·요일·달 길이, 야간 침묵, 알람음, 알람 정지 디스크 여섯과 그 기어 열 다섯을 더해 471이다.
+    // Q12c에서 연도 이송 다섯(전달 열·핑거·스타·점퍼·스프링)과 낮 길이·제2시간대 낮밤 전달 열, 디스크 셋이 더해져 481이다.
+    // Q12d에서 알람 전용 공, 그 해머와 스프링 둘이 늘어 485이다.
+    // Q12e의 타격 감기 정지 스타·점퍼·지레와 스프링 둘로 490이다.
+    // Q12f의 크로노 상태 전달 열과 디스크로 492이다.
+    // Q12i에서 별자리 차트의 태양 바늘·태양 구슬과 그 전달 열이 더해져 495이다.
+    // Q12j에서 크라운의 세 자리로 세팅 로커와 피니언 둘, 멈춤 스프링이 더해져 499이다.
+    // Q12k에서 크라운이 돌리는 제2시간대 구동의 부품 아홉과 도시 디스크가 더해져 509이다.
+    // Q12l에서 차임 알람의 시 호출 레버와 스프링이 더해져 511이다.
+    expect(movement.parts).toHaveLength(511);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
     for (const id of ['astroCenterPinion', 'astroSolarDayWheel', 'astroSiderealDayWheel',
-      'astroAnnualWheel', 'astroSunriseCam', 'astroSunsetCam', 'astroMoonRing',
+      'astroAnnualWheel', 'astroSunriseCam', 'astroSunsetCam', 'astroMoonTransferArbor',
       'equationKidneyCam', 'equationFollower']) {
       expect(ids.has(id)).toBe(true);
     }
@@ -273,20 +331,19 @@ describe('기구 배치·조립', () => {
     const T = ASTRO_TEETH;
     const P = ASTRO_POS;
     const M = ASTRO_MODULE;
+    // Q8c: 센터 단과 항성분 단은 축이 다른 아버를 덮지 않게 모듈을 따로 둔다(ASTRO_CENTER_MODULE·ASTRO_SIDMIN_MODULE).
     const pairs: Array<[string, THREE.Vector2, THREE.Vector2, number, number, number]> = [
-      ['centerPinion→dayRed1', P.centerPinion, P.dayRed1, T.centerPinion, T.dayRed1Wheel, M],
+      ['centerPinion→dayRed1', P.centerPinion, P.dayRed1, T.centerPinion, T.dayRed1Wheel, ASTRO_CENTER_MODULE],
       ['dayRed1→solarDay', P.dayRed1, P.solarDay, T.dayRed1Pinion, T.solarDayWheel, M],
       ['solarDay→sidWheel1', P.solarDay, P.sidWheel1, T.sidPinion1, T.sidWheel1, M],
       ['sidWheel1→siderealDay', P.sidWheel1, P.siderealDay, T.sidPinion2, T.siderealDayWheel, M],
-      ['siderealDay→sidMin1', P.siderealDay, P.sidMin1, T.sidMinPinion1, T.sidMinWheel1, M],
+      ['siderealDay→sidMin1', P.siderealDay, P.sidMin1, T.sidMinPinion1, T.sidMinWheel1, ASTRO_SIDMIN_MODULE],
       ['sidMin1→siderealHour', P.sidMin1, P.siderealHour, T.sidMinPinion2, T.siderealHourWheel, M],
       ['solarDay→annual1', P.solarDay, P.annual1, T.annPinion1, T.annWheel1, M],
       ['annual1→annual2', P.annual1, P.annual2, T.annPinion2, T.annWheel2, M],
       ['annual2→annual', P.annual2, P.annual, T.annPinion3, T.annualWheel, M],
       ['solarDay→moonRed', P.solarDay, P.moonRed, T.moonPinion1, T.moonRedWheel, MOON_RED_MODULE],
       ['moonRed→moonArbor', P.moonRed, P.moonArbor, T.moonPinion2, T.moonTransferWheel, MOON_TRANSFER_MODULE],
-      ['moonArbor→idler', P.moonArbor, P.moonIdler, T.moonTopPinion, T.moonIdler, MOON_RING_MODULE],
-      ['idler→moonRing', P.moonIdler, P.moonDisc, T.moonIdler, T.moonRing, MOON_RING_MODULE],
     ];
     for (const [name, a, b, z1, z2, m] of pairs) {
       expect(a.distanceTo(b), name).toBeCloseTo(((z1 + z2) * m) / 2, 9);
@@ -301,24 +358,12 @@ describe('기구 배치·조립', () => {
       // P5 크로노 층은 -11.65 ~ -13.05.
       expect(z).toBeLessThan(-13.05);
     }
-    expect(ASTRO_SLICE_Z).toHaveLength(12);
+    // Q8c: 휠을 겹치지 않게 다시 놓아 슬라이스 12장 → 5장(−14.95 ~ −15.47)으로 줄이고, 그 밑에 천문 브릿지를 둔다.
+    expect(ASTRO_SLICE_Z).toHaveLength(5);
   });
 
-  it('문 링은 문 원판 안에 들어가고 달 돔(반지름 6.8)을 비껴간다', () => {
-    const pitch = (ASTRO_TEETH.moonRing * MOON_RING_MODULE) / 2;
-    const tip = pitch + MOON_RING_MODULE;
-    const root = pitch - 1.25 * MOON_RING_MODULE;
-    expect(tip).toBeLessThan(8);            // 문 원판 반지름 8 안쪽.
-    expect(root).toBeGreaterThan(6.9);      // 보어 6.9보다 바깥에서 이가 시작한다.
-    // 링 평면은 문 원판 윗면(11.5)과 캘린더 슬라이스 s1 아랫면(11.71) 사이.
-    expect(MOON_RING_Z - MOON_RING_THICKNESS / 2).toBeGreaterThanOrEqual(11.5);
-    expect(MOON_RING_Z + MOON_RING_THICKNESS / 2).toBeLessThanOrEqual(11.71);
-    // 달 돔은 링 평면에서 중심으로부터 6.8mm까지 뻗는다.
-    const domeReach = 4.4 + Math.sqrt(2.4 * 2.4 - (MOON_RING_Z - 11.5) ** 2);
-    expect(domeReach).toBeLessThan(6.9);
-  });
-
-  it('천문 층 부품이 투르비용 개구부(0,-19,r13)와 무브먼트 반지름 36을 침범하지 않는다', () => {
+  // Q8b: 투르비용 축이 (0,-20)으로 옮겨지고 뒤 플레이트의 투르비용 컷아웃이 r13 → r10이 됐다.
+  it('천문 층 부품이 투르비용 개구부(0,-20,r10)와 무브먼트 반지름 36을 침범하지 않는다', () => {
     const T = ASTRO_TEETH;
     const P = ASTRO_POS;
     const M = ASTRO_MODULE;
@@ -334,9 +379,9 @@ describe('기구 배치·조립', () => {
       ['moonRed', P.moonRed, (T.moonRedWheel * MOON_RED_MODULE) / 2 + MOON_RED_MODULE],
       ['moonArbor', P.moonArbor, (T.moonTransferWheel * MOON_TRANSFER_MODULE) / 2 + MOON_TRANSFER_MODULE],
     ];
-    const tourbillon = new THREE.Vector2(0, -19);
+    const tourbillon = new THREE.Vector2(0, -20);
     for (const [name, c, r] of discs) {
-      expect(c.distanceTo(tourbillon) - r, `${name} vs 투르비용 개구부`).toBeGreaterThan(13);
+      expect(c.distanceTo(tourbillon) - r, `${name} vs 투르비용 개구부`).toBeGreaterThan(10);
       expect(c.length() + r, `${name} vs 무브먼트 반지름`).toBeLessThan(36);
     }
   });
@@ -345,8 +390,8 @@ describe('기구 배치·조립', () => {
     expect(ASTRO_POS.moonArbor.length()).toBeCloseTo(27, 9);
     // createGongs(5, 33): 최내 반지름 33 - 4×1.155 = 28.38, 튜브 반지름 0.324.
     expect(27 + 0.4).toBeLessThan(28.38 - 0.324);
-    // 타격 배럴(-24,-10,r9)·무브먼트 배럴(-12.4,10.4,r11)과의 거리.
+    // 타격 배럴(-24,-10,r9)·무브먼트 배럴(Q8b에서 옮긴 자리 -14.28,10.958, r11)과의 거리.
     expect(ASTRO_POS.moonArbor.distanceTo(new THREE.Vector2(-24, -10))).toBeGreaterThan(9.4);
-    expect(ASTRO_POS.moonArbor.distanceTo(new THREE.Vector2(-12.4, 10.4))).toBeGreaterThan(12.9);
+    expect(ASTRO_POS.moonArbor.distanceTo(new THREE.Vector2(-14.28, 10.958))).toBeGreaterThan(12.9);
   });
 });

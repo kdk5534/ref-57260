@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { SceneHandle } from '../scene/scene';
 import { MovementHandle, PartEntry } from '../movement/assembly';
+import type { HardwareRegistry } from '../movement/hardware';
 import { DialHandle } from '../dials/frontDial';
 
 export type ViewPreset = 'front' | 'back' | 'side' | 'movement' | 'tourbillon';
@@ -16,14 +17,15 @@ interface PresetDef {
 /** 카메라 이동 이징 시간(초). */
 const TRANSITION_SECONDS = 0.8;
 
-// 시계 반지름 49(케이스 직경 98)를 감안한 프리셋 카메라.
+// 시계 반지름 49(케이스 직경 98)와 보우까지의 높이(y −49 ~ 82.7, 가운데 y ≈ 17)를 감안한 프리셋 카메라.
 const PRESETS: Record<ViewPreset, PresetDef> = {
-  front: { camera: new THREE.Vector3(0, 0, 170), target: new THREE.Vector3(0, 0, 0) },
-  back: { camera: new THREE.Vector3(0, 0, -170), target: new THREE.Vector3(0, 0, 0) },
-  side: { camera: new THREE.Vector3(170, 30, 0), target: new THREE.Vector3(0, 0, 0) },
+  front: { camera: new THREE.Vector3(0, 14, 170), target: new THREE.Vector3(0, 14, 0) },
+  back: { camera: new THREE.Vector3(0, 14, -170), target: new THREE.Vector3(0, 14, 0) },
+  // 측면은 내려다보는 각도라 위쪽 보우가 먼저 잘린다 — 대상을 조금 올리고 조금 물러선다.
+  side: { camera: new THREE.Vector3(175, 51, 0), target: new THREE.Vector3(0, 19, 0) },
   movement: { camera: new THREE.Vector3(0, -10, 95), target: new THREE.Vector3(0, 0, 0), dialOpacity: 0.15 },
   // 투르비용 개구부는 뒷면에 있으므로 뒤에서 접근한다.
-  tourbillon: { camera: new THREE.Vector3(0, -24, -62), target: new THREE.Vector3(0, -19, 0) },
+  tourbillon: { camera: new THREE.Vector3(0, -25, -62), target: new THREE.Vector3(0, -20, 0) },
 };
 
 function easeInOutCubic(t: number): number {
@@ -47,18 +49,19 @@ export class OpacityFader {
   private readonly originals = new Map<Drawable, THREE.Material | THREE.Material[]>();
   private readonly clones = new Map<Drawable, THREE.Material | THREE.Material[]>();
 
-  constructor(root: THREE.Object3D) {
+  /** @param skip 지정하면 이 집합에 든 오브젝트는 건드리지 않는다(다른 페이더가 맡는 메시). */
+  constructor(root: THREE.Object3D, skip?: ReadonlySet<THREE.Object3D>) {
     root.traverse((o) => {
-      if (isDrawable(o)) this.meshes.push(o);
+      if (!isDrawable(o) || skip?.has(o)) return;
+      this.meshes.push(o);
+      // 흐리는 순간이 아니라 처음에 기억한다 — 부품 안에 든 부품은 바깥 부품의 페이더가 먼저 흐려 놓기 때문이다.
+      this.originals.set(o, o.material);
     });
   }
 
   apply(opacity: number): void {
     const clamped = THREE.MathUtils.clamp(opacity, 0, 1);
     for (const obj of this.meshes) {
-      const current = obj.material;
-      if (!current) continue;
-      if (!this.originals.has(obj)) this.originals.set(obj, current);
       const orig = this.originals.get(obj)!;
 
       if (clamped >= 0.999) {
@@ -91,11 +94,14 @@ export class OpacityFader {
   }
 }
 
-/** 무브먼트 부품 분해 뷰. 시작 시 원래 위치를 저장하고 explodeOffset 방향으로 lerp한다. */
+/**
+ * 무브먼트 부품 분해 뷰. 시작 시 원래 위치를 저장하고 explodeOffset 방향으로 lerp한다.
+ * 인스턴스 하드웨어는 레지스트리가 같은 진행도로 owner 부품을 따라 옮긴다.
+ */
 class ExplodeController {
   private readonly originalPositions = new Map<THREE.Object3D, THREE.Vector3>();
 
-  constructor(private readonly parts: PartEntry[]) {
+  constructor(private readonly parts: PartEntry[], private readonly hardware: HardwareRegistry) {
     for (const p of parts) this.originalPositions.set(p.object, p.object.position.clone());
   }
 
@@ -110,6 +116,7 @@ class ExplodeController {
         orig.z + p.explodeOffset.z * e,
       );
     }
+    this.hardware.setExplode(e);
   }
 }
 
@@ -130,12 +137,15 @@ export class ViewController {
   private currentCaseOpacity = 1;
   private currentDialOpacity = 1;
 
+  /** 케이스 투명도가 바뀔 때 부른다(main.ts가 케이스 단면 캡을 같은 투명도로 흐린다). */
+  onCaseOpacityChange?: (opacity: number) => void;
+
   constructor(handle: SceneHandle, movement: MovementHandle, dials: { front: DialHandle; back: DialHandle }) {
     this.handle = handle;
     this.caseFader = new OpacityFader(movement.caseGroup);
     this.dialFaderFront = new OpacityFader(dials.front.group);
     this.dialFaderBack = new OpacityFader(dials.back.group);
-    this.explodeCtrl = new ExplodeController(movement.parts);
+    this.explodeCtrl = new ExplodeController(movement.parts, movement.hardware);
   }
 
   /** 마지막으로 지정한 케이스 투명도(0~1). UI 슬라이더 동기화용. */
@@ -161,6 +171,7 @@ export class ViewController {
   setCaseOpacity(v: number): void {
     this.currentCaseOpacity = THREE.MathUtils.clamp(v, 0, 1);
     this.caseFader.apply(this.currentCaseOpacity);
+    this.onCaseOpacityChange?.(this.currentCaseOpacity);
   }
 
   setDialOpacity(v: number): void {

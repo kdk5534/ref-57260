@@ -72,26 +72,45 @@ describe('resolveQualityLevel', () => {
 });
 
 describe('buildQualityConfig', () => {
-  it('low는 escapement/gong 세그먼트를 줄이고 캔버스를 절반으로 낮춘다', () => {
+  it('low는 escapement/gong 세그먼트를 줄이고 캔버스를 절반으로 낮추며 후처리·그림자를 끈다', () => {
     const cfg = buildQualityConfig('low', { devicePixelRatio: 2, hardwareConcurrency: 16 });
     expect(cfg.pixelRatio).toBe(1);
     expect(cfg.antialias).toBe(false);
+    expect(cfg.postProcessing).toBe(false);
+    expect(cfg.msaaSamples).toBe(0);
+    expect(cfg.shadowMapSize).toBe(0);
     expect(cfg.hairspringTubeSegments).toBe(80);
     expect(cfg.gongTubeSegments).toBe(60);
+    expect(cfg.hardwareSegments).toBe(10);
+    expect(cfg.partDetail).toBe(0.5);
     expect(cfg.dialCanvasScale).toBe(0.5);
     expect(cfg.panelThrottleMs).toBe(500);
     expect(cfg.stencilCutawayCaps).toBe(false);
   });
 
+  it('표면 마감 셰이더는 high에서만 켠다', () => {
+    expect(buildQualityConfig('low', { devicePixelRatio: 2, hardwareConcurrency: 16 }).surfaceFinish).toBe(false);
+    expect(buildQualityConfig('high', { devicePixelRatio: 1, hardwareConcurrency: 16 }).surfaceFinish).toBe(true);
+  });
+
   it('high는 현행 값(220/120/1x/100ms/캡on)을 유지하고 pixelRatio를 dpr과 2 중 작은 값으로 잡는다', () => {
     const cfg = buildQualityConfig('high', { devicePixelRatio: 3, hardwareConcurrency: 16 });
     expect(cfg.pixelRatio).toBe(2);
-    expect(cfg.antialias).toBe(true);
     expect(cfg.hairspringTubeSegments).toBe(220);
     expect(cfg.gongTubeSegments).toBe(120);
+    expect(cfg.hardwareSegments).toBe(24);
+    expect(cfg.partDetail).toBe(1);
     expect(cfg.dialCanvasScale).toBe(1);
     expect(cfg.panelThrottleMs).toBe(100);
     expect(cfg.stencilCutawayCaps).toBe(true);
+  });
+
+  it('high는 후처리(MSAA 4x)와 2048 그림자를 켜고, 캔버스 자체 MSAA는 컴포저가 대신하므로 끈다', () => {
+    const cfg = buildQualityConfig('high', { devicePixelRatio: 1, hardwareConcurrency: 16 });
+    expect(cfg.postProcessing).toBe(true);
+    expect(cfg.msaaSamples).toBe(4);
+    expect(cfg.shadowMapSize).toBe(2048);
+    expect(cfg.antialias).toBe(false);
   });
 
   it('high에서 dpr이 2 미만이면 그 값을 그대로 쓴다', () => {

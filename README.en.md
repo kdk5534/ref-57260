@@ -2,7 +2,7 @@
 
 # Ref. 57260 — 3D Interactive Watch
 
-A web-based 3D interactive pocket watch modeled after the Vacheron Constantin Ref. 57260 (2015, 57 complications, 2,826 parts). All 57 displays are driven by real mechanisms — cams, racks, snails, wheels — through a `MechanismGraph`: what you see on screen is the output of a virtual gear train that moves as a pure function of time. The `core` modules (calendar and astronomical calculations) are not used for the displays themselves; they exist only as test oracles that verify the mechanism is correct. The movement and mainsprings can be inspected in detail through X-ray transparency, exploded view, and a clipping cross-section.
+A web-based 3D interactive pocket watch modeled after the Vacheron Constantin Ref. 57260 (2015, 57 complications, 2,826 parts). Its 1,978 physical parts are linked by gears, cams, levers and springs all the way from four mainsprings (two going, one striking, one alarm) to the hands. The hands and discs are not assigned angles; they turn at the end of gear trains, and the calendar and astronomy calculations in `src/core` serve to check the result. The inside can be inspected through X-ray transparency, an exploded view and a cross-section.
 
 ![Front](docs/front.png)
 
@@ -11,7 +11,7 @@ A web-based 3D interactive pocket watch modeled after the Vacheron Constantin Re
 ```bash
 npm install
 npm run dev      # http://localhost:5173
-npm test         # vitest, 413 cases
+npm test         # vitest, about 900 cases (takes a few minutes)
 npm run build    # type check + production build
 ```
 
@@ -19,70 +19,97 @@ Visit `http://localhost:5173/?showcase=<name>` to see a per-mechanism showcase s
 
 ## Key features
 
-- **Timekeeping**: regulator-style hours/minutes/seconds (12:1 motion-works gear train), a tri-axial armillary-cage tourbillon (spherical balance spring, 2.5 Hz escapement), a second time zone with 24-city world time, and a day/night indicator.
-- **Gregorian perpetual calendar**: driven by a 24-hour wheel, date finger, four star wheels (date/weekday/month/ISO week), a grande levée, a 12-month snail, and a 48-month leap-year cam. Tracks weekday, month, retrograde date, the 4-year leap cycle, and ISO 8601 week numbers.
-- **Hebrew calendar**: a 19-year Metonic cycle (years 5777–5795) baked into a 235-slot program wheel. Displays the Hebrew date, month name, year, month length (29/30 days), leap months (12/13 months per year), the Golden Number, and a Yom Kippur countdown.
-- **Astronomy**: a two-stage sidereal-time gear train, a four-stage precision moon-phase reduction, a three-stage annual wheel (tropical year), and an annual sunrise/sunset cam. Includes a star chart (146 real stars), the equation of time (kidney cam), the 12 zodiac signs, seasons, and equinoxes/solstices.
-- **Chronograph**: three heart cams (seconds/minutes/hours) plus a split heart cam, a horizontal clutch, two retrograde racks, a double retrograde rattrapante (split-seconds), 60-minute/12-hour counters, and three interlocked column wheels.
-- **Westminster chime**: a pin drum (4 quarters, 40 notes) with 5 lifting levers and a centrifugal governor, grande/petite sonnerie, a minute repeater (3 snails + 3 racks + gathering pallet), night silence (22:00–08:00, 24-hour cam), and a striking power reserve link.
-- **Alarm**: a 12-hour setting disc (snail cam) with a release follower, a small hammer train and governor, and a dedicated power reserve.
-- **Power reserve**: three planetary differentials (movement/striking/alarm) convert the difference between accumulated winding and unwinding angles into a ring-gear angle, forming the single source of truth for the displayed value. The mainspring spiral visibly tightens and loosens in real time as it winds, and the watch actually stops when the reserve is depleted.
-- **Cross-section (cutaway) view**: every part now gets a stencil cap, so a cut cross-section is filled in with its material color (high quality). The low-quality preset falls back to DoubleSide rendering. A watertightness test verifies the cap geometry.
+- **Timekeeping**: regulator-style hours/minutes/seconds, a tri-axial armillary-cage tourbillon (spherical hairspring, 2.5 Hz Swiss lever escapement), a second time zone and city disc set with the crown, 24-city world time, and a day/night indicator.
+- **Gregorian perpetual calendar**: a 24-hour wheel spends the day loading the spring of the midnight cam; at midnight the cam snaps and a finger advances the weekday and date stars. In short months the grande bascule reads the twelve-month cam and a month-end pawl pushes past the missing days. A satellite cam seated in the February step decides leap years. Shows weekday, month, retrograde date, leap-year cycle and ISO 8601 week.
+- **Hebrew calendar**: the same midnight cam snaps a second finger arbor. A program ring with 19 years (5777–5795) cut into 13 steps a year, 247 in all, makes it skip the 30th of short months and the empty month of common years. Shows the date, month name, year, month length, 12/13 months, golden number and the date of the next Yom Kippur.
+- **Astronomy**: a two-stage sidereal train, a moon-phase reduction train, an annual wheel that turns once a tropical year (three stages), sunrise and sunset cams, the equation of time (kidney cam), a star chart (146 real stars, with a Sun that follows a groove along the ecliptic), the zodiac and the seasons.
+- **Chronograph**: each press of the monopusher in the crown steps through start → stop → reset, and the pusher at 11 o'clock stops and releases the split-seconds hand. The pusher rod turns a lever whose hook and pawls advance three column wheels one step at a time. Horizontal clutch, three heart cams with a three-faced hammer, two retrograde seconds hands, 60-minute and 12-hour counters.
+- **Westminster chime**: a pin drum (4 quarters, 40 notes), five hammers and a centrifugal governor. Grande/petite sonnerie, night silence (22:00–08:00) and a minute repeater (3 snails, 3 racks, surprise piece, all-or-nothing). Three differentials pass the power of the striking barrel from melody to hours to quarters to minutes.
+- **Alarm**: the alarm crown at 4 o'clock winds the spring one way and sets the time the other way. A differential between the current and the set time drops the release lever, and a pin drum turns once, striking the alarm's own gong or the chime. The pins for the alarm gong grow slightly longer from strike to strike, so the alarm swells. The chime follows the sonnerie mode: in grande, a tooth on the drum drops the hour rack through a lever as the melody ends and the striking barrel strikes the hour; in petite, only the melody sounds. Published sources do not say how the original's alarm differs between the two modes, so this is our own reading. The selector at 5 o'clock switches the alarm off by pressing a lever against the governor.
+- **Power reserve**: for each barrel (going 60 h, striking 30 h, alarm 24 h) a planetary differential subtracts the unwound angle from the wound angle and turns the hand. The mainsprings tighten and loosen as they wind, and when one runs down, the works it drives stop. Once the striking barrel is fully wound, a star moved by its differential and a lever pull the winding pinion out of mesh, so the crown turns freely.
+- **Cross-section (cutaway) view**: stencil caps fill the cut faces with the material color (high quality). The low-quality preset draws both sides without caps.
 
 ![Cutaway](docs/cutaway.png)
 
-- **Korean/English language switch**: toggle instantly from the LANGUAGE section of the control panel; the choice is saved to localStorage and persists across reloads. Covers all 227 part tooltips and the dial engravings.
+- **Korean/English language switch**: choose it in the Language section of the control panel; the page reloads, and the choice is saved to localStorage. Covers all 511 part descriptions and the dial printing.
+
+## Does it run on its springs alone?
+
+Power reaches 29 of the hands and 11 of the discs (world time, star chart, Hebrew year, month, weekday and month length, ISO weekday, year and leap year, day and night length, second-time-zone day/night, alarm stop) from a mainspring, through parts that actually touch. The other four hands (alarm hour and minute, alarm S/R, sonnerie mode) and five discs (sonnerie mode, night silence, alarm sound, chronograph state, second-time-zone city) are set by turning a crown, moving a selector or pushing the pusher, and that motion reaches them through parts in the same way. Tests hold all of this in place, down to where each display starts.
+
+- **Origin**: each hand and disc is traced back through its train to a barrel or to a control on the case (`tests/singleDrive.test.ts`).
+- **Linkage**: every joint of the gear trains is checked for real contact (`tests/linkage.test.ts`), and every arbor is checked to be held at two places and every fixed part to hang on a plate (`tests/structureSupport.test.ts`).
+- **Interference**: no parts cut into each other in a full check of 8 poses, nor in sweeps through midnight, striking, the chronograph, the alarm and a whole year (`tests/interferenceBaseline.test.ts`, `tests/motionSweep*.test.ts`). `npm test` covers one of the poses in full; set `INTERFERENCE_FULL=1` to cover all 8.
+- **Force**: inertia and torque are integrated from the part shapes to check that, even with the springs nearly run down, the balance swings past 180°, the hammers are lifted all the way and the calendars advance (`tests/energyBudget.test.ts`). Material properties such as stiffness and friction are assumed typical values, collected in `ASSUMED` in `tests/energy/budget.ts`.
+
+The scene is not a physics simulation that integrates forces every instant. Parts are turned to angles solved from the time and the state of wind through gear ratios, cams and contacts; the tests above work out separately whether there is enough force.
+
+The other three (the alarm label, the zodiac boundary marks and the tourbillon 60-second ring) are fixed prints whose value never changes.
 
 ## Part count
 
-Physical part count (PartEntry mesh count plus the actual instance counts of the screw/jewel InstancedMeshes, verified by `tests/partCount.test.ts`):
+Physical part count (part meshes plus the actual number of screws, jewels, arbors and other hardware, verified by `tests/partCount.test.ts`):
 
 | Group | Contents | Parts |
 |---|---|---:|
-| A | Going train, tourbillon, motion/keyless works | 69 |
-| B | Perpetual calendar | 32 |
-| C | Hebrew calendar | 28 |
-| D | Astronomy | 44 |
-| E | Equation of time | 4 |
-| F | Chronograph | 73 |
-| G | Chiming (sonnerie/repeater) | 81 |
-| H | Alarm | 18 |
-| I | Power reserve/winding | 42 |
-| case | Case exterior | 7 |
-| base | Plates, bridges, 81 screws, 158 jewels | 246 |
-| **Total** | | **644** |
+| A | Going train, tourbillon, motion works | 253 |
+| B | Perpetual calendar | 214 |
+| C | Hebrew calendar | 125 |
+| D | Astronomy | 216 |
+| E | Equation of time | 25 |
+| F | Chronograph | 306 |
+| G | Chiming (sonnerie/repeater) | 285 |
+| H | Alarm | 180 |
+| I | Keyless works, power reserve | 155 |
+| case | Case exterior | 46 |
+| base | Plates, bridges, pillars | 173 |
+| **Total** | | **1,978** |
 
-This falls within the 600–900 target range (toward the low end). Screws and jewels follow the rule "an upper and lower jewel for every rotating arbor, one screw per lever/jumper pivot," with real coordinates pulled from all 11 mechanism modules and rendered as two InstancedMesh sets (screws/jewels).
+These include 94 jewels, 190 screws and 87 arbors. The real watch has 2,826 parts.
 
 ## Controls
 
-- **Mouse drag/wheel**: orbit rotation and zoom. **Wheel over the crown**: winding (or time adjustment — toggle by clicking the crown).
-- **View**: presets (front/back/side/movement/tourbillon), case/dial opacity (X-ray) sliders, an exploded-view slider, and a description on part click.
+- **Mouse drag/wheel**: orbit rotation and zoom. **Wheel over the crown**: up winds the going barrels, down winds the striking barrel. Each click pulls the crown out one step. At the first step, up moves the second time zone hour hand an hour at a time and down moves the city disc one city at a time; at the second step the wheel sets the time. One more click pushes the crown back in.
+- **View**: presets (front/back/side/movement/tourbillon), case/dial opacity (X-ray) sliders, an exploded-view slider, and parts that light up on hover and show their name and description on click.
 - **Cross-section**: "Cutaway ON/OFF" plus direction presets (±X/±Y/±Z) or free cutting via azimuth/elevation/offset sliders. At high quality, a stencil cap (cross-section fill) is drawn on the cut plane.
 - **Mechanism group solo**: pick one group (A–I) to render in full detail while ghosting the rest. A "show plates/bridges" checkbox controls whether the base structure is shown alongside it.
-- **Quality**: low/high presets (switched via page reload). Low uses pixel ratio 1, no AA, a 0.5× dial canvas, and reduced segment counts; high uses pixel ratio 2, AA, and includes the stencil caps.
+- **Quality**: low/high presets (switched via page reload). Low uses pixel ratio 1 without post-processing, shadows or surface finishing; high uses a pixel ratio of up to 2 with post-processing (MSAA, GTAO, bloom), shadows and stencil caps.
 - **Time/sound**: speed multiplier (1×/60×/3600×) with real-time sync, and controls for the chronograph, sonnerie, alarm, owner/second-time-zone city, and volume.
 
-## Performance (measured via Chrome MCP, 2026-07-29)
+## Performance (measured 2026-12-31)
 
-| State | Draw calls | Triangles |
-|---|---:|---:|
-| Low quality | 891 | 1,050,696 |
-| High quality | 891 | 1,061,256 |
-| High + cutaway ON (+X, stencil cap) | 938 | 1,138,514 |
+Medians on integrated graphics (Intel Arc B390) at 1512×1538, high quality. Parts that share a material are drawn as one `BatchedMesh`.
 
-The quality preset only changes segment counts, pixel ratio, and AA — the mesh count stays the same, so draw calls are identical. FPS could not be measured reliably this session because of requestAnimationFrame throttling in the browser automation tool (honestly omitted — see the P10 section of `context-notes.md` for details). `tests/drawCalls.test.ts` runs an approximate regression test based on mesh count in a headless environment.
+| View | Draw calls | CPU | Whole frame |
+|---|---:|---:|---:|
+| Front | 116 | 8.7 ms | 16.8 ms |
+| Back | 116 | 8.6 ms | 17.1 ms |
+| Movement | 150 | 9.7 ms | 19.2 ms |
+| Cross-section | 286 | 12.8 ms | 24.7 ms |
 
-## Known limitations (honestly documented)
+The front view takes 36 calls at low quality. The times depend heavily on the state of the machine: the version with 455 parts took 11.6 ms for the front on December 29, but 15.2 ms when measured again under the same conditions as this table. Turning on the cross-section for the first time pauses for a little over a second while shaders compile. `tests/drawCalls.test.ts` pins the number of meshes left after batching.
 
-These reproduce inherent limitations of mechanical watches themselves — they are not bugs.
+## Known limitations
 
-- **Year 2100 Gregorian leap-year exception**: the 48-month cam follows a pure 4-year cycle, so it displays 2100-02-29 incorrectly (the same limitation as a real 4-year-cam perpetual calendar).
-- **Hebrew calendar program-wheel validity window**: outside the 19-year window (Gregorian 2016-10-03 to 2035-10-02) the display is incorrect. The panel shows a warning.
-- **Precision moon phase uses the mean synodic month**: it differs from the true lunar age by up to ±0.7 days (about 4°).
-- **Sidereal time**: gear-tooth-count approximation accumulates roughly 0.02 seconds of error per day (about 1/50 of the required precision).
-- **Cam follower interpolation**: most use linear interpolation over a 1024-sample (or slot-count) LUT, so there is theoretically a small interpolation error (confirmed at roughly 1/50–1/180 of the required precision in each module).
-- **Planetary gear self-rotation**: instead of the exact three-body relative rotation of sun/planet/ring gears, only "sun rotation relative to the carrier" is reflected — a decorative approximation (it has no effect on the power reserve display value itself).
+These come from the principles of a mechanical watch.
+
+- **Leap-year exception of 2100**: the February satellite cam follows a pure 4-year cycle, so it shows 2100-02-29.
+- **Hebrew calendar range**: outside the 19-year window (2016-10-03 to 2035-10-02) the display is wrong, and the control panel shows a warning.
+- **Range of the year disc**: its 20 steps carry only 2016 to 2035, so any other year is shown wrong. The leap-year cycle stays right.
+- **The second time zone does not follow daylight saving time**. When it changes, move the hour hand with the crown. The hand only turns forward, so going back an hour means turning it through 23 hours.
+- **Day/night of the second time zone** changes at 6 a.m. and 6 p.m., not at the sunrise and sunset of that city.
+- **The Sun on the star chart is the mean Sun**, so it stands off the true Sun by the equation of time (up to about 4° of right ascension).
+- **The moon phase uses the mean synodic month**, so it differs from the true lunar age by up to ±0.7 days. Sidereal time drifts about 0.02 seconds a day because of the tooth-count ratio.
+- **The chronograph is a monopusher**: it cannot resume after a stop or be reset while running. Reset does not release a stopped split hand. The monopusher does nothing while the crown is pulled out.
+- **The seconds hand keeps running with the crown pulled out** (there is no balance-stop lever).
+- **Just after the alarm time** (within about 1.4 hours), switching the alarm on makes it ring at once. The alarm time can only be moved earlier, so making it 5 minutes later means turning the crown through 23 hours 55 minutes.
+- **Turning the sonnerie from silent (S) to N** takes effect up to about 6 minutes later.
+- **For the five days around a daylight-saving change** the sunrise and sunset hands are off by up to 30 minutes, because the one-hour step of the cam is stretched into a slope the roller can climb.
+
+The model has limits too.
+
+- The inner drawings of the real watch are not public, so the layout and the works are this project's own design. Some dial positions and the periods of the two inner tourbillon axes are assumptions.
+- Cam followers interpolate linearly in a 1024-entry table.
 
 ## License
 
@@ -91,14 +118,17 @@ These reproduce inherent limitations of mechanical watches themselves — they a
 ## Directory structure
 
 ```
-src/core/               Pure logic (astronomy, calendar, striking, chronograph, power reserve) — vitest oracles
-src/geometry/           Procedural parts (involute gears, parametric mainsprings, tourbillon, escapement, etc.)
-src/movement/graph/     MechanismGraph core — 7 node types: Source/Gear/CamFollower/SnailRack/Jumper/Differential/StateLever
-src/movement/modules/   11 mechanism modules (motion, keyless, calendar, chronograph, astro, equation, Hebrew calendar, repeater, sonnerie, alarm, power reserve) + hardware.ts (jewel/screw helpers)
-src/movement/           Assembly (assembly.ts) and kinematics (kinematics.ts, evaluates 5 graphs)
-src/dials/              Front/back dial CanvasTexture, binding 57 displays to mechanism outputs
-src/interaction/, src/ui/  View modes, picking, crown, cross-section, group solo, quality presets, language-aware control panel
-src/audio/              Westminster 5-note bell synthesis
+src/core/               Pure logic (astronomy, calendars, striking, chronograph, mainspring state)
+src/geometry/           Procedural parts (involute gears, mainsprings, tourbillon, escapement, hands, case, etc.)
+src/movement/graph/     MechanismGraph — input, gear, cam follower, snail rack, jumper, differential, lever, spring and slip nodes
+src/movement/modules/   Layout, shapes and graph registration of each mechanism (calendars, chronograph, astronomy, striking, alarm, keyless works, hand trains, etc.)
+src/movement/           Assembly (assembly.ts) and kinematics (kinematics.ts)
+src/dials/              Front/back dial structure and printing, and the 59 displays
+src/scene/              Renderer, lighting, materials, post-processing, batching
+src/interaction/, src/ui/  View modes, picking, crown, cross-section, group solo, control panel
+src/i18n/               Korean and English texts and part descriptions
+src/audio/, src/striking/  Gong synthesis and its link to the striking works
+tests/interference/, tests/energy/  Interference and support checker, force calculations
 ```
 
 Tech: Vite + TypeScript (strict) + Three.js (no external 3D assets — everything is code-generated). Detailed design decisions are recorded in `context-notes.md`; progress tracking is in `checklist.md`.

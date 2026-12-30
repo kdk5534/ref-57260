@@ -23,7 +23,9 @@ if (location.search.includes('showcase')) {
   const { buildShowcase } = await import('./dev/showcase');
   buildShowcase(handle, new URLSearchParams(location.search).get('showcase'));
 } else {
-  const { createMaterials, applyClippingPlanes, CUTAWAY_PLANES } = await import('./scene/materials');
+  const {
+    createMaterials, applyClippingPlanes, clippedMaterials, cappedMaterials, CUTAWAY_PLANES,
+  } = await import('./scene/materials');
   const { createMovement } = await import('./movement/assembly');
   const { MovementKinematics } = await import('./movement/kinematics');
   const { createAppState } = await import('./appState');
@@ -35,26 +37,32 @@ if (location.search.includes('showcase')) {
   const { CutawayController } = await import('./interaction/cutaway');
   const { GroupSoloController } = await import('./interaction/groupSolo');
   const { StencilCapController, collectStencilCapTargets } = await import('./interaction/stencilCap');
+  const { MeshBatcher } = await import('./scene/meshBatch');
   const { Panel } = await import('./ui/panel');
   const { StrikingWiring } = await import('./striking/wiring');
   const { ChimePlayer } = await import('./audio/westminster');
+  const { paintCaseEngraving } = await import('./scene/engravingTexture');
 
-  const mats = createMaterials();
+  const mats = createMaterials({ surfaceFinish: quality.surfaceFinish });
   applyClippingPlanes(mats, CUTAWAY_PLANES);
   const movement = createMovement(mats, {
     hairspringSegments: quality.hairspringTubeSegments,
     gongSegments: quality.gongTubeSegments,
+    hardwareSegments: quality.hardwareSegments,
+    partDetail: quality.partDetail,
   });
+  // 케이스 각인 아틀라스(캔버스)는 브라우저에서만 그린다 — 페이더가 재질을 복제하기 전에 맵을 단다.
+  paintCaseEngraving(movement.caseExterior.engraving);
   const kinematics = new MovementKinematics(movement);
   const appState = createAppState();
   const { engine, chrono: chronograph } = appState;
 
-  const frontDial = createFrontDial(mats, appState, quality.dialCanvasScale);
-  const backDial = createBackDial(mats, appState, quality.dialCanvasScale);
-  frontDial.group.position.z = 17;
-  backDial.group.position.z = -17;
+  // 다이얼 구조(판·바늘)는 무브먼트 그룹 안에 있다 — 여기서는 인쇄 캔버스를 얹고 구동 핸들을 받는다.
+  // 페이더가 재질을 복제하기 전에 맵을 달아야 하므로 ViewController보다 먼저 만든다.
+  const frontDial = createFrontDial(movement.dials.front, quality.dialCanvasScale);
+  const backDial = createBackDial(movement.dials.back, quality.dialCanvasScale);
 
-  handle.scene.add(movement.group, movement.caseGroup, frontDial.group, backDial.group);
+  handle.scene.add(movement.group, movement.caseGroup);
 
   // 시계 전체(케이스 직경 98)가 들어오는 정면 45° 지점.
   handle.camera.position.set(95, 75, 130);
@@ -64,16 +72,17 @@ if (location.search.includes('showcase')) {
   const chime = new ChimePlayer();
   const view = new ViewController(handle, movement, { front: frontDial, back: backDial });
   const picker = new PartPicker(handle, movement, container);
-  const crown = new CrownController(handle, movement, engine, container);
+  const crown = new CrownController(handle, movement, engine, appState.secondZone, container);
   const wiring = new StrikingWiring(appState, chime, kinematics);
-  const groupSolo = new GroupSoloController(movement.parts);
+  const groupSolo = new GroupSoloController(movement.parts, movement.hardware);
 
-  // 단면 클리핑 대상 8종(applyClippingPlanes와 같은 목록). 저품질 폴백에서 원래 side로
+  // 재질이 같은 부품을 묶어 그린다. 재질·층만 바꾸므로 위의 조작부는 원본 씬 그래프를 그대로 다룬다.
+  const batcher = new MeshBatcher([movement.group, movement.caseGroup]);
+  handle.scene.add(batcher.group);
+
+  // 단면 클리핑 대상(applyClippingPlanes와 같은 팔레트 파생 목록). 저품질 폴백에서 원래 side로
   // 복원하려면 켜기 전 값을 먼저 기억해 둬야 한다.
-  const clipMats: THREE.Material[] = [
-    mats.gold, mats.whiteGold, mats.steel, mats.bluedSteel, mats.springSteel,
-    mats.ruby, mats.silverDial, mats.brassPlate,
-  ];
+  const clipMats = [...clippedMaterials(mats), ...movement.dials.front.capMaterials, ...movement.dials.back.capMaterials];
   const originalSides = new Map<THREE.Material, THREE.Side>(clipMats.map((m) => [m, m.side]));
 
   let stencilCaps: InstanceType<typeof StencilCapController> | undefined;
@@ -96,11 +105,14 @@ if (location.search.includes('showcase')) {
   handle.scene.add(cutawayGizmo);
 
   if (quality.stencilCutawayCaps) {
-    const capMats = [mats.brassPlate, mats.whiteGold, mats.gold, mats.steel, mats.bluedSteel, mats.ruby, mats.silverDial];
-    const capRoots = [movement.group, movement.caseGroup, frontDial.group, backDial.group];
+    const capMats = [...cappedMaterials(mats), ...movement.dials.front.capMaterials, ...movement.dials.back.capMaterials];
+    const capRoots = [movement.group, movement.caseGroup];
     stencilCaps = new StencilCapController(
-      handle.scene, cutaway.plane, collectStencilCapTargets(capRoots, capMats),
+      handle.scene, cutaway.plane, collectStencilCapTargets(capRoots, capMats), batcher.batches,
     );
+    // 화이트골드는 케이스만 쓴다(stencilCap.test) — 케이스를 흐리면 케이스 단면 캡도 같이 흐린다.
+    const caps = stencilCaps;
+    view.onCaseOpacityChange = (v) => caps.setMaterialOpacity(mats.whiteGold, v);
   }
 
   const forceDialRedraw = (): void => {
@@ -119,10 +131,10 @@ if (location.search.includes('showcase')) {
     view,
     picker,
     chime,
-    // 오디오가 실제로 울릴 때만 랙·개더링 팔레트 기구도 함께 돌린다(파워리저브 고갈 시 둘 다 정지).
-    triggerRepeater: () => {
-      if (wiring.triggerRepeater()) kinematics.triggerRepeater();
-    },
+    wind: (job, turns) => crown.wind(job, turns),
+    pullCrown: () => crown.pull(),
+    setSecondCity: (city) => crown.setSecondCity(city),
+    triggerRepeater: () => wiring.triggerRepeater(),
     forceDialRedraw,
     // 프로그램 휠 19년 창 밖으로 시간을 점프하면 패널에 재조정 경고를 띄운다.
     hebrewOutOfWindow: () => kinematics.hebrewReadout.outOfWindow,
@@ -135,37 +147,52 @@ if (location.search.includes('showcase')) {
   });
 
   handle.onFrame((dt, elapsed) => {
+    const trainBefore = engine.trainMs;
     engine.tick(dt);
-    chronograph.tick(dt);
-    wiring.poll();
+    // 크로노는 트레인에 물려 돈다. 배속을 따르고, 태엽이 다 풀리면 함께 선다.
+    chronograph.tick((engine.trainMs - trainBefore) / 1000);
+    wiring.poll(dt, elapsed);
     kinematics.update({
-      now: engine.now,
+      trainMs: engine.trainMs,
+      setMs: engine.setMs,
       running: engine.isRunning,
       movementWind: engine.movementReserve,
       strikingWind: engine.strikingReserve,
       alarmWind: engine.alarmReserve,
+      wound: engine.wound,
       chronograph,
       elapsedSeconds: elapsed,
       dtSeconds: dt,
       displayTimeZone: appState.ownerCity.timeZone,
+      secondZoneMs: appState.secondZone.offsetMs,
+      cityTurn: appState.secondZone.cityTurn,
       crownPosition: engine.crownPosition,
       sonnerieMode: appState.striking.config.mode,
+      nightSilence: appState.striking.config.nightSilence,
       alarmHour: appState.alarm.hour,
       alarmMinute: appState.alarm.minute,
       alarmEnabled: appState.alarm.enabled,
+      alarmSound: appState.alarm.sound,
     });
-    frontDial.update(appState, dt, kinematics.regulatorHands, kinematics.calendarReadout, kinematics.chronoReadout, kinematics.astroReadout, kinematics.equationMinutes, kinematics.hebrewReadout, kinematics.powerReserveReadout, kinematics.alarmSettingRad);
-    backDial.update(appState, dt, kinematics.regulatorHands, kinematics.calendarReadout, kinematics.chronoReadout, kinematics.astroReadout, kinematics.equationMinutes, kinematics.hebrewReadout, kinematics.powerReserveReadout, kinematics.alarmSettingRad);
+    frontDial.update(appState, dt, kinematics.drivenHands);
+    backDial.update(appState, dt, kinematics.drivenHands);
+    // 케이스 조작부는 기존 상태만 따른다(알람 해치). 나머지 손잡이는 기구의 그래프와 키리스 웍스가 옮긴다.
+    movement.caseExterior.setPose({ alarmHatchOpen: engine.alarmHatchOpen }, dt);
     view.update(dt);
-    crown.update(dt);
+    crown.update(dt, kinematics.alarmSettingBusy);
     picker.update();
     panel.update();
+  });
+
+  handle.onBeforeRender(() => {
+    batcher.update();
+    stencilCaps?.update();
   });
 
   // 콘솔에서 조작·검증할 수 있게 전역으로 노출한다.
   (window as unknown as Record<string, unknown>).__watch = {
     engine, chronograph, movement, kinematics, app: appState, frontDial, backDial,
-    view, picker, crown, chime, panel, quality, cutaway, groupSolo, stencilCaps,
+    view, picker, crown, chime, panel, quality, cutaway, groupSolo, stencilCaps, batcher,
     // 성능 측정용(P10) — renderer.info.render로 드로우콜 확인.
     renderer: handle.renderer,
   };

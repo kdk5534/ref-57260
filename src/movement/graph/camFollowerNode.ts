@@ -43,6 +43,69 @@ export function followerAngle(profile: CamProfile, geom: FollowerGeometry, camAn
   return geom.pivotAngle + Math.PI + (geom.orientation ?? 1) * Math.acos(cos);
 }
 
+/** 팔로워 레버 각도에서 캠 반지름(mm)을 정확히 역산한다. followerAngle의 역함수다. */
+export function camRadiusFromFollower(geom: FollowerGeometry, leverAngle: number): number {
+  const d = geom.pivotDistance;
+  const l = geom.armLength;
+  const c = Math.cos(leverAngle - geom.pivotAngle - Math.PI);
+  const rho = Math.sqrt(Math.max(0, d * d + l * l - 2 * d * l * c));
+  return rho - geom.rollerRadius;
+}
+
+/**
+ * 롤러가 실제로 지나는 자리에서 깎은 캠 외형(롤러 원들의 안쪽 포락선). followerAngle은 접촉을 피벗 방향 반지름으로
+ * 근사하므로 프로파일 그대로 깎으면 기울기가 큰 곳에서 롤러가 캠 살에 묻힌다(Q8a 감사 0.05). 캠 각을 촘촘히 돌려
+ * 롤러 중심을 캠 좌표로 옮기고, 방향마다 가장 가까운 롤러 원까지를 외형 반지름으로 잡는다.
+ * 표시값은 프로파일과 followerAngle에서 그대로 나오고, 롤러는 이 외형에 늘 접한다.
+ */
+export function followerEnvelopeProfile(profile: CamProfile, geom: FollowerGeometry, samples = 4096): CamProfile {
+  const px = geom.pivotDistance * Math.cos(geom.pivotAngle);
+  const py = geom.pivotDistance * Math.sin(geom.pivotAngle);
+  const centers: Array<[number, number]> = [];
+  for (let k = 0; k < samples; k++) {
+    const cam = (k / samples) * TWO_PI;
+    const a = followerAngle(profile, geom, cam);
+    const wx = px + geom.armLength * Math.cos(a);
+    const wy = py + geom.armLength * Math.sin(a);
+    const c = Math.cos(cam);
+    const s = Math.sin(cam);
+    centers.push([wx * c + wy * s, -wx * s + wy * c]);
+  }
+  const rho = geom.rollerRadius;
+  return (phi) => {
+    const ux = Math.cos(phi);
+    const uy = Math.sin(phi);
+    let best = Infinity;
+    for (const [cx, cy] of centers) {
+      const t = cx * ux + cy * uy;
+      const d2 = cx * cx + cy * cy - t * t;
+      if (t <= 0 || d2 >= rho * rho) continue;
+      best = Math.min(best, t - Math.sqrt(rho * rho - d2));
+    }
+    return Number.isFinite(best) ? best : profile(phi);
+  };
+}
+
+/**
+ * 칸마다 반지름이 정해진 계단 캠의 운동 법칙. phase부터 steps칸이 이어지고, 칸 가운데서는 그 칸의 반지름을 그대로 주고
+ * 칸 경계 둘레의 ramp(칸 폭에 대한 비율)에서 코사인으로 오르내린다. 벽이 곧추선 계단은 롤러가 타 넘을 수 없다.
+ * 캠 외형은 이 법칙을 followerEnvelopeProfile에 넣어 깎는다.
+ */
+export function steppedCamProfile(
+  radiusAt: (step: number) => number, steps: number, phase: number, ramp: number,
+): CamProfile {
+  return (phi) => {
+    const t = ((((phi - phase) % TWO_PI) + TWO_PI) % TWO_PI) / (TWO_PI / steps);
+    const step = Math.min(Math.floor(t), steps - 1);
+    const off = t - step - 0.5;
+    const r = radiusAt(step);
+    const into = Math.abs(off) - (1 - ramp) / 2;
+    if (into <= 0) return r;
+    const next = radiusAt((step + (off > 0 ? 1 : steps - 1)) % steps);
+    return r + ((next - r) * (1 - Math.cos((Math.PI * into) / ramp))) / 2;
+  };
+}
+
 export interface CamFollowerOptions {
   id: string;
   /** 캠 각도를 주는 노드 id. */

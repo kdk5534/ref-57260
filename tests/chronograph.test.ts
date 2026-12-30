@@ -7,6 +7,7 @@ describe('Chronograph 기본 계수', () => {
   it('초기 상태는 정지, 전부 0이다', () => {
     const c = new Chronograph();
     expect(c.running).toBe(false);
+    expect(c.next).toBe('start');
     expect(c.elapsedSeconds).toBe(0);
     expect(c.chronoSecond).toBe(0);
     expect(c.splitSecond).toBe(0);
@@ -20,9 +21,9 @@ describe('Chronograph 기본 계수', () => {
     expect(c.elapsedSeconds).toBe(0);
   });
 
-  it('start 후 75초면 분 카운터 1, 초침 15다', () => {
+  it('시작하고 75초면 분 카운터 1, 초침 15다', () => {
     const c = new Chronograph();
-    c.start();
+    c.press();
     c.tick(75);
     expect(c.running).toBe(true);
     expect(c.elapsedSeconds).toBeCloseTo(75, 9);
@@ -32,7 +33,7 @@ describe('Chronograph 기본 계수', () => {
 
   it('시 카운터는 3600초마다 1씩 오르고 12에서 순환한다', () => {
     const c = new Chronograph();
-    c.start();
+    c.press();
     c.tick(3600 * 2 + 130);
     expect(c.hourCounter).toBe(2);
     expect(c.minuteCounter).toBe(2);
@@ -42,21 +43,42 @@ describe('Chronograph 기본 계수', () => {
     expect(c.hourCounter).toBe(2);
   });
 
-  it('stop 후에는 더 누적되지 않는다', () => {
+  it('초침 값은 항상 [0,60) 범위다', () => {
     const c = new Chronograph();
-    c.start();
-    c.tick(20);
-    c.stop();
-    c.tick(20);
-    expect(c.elapsedSeconds).toBeCloseTo(20, 9);
-    expect(c.running).toBe(false);
+    c.press();
+    for (let i = 0; i < 200; i += 1) {
+      c.tick(0.7);
+      expect(c.chronoSecond).toBeGreaterThanOrEqual(0);
+      expect(c.chronoSecond).toBeLessThan(60);
+      expect(c.splitSecond).toBeGreaterThanOrEqual(0);
+      expect(c.splitSecond).toBeLessThan(60);
+    }
   });
 });
 
-describe('Chronograph 라트라팡트', () => {
-  it('split 호출 시 스플릿 초침이 고정되고, 재호출하면 추격 복귀한다', () => {
+describe('크라운 푸셔', () => {
+  it('누를 때마다 시작 → 정지 → 귀령으로만 돈다', () => {
     const c = new Chronograph();
-    c.start();
+    for (let round = 0; round < 2; round += 1) {
+      expect(c.next).toBe('start');
+      c.press();
+      expect([c.running, c.next]).toEqual([true, 'stop']);
+      c.tick(20);
+      c.press();
+      expect([c.running, c.next]).toEqual([false, 'reset']);
+      c.tick(20);
+      expect(c.elapsedSeconds).toBeCloseTo(20, 9);
+      c.press();
+      expect([c.running, c.elapsedSeconds, c.splitSecond]).toEqual([false, 0, 0]);
+    }
+    expect(c.presses).toEqual({ crown: 6, split: 0 });
+  });
+});
+
+describe('라트라팡트 푸셔', () => {
+  it('누르면 스플릿 초침이 서고, 다시 누르면 따라잡는다', () => {
+    const c = new Chronograph();
+    c.press();
     c.tick(10);
     c.split();
     expect(c.splitLocked).toBe(true);
@@ -72,74 +94,21 @@ describe('Chronograph 라트라팡트', () => {
 
     c.tick(5);
     expect(c.splitSecond).toBeCloseTo(20, 9);
+    expect(c.presses).toEqual({ crown: 1, split: 2 });
   });
 
-  it('초침 값은 항상 [0,60) 범위다', () => {
+  it('귀령해도 세워 둔 스플릿 초침은 푸셔를 다시 누를 때까지 그 자리에 있다', () => {
     const c = new Chronograph();
-    c.start();
-    for (let i = 0; i < 200; i += 1) {
-      c.tick(0.7);
-      expect(c.chronoSecond).toBeGreaterThanOrEqual(0);
-      expect(c.chronoSecond).toBeLessThan(60);
-      expect(c.splitSecond).toBeGreaterThanOrEqual(0);
-      expect(c.splitSecond).toBeLessThan(60);
-    }
-  });
-});
-
-describe('Chronograph reset', () => {
-  it('reset 후에는 모든 값이 0이고 정지 상태다', () => {
-    const c = new Chronograph();
-    c.start();
-    c.tick(3700);
+    c.press();
+    c.tick(3712);
     c.split();
-    c.reset();
-    expect(c.running).toBe(false);
-    expect(c.splitLocked).toBe(false);
+    c.tick(5);
+    c.press();
+    c.press();
     expect(c.elapsedSeconds).toBe(0);
-    expect(c.chronoSecond).toBe(0);
+    expect(c.splitLocked).toBe(true);
+    expect(c.splitSecond).toBeCloseTo(52, 9);
+    c.split();
     expect(c.splitSecond).toBe(0);
-    expect(c.minuteCounter).toBe(0);
-    expect(c.hourCounter).toBe(0);
-  });
-});
-
-describe('Chronograph 컬럼 휠', () => {
-  it('start/stop은 첫 번째 휠, split은 두 번째, reset은 세 번째를 30도씩 돌린다', () => {
-    const c = new Chronograph();
-    expect(c.columnWheelAngles).toEqual([0, 0, 0]);
-
-    c.start();
-    expect(c.columnWheelAngles).toEqual([30, 0, 0]);
-
-    c.split();
-    expect(c.columnWheelAngles).toEqual([30, 30, 0]);
-
-    c.split();
-    expect(c.columnWheelAngles).toEqual([30, 60, 0]);
-
-    c.stop();
-    expect(c.columnWheelAngles).toEqual([60, 60, 0]);
-
-    c.reset();
-    expect(c.columnWheelAngles).toEqual([60, 60, 30]);
-  });
-
-  it('중복 start/stop은 휠을 돌리지 않는다', () => {
-    const c = new Chronograph();
-    c.start();
-    c.start();
-    expect(c.columnWheelAngles[0]).toBe(30);
-    c.stop();
-    c.stop();
-    expect(c.columnWheelAngles[0]).toBe(60);
-  });
-
-  it('반환된 각도 배열을 바꿔도 내부 상태는 그대로다', () => {
-    const c = new Chronograph();
-    c.start();
-    const angles = c.columnWheelAngles;
-    angles[0] = 999;
-    expect(c.columnWheelAngles[0]).toBe(30);
   });
 });

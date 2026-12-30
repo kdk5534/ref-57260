@@ -3,9 +3,11 @@ import * as THREE from 'three';
 import { AppState } from '../appState';
 import { ViewController, ViewPreset } from '../interaction/viewModes';
 import { PartPicker } from '../interaction/picking';
+import type { WindJob } from '../interaction/crown';
 import { ChimePlayer } from '../audio/westminster';
 import { WORLD_CITIES } from '../core/cities';
 import { SonnerieMode, AlarmSound } from '../core/striking';
+import type { CrownPosition } from '../core/timeEngine';
 import { zonedParts } from '../core/timezone';
 import { QualityLevel } from '../core/quality';
 import { getLang, storeLang, Lang } from '../core/i18n';
@@ -15,15 +17,23 @@ import { GroupSoloController, SoloSelection } from '../interaction/groupSolo';
 import { MovementKinematics } from '../movement/kinematics';
 
 const PANEL_STYLE_ID = 'rc-panel-style';
+/** 크라운이 선 자리의 이름. */
+const CROWN_LABELS = { winding: 'crownWind', zone: 'crownSetZone', setting: 'crownSetTime' } as const satisfies Record<CrownPosition, string>;
 
 export interface PanelDeps {
   app: AppState;
-  /** 파워리저브 게이지 3개를 차동 링 기어 출력(kinematics.powerReserveReadout)에서 읽는다. */
+  /** 파워리저브 게이지 3개를 차동 캐리어 출력(kinematics.powerReserveReadout)에서 읽는다. */
   kinematics: MovementKinematics;
   view: ViewController;
   picker: PartPicker;
   chime: ChimePlayer;
   /** 미닛 리피터 재생 트리거 (striking/wiring.ts). */
+  /** 크라운을 turns바퀴 감는다. */
+  wind: (job: WindJob, turns: number) => void;
+  /** 크라운을 다음 자리로 당기거나 밀어 넣는다. */
+  pullCrown: () => void;
+  /** 크라운으로 제2시간대의 도시와 시침을 맞춘다. */
+  setSecondCity: (city: (typeof WORLD_CITIES)[number]) => void;
   triggerRepeater: () => void;
   /** 도시 변경처럼 재드로우 키에 반영되지 않는 변경 후 다이얼을 강제로 다시 그린다. */
   forceDialRedraw: () => void;
@@ -136,6 +146,7 @@ export class Panel {
 
   private readonly timeText: HTMLSpanElement;
   private readonly crownLabel: HTMLSpanElement;
+  private readonly secondSelect: HTMLSelectElement;
   /** 히브리력 프로그램 휠 유효 범위 경고. */
   private readonly hebrewWarning: HTMLDivElement;
   private readonly speedButtons: ToggleBtnRef<number>[] = [];
@@ -145,7 +156,7 @@ export class Panel {
   private readonly alarmGauge: GaugeRefs;
 
   private readonly chronoText: HTMLSpanElement;
-  private readonly chronoStartBtn: HTMLButtonElement;
+  private readonly chronoCrownBtn: HTMLButtonElement;
 
   private readonly modeButtons: ToggleBtnRef<SonnerieMode>[] = [];
   private readonly nightSilenceBtn: HTMLButtonElement;
@@ -178,8 +189,9 @@ export class Panel {
   private lastUpdateAt = 0;
   private lastTimeText = '';
   private lastCrownLabel = '';
+  private lastSecondCity: (typeof WORLD_CITIES)[number] | null = null;
   private lastChronoText = '';
-  private lastChronoStartLabel = '';
+  private lastChronoCrownLabel = '';
   private lastAlarmEnabledLabel = '';
 
   constructor(deps: PanelDeps) {
@@ -505,10 +517,7 @@ export class Panel {
     crownRow.appendChild(h('span', 'rc-label', t('labelCrown')));
     this.crownLabel = h('span', 'rc-value', t('crownWind'));
     crownRow.appendChild(this.crownLabel);
-    crownRow.appendChild(this.makeBtn(t('toggle'), () => {
-      const engine = deps.app.engine;
-      engine.crownPosition = engine.crownPosition === 'winding' ? 'setting' : 'winding';
-    }, 'small'));
+    crownRow.appendChild(this.makeBtn(t('toggle'), () => deps.pullCrown(), 'small'));
     timeSection.appendChild(crownRow);
 
     const minuteRow = h('div', 'rc-row');
@@ -526,22 +535,19 @@ export class Panel {
     // ── 3. 태엽(파워리저브) ────────────────────────────────────────────
     const springSection = h('div', 'rc-section');
     springSection.appendChild(h('div', 'rc-section-title', t('sectionMainsprings')));
-    this.movementGauge = this.makeGaugeRow(springSection, t('movement'), () => deps.app.engine.windMovement(5));
-    this.strikingGauge = this.makeGaugeRow(springSection, t('striking'), () => deps.app.engine.windStriking(5));
-    this.alarmGauge = this.makeGaugeRow(springSection, t('alarm'), () => deps.app.engine.windAlarm(5));
+    this.movementGauge = this.makeGaugeRow(springSection, t('movement'), () => deps.wind('movement', 5));
+    this.strikingGauge = this.makeGaugeRow(springSection, t('striking'), () => deps.wind('striking', 5));
+    this.alarmGauge = this.makeGaugeRow(springSection, t('alarm'), () => deps.wind('alarm', 5));
     body.appendChild(springSection);
 
     // ── 4. 크로노그래프 ────────────────────────────────────────────────
     const chronoSection = h('div', 'rc-section');
     chronoSection.appendChild(h('div', 'rc-section-title', t('sectionChronograph')));
     const chronoBtnRow = h('div', 'rc-row');
-    this.chronoStartBtn = this.makeBtn(t('start'), () => {
-      if (deps.app.chrono.running) deps.app.chrono.stop();
-      else deps.app.chrono.start();
-    });
-    chronoBtnRow.appendChild(this.chronoStartBtn);
+    // 크라운 푸셔는 다음에 할 일을 이름으로 보인다. 크라운을 당긴 동안에는 대가 레버에 닿지 않아 듣지 않는다.
+    this.chronoCrownBtn = this.makeBtn(t('start'), () => deps.app.chrono.press());
+    chronoBtnRow.appendChild(this.chronoCrownBtn);
     chronoBtnRow.appendChild(this.makeBtn(t('split'), () => deps.app.chrono.split()));
-    chronoBtnRow.appendChild(this.makeBtn(t('reset'), () => deps.app.chrono.reset()));
     chronoSection.appendChild(chronoBtnRow);
     const chronoElapsedRow = h('div', 'rc-row');
     chronoElapsedRow.appendChild(h('span', 'rc-label', t('labelElapsed')));
@@ -655,11 +661,8 @@ export class Panel {
     citySection.appendChild(ownerRow);
     const secondRow = h('div', 'rc-row');
     secondRow.appendChild(h('span', 'rc-label', t('labelSecondTimeZone')));
-    const secondSelect = this.makeCitySelect(deps.app.secondCity, (city) => {
-      deps.app.secondCity = city;
-      deps.forceDialRedraw();
-    });
-    secondRow.appendChild(secondSelect);
+    this.secondSelect = this.makeCitySelect(deps.app.secondZone.city, (city) => deps.setSecondCity(city));
+    secondRow.appendChild(this.secondSelect);
     citySection.appendChild(secondRow);
     body.appendChild(citySection);
 
@@ -779,10 +782,15 @@ export class Panel {
       this.lastTimeText = timeText;
     }
 
-    const crownLabel = engine.crownPosition === 'winding' ? t('crownWind') : t('crownSetTime');
+    const crownLabel = t(CROWN_LABELS[engine.crownPosition]);
     if (crownLabel !== this.lastCrownLabel) {
       this.crownLabel.textContent = crownLabel;
       this.lastCrownLabel = crownLabel;
+    }
+    const { city } = app.secondZone;
+    if (city !== this.lastSecondCity) {
+      this.secondSelect.value = String(WORLD_CITIES.indexOf(city));
+      this.lastSecondCity = city;
     }
     for (const btn of this.speedButtons) {
       btn.el.classList.toggle('active', Math.abs(engine.speed - btn.value) < 1e-6);
@@ -790,7 +798,7 @@ export class Panel {
 
     this.hebrewWarning.style.display = this.deps.hebrewOutOfWindow?.() ? 'block' : 'none';
 
-    // 파워리저브 표시는 timeEngine 값이 아니라 파워리저브 차동 링 기어 출력에서 나온다
+    // 파워리저브 표시는 timeEngine 값이 아니라 파워리저브 차동 캐리어 출력에서 나온다
     // (값 자체는 timeEngine.xxxReserve와 같다 — 차동이 그 값을 되돌려주도록 배선했다).
     const pr = this.deps.kinematics.powerReserveReadout;
     this.setGauge(this.movementGauge, pr.movement, true);
@@ -802,11 +810,12 @@ export class Panel {
       this.chronoText.textContent = chronoText;
       this.lastChronoText = chronoText;
     }
-    const chronoStartLabel = app.chrono.running ? t('stop') : t('start');
-    if (chronoStartLabel !== this.lastChronoStartLabel) {
-      this.chronoStartBtn.textContent = chronoStartLabel;
-      this.lastChronoStartLabel = chronoStartLabel;
+    const chronoCrownLabel = t(app.chrono.next);
+    if (chronoCrownLabel !== this.lastChronoCrownLabel) {
+      this.chronoCrownBtn.textContent = chronoCrownLabel;
+      this.lastChronoCrownLabel = chronoCrownLabel;
     }
+    this.chronoCrownBtn.classList.toggle('rc-disabled', engine.crownPosition !== 'winding');
 
     for (const btn of this.modeButtons) {
       btn.el.classList.toggle('active', app.striking.config.mode === btn.value);

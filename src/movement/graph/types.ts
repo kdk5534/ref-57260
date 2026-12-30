@@ -2,8 +2,8 @@
 import type * as THREE from 'three';
 
 export interface EvalContext {
-  /** 에폭 기준 절대 시각(ms). TimeEngine.now.getTime(). */
-  epochMs: number;
+  /** 구동원이 돈 시간(ms). 무브먼트에서는 탈진기가 놓아준 만큼 트레인이 나아간 시간이다. */
+  driveMs: number;
   /** 노드 출력 캐시 — 같은 프레임 안에서 각 노드는 1회만 평가된다. */
   out: Map<string, number>;
   /** 외부 상태(크로노그래프, 소네리 등). 노드 유형별로 필요한 키만 읽는다. */
