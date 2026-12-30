@@ -84,7 +84,7 @@ describe('표시마다 힘의 출발점', () => {
 
   it('바늘과 디스크로 보이는 표시는 모두 태엽이나 케이스의 손잡이, 크로노의 클러치에서 시작한다', () => {
     const discs: Record<string, string> = {
-      worldTimeDisc: 'worldDisc', starChartDisc: 'starDisc', ...Object.fromEntries(DISPLAY_DISCS.flatMap((d) => d.rings.map((r) => [r.key, d.pipe]))),
+      worldTimeDisc: 'worldDisc', starChartDisc: 'starDisc', ...Object.fromEntries(DISPLAY_DISCS.flatMap((d) => [...d.rings, ...(d.scale?.bands ?? [])].map((r) => [r.key, d.pipe]))),
     };
     const groups = new Map<string, number[]>();
     for (const e of DISPLAY_INVENTORY) {
@@ -93,7 +93,7 @@ describe('표시마다 힘의 출발점', () => {
       groups.set(from, [...(groups.get(from) ?? []), e.no]);
     }
     expect(Object.fromEntries(groups)).toEqual({
-      barrelWheelA: [1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 37, 38, 39, 40, 41, 42, 43, 46, 47, 48, 50, 51, 52, 53, 58],
+      barrelWheelA: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 56, 58],
       // 클러치가 물려 있는 동안 4번 휠이 돌린다(chronoWorks).
       chronoCenterWheel: [16, 17, 18], chronoSplitWheel: [19],
       // 배럴을 감은 각과 풀린 각.

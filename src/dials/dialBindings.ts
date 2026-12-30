@@ -13,9 +13,9 @@ import { KIPPUR_DEG_PER_DAY, LEAP_LEVER_SWING_DEG } from '../movement/modules/he
 import type { PowerReserveReadout } from '../movement/modules/powerReserve';
 import type { PipeKey } from '../movement/modules/handWorks';
 import { SILENCE_DISC_DEG } from '../movement/modules/selectorLayout';
+import { YEAR_DISC_FIRST, YEAR_STAR } from '../movement/modules/yearLayout';
 import { EQUATION_RANGE_DEG, EQUATION_RANGE_MIN } from '../movement/modules/equation';
 import { SYNODIC_MONTH } from '../core/astronomy';
-import { cityTime } from '../core/cities';
 import type { AlarmSound, SonnerieMode } from '../core/striking';
 import { ALARM_BARREL_TURNS, MOVEMENT_BARREL_TURNS, STRIKING_BARREL_TURNS } from '../core/timeEngine';
 import type { Lang } from '../core/i18n';
@@ -78,7 +78,6 @@ export interface FrontInputs {
 export interface BackInputs {
   app: AppState;
   driven: DrivenHands;
-  calendar: CalendarReadout;
   astro: AstroReadout;
 }
 
@@ -130,9 +129,14 @@ export function handTargets(r: DrivenReadouts): Record<PipeKey, number> {
     equation: deg(valueToAngleDeg(r.equationMinutes, -EQUATION_RANGE_MIN, EQUATION_RANGE_MIN, -EQUATION_RANGE_DEG, EQUATION_RANGE_DEG)),
     sunrise: deg(astro.sunriseHours * 15),
     sunset: deg(astro.sunsetHours * 15),
+    // [44][45] 낮·밤 길이 — 디스크가 일출 바늘과 똑같이 돌고, 일몰 바늘이 그 눈금을 가리킨다.
+    dayLength: deg(astro.sunriseHours * 15),
     // [4][5] 제2시간대.
     secondZoneHour: deg(r.secondZoneHours * 30),
     secondZoneMinute: deg(r.secondZoneHours * 360),
+    // [6] 제2시간대 낮/밤 — 하루 1회전. [49][56] 연도·윤년 디스크.
+    secondZoneDay: -deg(r.secondZoneHours * 15),
+    year: -deg(((calendar.year - YEAR_DISC_FIRST) * 360) / YEAR_STAR.teeth),
     // [26][32][35] 파워리저브, [27][31] 알람 S/R·소네리 모드, [12][13] 히브리 12/13개월.
     movementReserve: reserve(r.powerReserve.movement, MOVEMENT_RESERVE_DEG),
     strikingReserve: reserve(r.powerReserve.striking, STRIKING_RESERVE_DEG),
@@ -189,9 +193,7 @@ export function starProject(raHours: number, decDeg: number): [number, number] {
   return [r * Math.sin(a), r * Math.cos(a)];
 }
 
-/** 뒷면 바늘·디스크를 돌리고, 낮/밤 창이 쓸 제2시간대 낮 여부를 돌려준다. */
-export function applyBackHands(d: DialStructure, input: BackInputs): boolean {
-  const { app, driven, astro } = input;
+export function applyBackHands(d: DialStructure, { driven, astro }: Pick<BackInputs, 'driven' | 'astro'>): void {
   applyDriven(d, driven);
 
   // [38][55] 별자리 디스크(1 항성일 1회전)와 그 위 태양 자리(연간 휠 위상의 황경).
@@ -202,28 +204,11 @@ export function applyBackHands(d: DialStructure, input: BackInputs): boolean {
     d.sunMarker.position.x = x;
     d.sunMarker.position.y = y;
   }
-  return cityTime(app.secondCity, app.engine.now).isDay;
 }
 
 // ── 값 글자(라이브 인쇄) ────────────────────────────────────────────────
 
-function pad2(n: number): string {
-  return n < 10 ? `0${Math.floor(n)}` : `${Math.floor(n)}`;
-}
-
-export function formatHM(hourDecimal: number): string {
-  const h = Math.floor(hourDecimal);
-  const m = Math.round((hourDecimal - h) * 60);
-  return `${pad2(h)}:${pad2(m === 60 ? 0 : m)}`;
-}
-
-function formatLength(hours: number): string {
-  const h = Math.floor(hours);
-  const m = Math.round((hours - h) * 60);
-  return `${h}h${pad2(m)}m`;
-}
-
-/** 라이브 영역 key → 찍을 줄(빈 줄은 그리지 않는다). 낮/밤 창은 'day' | 'night' 기호 키다. */
+/** 라이브 영역 key → 찍을 줄(빈 줄은 그리지 않는다). */
 export type LiveContent = Record<string, string[]>;
 
 export function frontLiveContent({ app }: Pick<FrontInputs, 'app'>, lang: Lang): LiveContent {
@@ -234,18 +219,8 @@ export function frontLiveContent({ app }: Pick<FrontInputs, 'app'>, lang: Lang):
   };
 }
 
-export function backLiveContent(input: Omit<BackInputs, 'driven'>, lang: Lang, secondZoneIsDay: boolean): LiveContent {
-  const { app, calendar, astro } = input;
-  const en = lang === 'en';
-  const dayLen = Math.max(0, Math.min(24, astro.dayLengthHours));
-  return {
-    leapYear: [`${calendar.leapCycleYear}`],
-    city: [en ? app.secondCity.name : app.secondCity.nameKo],
-    dayNight: [secondZoneIsDay ? 'day' : 'night'],
-    year: [`${calendar.year}`],
-    sunriseText: [formatHM(astro.sunriseHours), `${en ? 'Day' : '낮'} ${formatLength(dayLen)}`],
-    sunsetText: [formatHM(astro.sunsetHours), `${en ? 'Night' : '밤'} ${formatLength(24 - dayLen)}`],
-  };
+export function backLiveContent({ app }: Pick<BackInputs, 'app'>, lang: Lang): LiveContent {
+  return { city: [lang === 'en' ? app.secondCity.name : app.secondCity.nameKo] };
 }
 
 /** 내용이 같으면 다시 그리지 않도록 비교하는 키. */

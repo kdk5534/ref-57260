@@ -47,6 +47,7 @@ import {
 import {
   registerHandWorks, readHandPipes, WORLD_SLIP_KEY, SIDEREAL_SLIP_KEY, SIDEREAL_MINUTE_SLIP_KEY, SECOND_ZONE_SLIP_KEY, type PipeKey,
 } from './modules/handWorks';
+import { registerYearWorks } from './modules/yearWorks';
 import { handTargets, type DrivenHands } from '../dials/dialBindings';
 import { Chronograph } from '../core/chronograph';
 import type { AlarmSound, SonnerieMode, StrikeSequence } from '../core/striking';
@@ -191,6 +192,7 @@ export class MovementKinematics {
     registerAlarmDrum(this.graph, movement.alarmDrum, movement.alarmRelease, movement.caseExterior.knobs.alarmSound);
     registerPowerReserve(this.graph, movement.powerReserve);
     registerHandWorks(this.graph, movement.handWorks);
+    registerYearWorks(this.graph, movement.yearWorks);
 
     // 바늘은 세 배럴을 가득 감아 두고 끼운다. 트레인이 HAND_MOUNT_MS까지 풀어낸 만큼 무브먼트 태엽도 감겨 있는 자세다.
     this.evaluateGraph(HAND_MOUNT_MS, 0, 0, 0, {

@@ -45,6 +45,7 @@ import { buildPowerReserve, PowerReserveHandle } from './modules/powerReserve';
 import {
   buildHandWorks, HandWorksHandle, HAND_SHAFTS, MOON_DISC_BORE, SECONDS_ARBOR,
 } from './modules/handWorks';
+import { buildYearWorks, type YearWorksHandle } from './modules/yearWorks';
 import { buildCaseExterior, CaseExteriorHandle } from './modules/caseExterior';
 import { buildDialStructures, type DialStructures } from '../dials/dialStructure';
 import { DIAL_Z, MOON_DISC } from '../dials/dialLayout';
@@ -159,6 +160,8 @@ export interface MovementHandle {
   powerReserve: PowerReserveHandle;
   /** 기구 축에서 바늘 관까지 가는 기어 열(핸드 웍스). */
   handWorks: HandWorksHandle;
+  /** 연도 이송(월 바늘 열에서 갈라진 핑거, 20칸 스타와 점퍼). */
+  yearWorks: YearWorksHandle;
   /** 키리스 웍스 + 라체·클릭. */
   keyless: KeylessHandle;
   /** keyless.update에 넘길 래칫 각도 순서와 같은 배럴 배열. */
@@ -373,7 +376,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   const backCutouts = [
     { x: P_TOURBILLON.x, y: P_TOURBILLON.y, r: 10 },
     { x: -25.6, y: 9.9, r: 3.2 }, { x: 27.5, y: 13.5, r: 4.5 },
-    { x: -25.3, y: -7.7, r: 6.5 }, { x: 25, y: -8, r: 7 },
+    { x: -25.3, y: -7.7, r: 6.5 }, { x: 23.5, y: -9, r: 5 },
     { x: 0, y: 28, r: 6.5 },
     { x: 0, y: 0, r: 0.19 }, { x: -27, y: 0, r: 0.6 },
     ...handShafts.filter((s) => !('foot' in s) && !('hung' in s)).map(shaftHole),
@@ -1219,6 +1222,10 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   group.add(handWorks.group);
   parts.push(...handWorks.parts);
   hardware.add(...handWorks.hardware);
+  const yearWorks = buildYearWorks(mats);
+  group.add(yearWorks.group);
+  parts.push(...yearWorks.parts);
+  hardware.add(...yearWorks.hardware);
 
   // ── 9. 인스턴스 하드웨어(나사·보석·샤통·아버) ──────────────────────────
   // 스펙은 위 구역과 각 모듈에서 모았다. 인스턴스는 부품 목록이 확정되는 맨 끝에서 만든다(hardware.build).
@@ -1288,6 +1295,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     alarm, alarmRelease, alarmDrum, alarmSetting,
     powerReserve,
     handWorks,
+    yearWorks,
     keyless,
     clickBarrels,
     hardware,

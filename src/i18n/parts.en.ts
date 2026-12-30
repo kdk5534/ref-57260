@@ -1221,6 +1221,34 @@ export const PARTS_EN: Record<string, PartTranslation> = {
     name: 'Night silence train',
     description: 'The arbor of a pinion in mesh with the inner teeth of the silence selector ring rises above the front plate, where one pair of wheels passes the position of the S-N-C selector to its disc.',
   },
+  handDayLengthTrain: {
+    name: 'Day length train',
+    description: 'A gear train that branches off the sunrise train and runs below the tourbillon aperture to the sunset subdial. It turns the disc on the sunset axis exactly like the sunrise hand, so the difference between the two times appears on the disc scale.',
+  },
+  handSecondZoneDayTrain: {
+    name: 'Second time zone day/night train',
+    description: 'A gear train that takes the rotation of the second time zone hour pipe, halves it, and turns the half-day, half-night disc once a day.',
+  },
+  yearTrain: {
+    name: 'Year train',
+    description: 'Three idlers that branch off the first idler of the month hand train and carry the rotation to the year finger, which turns once a year.',
+  },
+  yearFinger: {
+    name: 'Year finger',
+    description: 'A finger on an arbor that turns once a year with the month hand. It moves 30° each month, and only on the night from December to January does it push a tooth of the year star one step on.',
+  },
+  yearStar: {
+    name: 'Year star, 20 steps',
+    description: 'A 20-tooth star that steps once at midnight on January 1. Its integral pipe carries the disc printed with the years and the leap-year cycle.',
+  },
+  yearJumper: {
+    name: 'Year jumper',
+    description: 'A jumper pressed into the tooth gaps of the year star. Once the finger pushes a tooth past the tip, it pulls the star the rest of the way so the year stops in the middle of the window.',
+  },
+  yearJumperSpring: {
+    name: 'Year jumper spring',
+    description: 'A blade spring that presses the year jumper into the tooth gaps.',
+  },
   handAlarmSoundTrain: {
     name: 'Alarm sound train',
     description: 'A pinion in mesh with the inner teeth of the alarm sound ring turns a through shaft up to the dial, and a gear train there brings the name of the chosen sound into the window.',
@@ -1911,12 +1939,24 @@ export const PARTS_EN: Record<string, PartTranslation> = {
     name: 'Second time zone minute hand',
     description: 'The second time zone minute hand. It is geared up 12:1 from the hour hand pipe. The city name appears in the window above and day/night in the window beside it.',
   },
+  backYearDisc: {
+    name: 'Year disc',
+    description: 'Fitted to the pipe of the year star, it steps once at midnight on January 1. The left window shows the four-digit year from 2016 to 2035, and the right window shows the four-year cycle in which 4 is the leap year.',
+  },
+  backSecondZoneDayDisc: {
+    name: 'Second time zone day/night disc',
+    description: 'Turns once a day, geared down by half from the second time zone hour pipe. The half with the sun shows from 6 a.m. to 6 p.m., and the moon and night sky show the rest of the time.',
+  },
+  backDayLengthDisc: {
+    name: 'Day and night length disc',
+    description: 'A disc under the sunset hand that turns exactly like the sunrise hand. On its scale the sunset hand points to the difference between sunset and sunrise: the outer figures give the length of the day and the inner figures the length of the night.',
+  },
   backSunriseHand: {
     name: 'Sunrise hand',
     description: "Shows today's sunrise time on the lower-left 24-hour sub-dial. The lever that reads the annual cam turns this hand through a gear train.",
   },
   backSunsetHand: {
     name: 'Sunset hand',
-    description: "Shows today's sunset time on the lower-right 24-hour sub-dial. The lever that reads the annual cam turns this hand through a gear train.",
+    description: "Shows today's sunset time on the lower-right 24-hour sub-dial, and the length of the day and night on the scale of the disc in its center. The lever that reads the annual cam turns this hand through a gear train.",
   },
 };

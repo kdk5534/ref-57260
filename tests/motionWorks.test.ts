@@ -325,7 +325,8 @@ describe('조립 통합', () => {
     // 시각과 설정의 차동과 크라운의 설정 관을 더하고 옛 세팅 디스크를 빼 430, 달력을 자정 캠과 폴로 다시 짜 437, 시 스타 점퍼 스프링까지 438, 크로노 푸셔의 레버·폴·점퍼와 스템 코크로 455이다. 알람 켬/끔 점퍼와 케이스의 켬/끔 셀렉터까지 457이다.
     // 값 글자 대신 도는 디스크 셋(히브리 연도·소네리 모드·ISO 요일)을 더해 460이다.
     // 히브리 월·요일·달 길이, 야간 침묵, 알람음, 알람 정지 디스크 여섯과 그 기어 열 다섯을 더해 471이다.
-    expect(movement.parts).toHaveLength(471);
+    // Q12c에서 연도 이송 다섯(전달 열·핑거·스타·점퍼·스프링)과 낮 길이·제2시간대 낮밤 전달 열, 디스크 셋이 더해져 481이다.
+    expect(movement.parts).toHaveLength(481);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
     for (const id of ['cannonPinion', 'minuteWheel', 'minutePinion', 'hourWheel',

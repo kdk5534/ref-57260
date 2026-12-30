@@ -250,10 +250,7 @@ export const BACK_LAYOUT: DialLayout = {
   windows: [
     { key: 'starChart', shape: 'round', x: 0, y: 0, r: STAR_CHART.windowRadius, kind: 'through' },
     { key: 'tourbillon', shape: 'round', x: TOURBILLON_APERTURE.x, y: TOURBILLON_APERTURE.y, r: TOURBILLON_APERTURE.r, kind: 'through' },
-    { key: 'leapYear', shape: 'round', x: 20.5, y: 13.2, r: 1.4, kind: 'blind' },
     { key: 'city', shape: 'rect', x: -24.5, y: 13.4, w: 7.4, h: 2.4, corner: 0.5, kind: 'blind' },
-    { key: 'dayNight', shape: 'round', x: -17.5, y: 16.0, r: 1.2, kind: 'blind' },
-    { key: 'year', shape: 'rect', x: 0, y: -31.4, w: 7.6, h: 2.4, corner: 0.5, kind: 'blind' },
     ...discWindows('back'),
   ],
   pivots: [
@@ -276,15 +273,10 @@ export const BACK_LAYOUT: DialLayout = {
     { key: 'secondZoneHour', display: 4, side: 'back', pivot: 'left', style: 'leaf', length: 3.0, width: 0.75, tail: 0.9, material: 'polishedGold', group: 'A', nameKo: '제2시간대 시침', description: '왼쪽 서브다이얼 안쪽 12시간 눈금의 시침. 하루 네 바퀴 도는 천문 감속 휠에서 이어진 기어 열이 돌리고, 도시를 바꾸면 관만 미끄러져 새 시차에 선다.' },
     { key: 'secondZoneMinute', display: 5, side: 'back', pivot: 'left', style: 'baton', length: 4.3, width: 0.4, tail: 1.0, material: 'polishedGold', group: 'A', nameKo: '제2시간대 분침', description: '제2시간대 분침. 시침 관에서 12배로 증속해 돈다. 위 창에 도시 이름, 옆 창에 낮/밤이 나온다.' },
     { key: 'sunrise', display: 42, side: 'back', pivot: 'sunrise', style: 'needle', length: 4.8, width: 0.45, tail: 1.1, material: 'polishedGold', group: 'D', nameKo: '일출 바늘', description: '왼쪽 아래 24시간 서브다이얼에서 오늘 일출 시각을 가리킨다. 연간 캠을 읽는 레버가 기어 열로 이 바늘을 돌린다.' },
-    { key: 'sunset', display: 43, side: 'back', pivot: 'sunset', style: 'needle', length: 4.8, width: 0.45, tail: 1.1, material: 'polishedGold', group: 'D', nameKo: '일몰 바늘', description: '오른쪽 아래 24시간 서브다이얼에서 오늘 일몰 시각을 가리킨다. 연간 캠을 읽는 레버가 기어 열로 이 바늘을 돌린다.' },
+    { key: 'sunset', display: 43, side: 'back', pivot: 'sunset', style: 'needle', length: 4.8, width: 0.45, tail: 1.1, material: 'polishedGold', group: 'D', nameKo: '일몰 바늘', description: '오른쪽 아래 24시간 서브다이얼에서 오늘 일몰 시각을, 가운데 디스크의 눈금에서 낮과 밤의 길이를 가리킨다. 연간 캠을 읽는 레버가 기어 열로 이 바늘을 돌린다.' },
   ],
   live: [
-    { key: 'leapYear', x: 20.5, y: 13.2, w: 2.8, h: 2.8, z: WIN_FLOOR, window: 'leapYear' },
     { key: 'city', x: -24.5, y: 13.4, w: 7.4, h: 2.4, z: WIN_FLOOR, window: 'city' },
-    { key: 'dayNight', x: -17.5, y: 16.0, w: 2.4, h: 2.4, z: WIN_FLOOR, window: 'dayNight' },
-    { key: 'year', x: 0, y: -31.4, w: 7.6, h: 2.4, z: WIN_FLOOR, window: 'year' },
-    { key: 'sunriseText', x: -18.5, y: -21.4, w: 5.6, h: 2.4, z: FLOOR },
-    { key: 'sunsetText', x: 18.5, y: -21.4, w: 5.6, h: 2.4, z: FLOOR },
   ],
 };
 
@@ -365,7 +357,7 @@ export function handSweepRadius(h: HandSpec): number {
 
 // ── 표시 전수 표 ─────────────────────────────────────────────────
 
-export type DisplayForm = 'hand' | 'window' | 'print' | 'disc';
+export type DisplayForm = 'hand' | 'print' | 'disc';
 
 export interface DisplayEntry {
   /** 기존 다이얼 코드 주석의 번호. 20~23은 크로노 상태 글자 묶음이다. */
@@ -375,7 +367,7 @@ export interface DisplayEntry {
   /** 값 출처(기구 readout·상태 필드). */
   source: string;
   form: DisplayForm;
-  /** form에 따라 바늘 key, 창 key, 라이브 인쇄 영역 key, 디스크의 고리 key나 이름, 고정 인쇄 이름. */
+  /** form에 따라 바늘 key, 라이브 인쇄 영역 key, 디스크의 고리 key나 이름, 고정 인쇄 이름. */
   key: string;
 }
 
@@ -385,7 +377,7 @@ export const DISPLAY_INVENTORY: readonly DisplayEntry[] = [
   { no: 3, side: 'front', nameKo: '초', source: 'zonedParts(now).second', form: 'hand', key: 'seconds' },
   { no: 4, side: 'back', nameKo: '제2시간대 시', source: 'cityTime(secondCity)', form: 'hand', key: 'secondZoneHour' },
   { no: 5, side: 'back', nameKo: '제2시간대 분·도시명', source: 'cityTime(secondCity)', form: 'hand', key: 'secondZoneMinute' },
-  { no: 6, side: 'back', nameKo: '낮/밤', source: 'cityTime(secondCity).isDay', form: 'window', key: 'dayNight' },
+  { no: 6, side: 'back', nameKo: '낮/밤', source: '제2시간대 시각(6~18시가 낮)', form: 'disc', key: 'dayNight' },
   { no: 7, side: 'front', nameKo: '세계시 24도시', source: 'UTC + WORLD_CITIES', form: 'disc', key: 'worldTimeDisc' },
   { no: 8, side: 'front', nameKo: '히브리 날짜', source: 'hebrew.day', form: 'hand', key: 'hebrewDate' },
   { no: 9, side: 'front', nameKo: '히브리 월 이름', source: 'hebrew.monthName', form: 'disc', key: 'hebrewMonth' },
@@ -423,19 +415,19 @@ export const DISPLAY_INVENTORY: readonly DisplayEntry[] = [
   { no: 41, side: 'back', nameKo: '시간방정식', source: 'equationMinutes', form: 'hand', key: 'equation' },
   { no: 42, side: 'back', nameKo: '일출', source: 'astro.sunriseHours', form: 'hand', key: 'sunrise' },
   { no: 43, side: 'back', nameKo: '일몰', source: 'astro.sunsetHours', form: 'hand', key: 'sunset' },
-  { no: 44, side: 'back', nameKo: '낮 길이', source: 'astro.dayLengthHours', form: 'print', key: 'sunriseText' },
-  { no: 45, side: 'back', nameKo: '밤 길이', source: '24 - astro.dayLengthHours', form: 'print', key: 'sunsetText' },
+  { no: 44, side: 'back', nameKo: '낮 길이', source: 'astro.sunsetHours - astro.sunriseHours', form: 'disc', key: 'dayHours' },
+  { no: 45, side: 'back', nameKo: '밤 길이', source: '24 - (astro.sunsetHours - astro.sunriseHours)', form: 'disc', key: 'nightHours' },
   { no: 46, side: 'back', nameKo: '그레고리 날짜', source: 'calendar.day', form: 'hand', key: 'gregorianDate' },
   { no: 47, side: 'back', nameKo: '요일', source: 'calendar.dayOfWeek', form: 'hand', key: 'weekday' },
   { no: 48, side: 'back', nameKo: '월', source: 'calendar.month', form: 'hand', key: 'month' },
-  { no: 49, side: 'back', nameKo: '윤년 주기', source: 'calendar.leapCycleYear', form: 'window', key: 'leapYear' },
+  { no: 49, side: 'back', nameKo: '윤년 주기', source: 'calendar.year', form: 'disc', key: 'leapYear' },
   { no: 50, side: 'back', nameKo: 'ISO 주', source: 'calendar.isoWeek', form: 'hand', key: 'isoWeek' },
   { no: 51, side: 'back', nameKo: 'ISO 요일 번호', source: 'calendar.dayOfWeek', form: 'disc', key: 'isoDay' },
   { no: 52, side: 'back', nameKo: '황도(연간 바늘)', source: 'astro.yearPhase', form: 'hand', key: 'annual' },
   { no: 53, side: 'back', nameKo: '계절', source: 'astro.yearPhase', form: 'hand', key: 'annual' },
   { no: 54, side: 'back', nameKo: '분점·지점 경계', source: 'ZODIAC_BOUNDARY_PHASES', form: 'print', key: 'zodiacRing' },
   { no: 55, side: 'back', nameKo: '별자리 위 태양', source: 'astro.solarLongitudeDeg', form: 'disc', key: 'starChartSun' },
-  { no: 56, side: 'back', nameKo: '연도', source: 'calendar.year', form: 'window', key: 'year' },
+  { no: 56, side: 'back', nameKo: '연도', source: 'calendar.year', form: 'disc', key: 'year' },
   { no: 57, side: 'back', nameKo: '투르비용 60초 링', source: '고정 눈금', form: 'print', key: 'tourbillonRing' },
   { no: 58, side: 'front', nameKo: '히브리 요일 이름', source: 'calendar.dayOfWeek', form: 'disc', key: 'hebrewWeekday' },
 ];

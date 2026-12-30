@@ -223,12 +223,12 @@ export function createDialPlateGeometry(layout: DialLayout): THREE.BufferGeometr
   // 오목 서브다이얼: 바닥에 그 자리 피벗 구멍과 그 안의 관통 창이 뚫린다.
   for (const p of layout.pockets) {
     const holes: Array<{ x: number; y: number; hole: PocketHole }> = [];
-    for (const pv of layout.pivots) if (inside(pv.x, pv.y, p)) holes.push({ x: pv.x, y: pv.y, hole: pivotHole(pv.key, pv.x, pv.y) });
-    for (const w of layout.windows) {
-      if (w.kind === 'through' && w.inPocket === p.key) {
-        holes.push({ x: w.x, y: w.y, hole: { points: windowLoop(w), chamfer: POCKET_CHAMFER, exitChamfer: HOLE_CHAMFER } });
-      }
+    const windows = layout.windows.filter((w) => w.kind === 'through' && w.inPocket === p.key);
+    // 피벗과 한가운데가 같은 창은 피벗 구멍을 대신한다.
+    for (const pv of layout.pivots) {
+      if (inside(pv.x, pv.y, p) && !windows.some((w) => w.x === pv.x && w.y === pv.y)) holes.push({ x: pv.x, y: pv.y, hole: pivotHole(pv.key, pv.x, pv.y) });
     }
+    for (const w of windows) holes.push({ x: w.x, y: w.y, hole: { points: windowLoop(w), chamfer: POCKET_CHAMFER, exitChamfer: HOLE_CHAMFER } });
     const r = pushPocket(b, {
       rim: circlePoints(p.r, ringSteps(p.r), p.x, p.y), chamfer: POCKET_CHAMFER,
       floor: z1 - p.depth, side: 1, holes: holes.map(({ x, y, hole }) => ({ ...hole, exitZ: seatAt(x, y)?.ceiling })),

@@ -16,6 +16,10 @@ import {
   HEB_AXIS, HEB_JUMPER, HEB_MONTH_FINGER_ANGLE, HEB_SPIN, HEB_STAR, HEB_STAR_AXIS, HEB_YEAR_FINGER, hebDateFingerLoop, hebDatePitch, hebFingerAt,
   hebMonthFingerLoop, hebMonthPitch, hebYearFingerAngle, hebYearFingerLoop, type HebStar,
 } from '../src/movement/modules/hebrewLayout';
+import { TRAINS } from '../src/movement/modules/handWorks';
+import { YEAR_IDS, YEAR_JUMPER, YEAR_SPIN, buildYearWorks, registerYearWorks, yearFingerAt } from '../src/movement/modules/yearWorks';
+import { YEAR_AXIS, YEAR_STAR } from '../src/movement/modules/yearLayout';
+import { GearNode } from '../src/movement/graph';
 import { ASSUMED as A, bladeEnergy, bladeStrain, bladeTorque, type Blade } from './energy/budget';
 
 const DAY = 86400000;
@@ -23,6 +27,20 @@ const handle = buildPerpetualCalendar(createMaterials());
 const graph = buildPerpetualCalendarGraph(handle, { dayWheel: new THREE.Object3D(), monthWheel: new THREE.Object3D() });
 const hebrew = buildHebrewCalendar(createMaterials());
 registerHebrewCalendar(graph, hebrew, { hebrewWheel: new THREE.Object3D() });
+
+// 월 스타에서 연도 핑거가 갈라지는 아이들러까지의 열과, 그 끝의 연도 이송.
+const [monthInner, monthRear] = ['monthInner', 'monthRear'].map((key) => TRAINS.flatMap((t) => t.runs).find((r) => r.key === key)!);
+for (const { from, driver, stops } of [
+  { ...monthInner, stops: [...monthInner.idlers.map((a, i) => ({ id: `hand:monthInner:${i + 1}`, x: a.x, y: a.y, teeth: a.wheels[0][0] })), { id: monthRear.driver, ...monthInner.to, teeth: monthInner.to.wheel[0] }] },
+  { ...monthRear, stops: [{ id: 'hand:monthRear:1', x: monthRear.idlers[0].x, y: monthRear.idlers[0].y, teeth: monthRear.idlers[0].wheels[0][0] }] },
+]) {
+  [{ id: driver, x: from.x, y: from.y, teeth: from.wheel[0] }, ...stops].forEach((s, i, all) => {
+    const by = all[i - 1];
+    if (by) graph.add(new GearNode({ id: s.id, driverId: by.id, driverTeeth: by.teeth, teeth: s.teeth, theta: direction([by.x, by.y], [s.x, s.y]) }));
+  });
+}
+const year = buildYearWorks(createMaterials());
+registerYearWorks(graph, year);
 
 interface Bent { id: string; object: THREE.Object3D; blade: Blade; rest: number; set: number; share: number }
 /** 튕기는 힘으로 휘는 판스프링과 폴의 날. set은 쉬는 자세에서 이미 휘어 있는 각(rad), share는 핑거에서 거기까지 가는 물림들이 넘겨주는 비율이다. */
@@ -36,6 +54,8 @@ const bent: Bent[] = [
     id: `heb:${id}`, object: mesh, blade: mesh.geometry.userData.blade as Blade, rest: mesh.rotation.z, set: A.preload,
     share: A.mesh ** ({ golden: 1, kippur: 1, kippurLever: 1, lengthLever: 4, leapLever: 4 }[id] ?? 0),
   })),
+  // 연도 핑거는 월 스타에서 여덟 물림 떨어져 있다.
+  { id: 'year', object: year.spring, blade: year.spring.geometry.userData.blade as Blade, rest: year.spring.rotation.z, set: A.preload, share: A.mesh ** 8 },
   ...[...[CAL_IDS.monthEndBeak, CAL_IDS.weekBeak].map((id) => [id, handle.objects[id]] as const), [HEB_IDS.monthEndBeak, hebrew.objects[HEB_IDS.monthEndBeak]] as const]
     .map(([id, object]): Bent => ({ id, object, blade: (object as THREE.Mesh).geometry.userData.blade as Blade, rest: 0, set: 0, share: 1 })),
 ];
@@ -122,8 +142,12 @@ const byYearFinger = (key: keyof typeof HEB_YEAR_FINGER) => (x: number): Pt[] =>
 const STARS: Readonly<Record<string, Pushed>> = {
   date: cal('date', CAL_AXIS.finger, byDateFinger, ['dateLever', 'weekLever', 'month', 'bascule']),
   day: cal('day', CAL_AXIS.finger, byDateFinger, ['week', CAL_IDS.weekBeak]),
-  month: cal('month', CAL_AXIS.date, (x) => placed(monthFingerLoop(), MONTH_FINGER_ANGLE + (1 - x) * datePitch, CAL_AXIS.date), ['bascule']),
+  month: cal('month', CAL_AXIS.date, (x) => placed(monthFingerLoop(), MONTH_FINGER_ANGLE + (1 - x) * datePitch, CAL_AXIS.date), ['bascule', 'year']),
   week: cal('week', CAL_AXIS.day, (x) => placed(weekFingerLoop(), WEEK_FINGER_ANGLE + (1 - x) * dayPitch, CAL_AXIS.day), []),
+  year: {
+    star: YEAR_STAR, center: YEAR_AXIS.star, jumper: YEAR_JUMPER, spin: YEAR_SPIN, node: YEAR_IDS.star, by: YEAR_AXIS.finger,
+    loopAt: (x) => yearFingerAt(11 + x), loads: [],
+  },
   'heb:date': heb('date', HEB_AXIS.finger, (x) => placed(hebDateFingerLoop(), hebFingerAt(x), HEB_AXIS.finger), ['heb:month']),
   'heb:month': heb('month', HEB_AXIS.date, (x) => placed(hebMonthFingerLoop(), HEB_MONTH_FINGER_ANGLE + (1 - x) * hebDatePitch, HEB_AXIS.date),
     ['heb:golden', 'heb:kippur', 'heb:lengthLever', 'heb:leapLever']),

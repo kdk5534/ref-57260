@@ -6,6 +6,7 @@ import { LENGTH_DISC, LENGTH_DISC_STEP } from '../movement/modules/hebrewGate';
 import { MONTH_DISC } from '../movement/modules/hebrewLayout';
 import { HEBREW_WINDOW_START_YEAR, monthNameAt, MONTH_NAME_KO } from '../movement/modules/hebrewProgram';
 import { SILENCE_DISC_DEG } from '../movement/modules/selectorLayout';
+import { YEAR_AXIS, YEAR_DISC_FIRST, YEAR_STAR } from '../movement/modules/yearLayout';
 import type { DialSide, DialWindow, DisplayGroupId } from './dialLayout';
 
 /** 디스크에 찍은 값 하나. turn은 이 값이 창 가운데에 오는 디스크의 각(시계 방향, 도)이다. */
@@ -30,6 +31,16 @@ export interface DiscRing {
   marks: readonly DiscMark[];
 }
 
+/** 관 둘레로 둥글게 연 창에 통째로 보이는 눈금. 같은 축의 바늘이 디스크의 눈금을 바로 가리키고, 눈금은 바늘이 넘어온 시간(0~24)만큼 떨어져 있다. */
+export interface DiscScale {
+  key: string;
+  /** 창의 반지름(mm)과, 창이 뚫리는 오목 서브다이얼. */
+  window: number;
+  inPocket: string;
+  /** 숫자의 고리들. 눈금 h시간 자리에 text(h)를 찍고, 바늘이 오지 않는 0 자리에는 이름을 찍는다. */
+  bands: ReadonlyArray<{ key: string; name: Readonly<Record<Lang, string>>; rho: number; size: number; tone: DiscRing['tone']; text: (h: number) => string }>;
+}
+
 /** 표시 디스크 한 장. 좌표는 다이얼 로컬 mm다. */
 export interface DisplayDisc {
   key: string;
@@ -43,6 +54,9 @@ export interface DisplayDisc {
   nameKo: string;
   description: string;
   rings: readonly DiscRing[];
+  scale?: DiscScale;
+  /** 밤하늘 색으로 칠한 반쪽의 한가운데가 창에 오는 디스크의 각(시계 방향, 도). */
+  nightHalf?: number;
 }
 
 /** step°마다 늘어선 값들. 첫 값은 디스크의 각이 0일 때 창에 온다. */
@@ -61,6 +75,10 @@ const HEBREW_WEEKDAYS: readonly DiscMark['text'][] = [
   { ko: '셰니', en: 'SHENI' }, { ko: '슐리시', en: 'SHLISHI' }, { ko: '레비이', en: 'REVI‘I' }, { ko: '하미시', en: 'HAMISHI' },
   { ko: '시시', en: 'SHISHI' }, { ko: '샤바트', en: 'SHABBAT' }, { ko: '리숀', en: 'RISHON' },
 ];
+
+/** 해마다 시계 반대 방향으로 한 칸 도는 연도 디스크의 값들. */
+const yearly = (text: (year: number) => string): DiscMark[] => (
+  evenly(YEAR_STAR.teeth, (i) => text(YEAR_DISC_FIRST + ((YEAR_STAR.teeth - i) % YEAR_STAR.teeth))));
 
 export const DISPLAY_DISCS: readonly DisplayDisc[] = [
   {
@@ -140,6 +158,37 @@ export const DISPLAY_DISCS: readonly DisplayDisc[] = [
     description: '요일 바늘과 같은 관에 끼워 자정마다 1/7바퀴 도는 디스크다. ISO 요일 번호(월요일 1~일요일 7)를 서브다이얼 아래쪽 창에 내놓는다.',
     rings: [{ key: 'isoDay', at: 180, rho: 7.65, window: { r: 0.8 }, size: 1.15, tone: 'ink', marks: evenly(7, (i) => `${i + 1}`) }],
   },
+  {
+    key: 'year', side: 'back', x: -YEAR_AXIS.star[0], y: YEAR_AXIS.star[1], radius: 7.0, pipe: 'year', level: 1, group: 'B',
+    nameKo: '연도 디스크',
+    description: '연도 스타의 관에 끼워 해마다 1월 1일 0시에 한 칸 도는 디스크다. 2016~2035년의 네 자리 연도가 왼쪽 창에, 윤년을 4로 세는 4년 주기가 오른쪽 창에 온다.',
+    rings: [
+      { key: 'year', at: 270, rho: 4.1, window: { w: 2.6, h: 1.1, corner: 0.2 }, size: 1.0, tone: 'ink', marks: yearly((year) => `${year}`) },
+      { key: 'leapYear', at: 90, rho: 6.1, window: { r: 0.75 }, size: 1.0, tone: 'ink', marks: yearly((year) => `${year % 4 || 4}`) },
+    ],
+  },
+  {
+    key: 'secondZoneDay', side: 'back', x: -30, y: -7.5, radius: 3.2, pipe: 'secondZoneDay', level: 1, group: 'A',
+    nameKo: '제2시간대 낮밤 디스크',
+    description: '제2시간대 시침의 관에서 반으로 줄여 하루 한 바퀴 도는 디스크다. 오전 6시부터 오후 6시까지는 해가 그려진 반쪽이, 나머지 시간에는 달과 밤하늘이 창에 온다.',
+    rings: [{
+      key: 'dayNight', at: 45, rho: 1.85, window: { r: 1.2 }, size: 1.5, tone: 'gold', marks: [{ turn: 0, text: '☾\uFE0E' }, { turn: 180, text: '☀\uFE0E' }],
+    }],
+    nightHalf: 0,
+  },
+  {
+    key: 'dayLength', side: 'back', x: 18.5, y: -19, radius: 3.75, pipe: 'dayLength', level: 1, group: 'D',
+    nameKo: '낮·밤 길이 디스크',
+    description: '일몰 바늘 밑에서 일출 바늘과 똑같이 도는 디스크다. 일몰 바늘이 이 눈금 위에서 일몰과 일출의 차이를 가리켜, 바깥 숫자로 낮의 길이를, 안쪽 숫자로 밤의 길이를 읽는다.',
+    rings: [],
+    scale: {
+      key: 'dayLength', window: 3.5, inPocket: 'sunset',
+      bands: [
+        { key: 'dayHours', name: { ko: '낮', en: 'DAY' }, rho: 2.75, size: 0.56, tone: 'gold', text: (h) => `${h}` },
+        { key: 'nightHours', name: { ko: '밤', en: 'NIGHT' }, rho: 1.75, size: 0.44, tone: 'blue', text: (h) => `${24 - h}` },
+      ],
+    },
+  },
 ];
 
 const rad = (deg: number): number => (deg * Math.PI) / 180;
@@ -148,11 +197,13 @@ export const ringCenter = (d: DisplayDisc, r: DiscRing): { x: number; y: number 
   { x: d.x + r.rho * Math.sin(rad(r.at)), y: d.y + r.rho * Math.cos(rad(r.at)) });
 
 /** 디스크마다 다이얼에 뚫는 창. */
-export const discWindows = (side: DialSide): DialWindow[] => DISPLAY_DISCS.filter((d) => d.side === side).flatMap((d) => (
-  d.rings.map((r): DialWindow => ({
+export const discWindows = (side: DialSide): DialWindow[] => DISPLAY_DISCS.filter((d) => d.side === side).flatMap((d) => [
+  ...d.rings.map((r): DialWindow => ({
     key: r.key, ...ringCenter(d, r), ...r.window, shape: 'r' in r.window ? 'round' : 'rect', kind: 'through',
     ...(r.inPocket && { inPocket: r.inPocket }),
-  }))));
+  })),
+  ...(d.scale ? [{ key: d.scale.key, x: d.x, y: d.y, r: d.scale.window, shape: 'round', kind: 'through', inPocket: d.scale.inPocket } as const] : []),
+]);
 
 /** 디스크가 rotation(rotation.z, rad)만큼 돌았을 때 창에 가장 가까운 값과, 창 가운데에서 어긋난 각(도). */
 export function markInWindow(ring: DiscRing, rotation: number): { mark: DiscMark; off: number } {

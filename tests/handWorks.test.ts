@@ -98,10 +98,10 @@ describe('기어 열의 물림', () => {
     expect(seen).toBeGreaterThan(20);
   });
 
-  it('바늘·디스크 40개의 관이 모두 배럴이나 사람이 맞춘 부품(알람 세팅·온오프 레버·소네리와 알람음 셀렉터·크로노 랙)까지 거슬러 올라간다', () => {
+  it('바늘·디스크 43개의 관이 모두 배럴이나 사람이 맞춘 부품(알람 세팅·온오프 레버·소네리와 알람음 셀렉터·크로노 랙)까지 거슬러 올라간다', () => {
     const nodes = new Map(kinematics.graph.sorted().map((n) => [n.id, n]));
     const pipes = [...nodes.keys()].filter((id) => id.startsWith('handPipe:'));
-    expect(pipes).toHaveLength(40);
+    expect(pipes).toHaveLength(43);
     for (const id of pipes) {
       const chain: string[] = [];
       for (let at: string | undefined = id; at !== undefined; at = nodes.get(at)?.inputs[0]) chain.push(at);
@@ -153,11 +153,11 @@ describe('도는 부품이 쓸고 지나는 자리', () => {
   }
 
   it('살·핑거·이빨이 한 바퀴 도는 동안 핸드 웍스의 축과 휠을 치지 않는다', () => {
-    // 핸드 웍스의 몸체: 축과 휠마다 자리·반지름·높이. 구동 부품에 이미 있는 휠(bore 없음)과의 물림은 뺀다.
-    const bodies: Array<{ label: string; x: number; y: number; r: number; z0: number; z1: number; mate?: { x: number; y: number } }> = [];
+    // 핸드 웍스의 몸체: 축과 휠마다 자리·반지름·높이. 구동 부품에 이미 있는 휠(bore 없음)과의 물림, 핸드 웍스의 휠에서 힘을 받는 부품과의 물림은 뺀다.
+    const bodies: Array<{ label: string; node?: string; x: number; y: number; r: number; z0: number; z1: number; mate?: { x: number; y: number } }> = [];
     for (const run of TRAINS.flatMap((t) => t.runs)) {
       const disc = (label: string, x: number, y: number, [teeth, z]: readonly [number, number], mate?: { x: number; y: number }): void => {
-        bodies.push({ label, x, y, r: HAND_MODULE * (teeth / 2 + 1), z0: z, z1: z + HAND_WHEEL_THICKNESS + 0.03, mate });
+        bodies.push({ label, node: `hand:${label.replace('/', ':')}`, x, y, r: HAND_MODULE * (teeth / 2 + 1), z0: z, z1: z + HAND_WHEEL_THICKNESS + 0.03, mate });
       };
       run.idlers.forEach((a, i) => {
         const label = `${run.key}/${i + 1}`;
@@ -184,7 +184,7 @@ describe('도는 부품이 쓸고 지나는 자리', () => {
       if (!object || node.id.startsWith('hand') || SWINGS.test(node.constructor.name) || CHRONO_SWINGS.test(node.id) || SELECTORS.test(node.id)) continue;
       rotors += 1;
       const axis = object.getWorldPosition(new THREE.Vector3());
-      const near = bodies.map((b) => ({ ...b, d: Math.hypot(b.x - axis.x, b.y - axis.y) })).filter((b) => b.d > 0.01);
+      const near = bodies.map((b) => ({ ...b, d: Math.hypot(b.x - axis.x, b.y - axis.y) })).filter((b) => b.d > 0.01 && !(b.node && node.inputs.includes(b.node)));
       object.traverse((o) => {
         if (!(o instanceof THREE.Mesh)) return;
         const pos = o.geometry.getAttribute('position');
@@ -256,7 +256,7 @@ describe('바늘의 각은 눈금식과 같다', () => {
     '2020-02-29T23:59:30.000Z', '2026-12-14T03:17:42.250Z', '2027-03-30T13:48:13.400Z', '2028-10-01T05:00:00.000Z', '2031-07-09T18:33:07.700Z',
   ];
 
-  it('시각과 오너 도시를 어떻게 바꿔도 40개 모두 0.01° 안에서 맞는다', () => {
+  it('시각과 오너 도시를 어떻게 바꿔도 43개 모두 0.01° 안에서 맞는다', () => {
     const bad: string[] = [];
     app.alarm.hour = 5;
     app.alarm.minute = 37;

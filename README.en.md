@@ -2,7 +2,7 @@
 
 # Ref. 57260 — 3D Interactive Watch
 
-A web-based 3D interactive pocket watch modeled after the Vacheron Constantin Ref. 57260 (2015, 57 complications, 2,826 parts). Its 1,840 physical parts are linked by gears, cams, levers and springs all the way from four mainsprings (two going, one striking, one alarm) to the hands. The hands and discs are not assigned angles; they turn at the end of gear trains, and the calendar and astronomy calculations in `src/core` serve to check the result. The inside can be inspected through X-ray transparency, an exploded view and a cross-section.
+A web-based 3D interactive pocket watch modeled after the Vacheron Constantin Ref. 57260 (2015, 57 complications, 2,826 parts). Its 1,897 physical parts are linked by gears, cams, levers and springs all the way from four mainsprings (two going, one striking, one alarm) to the hands. The hands and discs are not assigned angles; they turn at the end of gear trains, and the calendar and astronomy calculations in `src/core` serve to check the result. The inside can be inspected through X-ray transparency, an exploded view and a cross-section.
 
 ![Front](docs/front.png)
 
@@ -31,7 +31,7 @@ Visit `http://localhost:5173/?showcase=<name>` to see a per-mechanism showcase s
 
 ![Cutaway](docs/cutaway.png)
 
-- **Korean/English language switch**: choose it in the Language section of the control panel; the page reloads, and the choice is saved to localStorage. Covers all 471 part descriptions and the dial printing.
+- **Korean/English language switch**: choose it in the Language section of the control panel; the page reloads, and the choice is saved to localStorage. Covers all 481 part descriptions and the dial printing.
 
 ## Does it run on its springs alone?
 
@@ -46,7 +46,7 @@ The scene is not a physics simulation that integrates forces every instant. Part
 
 The remaining displays are not mechanical.
 
-- **Six printed values**: the year, the leap-year cycle, the city name, day/night of the second time zone, day and night length, and the chronograph status text are printed from the angles of the works or the state of the controls instead of being carried by discs.
+- **Two printed values**: the city name and the chronograph status text are printed from the state of the controls instead of being carried by discs.
 - **The Sun on the star chart** is placed at a position calculated from the angle of the annual wheel.
 - **3 fixed prints**: the alarm label, the zodiac boundary marks and the tourbillon 60-second ring.
 
@@ -56,10 +56,10 @@ Physical part count (part meshes plus the actual number of screws, jewels, arbor
 
 | Group | Contents | Parts |
 |---|---|---:|
-| A | Going train, tourbillon, motion works | 216 |
-| B | Perpetual calendar | 193 |
+| A | Going train, tourbillon, motion works | 226 |
+| B | Perpetual calendar | 214 |
 | C | Hebrew calendar | 125 |
-| D | Astronomy | 186 |
+| D | Astronomy | 212 |
 | E | Equation of time | 25 |
 | F | Chronograph | 294 |
 | G | Chiming (sonnerie/repeater) | 286 |
@@ -67,9 +67,9 @@ Physical part count (part meshes plus the actual number of screws, jewels, arbor
 | I | Keyless works, power reserve | 135 |
 | case | Case exterior | 46 |
 | base | Plates, bridges, pillars | 173 |
-| **Total** | | **1,840** |
+| **Total** | | **1,897** |
 
-These include 92 jewels, 186 screws and 85 arbors. The real watch has 2,826 parts.
+These include 92 jewels, 187 screws and 85 arbors. The real watch has 2,826 parts.
 
 ## Controls
 
@@ -99,6 +99,8 @@ These come from the principles of a mechanical watch.
 
 - **Leap-year exception of 2100**: the February satellite cam follows a pure 4-year cycle, so it shows 2100-02-29.
 - **Hebrew calendar range**: outside the 19-year window (2016-10-03 to 2035-10-02) the display is wrong, and the control panel shows a warning.
+- **Range of the year disc**: its 20 steps carry only 2016 to 2035, so any other year is shown wrong. The leap-year cycle stays right.
+- **Day/night of the second time zone** changes at 6 a.m. and 6 p.m., not at the sunrise and sunset of that city.
 - **The moon phase uses the mean synodic month**, so it differs from the true lunar age by up to ±0.7 days. Sidereal time drifts about 0.02 seconds a day because of the tooth-count ratio.
 - **The chronograph is a monopusher**: it cannot resume after a stop or be reset while running. Reset does not release a stopped split hand. The monopusher does nothing while the crown is pulled out.
 - **The seconds hand keeps running with the crown pulled out** (there is no balance-stop lever).

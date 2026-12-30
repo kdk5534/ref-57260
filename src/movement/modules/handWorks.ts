@@ -73,7 +73,8 @@ export type PipeKey =
   | 'annual' | 'starDisc' | 'siderealHour' | 'siderealMinute' | 'weekday' | 'month' | 'isoWeek'
   | 'equation' | 'sunrise' | 'sunset' | 'gregorianDate' | 'secondZoneHour' | 'secondZoneMinute'
   | 'movementReserve' | 'strikingReserve' | 'alarmReserve' | 'sonnerieMode' | 'alarmOn' | 'monthsInYear'
-  | 'hebrewMonth' | 'hebrewWeekday' | 'hebrewLength' | 'alarmEmpty' | 'alarmSound' | 'nightSilence';
+  | 'hebrewMonth' | 'hebrewWeekday' | 'hebrewLength' | 'alarmEmpty' | 'alarmSound' | 'nightSilence'
+  | 'year' | 'dayLength' | 'secondZoneDay';
 
 /** 관통축의 자리. foot이 있으면 뒤 플레이트까지 가지 않고 그 브릿지의 구멍에 발을 딛고, hung이면 앞 플레이트의 구멍 하나에 매달린다. */
 interface HandShaft { x: number; y: number; foot?: keyof typeof BRIDGE_FACES; hung?: true }
@@ -612,6 +613,36 @@ export const TRAINS: readonly Train[] = [
     }],
   },
   {
+    id: 'handDayLengthTrain', nameKo: '낮 길이 전달 열', groupId: 'D', explode: [-2, -18, -29],
+    description: '일출 바늘로 가는 열에서 갈라져 투르비용 창의 아래쪽을 돌아 일몰 서브다이얼까지 가는 기어 열이다. 일몰 바늘과 같은 축의 디스크를 일출 바늘과 똑같이 돌려, 두 시각의 차이가 디스크 눈금에 나온다.',
+    runs: [{
+      key: 'dayLength', driver: 'hand:sunrise:5', from: { x: 17.1941, y: -16.4331, wheel: [24, -17.3] },
+      idlers: [
+        axle(14.4122, -17.1785, 'backOuter', [12, -17.3], [12, -17.5]),
+        axle(14.7881, -20.0339, 'backOuter', [24, -17.5]),
+        axle(12.8832, -27.1431, 'backOuter', [68, -17.5]),
+        axle(6.5364, -32.0132, 'backOuter', [32, -17.5]),
+        axle(0.5877, -32.7963, 'backOuter', [43, -17.5]),
+        axle(-5.5942, -31.1399, 'backOuter', [37, -17.5]),
+        axle(-12.8688, -26.9399, 'backOuter', [68, -17.5]),
+        axle(-19.8229, -22.5196, 'backOuter', [35, -17.5]),
+      ],
+      to: { x: -18.5, y: -19, wheel: [12, -17.5] }, pipe: 'dayLength',
+    }],
+  },
+  {
+    id: 'handSecondZoneDayTrain', nameKo: '제2시간대 낮밤 전달 열', groupId: 'A', explode: [14, -10, -28],
+    description: '제2시간대 시침의 관에서 회전을 받아 반으로 줄여, 낮과 밤이 반씩 그려진 디스크를 하루 한 바퀴 돌리는 기어 열이다.',
+    runs: [{
+      key: 'secondZoneDay', driver: 'hand:secondZoneMinute:0', from: { x: 24, y: 4, wheel: [48, -17.1] },
+      idlers: [
+        axle(27.9484, -1.4377, 'astro', [36, -17.1], [12, -16.7]),
+        axle(29.3716, -3.4687, 'backOuter', [19, -16.7]),
+      ],
+      to: { x: 30, y: -7.5, wheel: [32, -16.7] }, pipe: 'secondZoneDay',
+    }],
+  },
+  {
     id: 'handMovementReserveTrain', nameKo: '무브먼트 리저브 전달 열', groupId: 'I', explode: [14, 12, 8],
     description: '무브먼트 차동의 캐리어가 남은 태엽만큼 돈 각을 관통축으로 다이얼까지 올려 12시 오른쪽 부채꼴의 바늘을 돌리는 기어 열이다.',
     runs: [
@@ -788,11 +819,12 @@ export const PIPES: Readonly<Record<PipeKey, Pipe>> = (() => {
   return out as Record<PipeKey, Pipe>;
 })();
 
+interface Pin { owner: string; innermost: PipeKey; seat: Seat; lowest: number }
 /**
  * 관들이 도는 고정 핀: 판 면에 박혀 맨 안쪽 관 속으로 올라가고, 밑동의 칼라가 맨 아래 휠을 받친다.
- * 앞면 중앙은 캐논 피니언에서 솟은 분침 축이 핀을 대신한다.
+ * 앞면 중앙은 캐논 피니언에서 솟은 분침 축이 핀을 대신하고, 연도 스타의 핀은 yearWorks가 세운다.
  */
-const PINS: ReadonlyArray<{ owner: string; innermost: PipeKey; seat: Seat; lowest: number }> = [
+const PINS: readonly Pin[] = [
   { owner: 'handHourTrain', innermost: 'hour', seat: 'front', lowest: 15 },
   { owner: 'handChronoHourTrain', innermost: 'chronoHour', seat: 'cock', lowest: 16.9 },
   { owner: 'handChronoMinuteTrain', innermost: 'chronoMinute', seat: 'front', lowest: 17.1 },
@@ -812,7 +844,22 @@ const PINS: ReadonlyArray<{ owner: string; innermost: PipeKey; seat: Seat; lowes
   { owner: 'handHebrewLengthTrain', innermost: 'hebrewLength', seat: 'front', lowest: LENGTH_SECTOR.slot },
   { owner: 'handNightSilenceTrain', innermost: 'nightSilence', seat: 'front', lowest: 15.4 },
   { owner: 'handAlarmSoundTrain', innermost: 'alarmSound', seat: 'front', lowest: 15.5 },
+  { owner: 'handSecondZoneDayTrain', innermost: 'secondZoneDay', seat: 'backOuter', lowest: -16.7 },
 ];
+
+/** 핀과, 맨 아래 휠을 받치는 밑동의 칼라. */
+export function pipePin({ owner, innermost, seat, lowest }: Pin): HardwareSpec[] {
+  const { face, dir } = SEATS[seat];
+  const p = PIPES[innermost];
+  // 안쪽 관이 아직 비어 있는 피벗은 핀을 그만큼 굵게 세워 맨 안쪽에 있는 관을 받친다.
+  const r = p.level === 0 ? HAND_PIN_RADIUS : handPipe(p.level).inner - (handPipe(0).inner - HAND_PIN_RADIUS);
+  const root = face + dir * 0.005;
+  const wheelFace = midZ(lowest, dir) - dir * (HAND_WHEEL_THICKNESS / 2 + 0.02);
+  return [
+    { kind: 'stud', owner, x: p.x, y: p.y, z: root, r, height: Math.abs(p.end - dir * 0.03 - root), plain: true, back: dir < 0 },
+    { kind: 'washer', owner, x: p.x, y: p.y, z: root, rInner: r, rOuter: Math.max(DIAL_STUD_RADIUS, r + 0.15), thickness: Math.abs(wheelFace - root), back: dir < 0 },
+  ];
+}
 
 /** 분침 축: 센터 아버 끝에 씌우듯 압입한 컵(바깥 반지름·아래 끝·윗면·속바닥 z)에서 막대가 솟아 분침 허브까지 간다. */
 const MINUTE_POST = { cup: 1.2, bottom: 16.51, top: 16.67, floor: 16.58 } as const;
@@ -985,18 +1032,7 @@ export function buildHandWorks(mats: WatchMaterials): HandWorksHandle {
     }
   }
 
-  for (const { owner, innermost, seat, lowest } of PINS) {
-    const { face, dir } = SEATS[seat];
-    const p = PIPES[innermost];
-    // 안쪽 관이 아직 비어 있는 피벗은 핀을 그만큼 굵게 세워 맨 안쪽에 있는 관을 받친다.
-    const r = p.level === 0 ? HAND_PIN_RADIUS : handPipe(p.level).inner - (handPipe(0).inner - HAND_PIN_RADIUS);
-    const root = face + dir * 0.005;
-    const wheelFace = midZ(lowest, dir) - dir * (HAND_WHEEL_THICKNESS / 2 + 0.02);
-    hardware.push(
-      { kind: 'stud', owner, x: p.x, y: p.y, z: root, r, height: Math.abs(p.end - dir * 0.03 - root), plain: true, back: dir < 0 },
-      { kind: 'washer', owner, x: p.x, y: p.y, z: root, rInner: r, rOuter: Math.max(DIAL_STUD_RADIUS, r + 0.15), thickness: Math.abs(wheelFace - root), back: dir < 0 },
-    );
-  }
+  hardware.push(...PINS.flatMap(pipePin));
 
   return { group, parts, hardware, objects };
 }

@@ -277,7 +277,7 @@ const FINGER_WHEEL_MOUNT = FINGER_ZERO - TWO_PI
   - meshedAngle(0, CAL_TEETH.finger, CAL_TEETH.finger, angleBetween(CAL_POS.twentyFourHour, CAL_POS.dateFinger));
 
 /** 1973년 1월 1일부터 스타마다 넘어온 칸수. 하루도 줄지 않으므로 스타의 각은 이 값에서 곧장 나온다. */
-const monthsSince = (d: DayState): number => (d.year - CYCLE_ANCHOR_YEAR) * 12 + d.month - 1;
+export const monthsSince = (d: DayState): number => (d.year - CYCLE_ANCHOR_YEAR) * 12 + d.month - 1;
 const STAR_COUNT: Readonly<Record<CalStar, (dayIndex: number) => number>> = {
   date: (n) => { const d = dayStateOf(n); return monthsSince(d) * 31 + d.day - 1; },
   day: (n) => n + 3,

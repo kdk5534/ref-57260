@@ -171,8 +171,8 @@ if (location.search.includes('showcase')) {
       alarmEnabled: appState.alarm.enabled,
       alarmSound: appState.alarm.sound,
     });
-    frontDial.update(appState, dt, kinematics.drivenHands, kinematics.calendarReadout, kinematics.astroReadout);
-    backDial.update(appState, dt, kinematics.drivenHands, kinematics.calendarReadout, kinematics.astroReadout);
+    frontDial.update(appState, dt, kinematics.drivenHands, kinematics.astroReadout);
+    backDial.update(appState, dt, kinematics.drivenHands, kinematics.astroReadout);
     // 케이스 조작부는 기존 상태만 따른다(알람 해치). 나머지 손잡이는 기구의 그래프와 키리스 웍스가 옮긴다.
     movement.caseExterior.setPose({ alarmHatchOpen: engine.alarmHatchOpen }, dt);
     view.update(dt);

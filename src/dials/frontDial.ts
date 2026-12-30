@@ -2,7 +2,6 @@
 import * as THREE from 'three';
 import { AppState } from '../appState';
 import { getLang, type Lang } from '../core/i18n';
-import type { CalendarReadout } from '../movement/modules/perpetualCalendar';
 import type { AstroReadout } from '../movement/modules/astro';
 import { SYNODIC_MONTH } from '../core/astronomy';
 import { valueToAngleDeg } from '../geometry/hands';
@@ -27,13 +26,9 @@ export interface DialHandle {
   /**
    * 매 프레임 호출. 바늘은 매번 돌리고, 값 글자 아틀라스는 내용이 바뀐 칸만 다시 그린다.
    * driven은 기어 열이 바늘 관을 돌린 각이다 — 관에 끼운 바늘과 디스크가 이 각에 선다.
-   * calendar는 퍼페추얼 캘린더 스타 휠 각도에서 되읽은 표시값이다 — 앞면 다이얼은 쓰지 않는다.
    * astro는 천문 기구 출력이다 — 앞면 다이얼은 쓰지 않는다.
    */
-  update(
-    app: AppState, dtSeconds: number, driven: DrivenHands, calendar: CalendarReadout,
-    astro: AstroReadout,
-  ): void;
+  update(app: AppState, dtSeconds: number, driven: DrivenHands, astro: AstroReadout): void;
   /** 언어·도시 변경처럼 값 키로 잡히지 않는 변경 뒤에 인쇄를 다시 그린다(정적 인쇄는 언어가 바뀐 때만). */
   forceRedraw(): void;
 }
@@ -52,7 +47,7 @@ const PRINT = {
   gold: '#8a6a1c',
 } as const;
 
-const DISC_COLORS = { ground: PRINT.windowFloor, ink: PRINT.ink, gold: PRINT.gold, blue: PRINT.blue, red: PRINT.red } as const;
+const DISC_COLORS = { ground: PRINT.windowFloor, night: PRINT.blue, ink: PRINT.ink, gold: PRINT.gold, blue: PRINT.blue, red: PRINT.red } as const;
 
 const SERIF = "'Times New Roman', serif";
 
@@ -297,10 +292,7 @@ export function createFrontDial(dial: DialStructure, app: AppState, canvasScale 
   const content = (): Record<string, string[]> => frontLiveContent({ app }, getLang());
   atlas.paint(content(), true);
 
-  function update(
-    _app: AppState, _dt: number, driven: DrivenHands, _calendar: CalendarReadout,
-    _astro: AstroReadout,
-  ): void {
+  function update(_app: AppState, _dt: number, driven: DrivenHands, _astro: AstroReadout): void {
     applyFrontHands(dial, { driven });
     atlas.paint(content());
   }

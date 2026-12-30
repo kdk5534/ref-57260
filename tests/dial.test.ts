@@ -10,7 +10,7 @@ import { WORLD_CITIES, cityTime } from '../src/core/cities';
 import { initialChronoReadout, type ChronoReadout } from '../src/movement/modules/chronograph';
 import { initialAstroReadout, type AstroReadout } from '../src/movement/modules/astro';
 import { initialHebrewReadout, type HebrewReadout } from '../src/movement/modules/hebrewCalendar';
-import { initialCalendarReadout, type CalendarReadout } from '../src/movement/modules/perpetualCalendar';
+import { dayStateOf, initialCalendarReadout, type CalendarReadout } from '../src/movement/modules/perpetualCalendar';
 import type { PowerReserveReadout } from '../src/movement/modules/powerReserve';
 import { benchCenterArbor, type RegulatorAngles } from '../src/movement/modules/motionWorks';
 import { EQUATION_RANGE_MIN } from '../src/movement/modules/equation';
@@ -153,14 +153,19 @@ function textIn(s: DialStructures['front'], key: string): string {
   const { disc, ring } = discRing(key)!;
   const { mark, off } = markInWindow(ring, s.discs[disc.key].mesh.rotation.z);
   if (ring.marks.length === 1 && off > 45) return '';
-  expect(off, key).toBeLessThan(0.01);
+  // 낮밤 디스크는 멈추지 않고 돈다.
+  if (disc.nightHalf === undefined) expect(off, key).toBeLessThan(0.01);
   return typeof mark.text === 'string' ? mark.text : mark.text.en;
 }
+
+/** 디스크의 눈금에서 같은 축의 일몰 바늘이 가리키는 시간(h). */
+const underSunsetHand = (s: DialStructures['back']): number => (
+  (((s.discs.dayLength.mesh.rotation.z - s.hands.sunset.mesh.rotation.z) / (15 * D2R)) % 24 + 24) % 24);
 
 /** 표시마다 관찰되는 값(바늘 각도·디스크 자세·값 글자)을 문자열로 뜬다. */
 function snapshot(d: DialStructures, inp: Inputs): Map<string, string> {
   applyFrontHands(d.front, driven(inp));
-  const isDay = applyBackHands(d.back, driven(inp));
+  applyBackHands(d.back, driven(inp));
   const out = new Map<string, string>();
   for (const s of [d.front, d.back]) {
     for (const [k, h] of Object.entries(s.hands)) out.set(`${s.side}:hand:${k}`, h.mesh.rotation.z.toFixed(6));
@@ -170,9 +175,10 @@ function snapshot(d: DialStructures, inp: Inputs): Map<string, string> {
   out.set('back:disc:starChartSun', `${d.back.sunMarker!.position.x.toFixed(5)},${d.back.sunMarker!.position.y.toFixed(5)}`);
   for (const disc of DISPLAY_DISCS) {
     for (const ring of disc.rings) out.set(`${disc.side}:disc:${ring.key}`, `${textIn(d[disc.side], ring.key)}`);
+    for (const band of disc.scale?.bands ?? []) out.set(`${disc.side}:disc:${band.key}`, band.text(underSunsetHand(d.back)));
   }
   for (const [k, v] of Object.entries(frontLiveContent(inp, 'ko'))) out.set(`front:live:${k}`, v.join('|'));
-  for (const [k, v] of Object.entries(backLiveContent(inp, 'ko', isDay))) out.set(`back:live:${k}`, v.join('|'));
+  for (const [k, v] of Object.entries(backLiveContent(inp, 'ko'))) out.set(`back:live:${k}`, v.join('|'));
   return out;
 }
 
@@ -196,10 +202,8 @@ describe('표시 58개 전수', () => {
         expect(movement.parts.some((p) => p.object === s.hands[e.key].pivot), where).toBe(true);
       } else if (e.form === 'disc') {
         const found = discRing(e.key);
-        expect(discs[e.key] ?? (found && s.discs[found.disc.key].mesh), where).toBeDefined();
-      } else if (e.form === 'window') {
-        expect(DIAL_LAYOUTS[e.side].windows.some((w) => w.key === e.key), where).toBe(true);
-        expect(s.liveAtlas.cells.some((c) => c.region.key === e.key), where).toBe(true);
+        const scaled = DISPLAY_DISCS.find((disc) => disc.scale?.bands.some((band) => band.key === e.key));
+        expect(discs[e.key] ?? (found && s.discs[found.disc.key].mesh) ?? (scaled && s.discs[scaled.key].mesh), where).toBeDefined();
       } else if (!staticPrints.has(e.key)) {
         expect(s.liveAtlas.cells.some((c) => c.region.key === e.key), where).toBe(true);
       }
@@ -259,12 +263,12 @@ describe('표시 58개 전수', () => {
     41: (i) => { i.equationMinutes -= 3; },
     42: (i) => { i.astro.sunriseHours += 0.5; },
     43: (i) => { i.astro.sunsetHours += 0.5; },
-    44: (i) => { i.astro.dayLengthHours += 0.5; },
-    45: (i) => { i.astro.dayLengthHours += 0.5; },
+    44: (i) => { i.astro.sunsetHours += 0.5; },
+    45: (i) => { i.astro.sunriseHours += 0.5; },
     46: (i) => { i.calendar.day += 1; },
     47: (i) => { i.calendar.dayOfWeek += 1; },
     48: (i) => { i.calendar.month -= 1; },
-    49: (i) => { i.calendar.leapCycleYear = 4; },
+    49: (i) => { i.calendar.year += 1; },
     50: (i) => { i.calendar.isoWeek -= 1; },
     51: (i) => { i.calendar.dayOfWeek += 1; },
     52: (i) => { i.astro.yearPhase += 0.1; },
@@ -298,7 +302,7 @@ describe('표시 58개 전수', () => {
     for (const running of [false, true]) {
       const i = baseInputs();
       if (running) i.app.chrono.press();
-      const live = { ...frontLiveContent(i, 'en'), ...backLiveContent(i, 'en', true) };
+      const live = { ...frontLiveContent(i, 'en'), ...backLiveContent(i, 'en') };
       expect(Object.entries(live).filter(([, lines]) => /[가-힣]/.test(lines.join('')))).toEqual([]);
     }
   });
@@ -659,6 +663,37 @@ describe('표시 디스크 — 창에 온 글자가 기구의 값이다', () => 
       'SHENI', 'SHLISHI', 'REVI‘I', 'HAMISHI', 'SHISHI', 'SHABBAT', 'RISHON',
     ]);
     expect(([29, 30] as const).map((n) => shown('hebrewLength', (i) => { i.hebrew.monthLength = n; }))).toEqual(['29', '30']);
+  });
+
+  it('연도는 2016~2035년이고 윤년 창은 윤년에 4다', () => {
+    const years = Array.from({ length: 20 }, (_, k) => 2016 + k);
+    expect(years.map((y) => shown('year', (i) => { i.calendar.year = y; }))).toEqual(years.map(String));
+    expect(years.map((y) => shown('leapYear', (i) => { i.calendar.year = y; }))).toEqual(years.map((y) => `${dayStateOf(Date.UTC(y, 0, 1) / 86400000).leapCycleYear}`));
+  });
+
+  it('일몰 바늘은 디스크의 눈금에서 일몰과 일출의 차이를 가리키고, 두 숫자의 합은 24다', () => {
+    for (const [sunrise, sunset] of [[5.2, 19.95], [7.75, 17.3], [6.5, 18.7]]) {
+      const i = baseInputs();
+      Object.assign(i.astro, { sunriseHours: sunrise, sunsetHours: sunset });
+      applyBackHands(dials.back, driven(i));
+      expect(underSunsetHand(dials.back)).toBeCloseTo(sunset - sunrise, 9);
+    }
+    const [day, night] = DISPLAY_DISCS.find((d) => d.key === 'dayLength')!.scale!.bands;
+    for (let h = 0; h < 24; h += 2) expect(Number(day.text(h)) + Number(night.text(h))).toBe(24);
+  });
+
+  it('제2시간대의 오전 6시와 오후 6시 사이에는 해가, 나머지에는 밤하늘이 창에 온다', () => {
+    const { disc, ring } = discRing('dayNight')!;
+    expect(ring.marks.find((m) => m.text === '☾\uFE0E')!.turn).toBe(disc.nightHalf);
+    const { engine, secondCity } = baseInputs().app;
+    const start = cityTime(secondCity, engine.now);
+    for (let k = 0; k < 24; k += 1) {
+      const i = baseInputs();
+      i.app.engine.setTime(new Date(engine.now.getTime() + (k * 60 + 30 - start.minute) * 60000));
+      const { hour } = cityTime(secondCity, i.app.engine.now);
+      const turn = -driven(i).driven.secondZoneDay / D2R;
+      expect(Math.cos((turn - disc.nightHalf!) * D2R) > 0, `${hour}시`).toBe(hour < 6 || hour >= 18);
+    }
   });
 
   it('알람음과 야간 침묵은 셀렉터의 자리를, 알람 정지는 태엽이 바닥났을 때만 글자를 보인다', () => {

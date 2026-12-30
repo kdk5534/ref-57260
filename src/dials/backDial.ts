@@ -1,10 +1,8 @@
 // 뒷면 다이얼 인쇄·구동 — 다이얼 구조에 정적 인쇄(월·황도·계절 링, 서브다이얼, 투르비용 60초 링)·값 글자 아틀라스·별자리 디스크 인쇄를 얹고 바늘 12개를 돌린다
 import { AppState } from '../appState';
 import { getLang, type Lang } from '../core/i18n';
-import type { CalendarReadout } from '../movement/modules/perpetualCalendar';
-import { initialCalendarReadout } from '../movement/modules/perpetualCalendar';
 import type { AstroReadout } from '../movement/modules/astro';
-import { initialAstroReadout, ZODIAC_BOUNDARY_PHASES } from '../movement/modules/astro';
+import { ZODIAC_BOUNDARY_PHASES } from '../movement/modules/astro';
 import { EQUATION_RANGE_DEG, EQUATION_RANGE_MIN } from '../movement/modules/equation';
 import { BRIGHT_STARS, CONSTELLATION_LINES } from '../core/stars';
 import {
@@ -33,7 +31,7 @@ const BACK_PRINT = {
 } as const;
 
 const DISC_COLORS = {
-  ground: BACK_PRINT.windowFloor, ink: BACK_PRINT.ink, gold: BACK_PRINT.gold, blue: BACK_PRINT.blue, red: '#8a1c1c',
+  ground: BACK_PRINT.windowFloor, night: '#1c2440', ink: BACK_PRINT.ink, gold: BACK_PRINT.gold, blue: BACK_PRINT.blue, red: '#8a1c1c',
 } as const;
 
 const SERIF = "'Times New Roman', serif";
@@ -138,11 +136,10 @@ function paintBackStatic(c: DialCanvas, lang: Lang): void {
   // ── [57] 투르비용 개구부 60초 링 ──
   const ta = TOURBILLON_APERTURE;
   drawCircle(c, ta.x, ta.y, ta.r + 0.12, { color: BACK_PRINT.gold, lineWidth: 0.1 });
-  // 개구부 밑에는 연도 창(윗변 y −30.2)이 바로 붙어 있어 눈금을 짧게 긋고, 30 숫자는 찍지 않는다.
   drawTicks(c, ta.x, ta.y, ta.r + 0.9, ta.r + 0.35, 0, 354, 59, true, {
     color: BACK_PRINT.ink, lineWidth: 0.05, majorEvery: 5, majorLineWidth: 0.12, majorROuter: ta.r + 1.1,
   });
-  for (const [s, deg] of [[15, 90], [45, 270]] as const) {
+  for (const [s, deg] of [[15, 90], [30, 180], [45, 270]] as const) {
     drawText(c, ...polarMM(ta.x, ta.y, ta.r + 1.8, deg), `${s}`, { font: fontMM(c, 0.55, SERIF), color: BACK_PRINT.ink });
   }
 
@@ -187,14 +184,15 @@ function paintBackStatic(c: DialCanvas, lang: Lang): void {
     pocketRim(p);
     drawTicks(c, p.x, p.y, 5.25, 4.9, 0, 345, 23, true, { color: BACK_PRINT.ink, lineWidth: 0.045, majorEvery: 6, majorLineWidth: 0.1, majorROuter: 5.3 });
     for (const h of [0, 6, 12, 18]) drawText(c, ...polarMM(p.x, p.y, 4.3, h * 15), `${h}`, { font: fontMM(c, 0.5, SERIF), color: BACK_PRINT.ink });
-    drawText(c, p.x, p.y + 2.3, label, { font: fontMM(c, 0.42), color: BACK_PRINT.gold });
+    // 이름은 바늘이 가지 않는 쪽에 숫자를 따라 둥글게 찍는다. 일몰 서브다이얼의 가운데에는 낮 길이 디스크의 창이 열려 있다.
+    ringText(c, p.x, p.y, 4.3, p === BACK_POCKETS.sunset ? 45 : 315, label, { font: fontMM(c, 0.42), color: BACK_PRINT.gold });
   }
 
   // ── 창 캡션 ──
   const leap = BACK_LAYOUT.windows.find((w) => w.key === 'leapYear')!;
   const iso = BACK_LAYOUT.windows.find((w) => w.key === 'isoDay')!;
   strokeWindows(c, 'back', BACK_PRINT.gold);
-  drawText(c, leap.x, leap.y - 2.0, en ? 'LEAP' : 'BISSEXTILE', { font: fontMM(c, 0.36), color: BACK_PRINT.soft });
+  drawText(c, leap.x, leap.y - 1.3, en ? 'LEAP' : 'BISSEXTILE', { font: fontMM(c, 0.36), color: BACK_PRINT.soft });
   drawText(c, iso.x, iso.y - 1.3, en ? 'ISO DAY' : 'JOUR ISO', { font: fontMM(c, 0.36), color: BACK_PRINT.soft });
 }
 
@@ -226,25 +224,9 @@ function paintStarDisc(c: DialCanvas): void {
   }
 }
 
-function paintBackCell(c: DialCanvas, r: { key: string; x: number; y: number; w: number; h: number }, lines: string[]): void {
-  const win = BACK_LAYOUT.windows.some((w) => w.key === r.key);
-  fillRegion(c, r, win ? BACK_PRINT.windowFloor : BACK_PRINT.ground);
-  const [a = '', b = ''] = lines;
-  switch (r.key) {
-    case 'dayNight':
-      // [6] 제2시간대 낮/밤 — 낮은 금색, 밤은 남색 원판.
-      fillRegion(c, r, a === 'day' ? '#d8b03a' : '#1c2440');
-      if (a !== 'day') fillCircle(c, r.x + 0.35, r.y + 0.3, 0.3, '#e8e2c8');
-      break;
-    case 'sunriseText':
-    case 'sunsetText':
-      // 낮은 오목 바닥(일출·일몰)의 글자.
-      fitText(c, r.x, r.y + (b ? 0.5 : 0), a, 0.72, r.w, { color: BACK_PRINT.ink, family: SERIF });
-      if (b) fitText(c, r.x, r.y - 0.6, b, 0.48, r.w, { color: BACK_PRINT.soft });
-      break;
-    default:
-      fitText(c, r.x, r.y, a, r.key === 'city' ? 1.0 : 1.15, r.w - 0.4, { color: BACK_PRINT.ink, family: SERIF });
-  }
+function paintBackCell(c: DialCanvas, r: { x: number; y: number; w: number; h: number }, [text]: string[]): void {
+  fillRegion(c, r, BACK_PRINT.windowFloor);
+  fitText(c, r.x, r.y, text, 1.0, r.w - 0.4, { color: BACK_PRINT.ink, family: SERIF });
 }
 
 export function createBackDial(dial: DialStructure, app: AppState, canvasScale = 1): DialHandle {
@@ -271,19 +253,11 @@ export function createBackDial(dial: DialStructure, app: AppState, canvasScale =
   const atlas = createLiveAtlasPainter(dial.liveAtlas, sizePx / (2 * CANVAS_HALF), paintBackCell);
   dial.liveMaterial.map = atlas.texture;
 
-  let calendar: CalendarReadout = initialCalendarReadout();
-  let astro: AstroReadout = initialAstroReadout();
-  let secondZoneIsDay = true;
-  const content = (): Record<string, string[]> =>
-    backLiveContent({ app, calendar, astro }, getLang(), secondZoneIsDay);
+  const content = (): Record<string, string[]> => backLiveContent({ app }, getLang());
   atlas.paint(content(), true);
 
-  function update(
-    appState: AppState, _dt: number, driven: DrivenHands, readout: CalendarReadout, astroReadout: AstroReadout,
-  ): void {
-    calendar = readout;
-    astro = astroReadout;
-    secondZoneIsDay = applyBackHands(dial, { app: appState, driven, calendar, astro });
+  function update(_app: AppState, _dt: number, driven: DrivenHands, astro: AstroReadout): void {
+    applyBackHands(dial, { driven, astro });
     atlas.paint(content());
   }
 

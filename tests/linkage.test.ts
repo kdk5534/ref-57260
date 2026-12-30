@@ -81,10 +81,11 @@ const LATER: readonly { when: string; seams: readonly string[] }[] = [
     seams: [
       ...['calDateStar', 'calDayStar'].map((s) => `${s} < calDateFinger`), 'calMonthStar < calMonthTransferFinger', 'calWeekStar < calWeekAdvanceFinger',
       'hebDateStar < hebDayFinger', 'hebMonthStar < hebDayFinger', 'hebMonthStar < hebMonthFinger', 'hebGoldenStar < hebTwinWheel', 'hebYomKippurCam < hebTwinWheel',
-      ...['calDateStar', 'calDayStar', 'calMonthStar', 'calWeekStar', 'hebDateStar', 'hebMonthStar', 'hebGoldenStar', 'hebYomKippurCam']
+      ...['calDateStar', 'calDayStar', 'calMonthStar', 'calWeekStar', 'hebDateStar', 'hebMonthStar', 'hebGoldenStar', 'hebYomKippurCam', 'yearStar']
         .map((s) => `${s} < calTwentyFourHourWheel`),
     ],
   },
+  { when: '섣달그믐 자정에만 연도 핑거가 스타를 민다(yearWorks, calendarForces)', seams: ['yearStar < yearFinger'] },
   { when: '짧은 달의 말일에만 폴의 부리가 놓인다(calendarForces, hebrewWorks)', seams: ['calMonthEndBeak < calMonthEndShield', 'hebMonthEndBeak < hebMonthLengthLever'] },
   {
     when: '정각에만 핑거가 시 스타를 밀고, 튀는 스타가 서프라이즈 피스를 친다. 랙의 부리는 치는 도중에 시각이 지나갈 때만 스네일의 벽에 밀린다(energyBudget, motionSweepStriking)',

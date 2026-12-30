@@ -2,13 +2,13 @@
 import { getLang, type Lang } from '../core/i18n';
 import type { DialSide } from './dialLayout';
 import type { DialStructure } from './dialStructure';
-import { createDialCanvas, fitText, makeTexture, mmPx, polarMM, toPx, type DialCanvas } from './dialTextures';
-import { DISPLAY_DISCS, discWindows, type DiscRing } from './displayDiscs';
+import { createDialCanvas, drawTicks, fitText, makeTexture, mmPx, polarMM, toPx, type DialCanvas } from './dialTextures';
+import { DISPLAY_DISCS, discWindows, type DiscRing, type DiscScale } from './displayDiscs';
 
-export type DiscColors = Readonly<Record<'ground' | DiscRing['tone'], string>>;
+export type DiscColors = Readonly<Record<'ground' | 'night' | DiscRing['tone'], string>>;
 
 const DISC_PX_PER_MM = 46;
-const SERIF = "'Times New Roman', serif";
+const SERIF = "'Times New Roman', 'Segoe UI Symbol', 'Noto Sans Symbols', 'Apple Symbols', serif";
 
 /** 창 테두리를 창에서 조금 띄워 긋는다. */
 export function strokeWindows(c: DialCanvas, side: DialSide, color: string): void {
@@ -27,18 +27,41 @@ export function strokeWindows(c: DialCanvas, side: DialSide, color: string): voi
   }
 }
 
+/** 바늘이 가리키는 24시간 눈금. 바늘이 서는 9시 쪽에서 숫자가 바로 서게 기울여 찍는다. */
+function paintScale(c: DialCanvas, x: number, y: number, scale: DiscScale, colors: DiscColors, lang: Lang): void {
+  drawTicks(c, x, y, scale.window, scale.window - 0.22, 0, 360, 48, false, {
+    color: colors.ink, lineWidth: 0.04, majorEvery: 2, majorLineWidth: 0.07, majorROuter: scale.window,
+  });
+  for (const { name, rho, size, tone, text } of scale.bands) {
+    for (let h = 0; h < 24; h += 2) {
+      const at = h * 15;
+      fitText(c, ...polarMM(x, y, rho, at), h === 0 ? name[lang] : text(h), size, h === 0 ? 1.0 : 0.9, { color: colors[tone], family: SERIF, rotateDeg: at - 270 });
+    }
+  }
+}
+
 function paintAtlas(c: DialCanvas, dial: DialStructure, colors: DiscColors, lang: Lang): void {
   const { ctx } = c;
   ctx.fillStyle = colors.ground;
   ctx.fillRect(0, 0, c.sizePx, c.sizePx);
   for (const d of DISPLAY_DISCS.filter((x) => x.side === dial.side)) {
     const { x, y } = dial.discAtlas.cells.get(d.key)!;
+    if (d.nightHalf !== undefined) {
+      // 캔버스의 0rad는 3시, 시계 방향이 +다. 창의 방위에서 nightHalf만큼 되돌린 쪽이 밤의 한가운데다.
+      const middle = ((d.rings[0].at - d.nightHalf - 90) * Math.PI) / 180;
+      ctx.fillStyle = colors.night;
+      ctx.beginPath();
+      ctx.arc(...toPx(c, x, y), mmPx(c, d.radius), middle - Math.PI / 2, middle + Math.PI / 2);
+      ctx.fill();
+    }
+    if (d.scale) paintScale(c, x, y, d.scale, colors, lang);
     for (const r of d.rings) {
       for (const { turn, text } of r.marks) {
         // 디스크가 turn만큼 시계 방향으로 돌면 바로 서도록, 그만큼 반대로 기울여 찍는다.
         const [mx, my] = polarMM(x, y, r.rho, r.at - turn);
+        const dark = d.nightHalf !== undefined && Math.cos(((turn - d.nightHalf) * Math.PI) / 180) > 0;
         fitText(c, mx, my, typeof text === 'string' ? text : text[lang], r.size, 'r' in r.window ? 2 * r.window.r : r.window.w - 0.1, {
-          color: colors[r.tone], family: SERIF, rotateDeg: -turn,
+          color: colors[dark ? 'ground' : r.tone], family: SERIF, rotateDeg: -turn,
         });
       }
     }
