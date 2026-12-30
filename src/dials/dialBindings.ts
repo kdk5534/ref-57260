@@ -7,13 +7,16 @@ import type { CalendarReadout } from '../movement/modules/perpetualCalendar';
 import type { ChronoReadout } from '../movement/modules/chronograph';
 import type { AstroReadout } from '../movement/modules/astro';
 import type { HebrewReadout } from '../movement/modules/hebrewCalendar';
+import { soundDiscDeg } from '../movement/modules/alarmDrum';
+import { LENGTH_DISC_STEP } from '../movement/modules/hebrewGate';
 import { KIPPUR_DEG_PER_DAY, LEAP_LEVER_SWING_DEG } from '../movement/modules/hebrewYears';
 import type { PowerReserveReadout } from '../movement/modules/powerReserve';
 import type { PipeKey } from '../movement/modules/handWorks';
+import { SILENCE_DISC_DEG } from '../movement/modules/selectorLayout';
 import { EQUATION_RANGE_DEG, EQUATION_RANGE_MIN } from '../movement/modules/equation';
 import { SYNODIC_MONTH } from '../core/astronomy';
 import { cityTime } from '../core/cities';
-import type { SonnerieMode } from '../core/striking';
+import type { AlarmSound, SonnerieMode } from '../core/striking';
 import { ALARM_BARREL_TURNS, MOVEMENT_BARREL_TURNS, STRIKING_BARREL_TURNS } from '../core/timeEngine';
 import type { Lang } from '../core/i18n';
 import { BACK_DATE_ARC, STAR_CHART } from './dialLayout';
@@ -42,6 +45,9 @@ export const MONTHS_IN_YEAR_DEG = { twelve: -6 * LEAP_LEVER_SWING_DEG, thirteen:
 /** 6시 욤 키푸르 부채꼴: 9월 10일(9월 1일이 1)부터 40일 동안의 날짜가 아래쪽에 왼쪽에서 오른쪽으로 놓인다. */
 export const YOM_KIPPUR_DEG = { first: 10, last: 50, from: 180 + 20 * KIPPUR_DEG_PER_DAY, to: 180 - 20 * KIPPUR_DEG_PER_DAY } as const;
 
+/** 알람 리저브 관의 35날 휠이 20날로 돌리는 알람 정지 디스크의 배율. */
+const ALARM_EMPTY_RATIO = 35 / 20;
+
 /** 기어 열이 관째로 돌리는 바늘·디스크의 회전각(rotation.z, rad). 문 디스크 말고는 다이얼의 바늘·디스크 key와 같다. */
 export type DrivenHands = Readonly<Record<PipeKey, number>>;
 
@@ -59,14 +65,14 @@ export interface DrivenReadouts {
   secondZoneHours: number;
   powerReserve: PowerReserveReadout;
   sonnerieMode: SonnerieMode;
+  nightSilence: boolean;
   alarmEnabled: boolean;
+  alarmSound: AlarmSound;
 }
 
 export interface FrontInputs {
   app: AppState;
   driven: DrivenHands;
-  hebrew: HebrewReadout;
-  powerReserve: PowerReserveReadout;
 }
 
 export interface BackInputs {
@@ -90,6 +96,7 @@ export function handTargets(r: DrivenReadouts): Record<PipeKey, number> {
   const deg = (d: number): number => -THREE.MathUtils.degToRad(d);
   const alarmH12 = alarmHours12(r.alarmSettingRad);
   const reserve = (level: number, scale: { empty: number; full: number }): number => deg(valueToAngleDeg(level, 0, 1, scale.empty, scale.full));
+  const knob = r.sonnerieMode === 'silence' ? 'silence' : r.nightSilence ? 'night' : 'chime';
   return {
     hour: hands.hourRad,
     minute: hands.minuteRad,
@@ -133,6 +140,14 @@ export function handTargets(r: DrivenReadouts): Record<PipeKey, number> {
     alarmOn: deg(r.alarmEnabled ? ALARM_MODE_DEG.on : ALARM_MODE_DEG.off),
     sonnerieMode: deg(SONNERIE_MODE_DEG[r.sonnerieMode]),
     monthsInYear: deg(valueToAngleDeg(hebrew.monthsInYear, 12, 13, MONTHS_IN_YEAR_DEG.twelve, MONTHS_IN_YEAR_DEG.thirteen)),
+    // [9][11][58] 히브리 월·달 길이·요일 디스크.
+    hebrewMonth: deg((hebrew.monthStep * 360) / 13),
+    hebrewLength: deg(hebrew.monthLength === 29 ? LENGTH_DISC_STEP : 0),
+    hebrewWeekday: -deg(((calendar.dayOfWeek - 1) * 360) / 7),
+    // [30] 알람 정지 — 알람 리저브 바늘의 관에서 거꾸로 돈다. [28] 알람음, [34] 야간 침묵.
+    alarmEmpty: -ALARM_EMPTY_RATIO * (reserve(r.powerReserve.alarm, ALARM_RESERVE_DEG) - reserve(0, ALARM_RESERVE_DEG)),
+    alarmSound: deg(soundDiscDeg(r.alarmSound)),
+    nightSilence: deg(SILENCE_DISC_DEG[knob]),
   };
 }
 
@@ -192,9 +207,6 @@ export function applyBackHands(d: DialStructure, input: BackInputs): boolean {
 
 // ── 값 글자(라이브 인쇄) ────────────────────────────────────────────────
 
-const SEASON_LABELS_KO = ['봄', '여름', '가을', '겨울'];
-const SEASON_LABELS_EN = ['SPRING', 'SUMMER', 'AUTUMN', 'WINTER'];
-
 function pad2(n: number): string {
   return n < 10 ? `0${Math.floor(n)}` : `${Math.floor(n)}`;
 }
@@ -214,20 +226,11 @@ function formatLength(hours: number): string {
 /** 라이브 영역 key → 찍을 줄(빈 줄은 그리지 않는다). 낮/밤 창은 'day' | 'night' 기호 키다. */
 export type LiveContent = Record<string, string[]>;
 
-export function frontLiveContent(input: Omit<FrontInputs, 'driven'>, lang: Lang): LiveContent {
-  const { app, hebrew, powerReserve } = input;
+export function frontLiveContent({ app }: Pick<FrontInputs, 'app'>, lang: Lang): LiveContent {
   const en = lang === 'en';
   return {
-    hebrewMonth: [en ? hebrew.monthName : hebrew.monthNameKo],
-    hebrewMonthLength: [en ? `${hebrew.monthLength}d` : `${hebrew.monthLength}일`],
     // [20-23] 크로노 상태.
     chronoState: [app.chrono.running ? (en ? 'RUN' : '작동') : (en ? 'READY' : '대기'), app.chrono.splitLocked ? '● SPLIT' : ''],
-    crownPosition: [app.engine.crownPosition === 'winding' ? 'W' : 'S'],
-    alarmText: [
-      'ALARME', app.alarm.sound === 'carillon' ? 'CARILLON' : 'PLAIN',
-      powerReserve.alarm <= 0 ? (en ? 'STOP' : '정지') : '',
-    ],
-    nightSilence: [app.striking.config.nightSilence ? '●' : ''],
   };
 }
 
@@ -242,7 +245,6 @@ export function backLiveContent(input: Omit<BackInputs, 'driven'>, lang: Lang, s
     year: [`${calendar.year}`],
     sunriseText: [formatHM(astro.sunriseHours), `${en ? 'Day' : '낮'} ${formatLength(dayLen)}`],
     sunsetText: [formatHM(astro.sunsetHours), `${en ? 'Night' : '밤'} ${formatLength(24 - dayLen)}`],
-    season: [(en ? SEASON_LABELS_EN : SEASON_LABELS_KO)[astro.seasonIndex]],
   };
 }
 

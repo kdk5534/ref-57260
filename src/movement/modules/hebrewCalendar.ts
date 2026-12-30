@@ -1,13 +1,13 @@
 // 자정 캠이 튕기는 힘으로 넘어가는 히브리력 기구 모듈(그룹 C): 날짜·월·골든 넘버·욤 키푸르 스타와, 19년치 달을 새긴 프로그램 링
 import * as THREE from 'three';
 import { WatchMaterials } from '../../scene/materials';
-import { createGearGeometry, internalToothOutline } from '../../geometry/involuteGear';
+import { createGearGeometry } from '../../geometry/involuteGear';
 import {
   camGeometry, createFlatPartGeometry, detailSteps, slabGeometry, starWheelGeometry, PIVOT_HOLE_RADIUS,
 } from '../../geometry/flatPart';
 import { discLoop, loopShape, unionShape } from '../../geometry/outlineUnion';
 import { mergeSolids } from '../../geometry/cageParts';
-import { midZ, tube, HAND_MODULE, HAND_WHEEL_THICKNESS, SLEEVE_RADIUS, STUD_BORE } from '../../geometry/handWheel';
+import { innerToothOutline, midZ, tube, HAND_MODULE, HAND_WHEEL_THICKNESS, SLEEVE_RADIUS, STUD_BORE } from '../../geometry/handWheel';
 import { ARBOR_FIT_CLEARANCE } from '../../geometry/hardware';
 import {
   MechanismGraph, SourceNode, GearNode, SolvedLeverNode, LeverSpringNode, followerAngle, meshedAngle, rational, requireInput,
@@ -34,7 +34,7 @@ import {
 import {
   ADAR_ANGLE, ADAR_TOOTH, HEB_MONTH_END_ANGLE, HEB_MONTH_END_TOOTH, HEB_PAWL, HEB_PAWL_LEAD, LENGTH_LEVER_PIVOT, LENGTH_ROLLER, LEVER_OPEN, LEVER_SHUT,
   adarAt, adarLoop, hebBeakAt, hebBeakLoop, hebMonthEndAt, hebMonthEndLoop, hebPawlFold, hebPawlLoops, hebPinArmLoop, lengthLeverAt, lengthLeverLoops,
-  lengthLeverSpring, ringPitch, ringSlotOutline,
+  lengthLeverSpring, lengthSectorLoops, ringPitch, ringSlotOutline, LENGTH_SECTOR,
 } from './hebrewGate';
 import {
   KIPPUR_FOLLOWER, KIPPUR_LEVER_PIVOT, KIPPUR_LEVER_REST, KIPPUR_PINION, KIPPUR_SECTOR, LEAP_FOLLOWER, LEAP_LEVER_ANGLE, LEAP_LEVER_PIVOT,
@@ -141,7 +141,8 @@ const T = HEB_TEETH;
 const toTwin = direction(A.month, A.twin);
 const toIdler = direction(A.twin, A.golden);
 const toReduction = direction(A.golden, A.reduction);
-const toRing = direction(RING_CENTER, A.reduction);
+/** 프로그램 링의 각이 0일 때 안쪽 이 골 하나가 선 방위(rad). 감속 축의 피니언 이가 이 골에 든다. */
+export const RING_TOOTH_GAP = direction(RING_CENTER, A.reduction);
 const MOUNT = (() => {
   const twin = meshedAngle(0, T.month, T.twin, toTwin);
   const idler = meshedAngle(twin, T.twin, T.idler, toIdler);
@@ -202,9 +203,10 @@ const GOLDEN_TUBE = 0.6;
 const KIPPUR_TUBE = { inner: GOLDEN_TUBE + SLEEVE_GAP, outer: 0.85 } as const;
 /** 윤년 레버의 부채꼴 층 z(두께 가운데). 12시 오른쪽 바늘 관의 12날과 같은 층이다. */
 const LEAP_SECTOR_Z = midZ(16.8, 1);
-/** 프로그램 링의 바깥 테 반지름과, 안쪽 이의 이끝 높이(모듈 배수)·여유(mm). */
+/** 월 길이 레버의 부채꼴 층 z(두께 가운데). 링과 감속 축 바로 위에서 달 길이 디스크의 관을 돌린다. */
+const LENGTH_SECTOR_Z = midZ(LENGTH_SECTOR.slot, 1);
+/** 프로그램 링의 바깥 테 반지름(mm). */
 const RING_OUTER = 24.6;
-const RING_TOOTH = { addendum: 0.8, play: 0.02 } as const;
 /** 링을 바깥에서 붙드는 안내 롤러 셋의 방위(도, 링 중심 기준)와 치수(mm). 플랜지가 링을 위아래에서 받친다. */
 const RING_GUIDE_DEG = [30, 170, 265] as const;
 const RING_GUIDE = { roller: 1.0, gap: 0.03, flange: 1.45, stud: 0.35 } as const;
@@ -309,7 +311,7 @@ export function buildHebrewCalendar(mats: WatchMaterials): HebrewCalendarHandle 
     gear(T.reduction, bore, L.d2, L.d2, MOUNT.reduction), tube(bore, 0.8, 0, L.d5 - L.d2),
     createGearGeometry({
       module: HAND_MODULE, teeth: T.ringPinion, thickness: RING_THICKNESS, boreRadius: bore, boss: false,
-    }).clone().rotateZ(toRing).translate(0, 0, L.d5 - L.d2),
+    }).clone().rotateZ(RING_TOOTH_GAP).translate(0, 0, L.d5 - L.d2),
   ]), mats.pinion), A.reduction, L.d2, '히브리 링 감속 휠',
   '30날 휠과 21날 피니언이 한 몸인 감속 축이다. 피니언이 프로그램 링의 안쪽 266날을 돌려, 월 스타가 19바퀴 도는 동안 링이 한 바퀴 돈다.', [26, -16, 22]);
   add('hebProgramWheel', mesh(programRingGeometry(), mats.wheel), RING_CENTER, L.d5, '히브리 프로그램 링',
@@ -317,10 +319,12 @@ export function buildHebrewCalendar(mats: WatchMaterials): HebrewCalendarHandle 
     [0, 0, 26]);
   const lengthLever = new THREE.Group();
   lengthLever.add(mesh(mergeSolids([
-    plate(lengthLeverLoops(), STUD_BORE, L.d4, L.d4, RING_THICKNESS), tube(STUD_BORE, SLEEVE_RADIUS, FRONT_PLATE_OUTER_Z + 0.02 - L.d4, 0),
+    plate(lengthLeverLoops(), STUD_BORE, L.d4, L.d4, RING_THICKNESS),
+    plate(lengthSectorLoops(), STUD_BORE, LENGTH_SECTOR_Z, L.d4, HAND_WHEEL_THICKNESS),
+    tube(STUD_BORE, SLEEVE_RADIUS, FRONT_PLATE_OUTER_Z + 0.02 - L.d4, LENGTH_SECTOR_Z - L.d4),
   ]), mats.leverSteel), roller(LENGTH_ROLLER.radius, LENGTH_ROLLER.arm, RING_THICKNESS));
   add('hebMonthLengthLever', lengthLever, LENGTH_LEVER_PIVOT, L.d4, '월 길이 레버',
-    '프로그램 링의 안쪽 트랙을 루비 롤러로 읽는 레버다. 30일 달에는 반대쪽 끝의 둥근 벽이 월말 폴을 접어 두고, 홈을 만나면 벽이 물러나 폴을 놓아준다.', [26, -6, 24]);
+    '프로그램 링의 안쪽 트랙을 루비 롤러로 읽는 레버다. 30일 달에는 반대쪽 끝의 둥근 벽이 월말 폴을 접어 두고, 홈을 만나면 벽이 물러나 폴을 놓아준다. 한 몸으로 붙은 부채꼴 이는 29와 30을 보이는 달 길이 디스크를 돌린다.', [26, -6, 24]);
 
   // ── 골든 넘버와 연도 카운터 ─────────────────────────────────────────────
   add('hebGoldenStar', mesh(mergeSolids([
@@ -393,8 +397,8 @@ export function buildHebrewCalendar(mats: WatchMaterials): HebrewCalendarHandle 
     // 연도 카운터는 짧은 스터드에서 돌고, 바로 위의 욤 키푸르 캠이 덮어 빠지지 않는다.
     ...studAxles({ hebYearCounter: vec(A.year) }, FRONT_PLATE_OUTER_Z, L.a1 + HALF + 0.03, DIAL_STUD_RADIUS, false),
     // 레버 셋은 슬리브로 스터드를 감싸고 돌고, 끝의 와셔가 빠지지 않게 막는다. 욤 키푸르 피니언의 스터드는 바늘로 가는 첫 휠도 함께 싣는다.
-    ...studAxles(levers, FRONT_PLATE_OUTER_Z, L.d4 + RING_THICKNESS / 2 + 0.11, DIAL_STUD_RADIUS, false),
-    ...stopWashers(levers, L.d4 + RING_THICKNESS / 2 + 0.01),
+    ...studAxles(levers, FRONT_PLATE_OUTER_Z, LENGTH_SECTOR_Z + HAND_WHEEL_THICKNESS / 2 + 0.11, DIAL_STUD_RADIUS, false),
+    ...stopWashers(levers, LENGTH_SECTOR_Z + HAND_WHEEL_THICKNESS / 2 + 0.01),
     ...studAxles({ hebYomKippurLever: vec(KIPPUR_LEVER_PIVOT) }, FRONT_PLATE_OUTER_Z, L.a2 + HALF + 0.11, DIAL_STUD_RADIUS, false),
     ...stopWashers({ hebYomKippurLever: vec(KIPPUR_LEVER_PIVOT) }, L.a2 + HALF + 0.01),
     ...studAxles({ hebYomKippurPinion: vec(KIPPUR_PINION) }, FRONT_PLATE_OUTER_Z, KIPPUR_STUD_TOP_Z, DIAL_STUD_RADIUS, false),
@@ -432,10 +436,10 @@ function programRingGeometry(): THREE.BufferGeometry {
   const half = RING_THICKNESS / 2;
   const rim = detailSteps(240, 120);
   const toothed = loopShape(Array.from({ length: rim }, (_, i) => polar(RING_OUTER, (i / rim) * TWO_PI)));
-  const c = Math.cos(toRing);
-  const s = Math.sin(toRing);
+  const c = Math.cos(RING_TOOTH_GAP);
+  const s = Math.sin(RING_TOOTH_GAP);
   toothed.holes.push(new THREE.Path(
-    internalToothOutline(HAND_MODULE, T.ring, RING_TOOTH.addendum, RING_TOOTH.play).map(({ x, y }) => new THREE.Vector2(x * c - y * s, x * s + y * c)),
+    innerToothOutline(T.ring).map(({ x, y }) => new THREE.Vector2(x * c - y * s, x * s + y * c)),
   ));
   const outline = leapTrackOutline();
   // 해가 바뀌는 칸에서만 촘촘히 나눈다.

@@ -5,27 +5,31 @@ import { createGearGeometry } from '../../geometry/involuteGear';
 import { SolidBuilder, pushRevolved, ringSteps } from '../../geometry/flatPart';
 import { mergeSolids } from '../../geometry/cageParts';
 import { ARBOR_BODY_RATIO } from '../../geometry/hardware';
-import { handWheelGeometry, midZ, tube, HAND_WHEEL_THICKNESS, SLEEVE_RADIUS, STUD_BORE } from '../../geometry/handWheel';
+import { handWheelGeometry, midZ, tube, HAND_MODULE, HAND_WHEEL_THICKNESS, SLEEVE_RADIUS, STUD_BORE } from '../../geometry/handWheel';
 import {
-  BACK_LAYOUT, FRONT_LAYOUT, DIAL_THICKNESS, DIAL_Z, HAND_PIN_RADIUS, MOON_DISC, STAR_CHART, WORLD_ROSE, computeHandStacks, handPipe,
+  BACK_LAYOUT, DISC_SEAT, FRONT_LAYOUT, DIAL_THICKNESS, DIAL_Z, HAND_PIN_RADIUS, MOON_DISC, STAR_CHART, WORLD_ROSE, computeHandStacks, handPipe,
 } from '../../dials/dialLayout';
+import { DISPLAY_DISCS } from '../../dials/displayDiscs';
 import { MechanismGraph, GearNode, SlipNode } from '../graph';
 import type { PartEntry } from '../assembly';
 import { ALARM_IDS, ALARM_POS } from './alarm';
+import { SOUND_RACK } from './alarmDrum';
+import { ALARM_DRUM_IDS } from './alarmPlan';
 import { ALARM_ON_SHAFT, ONOFF_TEETH } from './alarmSwitch';
 import { ALARM_SETTING_IDS, ALARM_SETTING_POS, ALARM_SETTING_SLOTS, ALARM_SETTING_TEETH } from './alarmSetting';
 import { ASTRO_BRIDGE_FACE_Z, ASTRO_IDS, ASTRO_JEWEL_RADIUS, ASTRO_POS } from './astro';
 import { CHRONO_IDS, CHRONO_POS } from './chronograph';
 import { EQUATION_IDS } from './equation';
-import { HEB_IDS } from './hebrewCalendar';
-import { GOLDEN_ARBOR, GOLDEN_HAND_TEETH, HEB_AXIS } from './hebrewLayout';
+import { HEB_IDS, RING_TOOTH_GAP } from './hebrewCalendar';
+import { LENGTH_DISC, LENGTH_LEVER_PIVOT, LENGTH_SECTOR } from './hebrewGate';
+import { GOLDEN_ARBOR, GOLDEN_HAND_TEETH, HEB_AXIS, HEB_LAYER, HEB_TEETH, MONTH_DISC, RING_CENTER } from './hebrewLayout';
 import { KIPPUR_PINION, KIPPUR_PINION_TOP_Z, LEAP_LEVER_PIVOT, LEAP_SECTOR } from './hebrewYears';
 import { MOTION_WORKS_IDS } from './motionWorks';
 import { CAL_THICKNESS } from './calendarLayout';
 import { CAL_IDS, CAL_POS, DATE_SNAIL_Z } from './perpetualCalendar';
-import type { Pt } from './planarContact';
+import { polar, type Pt } from './planarContact';
 import { PR_IDS, RESERVE_SETS } from './powerReserve';
-import { SELECTOR_IDS } from './selectorLayout';
+import { RING_Z, SELECTOR_IDS, SILENCE_RACK } from './selectorLayout';
 import { SON_JEWEL_RADIUS, SON_POS } from './sonnerie';
 import {
   arborBore, stopWashers, BRIDGE_FACES, BACK_PLATE_INNER_Z, BACK_PLATE_OUTER_Z, FRONT_PLATE_INNER_Z, FRONT_PLATE_OUTER_Z,
@@ -68,10 +72,11 @@ export type PipeKey =
   | 'chronoHour' | 'chronoMinute' | 'chronoSeconds' | 'splitSeconds' | 'worldDisc' | 'moonDisc'
   | 'annual' | 'starDisc' | 'siderealHour' | 'siderealMinute' | 'weekday' | 'month' | 'isoWeek'
   | 'equation' | 'sunrise' | 'sunset' | 'gregorianDate' | 'secondZoneHour' | 'secondZoneMinute'
-  | 'movementReserve' | 'strikingReserve' | 'alarmReserve' | 'sonnerieMode' | 'alarmOn' | 'monthsInYear';
+  | 'movementReserve' | 'strikingReserve' | 'alarmReserve' | 'sonnerieMode' | 'alarmOn' | 'monthsInYear'
+  | 'hebrewMonth' | 'hebrewWeekday' | 'hebrewLength' | 'alarmEmpty' | 'alarmSound' | 'nightSilence';
 
-/** 관통축의 자리. foot이 있으면 뒤 플레이트까지 가지 않고 그 브릿지의 구멍에 발을 딛는다. */
-interface HandShaft { x: number; y: number; foot?: keyof typeof BRIDGE_FACES }
+/** 관통축의 자리. foot이 있으면 뒤 플레이트까지 가지 않고 그 브릿지의 구멍에 발을 딛고, hung이면 앞 플레이트의 구멍 하나에 매달린다. */
+interface HandShaft { x: number; y: number; foot?: keyof typeof BRIDGE_FACES; hung?: true }
 
 /** 구동 축에서 끝 축까지 한 줄로 물린 기어 열. */
 interface Run {
@@ -84,6 +89,8 @@ interface Run {
     bore?: number;
     /** 구동 축이 고정 스터드일 때 구동 부품과 이 휠을 한 몸으로 잇는 슬리브의 구동 부품 쪽 끝 z. */
     sleeveFrom?: number;
+    /** 구동 휠이 안쪽에 이를 낸 링이면, 링의 각이 0일 때 이 골 하나가 선 방위(rad). */
+    innerGap?: number;
   };
   idlers: readonly Axle[];
   to: HandShaft & { wheel: Wheel };
@@ -103,6 +110,9 @@ interface Train {
 
 const axle = (x: number, y: number, seat: Seat, ...wheels: Wheel[]): Axle => ({ x, y, seat, wheels });
 const at = ([x, y]: Pt): { x: number; y: number } => ({ x, y });
+/** 안쪽 이의 링(가운데가 원점)에 물린 피니언의 자리. */
+const inRack = ({ teeth, pinion, azimuth }: { teeth: number; pinion: number; azimuth: number }): { x: number; y: number } => (
+  at(polar(((teeth - pinion) * HAND_MODULE) / 2, azimuth)));
 const onShaft = (key: string): string => `handShaft:${key}`;
 
 /** 달리는 도중 손으로 미끄러뜨린 각이 들어 있는 ctx.state 키. 관과 끝 휠 사이의 마찰 결합이 이만큼 어긋난다. */
@@ -121,6 +131,7 @@ export const HAND_SHAFTS = {
   chronoHour: { x: 26, y: 23 }, split: { x: -29.9084, y: 16.6503 }, chronoSeconds: { x: -22, y: 26.9 }, chronoMinute: { x: -9.6, y: 33.4 },
   movementReserve: { x: 20.9819, y: 24.2009, foot: 'chronoBridge' }, strikingReserve: { x: -20.6523, y: -21.569, foot: 'strikingBridge' },
   alarmSetting: { x: 2, y: 20, foot: 'barrelBridge' }, alarmReserve: { x: 19.7413, y: -19.4016, foot: 'alarmTrainBridge' }, alarmOn: { x: ALARM_ON_SHAFT[0], y: ALARM_ON_SHAFT[1], foot: 'alarmTrainBridge' },
+  alarmSound: inRack(SOUND_RACK), nightSilence: { ...inRack(SILENCE_RACK), hung: true },
 } as const satisfies Record<string, HandShaft>;
 /**
  * 4번 휠에서 초침을 끌어내는 6날 피니언의 축. 축이 한 달에 한 번 도는 월 이송 핑거(가운데에서 9.42)의 밖에 서야 하고, 피니언은
@@ -635,7 +646,7 @@ export const TRAINS: readonly Train[] = [
   },
   {
     id: 'handAlarmReserveTrain', nameKo: '알람 리저브 전달 열', groupId: 'I', explode: [14, -12, 8],
-    description: '알람 차동의 캐리어가 남은 태엽만큼 돈 각을 관통축으로 다이얼까지 올려 4시 부채꼴의 바늘을 돌리는 기어 열이다.',
+    description: '알람 차동의 캐리어가 남은 태엽만큼 돈 각을 관통축으로 다이얼까지 올려 4시 부채꼴의 바늘을 돌리는 기어 열이다. 바늘 관의 휠은 다 풀렸음을 알리는 디스크도 함께 돌린다.',
     runs: [
       {
         key: 'alarmReserveInner', driver: PR_IDS.alarmCarrier, from: { ...RESERVE_SETS.alarm.center, wheel: [28, -0.6] },
@@ -645,6 +656,10 @@ export const TRAINS: readonly Train[] = [
       {
         key: 'alarmReserveFront', driver: onShaft('alarmReserveInner'), from: { ...HAND_SHAFTS.alarmReserve, wheel: [12, 15], bore: PLATE_ARBOR_BORE },
         idlers: [], to: { x: 23.5, y: -19.5, wheel: [35, 15] }, pipe: 'alarmReserve',
+      },
+      {
+        key: 'alarmEmpty', driver: 'handPipe:alarmReserve', from: { x: 23.5, y: -19.5, wheel: [35, 15] },
+        idlers: [], to: { x: 20.3887, y: -16.3887, wheel: [20, 15] }, pipe: 'alarmEmpty',
       },
     ],
   },
@@ -679,18 +694,80 @@ export const TRAINS: readonly Train[] = [
       idlers: [], to: { x: 16.5, y: 23, wheel: [LEAP_SECTOR.pinion, 16.8] }, pipe: 'monthsInYear',
     }],
   },
+  {
+    id: 'handHebrewMonthTrain', nameKo: '히브리 월 전달 열', groupId: 'C', explode: [-10, -10, 27],
+    description: '히브리 프로그램 링의 안쪽 이에 물린 14날 피니언이다. 링이 한 칸 돌 때마다 1/13바퀴 돌아, 같은 관에 끼운 월 이름 디스크를 다음 달로 넘긴다.',
+    runs: [{
+      key: 'hebrewMonth', driver: HEB_IDS.programWheel,
+      from: { ...at(RING_CENTER), wheel: [HEB_TEETH.ring, HEB_LAYER.d5 - HAND_WHEEL_THICKNESS / 2], innerGap: RING_TOOTH_GAP },
+      idlers: [],
+      to: { ...at(MONTH_DISC), wheel: [HEB_TEETH.monthDisc, HEB_LAYER.d5 - HAND_WHEEL_THICKNESS / 2] },
+      pipe: 'hebrewMonth',
+    }],
+  },
+  {
+    id: 'handHebrewWeekdayTrain', nameKo: '히브리 요일 전달 열', groupId: 'C', explode: [18, 10, 26],
+    description: '요일 휠의 회전을 뒷면으로 넘기는 관통축이 다이얼 쪽 끝에서 갈라져, 히브리 요일 이름 디스크를 자정마다 1/7바퀴 돌리는 기어 열이다.',
+    runs: [{
+      key: 'hebrewWeekday', driver: onShaft('weekdayInner'), from: { ...HAND_SHAFTS.weekday, wheel: [12, 15.9], bore: PLATE_ARBOR_BORE },
+      idlers: [axle(29.0838, 16.3678, 'front', [13, 15.9]), axle(26.9053, 14.8766, 'front', [20, 15.9])],
+      to: { x: 24.5, y: 14, wheel: [12, 15.9] }, pipe: 'hebrewWeekday',
+    }],
+  },
+  {
+    id: 'handHebrewLengthTrain', nameKo: '히브리 달 길이 전달 열', groupId: 'C', explode: [18, -8, 27],
+    description: '월 길이 레버의 부채꼴 이에 물린 14날 피니언이다. 레버의 4.1°를 30.6°로 키워 29와 30이 찍힌 디스크를 옮긴다.',
+    runs: [{
+      key: 'hebrewLength', driver: HEB_IDS.lengthLever, from: { ...at(LENGTH_LEVER_PIVOT), wheel: [LENGTH_SECTOR.teeth, LENGTH_SECTOR.slot] },
+      idlers: [], to: { ...at(LENGTH_DISC), wheel: [LENGTH_SECTOR.pinion, LENGTH_SECTOR.slot] }, pipe: 'hebrewLength',
+    }],
+  },
+  {
+    id: 'handNightSilenceTrain', nameKo: '야간 침묵 전달 열', groupId: 'G', explode: [-10, -14, 25],
+    description: '침묵 선택 링의 안쪽 이에 물린 피니언의 축이 앞 플레이트 위로 올라와, S·N·C 셀렉터의 자리를 휠 한 쌍으로 디스크의 글자에 옮기는 기어 열이다.',
+    runs: [
+      {
+        key: 'nightInner', driver: SELECTOR_IDS.silenceRing,
+        from: { x: 0, y: 0, wheel: [SILENCE_RACK.teeth, RING_Z.silence - HAND_WHEEL_THICKNESS / 2], innerGap: 0 },
+        idlers: [], to: { ...HAND_SHAFTS.nightSilence, wheel: [SILENCE_RACK.pinion, RING_Z.silence - HAND_WHEEL_THICKNESS / 2] },
+      },
+      {
+        key: 'nightFront', driver: onShaft('nightInner'), from: { ...HAND_SHAFTS.nightSilence, wheel: [28, 15.4], bore: PLATE_ARBOR_BORE },
+        idlers: [], to: { x: -13.2108, y: -25.192, wheel: [28, 15.4] }, pipe: 'nightSilence',
+      },
+    ],
+  },
+  {
+    id: 'handAlarmSoundTrain', nameKo: '알람음 전달 열', groupId: 'H', explode: [6, -18, 24],
+    description: '알람음 선택 링의 안쪽 이에 물린 피니언이 관통축으로 올라와, 고른 소리의 이름을 디스크의 창에 내놓는 기어 열이다.',
+    runs: [
+      {
+        key: 'soundInner', driver: ALARM_DRUM_IDS.ring, from: { x: 0, y: 0, wheel: [SOUND_RACK.teeth, SOUND_RACK.slot], innerGap: 0 },
+        idlers: [], to: { ...HAND_SHAFTS.alarmSound, wheel: [SOUND_RACK.pinion, SOUND_RACK.slot] },
+      },
+      {
+        key: 'soundFront', driver: onShaft('soundInner'), from: { ...HAND_SHAFTS.alarmSound, wheel: [15, 15.5], bore: PLATE_ARBOR_BORE },
+        idlers: [
+          axle(2.8831, -32.3165, 'front', [32, 15.5]),
+          axle(6.3622, -28.7813, 'front', [30, 15.5]),
+          axle(10.209, -26.9983, 'front', [23, 15.5]),
+        ],
+        to: { x: 12.5, y: -25, wheel: [15, 15.5] }, pipe: 'alarmSound',
+      },
+    ],
+  },
 ];
 
 // ────────────────────────────────────────────────────────────────────────────
 // 관의 자리와 길이 — 다이얼의 바늘 쌓기에서 정해진다
 // ────────────────────────────────────────────────────────────────────────────
 
-interface Pipe { x: number; y: number; dir: 1 | -1; level: number; /** 바늘·디스크 속에서 끝나는 끝(월드 z). */ end: number }
+export interface Pipe { x: number; y: number; dir: 1 | -1; level: number; /** 바늘·디스크 속에서 끝나는 끝(월드 z). */ end: number }
 
 /** 관 끝이 맨 위 바늘의 막힌 보어 바닥과, 열린 허브 윗면에서 떨어지는 틈(mm). */
 const PIPE_END_GAP = 0.01;
 
-const PIPES: Readonly<Record<PipeKey, Pipe>> = (() => {
+export const PIPES: Readonly<Record<PipeKey, Pipe>> = (() => {
   const out: Partial<Record<string, Pipe>> = {};
   for (const [layout, dir] of [[FRONT_LAYOUT, 1], [BACK_LAYOUT, -1]] as const) {
     for (const [key, s] of computeHandStacks(layout)) {
@@ -703,6 +780,11 @@ const PIPES: Readonly<Record<PipeKey, Pipe>> = (() => {
   out.worldDisc = { x: 0, y: 0, dir: 1, level: 3, end: DIAL_Z + worldTop };
   out.moonDisc = { x: MOON_DISC.x, y: MOON_DISC.y, dir: 1, level: 4, end: DIAL_Z + MOON_DISC.z0 + MOON_DISC.thickness };
   out.starDisc = { x: 0, y: 0, dir: -1, level: 3, end: -(DIAL_Z + STAR_CHART.z0 + STAR_CHART.thickness) };
+  // 바늘 없이 표시 디스크만 싣는 관은 디스크의 윗면에서 끝난다.
+  for (const d of DISPLAY_DISCS) {
+    const dir = d.side === 'front' ? 1 : -1;
+    out[d.pipe] ??= { x: dir * d.x, y: d.y, dir, level: d.level, end: dir * (DIAL_Z + DISC_SEAT.z0 + DISC_SEAT.thickness) };
+  }
   return out as Record<PipeKey, Pipe>;
 })();
 
@@ -724,6 +806,12 @@ const PINS: ReadonlyArray<{ owner: string; innermost: PipeKey; seat: Seat; lowes
   { owner: 'handMovementReserveTrain', innermost: 'movementReserve', seat: 'front', lowest: 16.3 },
   { owner: 'handStrikingReserveTrain', innermost: 'strikingReserve', seat: 'front', lowest: 15 },
   { owner: 'handAlarmReserveTrain', innermost: 'alarmReserve', seat: 'front', lowest: 15 },
+  { owner: 'handAlarmReserveTrain', innermost: 'alarmEmpty', seat: 'front', lowest: 15 },
+  { owner: 'handHebrewMonthTrain', innermost: 'hebrewMonth', seat: 'front', lowest: HEB_LAYER.d5 - HAND_WHEEL_THICKNESS / 2 },
+  { owner: 'handHebrewWeekdayTrain', innermost: 'hebrewWeekday', seat: 'front', lowest: 15.9 },
+  { owner: 'handHebrewLengthTrain', innermost: 'hebrewLength', seat: 'front', lowest: LENGTH_SECTOR.slot },
+  { owner: 'handNightSilenceTrain', innermost: 'nightSilence', seat: 'front', lowest: 15.4 },
+  { owner: 'handAlarmSoundTrain', innermost: 'alarmSound', seat: 'front', lowest: 15.5 },
 ];
 
 /** 분침 축: 센터 아버 끝에 씌우듯 압입한 컵(바깥 반지름·아래 끝·윗면·속바닥 z)에서 막대가 솟아 분침 허브까지 간다. */
@@ -877,18 +965,23 @@ export function buildHandWorks(mats: WatchMaterials): HandWorksHandle {
   };
   shaft('handSecondsTrain', S, 16.76, S.z - S.thickness / 2 - 0.02, [BRIDGE_FACES.repeaterPlate[0] - 0.12, FRONT_PLATE_INNER_Z - 0.12]);
 
-  // 관통축 열둘: 앞 플레이트와 뒤 플레이트(또는 발 브릿지)의 구멍에서 돌고, 두 판이 마주 보는 면의 칼라 둘이 앞뒤로 밀리지 않게 잡는다.
+  // 관통축: 앞 플레이트와 뒤 플레이트(또는 발 브릿지)의 구멍에서 돌고, 두 판이 마주 보는 면의 칼라 둘이 앞뒤로 밀리지 않게 잡는다.
+  // 앞 플레이트에만 매달린 축은 그 판의 양면에 칼라를 둔다. 축의 끝은 다음 열의 첫 휠을 싣는 데까지 뻗는다.
   for (const train of TRAINS) {
     for (const run of train.runs) {
       if (run.pipe !== undefined) continue;
-      const other = TRAINS.flatMap((t) => t.runs).find((r) => r.driver === onShaft(run.key))!;
-      const slot = other.from.wheel[1];
-      const dir = firstDir(other);
-      const tip = midZ(slot, dir) + dir * (HAND_WHEEL_THICKNESS / 2 + 0.02);
+      const tips = new Map(TRAINS.flatMap((t) => t.runs).filter((r) => r.driver === onShaft(run.key)).map((r) => {
+        const dir = firstDir(r);
+        return [dir, midZ(r.from.wheel[1], dir) + dir * (HAND_WHEEL_THICKNESS / 2 + 0.02)];
+      }));
+      const top = tips.get(1) ?? FRONT_PLATE_OUTER_Z - 0.02;
+      const collar = FRONT_PLATE_INNER_Z - 0.12;
+      if (run.to.hung) {
+        shaft(train.id, run.to, top, run.to.wheel[1] - 0.02, [collar, FRONT_PLATE_OUTER_Z + 0.02]);
+        continue;
+      }
       const [bottom, seat] = run.to.foot ? BRIDGE_FACES[run.to.foot] : [BACK_PLATE_OUTER_Z, BACK_PLATE_INNER_Z];
-      shaft(
-        train.id, run.to, dir > 0 ? tip : FRONT_PLATE_OUTER_Z - 0.02, dir > 0 ? bottom + 0.02 : tip, [FRONT_PLATE_INNER_Z - 0.12, seat + 0.02],
-      );
+      shaft(train.id, run.to, top, tips.get(-1) ?? bottom + 0.02, [collar, seat + 0.02]);
     }
   }
 
@@ -931,10 +1024,12 @@ export function registerHandWorks(graph: MechanismGraph, handle: HandWorksHandle
     }
     let from: { x: number; y: number } = run.from;
     let driverTeeth = run.from.wheel[0];
+    let { innerGap } = run.from;
     const mesh = (id: string, to: { x: number; y: number }, teeth: number): void => {
       graph.add(new GearNode({
-        id, driverId, driverTeeth, teeth, theta: Math.atan2(to.y - from.y, to.x - from.x), object: at(id),
+        id, driverId, driverTeeth, teeth, theta: Math.atan2(to.y - from.y, to.x - from.x), innerGap, object: at(id),
       }));
+      innerGap = undefined;
       driverId = id;
       from = to;
     };

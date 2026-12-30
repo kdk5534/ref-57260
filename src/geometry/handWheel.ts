@@ -1,6 +1,6 @@
 // 핸드 웍스와 파워리저브 차동이 함께 쓰는 얇은 기어의 규격(모듈·두께·층)과 휠·슬리브 생성 함수
 import type * as THREE from 'three';
-import { createGearGeometry, toothOutline } from './involuteGear';
+import { createGearGeometry, internalToothOutline, toothOutline } from './involuteGear';
 import { SolidBuilder, pushRevolved, ringSteps } from './flatPart';
 import { ARBOR_BODY_RATIO } from './hardware';
 
@@ -29,6 +29,27 @@ export function tube(inner: number, outer: number, z0: number, z1: number): THRE
   const [lo, hi] = [Math.min(z0, z1), Math.max(z0, z1)];
   pushRevolved(b, [[inner, lo], [outer, lo], [outer, hi], [inner, hi], [inner, lo]], ringSteps(outer));
   return b.build();
+}
+
+/** 링 안쪽에 낸 이의 이끝 높이(모듈 배수)와 여유(mm). */
+export const INNER_TOOTH = { addendum: 0.8, play: 0.02 } as const;
+/** 안쪽에 teeth개의 이를 낸 링의 이 윤곽(가운데가 원점). k번째 이 골이 방위 k × 2π/teeth에 온다. */
+export const innerToothOutline = (teeth: number): THREE.Vector2[] => internalToothOutline(HAND_MODULE, teeth, INNER_TOOTH.addendum, INNER_TOOTH.play);
+/** 링의 한 구간에만 낸 안쪽 이(링의 가운데가 원점): 방위 azimuth의 이 골에서 양옆으로 half개까지, 바깥은 반지름 outer인 원호다. */
+export function innerRackLoop(teeth: number, azimuth: number, half: number, outer: number): Array<[number, number]> {
+  const pitch = (2 * Math.PI) / teeth;
+  const k = Math.round(azimuth / pitch);
+  const outline = innerToothOutline(teeth);
+  const per = outline.length / teeth;
+  const rim = Array.from({ length: (2 * half + 1) * per }, (_, i): [number, number] => {
+    const p = outline[(((k - half) * per + i) % outline.length + outline.length) % outline.length];
+    return [p.x, p.y];
+  });
+  const back = Array.from({ length: 2 * half + 2 }, (_, i): [number, number] => {
+    const a = (k - half - 0.5 + i) * pitch;
+    return [outer * Math.cos(a), outer * Math.sin(a)];
+  });
+  return [...back, ...rim.reverse()];
 }
 
 /** 부채꼴 이(피벗이 원점)의 둘레: 방위 k번째 이를 가운데 두고 양옆으로 half개씩 두른 이와, 이뿌리에서 눈으로 모이는 두 옆변. */

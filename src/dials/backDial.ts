@@ -238,8 +238,7 @@ function paintBackCell(c: DialCanvas, r: { key: string; x: number; y: number; w:
       break;
     case 'sunriseText':
     case 'sunsetText':
-    case 'season':
-      // 낮은 오목 바닥(일출·일몰) 또는 판 윗면(계절) 글자.
+      // 낮은 오목 바닥(일출·일몰)의 글자.
       fitText(c, r.x, r.y + (b ? 0.5 : 0), a, 0.72, r.w, { color: BACK_PRINT.ink, family: SERIF });
       if (b) fitText(c, r.x, r.y - 0.6, b, 0.48, r.w, { color: BACK_PRINT.soft });
       break;

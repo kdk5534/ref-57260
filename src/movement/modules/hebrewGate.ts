@@ -1,4 +1,5 @@
 // 히브리력의 월말 이송(그룹 C): 프로그램 링의 단차를 읽는 레버가 벽으로 폴을 접어 두고, 놓아준 폴이 29일 달의 하루와 평년의 아다르 1을 건너뛴다
+import { HAND_MODULE, sectorLoop } from '../../geometry/handWheel';
 import { capsuleLoop, discLoop, pathLoops } from '../../geometry/outlineUnion';
 import { placed } from './calendarLayout';
 import { HEB_AXIS, hebDatePitch, hebMonthPitch, RING_CENTER, RING_SLOTS } from './hebrewLayout';
@@ -159,6 +160,15 @@ export function lengthLeverLoops(): Pt[][] {
   ];
   return loops.map((loop) => turnLoop(loop.map(([x, y]): Pt => [x - P[0], y - P[1]]), -LEVER_SHUT));
 }
+/** 레버와 한 몸으로, 링 위층에서 달 길이 디스크의 피니언을 돌리는 부채꼴의 잇수와 층의 아래 z, 디스크 축의 방위(rad). */
+export const LENGTH_SECTOR = { teeth: 104, pinion: 14, half: 3, slot: 16.6, azimuth: 264 * DEG } as const;
+export const LENGTH_DISC: Pt = polar(((LENGTH_SECTOR.teeth + LENGTH_SECTOR.pinion) * HAND_MODULE) / 2, LENGTH_SECTOR.azimuth, LENGTH_LEVER_PIVOT);
+/** 29일 달의 디스크가 30일 달보다 시계 방향으로 더 돌아가 있는 각(도). */
+export const LENGTH_DISC_STEP = ((LEVER_OPEN - LEVER_SHUT) * LENGTH_SECTOR.teeth) / LENGTH_SECTOR.pinion / DEG;
+export const lengthSectorLoops = (): Pt[][] => {
+  const k = Math.round(((LENGTH_SECTOR.azimuth - (LEVER_SHUT + LEVER_OPEN) / 2) / TWO_PI) * LENGTH_SECTOR.teeth);
+  return [discLoop([0, 0], 0.7), sectorLoop(LENGTH_SECTOR.teeth, k, LENGTH_SECTOR.half)];
+};
 /** 레버를 여는 쪽으로 밀어 롤러를 트랙에 붙이는 판스프링. 벽 쪽 팔의 바깥 변을 민다. 가장 덜 휜, 레버가 열린 자세를 기준으로 푼다. */
 export const lengthLeverSpring = (): SideSpring => {
   const open = LEVER_OPEN - LEVER_SHUT;

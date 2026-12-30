@@ -1,4 +1,4 @@
-// Q7 다이얼·바늘 — 57개 표시 전수 생존·기존 각도식 불변·눈금 정합·바늘 스윕 간섭·솔리드 무결성을 고정하는 테스트
+// Q7 다이얼·바늘 — 표시 58개 전수 생존·기존 각도식 불변·눈금 정합·바늘 스윕 간섭·솔리드 무결성을 고정하는 테스트
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { setPartDetail } from '../src/geometry/flatPart';
@@ -141,16 +141,18 @@ function driven(inp: Inputs): Inputs & { driven: DrivenHands } {
   const sec = cityTime(inp.app.secondCity, now);
   return {
     ...inp, driven: handTargets({
-      ...inp, sonnerieMode: inp.app.striking.config.mode, alarmEnabled: inp.app.alarm.enabled,
+      ...inp, sonnerieMode: inp.app.striking.config.mode, nightSilence: inp.app.striking.config.nightSilence,
+      alarmEnabled: inp.app.alarm.enabled, alarmSound: inp.app.alarm.sound,
       utcHours: now.getUTCHours() + now.getUTCMinutes() / 60 + now.getUTCSeconds() / 3600, secondZoneHours: sec.hour + sec.minute / 60,
     }),
   };
 }
 
-/** 창에 온 디스크의 글자. 글자가 창 가운데에서 어긋나 있으면 실패한다. */
+/** 창에 온 디스크의 글자. 글자가 창 가운데에서 어긋나 있으면 실패한다. 값이 하나뿐인 디스크는 글자가 창을 벗어나 있으면 빈 창이다. */
 function textIn(s: DialStructures['front'], key: string): string {
   const { disc, ring } = discRing(key)!;
   const { mark, off } = markInWindow(ring, s.discs[disc.key].mesh.rotation.z);
+  if (ring.marks.length === 1 && off > 45) return '';
   expect(off, key).toBeLessThan(0.01);
   return typeof mark.text === 'string' ? mark.text : mark.text.en;
 }
@@ -178,13 +180,14 @@ const mats = createMaterials();
 const movement = createMovement(mats);
 const dials = movement.dials;
 
-describe('57개 표시 전수', () => {
-  it('번호 1~57이 빠짐없이 한 번씩 있고, 모양에 맞는 부품·창·인쇄 자리가 새 배치에 있다', () => {
-    expect(DISPLAY_INVENTORY.map((e) => e.no).sort((a, b) => a - b)).toEqual(Array.from({ length: 57 }, (_, i) => i + 1));
+describe('표시 58개 전수', () => {
+  it('번호 1~58이 빠짐없이 한 번씩 있고, 모양에 맞는 부품·창·인쇄 자리가 새 배치에 있다', () => {
+    expect(DISPLAY_INVENTORY.map((e) => e.no).sort((a, b) => a - b)).toEqual(Array.from({ length: 58 }, (_, i) => i + 1));
     const discs: Record<string, THREE.Object3D | undefined> = {
       worldTimeDisc: dials.front.worldDisc, starChartDisc: dials.back.starDisc, starChartSun: dials.back.sunMarker,
+      crownPositionIndicator: movement.caseExterior.indicator,
     };
-    const staticPrints = new Set(['zodiacRing', 'tourbillonRing']);
+    const staticPrints = new Set(['zodiacRing', 'tourbillonRing', 'alarmLabel']);
     for (const e of DISPLAY_INVENTORY) {
       const s = dials[e.side];
       const where = `#${e.no} ${e.nameKo}`;
@@ -223,7 +226,7 @@ describe('57개 표시 전수', () => {
     6: (i) => { i.app.engine.setTime(new Date(i.app.engine.now.getTime() + 12 * 3600000)); },
     7: (i) => { i.app.engine.setTime(new Date(i.app.engine.now.getTime() + 3600000)); },
     8: (i) => { i.hebrew.day += 1; },
-    9: (i) => { i.hebrew.monthName = 'Nisan'; i.hebrew.monthNameKo = '니산'; },
+    9: (i) => { i.hebrew.monthStep += 1; },
     10: (i) => { i.hebrew.goldenNumber += 1; },
     11: (i) => { i.hebrew.monthLength = i.hebrew.monthLength === 30 ? 29 : 30; },
     12: (i) => { i.hebrew.monthsInYear = i.hebrew.monthsInYear === 13 ? 12 : 13; },
@@ -249,7 +252,6 @@ describe('57개 표시 전수', () => {
     33: (i) => { i.app.striking.config.mode = 'silence'; },
     34: (i) => { i.app.striking.config.nightSilence = !i.app.striking.config.nightSilence; },
     35: (i) => { i.powerReserve.movement = 0.2; },
-    36: (i) => { i.app.engine.crownPosition = i.app.engine.crownPosition === 'winding' ? 'setting' : 'winding'; },
     37: (i) => { i.astro.moonAgeDays += 3; },
     38: (i) => { i.astro.siderealDiscRad += 0.3; },
     39: (i) => { i.astro.siderealDiscRad += 0.3; },
@@ -266,14 +268,16 @@ describe('57개 표시 전수', () => {
     50: (i) => { i.calendar.isoWeek -= 1; },
     51: (i) => { i.calendar.dayOfWeek += 1; },
     52: (i) => { i.astro.yearPhase += 0.1; },
-    53: (i) => { i.astro.seasonIndex = (i.astro.seasonIndex + 1) % 4; },
+    53: (i) => { i.astro.yearPhase += 0.25; },
     55: (i) => { i.astro.solarLongitudeDeg += 30; },
     56: (i) => { i.calendar.year += 1; },
+    58: (i) => { i.calendar.dayOfWeek += 1; },
   };
-  // 29(알람 라벨)·54(황도 경계 눈금)·57(투르비용 60초 링)은 값이 바뀌지 않는 고정 인쇄다.
-  const FIXED = new Set([29, 54, 57]);
+  // 29(알람 라벨)·54(황도 경계 눈금)·57(투르비용 60초 링)은 값이 바뀌지 않는 고정 인쇄다. 36(크라운 위치)은 키리스 웍스가 케이스 창의
+  // 표시판을 옮기므로 tests/keylessLayout.test.ts가 본다.
+  const FIXED = new Set([29, 36, 54, 57]);
 
-  it('값 출처를 바꾸면 그 표시가 바뀐다(고정 인쇄 3개 제외 54개)', () => {
+  it('값 출처를 바꾸면 그 표시가 바뀐다', () => {
     const d = buildDialStructures(mats);
     const dead: string[] = [];
     for (const e of DISPLAY_INVENTORY) {
@@ -288,14 +292,12 @@ describe('57개 표시 전수', () => {
       if (before === undefined || before === after) dead.push(`#${e.no} ${e.nameKo} (${id})`);
     }
     expect(dead).toEqual([]);
-    expect(frontLiveContent(baseInputs(), 'ko').alarmText[0]).toBe('ALARME');
   });
 
   it('영어 다이얼의 값 글자에는 한국어가 없다', () => {
     for (const running of [false, true]) {
       const i = baseInputs();
       if (running) i.app.chrono.press();
-      i.powerReserve.alarm = 0;
       const live = { ...frontLiveContent(i, 'en'), ...backLiveContent(i, 'en', true) };
       expect(Object.entries(live).filter(([, lines]) => /[가-힣]/.test(lines.join('')))).toEqual([]);
     }
@@ -647,6 +649,23 @@ describe('표시 디스크 — 창에 온 글자가 기구의 값이다', () => 
   it('소네리 모드는 침묵·쁘띠·그랑이다', () => {
     const at = (mode: SonnerieMode): string => shown('sonnerieText', (i) => { i.app.striking.config.mode = mode; });
     expect([at('silence'), at('petite'), at('grande')]).toEqual(['SILENCE', 'PETITE', 'GRANDE']);
+  });
+
+  it('히브리 월은 티슈레이부터 13칸이고, 요일은 토요일이 샤바트, 달 길이는 29·30이다', () => {
+    expect(range(13).map((m) => shown('hebrewMonth', (i) => { i.hebrew.monthStep = m - 1; }))).toEqual([
+      'TISHRI', 'HESHVAN', 'KISLEV', 'TEVET', 'SHEVAT', 'ADAR I', 'ADAR (II)', 'NISAN', 'IYAR', 'SIVAN', 'TAMUZ', 'AV', 'ELUL',
+    ]);
+    expect(range(7).map((d) => shown('hebrewWeekday', (i) => { i.calendar.dayOfWeek = d; }))).toEqual([
+      'SHENI', 'SHLISHI', 'REVI‘I', 'HAMISHI', 'SHISHI', 'SHABBAT', 'RISHON',
+    ]);
+    expect(([29, 30] as const).map((n) => shown('hebrewLength', (i) => { i.hebrew.monthLength = n; }))).toEqual(['29', '30']);
+  });
+
+  it('알람음과 야간 침묵은 셀렉터의 자리를, 알람 정지는 태엽이 바닥났을 때만 글자를 보인다', () => {
+    expect((['plain', 'carillon'] as const).map((s) => shown('alarmSound', (i) => { i.app.alarm.sound = s; }))).toEqual(['PLAIN', 'CARILLON']);
+    expect(([['silence', true], ['grande', true], ['petite', false]] as const).map(([mode, nightSilence]) => (
+      shown('nightSilence', (i) => { Object.assign(i.app.striking.config, { mode, nightSilence }); })))).toEqual(['SILENCE', 'NIGHT', 'CHIME']);
+    expect([0, 0.3, 1].map((level) => shown('alarmEmpty', (i) => { i.powerReserve.alarm = level; }))).toEqual(['STOP', '', '']);
   });
 
   it('밑면 자리는 서로 0.2 넘게 떨어지고, 제 피벗이 아닌 관이 지나는 구멍을 품지 않는다', () => {

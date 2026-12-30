@@ -1,7 +1,11 @@
 // 창 너머로 값을 보이는 표시 디스크(다이얼 판 밑면 자리에 앉는 원판)의 자리와 창, 찍힌 글자와 그 글자가 창에 오는 각의 표
 import type { Lang } from '../core/i18n';
+import { soundDiscDeg } from '../movement/modules/alarmDrum';
 import type { PipeKey } from '../movement/modules/handWorks';
-import { HEBREW_WINDOW_START_YEAR } from '../movement/modules/hebrewProgram';
+import { LENGTH_DISC, LENGTH_DISC_STEP } from '../movement/modules/hebrewGate';
+import { MONTH_DISC } from '../movement/modules/hebrewLayout';
+import { HEBREW_WINDOW_START_YEAR, monthNameAt, MONTH_NAME_KO } from '../movement/modules/hebrewProgram';
+import { SILENCE_DISC_DEG } from '../movement/modules/selectorLayout';
 import type { DialSide, DialWindow, DisplayGroupId } from './dialLayout';
 
 /** 디스크에 찍은 값 하나. turn은 이 값이 창 가운데에 오는 디스크의 각(시계 방향, 도)이다. */
@@ -45,6 +49,19 @@ export interface DisplayDisc {
 const evenly = (count: number, text: (i: number) => DiscMark['text']): DiscMark[] => (
   Array.from({ length: count }, (_, i) => ({ turn: (i * 360) / count, text: text(i) })));
 
+/** 월 스타의 칸(티슈레이부터 13칸)에 찍는 이름. 평년에는 아다르 1 칸을 건너뛰고 다음 칸이 아다르다. */
+const hebrewMonthText = (step: number): DiscMark['text'] => {
+  if (step === 5) return { ko: '아다르 1', en: 'ADAR I' };
+  if (step === 6) return { ko: '아다르 (2)', en: 'ADAR (II)' };
+  const name = monthNameAt(step, false);
+  return { ko: MONTH_NAME_KO[name], en: name.toUpperCase() };
+};
+/** 월요일부터 일요일까지의 히브리 요일 이름. */
+const HEBREW_WEEKDAYS: readonly DiscMark['text'][] = [
+  { ko: '셰니', en: 'SHENI' }, { ko: '슐리시', en: 'SHLISHI' }, { ko: '레비이', en: 'REVI‘I' }, { ko: '하미시', en: 'HAMISHI' },
+  { ko: '시시', en: 'SHISHI' }, { ko: '샤바트', en: 'SHABBAT' }, { ko: '리숀', en: 'RISHON' },
+];
+
 export const DISPLAY_DISCS: readonly DisplayDisc[] = [
   {
     key: 'hebrewYear', side: 'front', x: 20, y: 0, radius: 6.9, pipe: 'goldenNumber', level: 1, group: 'C',
@@ -53,6 +70,59 @@ export const DISPLAY_DISCS: readonly DisplayDisc[] = [
     rings: [{
       key: 'hebrewYear', at: 180, rho: 5.95, window: { w: 1.8, h: 1.05, corner: 0.2 }, inPocket: 'chronoHour', size: 0.8, tone: 'ink',
       marks: evenly(19, (i) => `${HEBREW_WINDOW_START_YEAR + i}`),
+    }],
+  },
+  {
+    key: 'hebrewMonth', side: 'front', x: MONTH_DISC[0], y: MONTH_DISC[1], radius: 6.6, pipe: 'hebrewMonth', level: 1, group: 'C',
+    nameKo: '히브리 월 디스크',
+    description: '히브리 프로그램 링이 달마다 1/13바퀴 돌리는 디스크다. 티슈레이부터 엘룰까지의 이름이 찍혀 있고, 평년에는 링이 한 칸 더 가 아다르 1을 건너뛴다.',
+    rings: [{
+      key: 'hebrewMonth', at: 255, rho: 4.4, window: { w: 3.9, h: 1.15, corner: 0.2 }, size: 0.8, tone: 'ink', marks: evenly(13, hebrewMonthText),
+    }],
+  },
+  {
+    key: 'hebrewWeekday', side: 'front', x: 24.5, y: 14, radius: 5.2, pipe: 'hebrewWeekday', level: 1, group: 'C',
+    nameKo: '히브리 요일 디스크',
+    description: '요일 휠이 자정마다 1/7바퀴 돌리는 디스크다. 리숀(일요일)부터 샤바트(토요일)까지 히브리 요일의 이름을 창에 내놓는다.',
+    rings: [{
+      key: 'hebrewWeekday', at: 270, rho: 3.2, window: { w: 3.3, h: 1.05, corner: 0.2 }, size: 0.75, tone: 'ink', marks: evenly(7, (i) => HEBREW_WEEKDAYS[(7 - i) % 7]),
+    }],
+  },
+  {
+    key: 'hebrewLength', side: 'front', x: LENGTH_DISC[0], y: LENGTH_DISC[1], radius: 3.3, pipe: 'hebrewLength', level: 1, group: 'C',
+    nameKo: '히브리 달 길이 디스크',
+    description: '월 길이 레버의 부채꼴 이가 돌리는 디스크다. 레버가 프로그램 링의 홈에 떨어지는 달에는 29를, 나머지 달에는 30을 창에 내놓는다.',
+    rings: [{
+      key: 'hebrewLength', at: 270, rho: 2.2, window: { w: 1.2, h: 0.95, corner: 0.2 }, size: 0.8, tone: 'ink',
+      marks: [{ turn: 0, text: '30' }, { turn: LENGTH_DISC_STEP, text: '29' }],
+    }],
+  },
+  {
+    key: 'alarmEmpty', side: 'front', x: 20.3887, y: -16.3887, radius: 3.1, pipe: 'alarmEmpty', level: 1, group: 'I',
+    nameKo: '알람 정지 디스크',
+    description: '알람 리저브 바늘의 관에 물려 도는 디스크다. 알람 태엽이 바닥나면 빨간 글자가 창에 들어와, 다시 감기 전에는 알람이 울리지 않음을 알린다.',
+    rings: [{
+      key: 'alarmEmpty', at: 0, rho: 2.3, window: { w: 1.7, h: 0.8, corner: 0.2 }, size: 0.62, tone: 'red', marks: [{ turn: 0, text: { ko: '정지', en: 'STOP' } }],
+    }],
+  },
+  {
+    key: 'alarmSound', side: 'front', x: 12.5, y: -25, radius: 3.8, pipe: 'alarmSound', level: 1, group: 'H',
+    nameKo: '알람음 디스크',
+    description: '케이스의 알람음 셀렉터가 기어 열로 돌리는 디스크다. 단일 공의 PLAIN과 웨스트민스터 차임의 CARILLON 가운데 고른 쪽이 창에 온다.',
+    rings: [{
+      key: 'alarmSound', at: 0, rho: 2.9, window: { w: 2.5, h: 0.85, corner: 0.2 }, size: 0.6, tone: 'ink',
+      marks: [{ turn: soundDiscDeg('plain'), text: 'PLAIN' }, { turn: soundDiscDeg('carillon'), text: 'CARILLON' }],
+    }],
+  },
+  {
+    key: 'nightSilence', side: 'front', x: -13.2108, y: -25.192, radius: 4.2, pipe: 'nightSilence', level: 1, group: 'G',
+    nameKo: '야간 침묵 디스크',
+    description: '케이스의 S·N·C 셀렉터가 기어 열로 돌리는 디스크다. 늘 침묵(SILENCE), 밤에만 침묵(NIGHT), 늘 울림(CHIME) 가운데 고른 자리가 창에 온다.',
+    rings: [{
+      key: 'nightSilence', at: 0, rho: 3.1, window: { w: 2.5, h: 0.85, corner: 0.2 }, size: 0.6, tone: 'ink',
+      marks: [
+        { turn: SILENCE_DISC_DEG.silence, text: 'SILENCE' }, { turn: SILENCE_DISC_DEG.night, text: 'NIGHT' }, { turn: SILENCE_DISC_DEG.chime, text: 'CHIME' },
+      ],
     }],
   },
   {

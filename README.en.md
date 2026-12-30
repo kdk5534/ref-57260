@@ -2,7 +2,7 @@
 
 # Ref. 57260 — 3D Interactive Watch
 
-A web-based 3D interactive pocket watch modeled after the Vacheron Constantin Ref. 57260 (2015, 57 complications, 2,826 parts). Its 1,787 physical parts are linked by gears, cams, levers and springs all the way from four mainsprings (two going, one striking, one alarm) to the hands. The hands and discs are not assigned angles; they turn at the end of gear trains, and the calendar and astronomy calculations in `src/core` serve to check the result. The inside can be inspected through X-ray transparency, an exploded view and a cross-section.
+A web-based 3D interactive pocket watch modeled after the Vacheron Constantin Ref. 57260 (2015, 57 complications, 2,826 parts). Its 1,840 physical parts are linked by gears, cams, levers and springs all the way from four mainsprings (two going, one striking, one alarm) to the hands. The hands and discs are not assigned angles; they turn at the end of gear trains, and the calendar and astronomy calculations in `src/core` serve to check the result. The inside can be inspected through X-ray transparency, an exploded view and a cross-section.
 
 ![Front](docs/front.png)
 
@@ -31,11 +31,11 @@ Visit `http://localhost:5173/?showcase=<name>` to see a per-mechanism showcase s
 
 ![Cutaway](docs/cutaway.png)
 
-- **Korean/English language switch**: choose it in the Language section of the control panel; the page reloads, and the choice is saved to localStorage. Covers all 457 part descriptions and the dial printing.
+- **Korean/English language switch**: choose it in the Language section of the control panel; the page reloads, and the choice is saved to localStorage. Covers all 471 part descriptions and the dial printing.
 
 ## Does it run on its springs alone?
 
-Power reaches 28 of the displays shown by hands and the 2 discs (world time, star chart) from a mainspring, through parts that actually touch. The other four hands (alarm hour and minute, alarm S/R, sonnerie mode) are set by turning a crown or moving a selector, and that motion reaches them through parts in the same way. Tests hold all of this in place, down to where each display starts.
+Power reaches 28 of the hands and 8 of the discs (world time, star chart, Hebrew year, month, weekday and month length, ISO weekday, alarm stop) from a mainspring, through parts that actually touch. The other four hands (alarm hour and minute, alarm S/R, sonnerie mode) and three discs (sonnerie mode, night silence, alarm sound) are set by turning a crown or moving a selector, and that motion reaches them through parts in the same way. Tests hold all of this in place, down to where each display starts.
 
 - **Origin**: each hand and disc is traced back through its train to a barrel or to a control on the case (`tests/singleDrive.test.ts`).
 - **Linkage**: every joint of the gear trains is checked for real contact (`tests/linkage.test.ts`), and every arbor is checked to be held at two places and every fixed part to hang on a plate (`tests/structureSupport.test.ts`).
@@ -46,7 +46,7 @@ The scene is not a physics simulation that integrates forces every instant. Part
 
 The remaining displays are not mechanical.
 
-- **19 printed values**: the year, the Hebrew month name, year and month length, the leap-year cycle, ISO weekday, city name and day/night, day and night length, season, and the chronograph, crown, sonnerie and alarm status texts are printed from the angles of the works or the state of the controls instead of being carried by discs.
+- **Six printed values**: the year, the leap-year cycle, the city name, day/night of the second time zone, day and night length, and the chronograph status text are printed from the angles of the works or the state of the controls instead of being carried by discs.
 - **The Sun on the star chart** is placed at a position calculated from the angle of the annual wheel.
 - **3 fixed prints**: the alarm label, the zodiac boundary marks and the tourbillon 60-second ring.
 
@@ -57,19 +57,19 @@ Physical part count (part meshes plus the actual number of screws, jewels, arbor
 | Group | Contents | Parts |
 |---|---|---:|
 | A | Going train, tourbillon, motion works | 216 |
-| B | Perpetual calendar | 192 |
-| C | Hebrew calendar | 105 |
+| B | Perpetual calendar | 193 |
+| C | Hebrew calendar | 125 |
 | D | Astronomy | 186 |
 | E | Equation of time | 25 |
 | F | Chronograph | 294 |
-| G | Chiming (sonnerie/repeater) | 276 |
-| H | Alarm | 143 |
-| I | Keyless works, power reserve | 131 |
+| G | Chiming (sonnerie/repeater) | 286 |
+| H | Alarm | 161 |
+| I | Keyless works, power reserve | 135 |
 | case | Case exterior | 46 |
 | base | Plates, bridges, pillars | 173 |
-| **Total** | | **1,787** |
+| **Total** | | **1,840** |
 
-These include 92 jewels, 186 screws and 83 arbors. The real watch has 2,826 parts.
+These include 92 jewels, 186 screws and 85 arbors. The real watch has 2,826 parts.
 
 ## Controls
 

@@ -8,6 +8,7 @@ import { SourceNode, CENTER_ARBOR_ID } from '../src/movement/graph';
 import { createAppState } from '../src/appState';
 import { WORLD_CITIES } from '../src/core/cities';
 import { DISPLAY_INVENTORY } from '../src/dials/dialLayout';
+import { DISPLAY_DISCS } from '../src/dials/displayDiscs';
 import { MOTION_WORKS_IDS } from '../src/movement/modules/motionWorks';
 import { CAL_IDS } from '../src/movement/modules/perpetualCalendar';
 import { HEB_IDS } from '../src/movement/modules/hebrewCalendar';
@@ -81,8 +82,10 @@ describe('표시마다 힘의 출발점', () => {
     return node.inputs.length === 0 ? [id] : [...new Set(node.inputs.flatMap(rootsOf))];
   };
 
-  it('바늘 32개 표시와 디스크 2개는 태엽이나 케이스의 손잡이, 크로노의 클러치에서 시작한다', () => {
-    const discs: Record<string, string> = { worldTimeDisc: 'worldDisc', starChartDisc: 'starDisc' };
+  it('바늘과 디스크로 보이는 표시는 모두 태엽이나 케이스의 손잡이, 크로노의 클러치에서 시작한다', () => {
+    const discs: Record<string, string> = {
+      worldTimeDisc: 'worldDisc', starChartDisc: 'starDisc', ...Object.fromEntries(DISPLAY_DISCS.flatMap((d) => d.rings.map((r) => [r.key, d.pipe]))),
+    };
     const groups = new Map<string, number[]>();
     for (const e of DISPLAY_INVENTORY) {
       if (e.form !== 'hand' && !(e.key in discs)) continue;
@@ -90,13 +93,13 @@ describe('표시마다 힘의 출발점', () => {
       groups.set(from, [...(groups.get(from) ?? []), e.no]);
     }
     expect(Object.fromEntries(groups)).toEqual({
-      barrelWheelA: [1, 2, 3, 4, 5, 7, 8, 12, 13, 14, 15, 37, 38, 39, 40, 41, 42, 43, 46, 47, 48, 50, 52],
+      barrelWheelA: [1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 37, 38, 39, 40, 41, 42, 43, 46, 47, 48, 50, 51, 52, 53, 58],
       // 클러치가 물려 있는 동안 4번 휠이 돌린다(chronoWorks).
       chronoCenterWheel: [16, 17, 18], chronoSplitWheel: [19],
       // 배럴을 감은 각과 풀린 각.
-      'barrelWheelA + prMovementWindingA': [35], 'prStrikingOutputA + prStrikingRatchetA': [32], 'prAlarmOutputA + prAlarmRatchetA': [26],
+      'barrelWheelA + prMovementWindingA': [35], 'prStrikingOutputA + prStrikingRatchetA': [32], 'prAlarmOutputA + prAlarmRatchetA': [26, 30],
       // 손으로 돌리는 알람 크라운과 케이스의 셀렉터.
-      alarmSettingPipeA: [24, 25], alarmOnKnob: [27], 'sonSilenceKnob + sonStrikeKnob': [31],
+      alarmSettingPipeA: [24, 25], alarmOnKnob: [27], alarmSoundKnob: [28], sonSilenceKnob: [34], 'sonSilenceKnob + sonStrikeKnob': [31, 33],
     });
   });
 });

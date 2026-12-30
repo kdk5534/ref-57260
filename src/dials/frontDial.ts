@@ -4,8 +4,6 @@ import { AppState } from '../appState';
 import { getLang, type Lang } from '../core/i18n';
 import type { CalendarReadout } from '../movement/modules/perpetualCalendar';
 import type { AstroReadout } from '../movement/modules/astro';
-import { initialHebrewReadout, type HebrewReadout } from '../movement/modules/hebrewCalendar';
-import type { PowerReserveReadout } from '../movement/modules/powerReserve';
 import { SYNODIC_MONTH } from '../core/astronomy';
 import { valueToAngleDeg } from '../geometry/hands';
 import { WORLD_CITIES } from '../core/cities';
@@ -31,12 +29,10 @@ export interface DialHandle {
    * driven은 기어 열이 바늘 관을 돌린 각이다 — 관에 끼운 바늘과 디스크가 이 각에 선다.
    * calendar는 퍼페추얼 캘린더 스타 휠 각도에서 되읽은 표시값이다 — 앞면 다이얼은 쓰지 않는다.
    * astro는 천문 기구 출력이다 — 앞면 다이얼은 쓰지 않는다.
-   * hebrew는 19년 프로그램 링과 스타들이 만든 히브리력 표시값이다 — 뒷면 다이얼은 쓰지 않는다.
-   * powerReserve는 파워리저브 유성 차동 3세트의 캐리어 출력이다(값 자체는 timeEngine.xxxReserve와 같다).
    */
   update(
     app: AppState, dtSeconds: number, driven: DrivenHands, calendar: CalendarReadout,
-    astro: AstroReadout, hebrew: HebrewReadout, powerReserve: PowerReserveReadout,
+    astro: AstroReadout,
   ): void;
   /** 언어·도시 변경처럼 값 키로 잡히지 않는 변경 뒤에 인쇄를 다시 그린다(정적 인쇄는 언어가 바뀐 때만). */
   forceRedraw(): void;
@@ -205,8 +201,13 @@ function paintFrontStatic(c: DialCanvas, lang: Lang): void {
   reserveSector(lowerR, ALARM_RESERVE_DEG, lower);
   stateMarks(lowerR, [[ALARM_MODE_DEG.off, 'S'], [ALARM_MODE_DEG.on, 'R']], lower, PRINT.gold);
 
-  const mode = FRONT_LAYOUT.windows.find((w) => w.key === 'sonnerieText')!;
-  drawText(c, mode.x, mode.y + 1.05, 'SONNERIE', { font: fontMM(c, 0.42), color: PRINT.soft });
+  for (const [key, label] of [
+    ['sonnerieText', 'SONNERIE'], ['alarmSound', 'ALARME'], ['nightSilence', 'NUIT'],
+    ['hebrewMonth', 'MOIS'], ['hebrewWeekday', 'JOUR'], ['hebrewLength', 'JOURS'],
+  ]) {
+    const w = FRONT_LAYOUT.windows.find((x) => x.key === key)!;
+    drawText(c, w.x, w.y + w.h! / 2 + 0.62, label, { font: fontMM(c, 0.42), color: PRINT.soft });
+  }
   strokeWindows(c, 'front', PRINT.gold);
 
   // ── 중앙 세계시 로즈: 고정 도시 약자 24개(회전 24시 디스크는 따로 그린다) ──
@@ -253,7 +254,7 @@ function paintWorldDisc(c: DialCanvas): void {
 function paintFrontCell(c: DialCanvas, r: { key: string; x: number; y: number; w: number; h: number }, lines: string[]): void {
   const win = FRONT_LAYOUT.windows.some((w) => w.key === r.key);
   fillRegion(c, r, win ? PRINT.windowFloor : PRINT.ground);
-  const [a = '', b = '', d = ''] = lines;
+  const [a = '', b = ''] = lines;
   switch (r.key) {
     case 'chronoState': {
       const running = a === '작동' || a === 'RUN';
@@ -261,17 +262,6 @@ function paintFrontCell(c: DialCanvas, r: { key: string; x: number; y: number; w
       if (b) fitText(c, r.x + 1.9, r.y, b, 0.6, 2.8, { color: PRINT.red });
       break;
     }
-    case 'crownPosition':
-      drawText(c, r.x, r.y, a, { font: fontMM(c, 1.0, SERIF), color: PRINT.ink });
-      break;
-    case 'alarmText':
-      fitText(c, r.x, r.y + 1.0, a, 0.6, r.w, { color: PRINT.soft });
-      fitText(c, r.x, r.y - 0.05, b, 0.62, r.w, { color: PRINT.ink });
-      if (d) fitText(c, r.x, r.y - 1.05, d, 0.62, r.w, { color: PRINT.red });
-      break;
-    case 'nightSilence':
-      if (a) fillCircle(c, r.x, r.y, 0.22, PRINT.blue);
-      break;
     default:
       fitText(c, r.x, r.y, a, 1.25, r.w - 0.6, { color: PRINT.ink, family: SERIF });
   }
@@ -304,17 +294,13 @@ export function createFrontDial(dial: DialStructure, app: AppState, canvasScale 
   const atlas = createLiveAtlasPainter(dial.liveAtlas, (sizePx / (2 * CANVAS_HALF)), paintFrontCell);
   dial.liveMaterial.map = atlas.texture;
 
-  let hebrew: HebrewReadout = initialHebrewReadout();
-  let powerReserve: PowerReserveReadout = { movement: 1, striking: 1, alarm: 1 };
-  const content = (): Record<string, string[]> => frontLiveContent({ app, hebrew, powerReserve }, getLang());
+  const content = (): Record<string, string[]> => frontLiveContent({ app }, getLang());
   atlas.paint(content(), true);
 
   function update(
     _app: AppState, _dt: number, driven: DrivenHands, _calendar: CalendarReadout,
-    _astro: AstroReadout, hebrewReadout: HebrewReadout, powerReserveReadout: PowerReserveReadout,
+    _astro: AstroReadout,
   ): void {
-    hebrew = hebrewReadout;
-    powerReserve = powerReserveReadout;
     applyFrontHands(dial, { driven });
     atlas.paint(content());
   }

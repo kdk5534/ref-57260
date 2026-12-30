@@ -345,9 +345,10 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   const handShafts = Object.values(HAND_SHAFTS);
   const frontCutouts = [
     // 12시·왼쪽 위 창은 막고 아래 창 셋은 줄였다(Q9d): 양쪽 면에 바늘로 가는 기어 열(핸드 웍스)의 스터드와 바늘 관의 핀이 선다.
-    // 아래 양쪽 창은 8시·4시 쌍부채꼴의 바늘 핀과 관통축이 설 살을 남기려고 바깥으로 옮겨 좁혔다.
-    { x: -27.5, y: -12, r: 3 }, { x: 24.6, y: -14.9, r: 2.9 },
-    { x: 0, y: -27, r: 5.8 },
+    // 아래 양쪽 창은 8시·4시 쌍부채꼴의 바늘 핀과 관통축이 설 살을 남기려고 바깥으로 옮겨 좁혔다. 오른쪽과 6시 창은 표시 디스크로 가는
+    // 열의 스터드와 핀이 서면서 더 줄었다(Q12b).
+    { x: -27.5, y: -12, r: 3 }, { x: 24.6, y: -14.9, r: 2.5 },
+    { x: 0, y: -27, r: 4.9 },
     { x: 6.6, y: 1.7, r: 2.9 }, { x: 8.2, y: -8, r: 3.6 },
     { x: 0, y: 0, r: CENTER_TUBE.outer },
     // 오른쪽 아래 창은 욤 키푸르 포인터 스터드(17, −12)와 골든 넘버 점퍼의 스터드가 설 살을 남기려고 좁혔다(Q8h, Q9f).
@@ -375,7 +376,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     { x: -25.3, y: -7.7, r: 6.5 }, { x: 25, y: -8, r: 7 },
     { x: 0, y: 28, r: 6.5 },
     { x: 0, y: 0, r: 0.19 }, { x: -27, y: 0, r: 0.6 },
-    ...handShafts.filter((s) => !('foot' in s)).map(shaftHole),
+    ...handShafts.filter((s) => !('foot' in s) && !('hung' in s)).map(shaftHole),
   ];
   // 플레이트·브릿지 형상은 자기에게 박힌 하드웨어(보석·샤통·묻힌 나사)의 자리를 파야 하므로,
   // 하드웨어가 풀리는 맨 끝(hardware.build 뒤)에서 만들어 넣는다.

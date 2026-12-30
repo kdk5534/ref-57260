@@ -665,7 +665,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   hebMonthLengthLever: {
     name: 'Month-length lever',
-    description: 'A lever that reads the inner track of the program ring with a ruby roller. In a 30-day month the curved wall at its other end keeps the month-end pawl folded; at a notch the wall draws back and lets the pawl go.',
+    description: 'A lever that reads the inner track of the program ring with a ruby roller. In a 30-day month the curved wall at its other end keeps the month-end pawl folded; at a notch the wall draws back and lets the pawl go. The toothed sector on the same body turns the month-length disc, which shows 29 or 30.',
   },
   hebMonthLengthLeverSpring: {
     name: 'Month-length lever spring',
@@ -1205,9 +1205,29 @@ export const PARTS_EN: Record<string, PartTranslation> = {
     name: 'Striking reserve train',
     description: "A gear train that slows the striking differential's carrier through two idlers and a through shaft to turn the hand in the 8 o'clock sector.",
   },
+  handHebrewMonthTrain: {
+    name: 'Hebrew month train',
+    description: 'A 14-tooth pinion in mesh with the inner teeth of the Hebrew program ring. Each step of the ring turns it a thirteenth of a revolution, moving the month-name disc on the same pipe on to the next month.',
+  },
+  handHebrewWeekdayTrain: {
+    name: 'Hebrew weekday train',
+    description: 'The through shaft that carries the weekday wheel to the back also drives this branch at its dial end. It turns the disc of Hebrew weekday names a seventh of a revolution at midnight.',
+  },
+  handHebrewLengthTrain: {
+    name: 'Hebrew month-length train',
+    description: 'A 14-tooth pinion in mesh with the toothed sector of the month-length lever. It enlarges the 4.1° swing of the lever to 30.6° and shifts the disc printed with 29 and 30.',
+  },
+  handNightSilenceTrain: {
+    name: 'Night silence train',
+    description: 'The arbor of a pinion in mesh with the inner teeth of the silence selector ring rises above the front plate, where one pair of wheels passes the position of the S-N-C selector to its disc.',
+  },
+  handAlarmSoundTrain: {
+    name: 'Alarm sound train',
+    description: 'A pinion in mesh with the inner teeth of the alarm sound ring turns a through shaft up to the dial, and a gear train there brings the name of the chosen sound into the window.',
+  },
   handAlarmReserveTrain: {
     name: 'Alarm reserve train',
-    description: "A gear train that takes the angle of the alarm differential's carrier up a through shaft to the dial and turns the hand in the 4 o'clock sector.",
+    description: "A gear train that takes the angle of the alarm differential's carrier up a through shaft to the dial and turns the hand in the 4 o'clock sector. The wheel on the hand's pipe also turns the disc that reports an unwound alarm.",
   },
   handSonnerieModeTrain: {
     name: 'Sonnerie mode train',
@@ -1473,7 +1493,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   sonnerieSilenceRing: {
     name: 'Silence selector ring',
-    description: 'A segment of a ring that travels around the rim of the movement with the S-N-C selector on the case. Steps on its inner edge push the night lever at S, and block the silence lever at C so the watch strikes as it does by day.',
+    description: 'A segment of a ring that travels around the rim of the movement with the S-N-C selector on the case. Steps on its inner edge push the night lever at S, and block the silence lever at C so the watch strikes as it does by day. Its inner teeth turn the disc that shows the chosen position.',
   },
   sonnerieStrikeRing: {
     name: 'Grande/petite selector ring',
@@ -1605,7 +1625,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   alarmSoundRing: {
     name: 'Alarm sound ring',
-    description: "A sector that turns with the N·C selector on the case. Pushed to C, the wedge at its end slides under the drum's rim and raises the drum to the chime position.",
+    description: "A sector that turns with the N·C selector on the case. Pushed to C, the wedge at its end slides under the drum's rim and raises the drum to the chime position. The inner teeth at the other end turn the disc that shows the chosen sound.",
   },
   alarmSoundDetent: {
     name: 'Alarm sound detent',
@@ -1814,6 +1834,30 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   frontHebrewYearDisc: {
     name: 'Hebrew year disc',
     description: 'Fitted to the same pipe as the golden number hand, it advances one place a year. The years 5777 to 5795, the span of the 19-year program ring, are printed around it, and the current one stands in the lower window of the 3 o\'clock subdial.',
+  },
+  frontHebrewMonthDisc: {
+    name: 'Hebrew month disc',
+    description: 'The Hebrew program ring turns this disc a thirteenth of a revolution each month. It carries the names from Tishri to Elul; in a common year the ring moves one extra place and skips Adar I.',
+  },
+  frontHebrewWeekdayDisc: {
+    name: 'Hebrew weekday disc',
+    description: 'The weekday wheel turns this disc a seventh of a revolution at midnight. Its window shows the Hebrew name of the day, from Rishon (Sunday) to Shabbat (Saturday).',
+  },
+  frontHebrewLengthDisc: {
+    name: 'Hebrew month-length disc',
+    description: 'Turned by the toothed sector of the month-length lever. It shows 29 in the months when the lever drops into a notch of the program ring, and 30 in the others.',
+  },
+  frontAlarmEmptyDisc: {
+    name: 'Alarm stop disc',
+    description: 'In mesh with the pipe of the alarm reserve hand. When the alarm mainspring runs down, red lettering comes into the window: the alarm will not sound until it is wound again.',
+  },
+  frontAlarmSoundDisc: {
+    name: 'Alarm sound disc',
+    description: 'Turned through a gear train by the alarm sound selector on the case. It shows the chosen sound: PLAIN for the single gong, CARILLON for the Westminster chime.',
+  },
+  frontNightSilenceDisc: {
+    name: 'Night silence disc',
+    description: 'Turned through a gear train by the S-N-C selector on the case. It shows the chosen position: SILENCE for always silent, NIGHT for silent at night only, CHIME for always striking.',
   },
   frontSonnerieTextDisc: {
     name: 'Sonnerie mode disc',

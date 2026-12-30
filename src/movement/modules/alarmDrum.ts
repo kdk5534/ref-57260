@@ -4,7 +4,7 @@ import { WatchMaterials } from '../../scene/materials';
 import { bladeGeometry, createFlatPartGeometry, slabGeometry } from '../../geometry/flatPart';
 import { createGearGeometry } from '../../geometry/involuteGear';
 import { mergeSolids } from '../../geometry/cageParts';
-import { tube } from '../../geometry/handWheel';
+import { innerRackLoop, tube, HAND_MODULE, HAND_WHEEL_THICKNESS } from '../../geometry/handWheel';
 import { discLoop, loopShape, unionShape } from '../../geometry/outlineUnion';
 import type { AlarmSound } from '../../core/striking';
 import { GearNode, meshedAngle, SolvedLeverNode, type EvalContext, type MechanismGraph, type MechanismNode } from '../graph';
@@ -72,6 +72,10 @@ export const alarmSoundAngle = (sound: AlarmSound): number => (sound === 'carill
 
 /** 링 판의 층(두께 가운데)과 안팎 반지름, 넓은 판이 덮는 방위(손잡이 0, rad). */
 const RING = { z: -0.33, inner: 34.65, outer: 35.95, from: 282.3 * DEG, to: 294.9 * DEG } as const;
+/** 링의 안쪽 이(한 바퀴로 친 잇수와 낸 구간)와, 거기 물려 알람음 디스크를 돌리는 12날 피니언이 선 방위(rad). 이는 기둥 바깥으로 비켜 지난다. */
+export const SOUND_RACK = { teeth: 441, pinion: 12, half: 3, azimuth: 269.5 * DEG, slot: RING.z - HAND_WHEEL_THICKNESS / 2 } as const;
+/** 소리마다 알람음 디스크가 시계 방향으로 돌아가 있는 각(도). */
+export const soundDiscDeg = (sound: AlarmSound): number => (-alarmSoundAngle(sound) * SOUND_RACK.teeth) / SOUND_RACK.pinion / DEG;
 /** 안내 스터드가 선 방위와 반지름, 굵기, 긴 구멍의 여유와 둘레의 살(mm). */
 const GUIDE = { azimuths: [286.4 * DEG, 292 * DEG], radius: 35.3, stud: 0.26, play: 0.03 } as const;
 /** 손잡이의 심을 무는 두 기둥(mm): 안팎 반지름, 바깥 반폭, 위 끝 z. */
@@ -146,7 +150,9 @@ function ringGeometry(): THREE.BufferGeometry {
     return sector(RING.outer - 0.2, FORK.outer, theta + a, theta + b);
   };
   const shape = unionShape([
-    bodyLoop(), sector(WEDGE.inner, WEDGE.outer - 0.02, RING.to - 0.01, WEDGE_TIP - 0.1 / WEDGE.inner), prong(1), prong(-1),
+    bodyLoop(), innerRackLoop(SOUND_RACK.teeth, SOUND_RACK.azimuth, SOUND_RACK.half, RING.outer),
+    sector((SOUND_RACK.teeth * HAND_MODULE) / 2, RING.outer, SOUND_RACK.azimuth + (SOUND_RACK.half * 2 * Math.PI) / SOUND_RACK.teeth, RING.from + 0.01),
+    sector(WEDGE.inner, WEDGE.outer - 0.02, RING.to - 0.01, WEDGE_TIP - 0.1 / WEDGE.inner), prong(1), prong(-1),
   ]);
   // 안내 스터드가 지나는 긴 구멍.
   const reach = KNOB_C;
@@ -256,7 +262,7 @@ export function buildAlarmDrum(mats: WatchMaterials): AlarmDrumHandle {
     [16, -28, 4]);
 
   const ring = add('alarmSoundRing', new THREE.Mesh(ringGeometry(), mats.leverSteel), [0, 0], RING.z, '알람음 선택 링',
-    '케이스의 N·C 셀렉터와 한 몸으로 도는 부채꼴 판이다. C로 밀면 끝의 쐐기가 드럼의 테두리 밑으로 들어가 드럼을 차임 자리로 든다.', [8, -36, -8]);
+    '케이스의 N·C 셀렉터와 한 몸으로 도는 부채꼴 판이다. C로 밀면 끝의 쐐기가 드럼의 테두리 밑으로 들어가 드럼을 차임 자리로 든다. 반대쪽 끝의 안쪽 이는 고른 소리를 보이는 디스크를 돌린다.', [8, -36, -8]);
   const detent = add('alarmSoundDetent', new THREE.Mesh(detentGeometry(), mats.springSteel), DETENT.root, RING.z, '알람음 점퍼',
     '코를 링의 골 둘에 떨어뜨려 알람음 셀렉터를 제자리에 붙잡는 판스프링이다.', [2, -32, -8]);
   detent.rotation.z = DETENT_ANGLE;

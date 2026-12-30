@@ -106,10 +106,11 @@ describe('물리 부품 수 집계', () => {
   // 알람 켬/끔 레버의 부채꼴 이가 관통축을 바로 돌려 구동 휠·이륜과 그 스터드·와셔가 빠지고 점퍼와 그 핀이 더해져 H 143, 케이스의 켬/끔 셀렉터로
   // case가 46이다(1787). 크라운 위치 캠과 포인터는 세팅 레버의 팔과 크라운 위치 레버가 돼 I는 그대로다.
   // 글자로 찍던 값을 바늘 관에 끼운 디스크로 바꿔 B·C·G가 하나씩 는다(1787 → 1790).
+  // 히브리 월·요일·달 길이, 야간 침묵, 알람음, 알람 정지 디스크와 그 기어 열로 C·G·H·I가 는다(1790 → 1840).
   const EXPECTED_BY_GROUP: Record<GroupId, number> = {
-    A: 216, B: 193, C: 106, D: 186, E: 25, F: 294, G: 277, H: 143, I: 131, case: 46, base: 173,
+    A: 216, B: 193, C: 125, D: 186, E: 25, F: 294, G: 286, H: 161, I: 135, case: 46, base: 173,
   };
-  const EXPECTED_TOTAL = 1790;
+  const EXPECTED_TOTAL = 1840;
 
   it('그룹별 물리 부품 수가 실측값과 일치한다', () => {
     const rows = GROUP_ORDER.map((g) => `${g}: ${byGroup.get(g)}`).join(', ');
@@ -205,7 +206,8 @@ describe('물리 부품 수 집계', () => {
     expect(jewels).toBe(92);
     expect(chatons).toBe(7);
     expect(screws).toBe(186);
-    expect(arbors).toBe(83);
+    // 침묵·알람음 링에서 다이얼로 올라오는 관통축 둘로 아버 85다.
+    expect(arbors).toBe(85);
     // 목표 범위: 실물 칼리버 3750은 보석 242개다. 나사는 Q8에서 브릿지·코크와 함께 크게 늘 예정이라 상한을 넉넉히 둔다.
     expect(jewels).toBeGreaterThanOrEqual(80);
     expect(jewels).toBeLessThanOrEqual(260);

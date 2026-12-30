@@ -21,7 +21,7 @@ export const RING_THICKNESS = 0.1;
 /** 기어의 모듈(mm)과 잇수. 월 축에서 짝 축, 이륜, 감속 축을 거쳐 링까지 짝 축 한 바퀴에 링이 1/19바퀴 돈다. */
 export const HEB_MODULE = 0.2;
 export const HEB_TEETH = {
-  finger: 36, month: 20, twin: 20, idler: 40, reduction: 30, ringPinion: 21, ring: 266, golden: 38, year: 20,
+  finger: 36, month: 20, twin: 20, idler: 40, reduction: 30, ringPinion: 21, ring: 266, golden: 38, year: 20, monthDisc: 14,
 } as const;
 /** 핑거 축과 자정 캠의 거리(mm)와, 그 1:1 기어의 모듈. */
 const FINGER_REACH = 7.1;
@@ -31,6 +31,8 @@ export const HEB_FINGER_MODULE = FINGER_REACH / HEB_TEETH.finger;
 export const RING_SLOTS = 19 * 13;
 /** 프로그램 링의 중심. 안쪽 이가 날짜·월·골든 넘버 축을 모두 품고, 바깥 테가 케이스 안쪽과 문페이즈 창 사이를 지난다. */
 export const RING_CENTER: Pt = [8.72, -6.65];
+/** 월 이름 디스크의 축. 링의 안쪽 이에 바로 물린 14날 피니언이 링 한 칸에 1/13바퀴 돈다. */
+export const MONTH_DISC = polar(((HEB_TEETH.ring - HEB_TEETH.monthDisc) * HAND_MODULE) / 2, 190 * DEG, RING_CENTER);
 /** 3시 서브다이얼의 중심과, 골든 넘버 축에서 그 관까지의 거리(mm, 37날 휠 둘). */
 const GOLDEN_HAND: Pt = [20, 0];
 export const GOLDEN_HAND_TEETH = 37;

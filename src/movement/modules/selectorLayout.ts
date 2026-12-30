@@ -40,6 +40,11 @@ export const SELECTOR_IDS = {
 /** 링의 층(z, 두께 가운데)과 안팎 반지름(mm). 앞 플레이트 바로 밑, 무브먼트와 케이스 사이의 빈 고리를 지난다. */
 export const RING_Z: Readonly<Record<SelectorRing, number>> = { silence: 12.72, strike: 12.95 };
 export const RING = { inner: 35.55, outer: 36.35 } as const;
+/** 침묵 링의 안쪽 이(한 바퀴로 친 잇수와 낸 구간)와, 거기 물려 야간 침묵 디스크를 돌리는 12날 피니언이 선 방위(rad). */
+export const SILENCE_RACK = { teeth: 418, pinion: 12, half: 4, azimuth: (246 * Math.PI) / 180 } as const;
+const silenceDiscTurn = (knob: number): number => (((knob * SILENCE_RACK.teeth) / SILENCE_RACK.pinion) * 180) / Math.PI;
+/** 셀렉터의 자리(S·N·C)마다 야간 침묵 디스크가 시계 방향으로 돌아가 있는 각(도). */
+export const SILENCE_DISC_DEG = { silence: silenceDiscTurn(KNOB_S), night: silenceDiscTurn(KNOB_N), chime: silenceDiscTurn(KNOB_C) } as const;
 
 /** 안쪽 변에서 안으로 솟은 단. at은 링에 붙은 방위(rad), lift는 솟은 높이(mm)다. */
 interface Rise { at: number; lift: number }

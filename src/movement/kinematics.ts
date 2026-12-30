@@ -210,7 +210,7 @@ export class MovementKinematics {
       hands: this.handAngles, chrono: this.chronoValues, astro: this.astroValues, hebrew: this.hebrewValues,
       calendar: this.calendarValues, alarmSettingRad: this.alarmSettingAngleValue, utcHours: 12,
       equationMinutes: this.equationValue, secondZoneHours: 12,
-      powerReserve: this.powerReserveValues, sonnerieMode: 'grande', alarmEnabled: false,
+      powerReserve: this.powerReserveValues, sonnerieMode: 'grande', nightSilence: true, alarmEnabled: false, alarmSound: 'plain',
     });
     this.handMounts = this.mapPipes((key) => targets[key] - this.pipeAngles[key]);
   }

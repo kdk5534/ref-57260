@@ -182,8 +182,6 @@ export const FRONT_LAYOUT: DialLayout = {
   windows: [
     { key: 'moonL', shape: 'round', x: MOON_DISC.x - MOON_DISC.moonOffset, y: MOON_DISC.y, r: MOON_DISC.windowRadius, kind: 'through', inPocket: 'hour' },
     { key: 'moonR', shape: 'round', x: MOON_DISC.x + MOON_DISC.moonOffset, y: MOON_DISC.y, r: MOON_DISC.windowRadius, kind: 'through', inPocket: 'hour' },
-    { key: 'hebrewMonth', shape: 'rect', x: 14.6, y: -20, w: 7.2, h: 2.6, corner: 0.5, kind: 'blind' },
-    { key: 'hebrewMonthLength', shape: 'rect', x: -14.6, y: -20, w: 5.0, h: 2.6, corner: 0.5, kind: 'blind' },
     ...discWindows('front'),
   ],
   pivots: [
@@ -221,12 +219,7 @@ export const FRONT_LAYOUT: DialLayout = {
     { key: 'alarmReserve', display: 26, side: 'front', pivot: 'lowerR', style: 'sector', length: 3.2, width: 0.45, tail: 0.9, material: 'polishedGold', group: 'I', nameKo: '알람 파워리저브 바늘', description: '4시 부채꼴에서 남은 알람 태엽을 가리킨다. 알람 배럴의 유성 차동이 기어 열로 이 바늘을 돌린다.' },
   ],
   live: [
-    { key: 'hebrewMonth', x: 14.6, y: -20, w: 7.2, h: 2.6, z: WIN_FLOOR, window: 'hebrewMonth' },
-    { key: 'hebrewMonthLength', x: -14.6, y: -20, w: 5.0, h: 2.6, z: WIN_FLOOR, window: 'hebrewMonthLength' },
     { key: 'chronoState', x: -16.4, y: 23.8, w: 6.2, h: 2.4, z: DIAL_TOP },
-    { key: 'crownPosition', x: -16.4, y: 20.6, w: 3.0, h: 2.2, z: DIAL_TOP },
-    { key: 'alarmText', x: 23.3, y: -13.0, w: 7.2, h: 3.4, z: DIAL_TOP },
-    { key: 'nightSilence', x: -21.5, y: -13.9, w: 0.8, h: 0.8, z: DIAL_TOP },
   ],
 };
 
@@ -292,7 +285,6 @@ export const BACK_LAYOUT: DialLayout = {
     { key: 'year', x: 0, y: -31.4, w: 7.6, h: 2.4, z: WIN_FLOOR, window: 'year' },
     { key: 'sunriseText', x: -18.5, y: -21.4, w: 5.6, h: 2.4, z: FLOOR },
     { key: 'sunsetText', x: 18.5, y: -21.4, w: 5.6, h: 2.4, z: FLOOR },
-    { key: 'season', x: -10.0, y: -29.2, w: 5.6, h: 2.0, z: DIAL_TOP },
   ],
 };
 
@@ -371,7 +363,7 @@ export function handSweepRadius(h: HandSpec): number {
   return handReach({ style: h.style, length: h.length, width: h.width, tailLength: h.tail });
 }
 
-// ── 57개 표시 전수 표 ─────────────────────────────────────────────────
+// ── 표시 전수 표 ─────────────────────────────────────────────────
 
 export type DisplayForm = 'hand' | 'window' | 'print' | 'disc';
 
@@ -396,9 +388,9 @@ export const DISPLAY_INVENTORY: readonly DisplayEntry[] = [
   { no: 6, side: 'back', nameKo: '낮/밤', source: 'cityTime(secondCity).isDay', form: 'window', key: 'dayNight' },
   { no: 7, side: 'front', nameKo: '세계시 24도시', source: 'UTC + WORLD_CITIES', form: 'disc', key: 'worldTimeDisc' },
   { no: 8, side: 'front', nameKo: '히브리 날짜', source: 'hebrew.day', form: 'hand', key: 'hebrewDate' },
-  { no: 9, side: 'front', nameKo: '히브리 월 이름', source: 'hebrew.monthName', form: 'window', key: 'hebrewMonth' },
+  { no: 9, side: 'front', nameKo: '히브리 월 이름', source: 'hebrew.monthName', form: 'disc', key: 'hebrewMonth' },
   { no: 10, side: 'front', nameKo: '히브리 연도', source: 'hebrew.year', form: 'disc', key: 'hebrewYear' },
-  { no: 11, side: 'front', nameKo: '히브리 달 길이', source: 'hebrew.monthLength', form: 'window', key: 'hebrewMonthLength' },
+  { no: 11, side: 'front', nameKo: '히브리 달 길이', source: 'hebrew.monthLength', form: 'disc', key: 'hebrewLength' },
   { no: 12, side: 'front', nameKo: '1년 달 수', source: 'hebrew.monthsInYear', form: 'hand', key: 'monthsInYear' },
   { no: 13, side: 'front', nameKo: '히브리 윤년', source: 'hebrew.isLeapYear', form: 'hand', key: 'monthsInYear' },
   { no: 14, side: 'front', nameKo: '골든 넘버', source: 'hebrew.goldenNumber', form: 'hand', key: 'goldenNumber' },
@@ -415,15 +407,15 @@ export const DISPLAY_INVENTORY: readonly DisplayEntry[] = [
   { no: 25, side: 'front', nameKo: '알람 분', source: 'alarmSettingRad', form: 'hand', key: 'alarmMinute' },
   { no: 26, side: 'front', nameKo: '알람 파워리저브', source: 'powerReserve.alarm', form: 'hand', key: 'alarmReserve' },
   { no: 27, side: 'front', nameKo: '알람 켬/끔', source: 'app.alarm.enabled', form: 'hand', key: 'alarmOn' },
-  { no: 28, side: 'front', nameKo: '알람음', source: 'app.alarm.sound', form: 'print', key: 'alarmText' },
-  { no: 29, side: 'front', nameKo: '알람 라벨', source: '고정', form: 'print', key: 'alarmText' },
-  { no: 30, side: 'front', nameKo: '알람 정지', source: 'powerReserve.alarm <= 0', form: 'print', key: 'alarmText' },
+  { no: 28, side: 'front', nameKo: '알람음', source: 'app.alarm.sound', form: 'disc', key: 'alarmSound' },
+  { no: 29, side: 'front', nameKo: '알람 라벨', source: '고정', form: 'print', key: 'alarmLabel' },
+  { no: 30, side: 'front', nameKo: '알람 정지', source: 'powerReserve.alarm', form: 'disc', key: 'alarmEmpty' },
   { no: 31, side: 'front', nameKo: '소네리 모드', source: 'striking.config.mode', form: 'hand', key: 'sonnerieMode' },
   { no: 32, side: 'front', nameKo: '타종 파워리저브', source: 'powerReserve.striking', form: 'hand', key: 'strikingReserve' },
   { no: 33, side: 'front', nameKo: '소네리 모드 글자', source: 'striking.config.mode', form: 'disc', key: 'sonnerieText' },
-  { no: 34, side: 'front', nameKo: '야간 침묵', source: 'striking.config.nightSilence', form: 'print', key: 'nightSilence' },
+  { no: 34, side: 'front', nameKo: '야간 침묵', source: 'striking.config', form: 'disc', key: 'nightSilence' },
   { no: 35, side: 'front', nameKo: '무브먼트 파워리저브', source: 'powerReserve.movement', form: 'hand', key: 'movementReserve' },
-  { no: 36, side: 'front', nameKo: '크라운 위치', source: 'engine.crownPosition', form: 'print', key: 'crownPosition' },
+  { no: 36, side: 'front', nameKo: '크라운 위치(케이스 창)', source: 'engine.crownPosition', form: 'disc', key: 'crownPositionIndicator' },
   { no: 37, side: 'front', nameKo: '월령·문페이즈', source: 'astro.moonAgeDays + 문 원판', form: 'hand', key: 'moonAge' },
   { no: 38, side: 'back', nameKo: '별자리 차트', source: 'astro.siderealDiscRad', form: 'disc', key: 'starChartDisc' },
   { no: 39, side: 'back', nameKo: '항성시 시', source: 'astro.siderealDiscRad', form: 'hand', key: 'siderealHour' },
@@ -440,9 +432,10 @@ export const DISPLAY_INVENTORY: readonly DisplayEntry[] = [
   { no: 50, side: 'back', nameKo: 'ISO 주', source: 'calendar.isoWeek', form: 'hand', key: 'isoWeek' },
   { no: 51, side: 'back', nameKo: 'ISO 요일 번호', source: 'calendar.dayOfWeek', form: 'disc', key: 'isoDay' },
   { no: 52, side: 'back', nameKo: '황도(연간 바늘)', source: 'astro.yearPhase', form: 'hand', key: 'annual' },
-  { no: 53, side: 'back', nameKo: '계절', source: 'astro.seasonIndex', form: 'print', key: 'season' },
+  { no: 53, side: 'back', nameKo: '계절', source: 'astro.yearPhase', form: 'hand', key: 'annual' },
   { no: 54, side: 'back', nameKo: '분점·지점 경계', source: 'ZODIAC_BOUNDARY_PHASES', form: 'print', key: 'zodiacRing' },
   { no: 55, side: 'back', nameKo: '별자리 위 태양', source: 'astro.solarLongitudeDeg', form: 'disc', key: 'starChartSun' },
   { no: 56, side: 'back', nameKo: '연도', source: 'calendar.year', form: 'window', key: 'year' },
   { no: 57, side: 'back', nameKo: '투르비용 60초 링', source: '고정 눈금', form: 'print', key: 'tourbillonRing' },
+  { no: 58, side: 'front', nameKo: '히브리 요일 이름', source: 'calendar.dayOfWeek', form: 'disc', key: 'hebrewWeekday' },
 ];

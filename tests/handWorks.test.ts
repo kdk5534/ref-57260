@@ -6,20 +6,21 @@ import { createMovement } from '../src/movement/assembly';
 import { MovementKinematics } from '../src/movement/kinematics';
 import { createAppState } from '../src/appState';
 import { WORLD_CITIES } from '../src/core/cities';
-import type { SonnerieMode } from '../src/core/striking';
+import type { AlarmSound, SonnerieMode } from '../src/core/striking';
 import { zonedParts } from '../src/core/timezone';
 import { handTargets } from '../src/dials/dialBindings';
-import { HAND_MODULE, HAND_WHEEL_THICKNESS } from '../src/geometry/handWheel';
+import { handPipe } from '../src/dials/dialLayout';
+import { HAND_MODULE, HAND_WHEEL_THICKNESS, SLEEVE_RADIUS, midZ } from '../src/geometry/handWheel';
 import { BRIDGE_FACES } from '../src/movement/modules/hardware';
-import { HAND_SHAFTS, SEATS, TRAINS, type PipeKey } from '../src/movement/modules/handWorks';
+import { HAND_SHAFTS, PIPES, SEATS, TRAINS, type PipeKey } from '../src/movement/modules/handWorks';
 
 const TWO_PI = Math.PI * 2;
 const movement = createMovement(createMaterials());
 const kinematics = new MovementKinematics(movement);
 const app = createAppState();
 let elapsed = 0;
-/** 소네리 모드·알람 스위치·태엽 비율. 태엽 비율은 배럴이 돈 각이 되어 차동으로 들어간다. */
-const lever = { mode: 'grande' as SonnerieMode, alarm: false, striking: 0.6, alarmWind: 0.5 };
+/** 소네리 모드·야간 침묵·알람 스위치·알람음·태엽 비율. 태엽 비율은 배럴이 돈 각이 되어 차동으로 들어간다. */
+const lever = { mode: 'grande' as SonnerieMode, night: true, alarm: false, sound: 'plain' as AlarmSound, striking: 0.6, alarmWind: 0.5 };
 
 /** 지금 앱 상태로 기구를 몇 번 갱신해 레버와 클러치까지 자리를 잡힌다. */
 function settle(steps = 12): void {
@@ -29,8 +30,8 @@ function settle(steps = 12): void {
       trainMs: app.engine.trainMs, setMs: app.engine.setMs, running: true, movementWind: app.engine.movementReserve, strikingWind: lever.striking, alarmWind: lever.alarmWind,
       wound: app.engine.wound, chronograph: app.chrono, elapsedSeconds: elapsed, dtSeconds: 0.05,
       displayTimeZone: app.ownerCity.timeZone, secondTimeZone: app.secondCity.timeZone, crownPosition: 'winding', sonnerieMode: lever.mode,
-      nightSilence: app.striking.config.nightSilence,
-      alarmHour: app.alarm.hour, alarmMinute: app.alarm.minute, alarmEnabled: lever.alarm, alarmSound: app.alarm.sound,
+      nightSilence: lever.night,
+      alarmHour: app.alarm.hour, alarmMinute: app.alarm.minute, alarmEnabled: lever.alarm, alarmSound: lever.sound,
     });
   }
 }
@@ -48,7 +49,8 @@ function mismatches(label: string): string[] {
     calendar: kinematics.calendarReadout, alarmSettingRad: kinematics.alarmSettingRad,
     utcHours: (now.getTime() % 86400000) / 3600000, equationMinutes: kinematics.equationMinutes,
     secondZoneHours: second.hour + second.minute / 60 + (second.second + ms - late) / 3600,
-    powerReserve: kinematics.powerReserveReadout, sonnerieMode: lever.mode, alarmEnabled: lever.alarm,
+    powerReserve: kinematics.powerReserveReadout, sonnerieMode: lever.mode, nightSilence: lever.night, alarmEnabled: lever.alarm,
+    alarmSound: lever.sound,
   });
   const driven = kinematics.drivenHands;
   return (Object.keys(target) as PipeKey[]).flatMap((key) => {
@@ -61,18 +63,18 @@ function mismatches(label: string): string[] {
 describe('기어 열의 물림', () => {
   const runs = TRAINS.flatMap((t) => t.runs);
 
-  it('이웃한 두 휠은 같은 층에서 피치 반지름 합만큼 떨어져 물린다', () => {
+  it('이웃한 두 휠은 같은 층에서 피치 반지름의 합(안쪽 이의 링에서는 차)만큼 떨어져 물린다', () => {
     const bad: string[] = [];
     for (const run of runs) {
-      let prev = { x: run.from.x, y: run.from.y, wheel: run.from.wheel };
+      let prev = { x: run.from.x, y: run.from.y, wheel: run.from.wheel, inner: run.from.innerGap !== undefined };
       const mesh = (x: number, y: number, wheel: readonly [number, number], label: string): void => {
-        const gap = Math.hypot(x - prev.x, y - prev.y) - ((prev.wheel[0] + wheel[0]) * HAND_MODULE) / 2;
+        const gap = Math.hypot(x - prev.x, y - prev.y) - ((prev.wheel[0] + (prev.inner ? -1 : 1) * wheel[0]) * HAND_MODULE) / 2;
         if (Math.abs(gap) > 0.003) bad.push(`${label} 축간거리 ${gap.toFixed(4)}`);
         if (wheel[1] !== prev.wheel[1]) bad.push(`${label} 층 ${prev.wheel[1]} → ${wheel[1]}`);
       };
       run.idlers.forEach((a, i) => {
         mesh(a.x, a.y, a.wheels[0], `${run.key}/${i + 1}`);
-        prev = { x: a.x, y: a.y, wheel: a.wheels[1] ?? a.wheels[0] };
+        prev = { x: a.x, y: a.y, wheel: a.wheels[1] ?? a.wheels[0], inner: false };
       });
       mesh(run.to.x, run.to.y, run.to.wheel, `${run.key}/끝`);
     }
@@ -96,10 +98,10 @@ describe('기어 열의 물림', () => {
     expect(seen).toBeGreaterThan(20);
   });
 
-  it('바늘·디스크 34개의 관이 모두 배럴이나 사람이 맞춘 부품(알람 세팅·온오프 레버·소네리 셀렉터·크로노 랙)까지 거슬러 올라간다', () => {
+  it('바늘·디스크 40개의 관이 모두 배럴이나 사람이 맞춘 부품(알람 세팅·온오프 레버·소네리와 알람음 셀렉터·크로노 랙)까지 거슬러 올라간다', () => {
     const nodes = new Map(kinematics.graph.sorted().map((n) => [n.id, n]));
     const pipes = [...nodes.keys()].filter((id) => id.startsWith('handPipe:'));
-    expect(pipes).toHaveLength(34);
+    expect(pipes).toHaveLength(40);
     for (const id of pipes) {
       const chain: string[] = [];
       for (let at: string | undefined = id; at !== undefined; at = nodes.get(at)?.inputs[0]) chain.push(at);
@@ -167,9 +169,11 @@ describe('도는 부품이 쓸고 지나는 자리', () => {
       });
       disc(`${run.key}/끝`, run.to.x, run.to.y, run.to.wheel);
     }
-    for (const [key, { x, y, foot }] of Object.entries(HAND_SHAFTS as Record<string, { x: number; y: number; foot?: keyof typeof BRIDGE_FACES }>)) {
+    for (const [key, { x, y, foot, hung }] of Object.entries(HAND_SHAFTS as Record<string, { x: number; y: number; foot?: keyof typeof BRIDGE_FACES; hung?: true }>)) {
       const rear = ['weekday', 'date', 'month', 'week'].includes(key);
-      bodies.push({ label: `관통축 ${key}`, x, y, r: 0.35, z0: foot ? BRIDGE_FACES[foot][0] : rear ? -16 : -14, z1: rear ? 14 : 16 });
+      // 매달린 축은 제 피니언 바로 밑에서 끝난다.
+      const end = hung && TRAINS.flatMap((t) => t.runs).find((r) => r.to.x === x && r.to.y === y)!.to.wheel[1] - 0.02;
+      bodies.push({ label: `관통축 ${key}`, x, y, r: 0.35, z0: end || (foot ? BRIDGE_FACES[foot][0] : rear ? -16 : -14), z1: rear ? 14 : 16 });
     }
 
     movement.group.updateMatrixWorld(true);
@@ -205,6 +209,46 @@ describe('도는 부품이 쓸고 지나는 자리', () => {
     expect(rotors).toBeGreaterThan(80);
     expect([...bad]).toEqual([]);
   });
+
+  it('핸드 웍스의 휠은 어느 각에 서 있어도 다른 열의 휠·축·관을 치지 않는다(살 사이로 지나는 축도 없다)', () => {
+    interface Body { label: string; x: number; y: number; r: number; z0: number; z1: number; teeth?: number }
+    const wheels: Body[] = [];
+    const axes: Body[] = [];
+    const wheel = (label: string, { x, y }: { x: number; y: number }, [teeth, slot]: readonly [number, number], dir: 1 | -1): void => {
+      const z = midZ(slot, dir);
+      wheels.push({ label, x, y, r: HAND_MODULE * (teeth / 2 + 1), z0: z - HAND_WHEEL_THICKNESS / 2, z1: z + HAND_WHEEL_THICKNESS / 2, teeth });
+    };
+    for (const run of TRAINS.flatMap((t) => t.runs)) {
+      const dirs = run.idlers.map((a) => SEATS[a.seat].dir);
+      if (run.from.bore !== undefined) wheel(`${run.key}/0`, run.from, run.from.wheel, dirs[0] ?? 1);
+      wheel(`${run.key}/끝`, run.to, run.to.wheel, dirs.at(-1) ?? 1);
+      run.idlers.forEach((a, i) => {
+        const { face, dir } = SEATS[a.seat];
+        for (const w of a.wheels) wheel(`${run.key}/${i + 1}`, a, w, dir);
+        const far = Math.max(...a.wheels.map(([, z]) => dir * midZ(z, dir))) + HAND_WHEEL_THICKNESS / 2 + 0.1;
+        const [z0, z1] = [face, dir * far].sort((p, q) => p - q);
+        axes.push({ label: `${run.key}/${i + 1} 축`, x: a.x, y: a.y, r: a.bare ? 0.3 : SLEEVE_RADIUS, z0, z1 });
+      });
+    }
+    for (const [key, p] of Object.entries(PIPES)) {
+      // 관은 제 휠에서 다이얼까지, 그 속의 핀은 판에서 다이얼까지 뻗는다.
+      const foot = TRAINS.flatMap((t) => t.runs).find((r) => r.pipe === key)?.to.wheel[1] ?? p.end;
+      const face = p.dir > 0 ? SEATS.front.face : SEATS.astro.face;
+      for (const [label, r, from] of [['관', handPipe(p.level).outer, foot], ['핀', 0.3, face]] as const) {
+        axes.push({ label: `${label} ${key}`, x: p.x, y: p.y, r, z0: Math.min(from, p.end), z1: Math.max(from, p.end) });
+      }
+    }
+    const bad = new Set<string>();
+    wheels.forEach((a, i) => {
+      for (const b of [...wheels.slice(i + 1), ...axes]) {
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (d < 1e-3 || a.z0 > b.z1 - 1e-3 || a.z1 < b.z0 + 1e-3) continue;
+        const pitch = b.teeth === undefined ? 0 : (HAND_MODULE * (a.teeth! + b.teeth)) / 2;
+        if (d < a.r + b.r && Math.abs(d - pitch) > 0.01) bad.add(`${a.label} | ${b.label}: ${(a.r + b.r - d).toFixed(2)}`);
+      }
+    });
+    expect([...bad]).toEqual([]);
+  });
 });
 
 describe('바늘의 각은 눈금식과 같다', () => {
@@ -212,7 +256,7 @@ describe('바늘의 각은 눈금식과 같다', () => {
     '2020-02-29T23:59:30.000Z', '2026-12-14T03:17:42.250Z', '2027-03-30T13:48:13.400Z', '2028-10-01T05:00:00.000Z', '2031-07-09T18:33:07.700Z',
   ];
 
-  it('시각과 오너 도시를 어떻게 바꿔도 34개 모두 0.01° 안에서 맞는다', () => {
+  it('시각과 오너 도시를 어떻게 바꿔도 40개 모두 0.01° 안에서 맞는다', () => {
     const bad: string[] = [];
     app.alarm.hour = 5;
     app.alarm.minute = 37;
@@ -230,12 +274,12 @@ describe('바늘의 각은 눈금식과 같다', () => {
     expect(bad).toEqual([]);
   });
 
-  it('태엽이 얼마나 남았든, 소네리 모드와 알람 스위치를 어디에 두든 맞는다', () => {
+  it('태엽이 얼마나 남았든, 케이스의 셀렉터 넷을 어디에 두든 맞는다', () => {
     const bad: string[] = [];
-    for (const [mode, alarm, striking, alarmWind] of [
-      ['silence', true, 1, 0], ['petite', false, 0, 1], ['grande', true, 0.33, 0.71],
+    for (const [mode, night, alarm, sound, striking, alarmWind] of [
+      ['silence', true, true, 'plain', 1, 0], ['petite', false, false, 'carillon', 0, 1], ['grande', true, true, 'carillon', 0.33, 0.71],
     ] as const) {
-      Object.assign(lever, { mode, alarm, striking, alarmWind });
+      Object.assign(lever, { mode, night, alarm, sound, striking, alarmWind });
       settle(24);
       expect(kinematics.powerReserveReadout.striking).toBeCloseTo(striking, 9);
       expect(kinematics.powerReserveReadout.alarm).toBeCloseTo(alarmWind, 9);

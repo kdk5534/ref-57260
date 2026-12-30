@@ -4,6 +4,7 @@ import { WatchMaterials } from '../../scene/materials';
 import { createFlatPartGeometry, slabGeometry, bladeGeometry } from '../../geometry/flatPart';
 import { mergeSolids } from '../../geometry/cageParts';
 import { createGearGeometry, gearInfo, toothOutline } from '../../geometry/involuteGear';
+import { innerRackLoop } from '../../geometry/handWheel';
 import { capsuleLoop, discLoop, loopShape, unionShape } from '../../geometry/outlineUnion';
 import { ARBOR_BODY_RATIO } from '../../geometry/hardware';
 import { GearNode, LeverSpringNode, SolvedLeverNode, type EvalContext, type MechanismGraph, type MechanismNode } from '../graph';
@@ -15,7 +16,7 @@ import { REP_THICKNESS } from './repeater';
 import { sideSpring } from './sideSpring';
 import {
   DETENT, DETENT_NOSE, detentAngle, MODE_ANGLES, MODE_GEAR, MODE_NOSE, MODE_NOSE_AT, MODE_POST, MODE_STEP, modeLeverAngle, RING, RING_Z,
-  ringCorners, ringEdge, SELECTOR_IDS, SELECTOR_KEY, type SelectorAngles, type SelectorRing,
+  ringCorners, ringEdge, SILENCE_RACK, SELECTOR_IDS, SELECTOR_KEY, type SelectorAngles, type SelectorRing,
 } from './selectorLayout';
 import type { SonnerieMode } from '../../core/striking';
 import { SON_JEWEL_RADIUS, SON_POS } from './sonnerie';
@@ -74,7 +75,8 @@ function ringShape(ring: SelectorRing): THREE.Shape {
     return sector(GUIDE.radius - half - GUIDE.wall, RING.inner + 0.2, a - w, a + w);
   });
   const tab = (RISER.width / 2) / RISER.inner;
-  const shape = unionShape([bodyLoop(ring), ...ears, sector(RING.outer - 0.2, RISER.outer, theta - tab, theta + tab)]);
+  const rack = ring === 'silence' ? [innerRackLoop(SILENCE_RACK.teeth, SILENCE_RACK.azimuth, SILENCE_RACK.half, RING.inner + 0.2)] : [];
+  const shape = unionShape([bodyLoop(ring), ...ears, ...rack, sector(RING.outer - 0.2, RISER.outer, theta - tab, theta + tab)]);
   for (const a of GUIDES[ring]) {
     const w = reach;
     const cap = (end: number, start: number): Pt[] => Array.from({ length: 9 }, (_, i) => (
@@ -177,7 +179,7 @@ export function buildStrikeSelectors(mats: WatchMaterials): StrikeSelectorsHandl
 
   const rings = {
     silence: add('sonnerieSilenceRing', new THREE.Mesh(ringGeometry('silence'), mats.leverSteel), [0, 0], RING_Z.silence, '침묵 선택 링',
-      '케이스의 S·N·C 셀렉터와 한 몸으로 무브먼트 가장자리를 도는 부채꼴 링이다. 안쪽 변의 단으로 S에서는 야간 레버를 밀고, C에서는 침묵 레버를 막아 낮처럼 치게 한다.',
+      '케이스의 S·N·C 셀렉터와 한 몸으로 무브먼트 가장자리를 도는 부채꼴 링이다. 안쪽 변의 단으로 S에서는 야간 레버를 밀고, C에서는 침묵 레버를 막아 낮처럼 치게 한다. 안쪽 이는 지금 자리를 보이는 디스크를 돌린다.',
       [-10, -36, 30]),
     strike: add('sonnerieStrikeRing', new THREE.Mesh(ringGeometry('strike'), mats.leverSteel), [0, 0], RING_Z.strike, '그랑/쁘띠 선택 링',
       '케이스의 G·P 셀렉터와 한 몸으로 도는 부채꼴 링이다. G에서는 끝의 핀이 쁘띠 훅을 들어 두어 쿼터마다 시도 치고, P에서는 놓아주어 정시에만 시를 친다.',
