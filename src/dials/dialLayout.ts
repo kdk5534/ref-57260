@@ -1,4 +1,4 @@
-// 앞·뒤 다이얼 배치(서브다이얼·창·피벗·바늘 스택)와 57개 표시 전수 표를 한곳에 둔 상수 모듈
+// 앞·뒤 다이얼 배치(서브다이얼·창·피벗·바늘 스택)와 58개 표시 전수 표를 한곳에 둔 상수 모듈
 import { handReach, type HandStyle } from '../geometry/hands';
 import { discWindows } from './displayDiscs';
 

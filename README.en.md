@@ -11,7 +11,7 @@ A web-based 3D interactive pocket watch modeled after the Vacheron Constantin Re
 ```bash
 npm install
 npm run dev      # http://localhost:5173
-npm test         # vitest, about 870 cases (takes a few minutes)
+npm test         # vitest, about 900 cases (takes a few minutes)
 npm run build    # type check + production build
 ```
 
@@ -50,6 +50,8 @@ The remaining displays are not mechanical.
 - **The Sun on the star chart** is placed at a position calculated from the angle of the annual wheel.
 - **3 fixed prints**: the alarm label, the zodiac boundary marks and the tourbillon 60-second ring.
 
+Two functions of the original are still missing: the third position of the crown, and a carillon alarm that sounds differently in grande and petite sonnerie.
+
 ## Part count
 
 Physical part count (part meshes plus the actual number of screws, jewels, arbors and other hardware, verified by `tests/partCount.test.ts`):
@@ -80,18 +82,18 @@ These include 94 jewels, 190 screws and 87 arbors. The real watch has 2,826 part
 - **Quality**: low/high presets (switched via page reload). Low uses pixel ratio 1 without post-processing, shadows or surface finishing; high uses a pixel ratio of up to 2 with post-processing (MSAA, GTAO, bloom), shadows and stencil caps.
 - **Time/sound**: speed multiplier (1×/60×/3600×) with real-time sync, and controls for the chronograph, sonnerie, alarm, owner/second-time-zone city, and volume.
 
-## Performance (measured 2026-12-29)
+## Performance (times measured 2026-12-29, draw calls 2026-12-31)
 
 Medians on integrated graphics (Intel Arc B390) at 1512×1538, high quality. Parts that share a material are drawn as one `BatchedMesh`.
 
 | View | Draw calls | CPU | Whole frame |
 |---|---:|---:|---:|
-| Front | 116 | 2.9 ms | 11.6 ms |
-| Back | 116 | 2.9 ms | 12.0 ms |
-| Movement | 137 | 3.9 ms | 14.5 ms |
-| Cross-section | 274 | 4.4 ms | 19.0 ms |
+| Front | 119 | 2.9 ms | 11.6 ms |
+| Back | 119 | 2.9 ms | 12.0 ms |
+| Movement | 149 | 3.9 ms | 14.5 ms |
+| Cross-section | 289 | 4.4 ms | 19.0 ms |
 
-The front view takes 73 calls at low quality. Turning on the cross-section for the first time pauses for a little over a second while shaders compile. `tests/drawCalls.test.ts` pins the number of meshes left after batching.
+The front view takes 37 calls at low quality. The display discs, the alarm gong and the winding release were added after the times were measured, and solving the mechanism now takes about 1.3 times as long. Turning on the cross-section for the first time pauses for a little over a second while shaders compile. `tests/drawCalls.test.ts` pins the number of meshes left after batching.
 
 ## Known limitations
 
@@ -125,7 +127,7 @@ src/geometry/           Procedural parts (involute gears, mainsprings, tourbillo
 src/movement/graph/     MechanismGraph — input, gear, cam follower, snail rack, jumper, differential, lever, spring and slip nodes
 src/movement/modules/   Layout, shapes and graph registration of each mechanism (calendars, chronograph, astronomy, striking, alarm, keyless works, hand trains, etc.)
 src/movement/           Assembly (assembly.ts) and kinematics (kinematics.ts)
-src/dials/              Front/back dial structure and printing, and the 57 displays
+src/dials/              Front/back dial structure and printing, and the 58 displays
 src/scene/              Renderer, lighting, materials, post-processing, batching
 src/interaction/, src/ui/  View modes, picking, crown, cross-section, group solo, control panel
 src/i18n/               Korean and English texts and part descriptions
