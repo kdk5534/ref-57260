@@ -107,6 +107,7 @@ const LATER: readonly { when: string; seams: readonly string[] }[] = [
     ],
   },
   { when: 'C로 돌릴 때만 쐐기가 드럼을 든다. N에서는 드럼이 정지 원판에 앉아 있다(alarmWorks, motionSweepAlarm)', seams: ['alarmDrumHeight < alarmSoundRing'] },
+  { when: '차임의 멜로디가 끝날 때만 드럼의 돌기가 시 호출 레버를 민다(alarmCall, motionSweepAlarm)', seams: ['alarmCallLever < alarmDrumHeight', 'alarmCallLever < alarmDrumWheel'] },
 ];
 
 describe('힘이 지나는 이음매', () => {

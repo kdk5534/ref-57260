@@ -8,7 +8,7 @@ import { HAMMER_POS, governorSpin, type TimedStrike } from './strikePlan';
 /** 그래프 노드 id. */
 export const ALARM_DRUM_IDS = {
   first: 'alarmDrumFirst', second: 'alarmDrumSecond', third: 'alarmDrumThird', wheel: 'alarmDrumWheel', stop: 'alarmDrumStop', drum: 'alarmDrum',
-  cam: 'alarmReleaseCam', lever: 'alarmReleaseLever', knob: 'alarmSoundKnob', ring: 'alarmSoundRing',
+  height: 'alarmDrumHeight', cam: 'alarmReleaseCam', lever: 'alarmReleaseLever', knob: 'alarmSoundKnob', ring: 'alarmSoundRing', call: 'alarmCallLever',
 } as const;
 
 const TWO_PI = Math.PI * 2;
@@ -133,6 +133,19 @@ export function alarmHammerSwing(gong: GongIndex, touch: number, { sound, second
   return 0;
 }
 
+/**
+ * 차임의 멜로디가 끝나면 시 호출 레버(alarmCall.ts)의 꼬리를 미는, 드럼 위 테두리의 돌기. 끝의 반지름과 반폭, 드럼이 낮은 자리에 있을 때의 아래·위 z(mm)다.
+ * post는 레버의 축, lift는 레버가 들리는 각(rad)이다. 꼬리가 돌기 끝에 다 올라앉는 opens에 훅이 열리고 closes에 떨어진다(대기 턱에서 돈 초).
+ */
+export const ALARM_CALL = (() => {
+  const post: Pt = [21.7, -26.4];
+  const lobe = { radius: 2.6, half: 0.13, bottom: 3.09, top: 3.23 } as const;
+  const lift = 0.118;
+  const contact = pinContact({ center: ALARM_DRUM, pinRadius: lobe.radius, pinHalf: lobe.half }, post, lobe.radius, lift);
+  const closes = 13;
+  return { post, lobe, lift, contact, closes, opens: closes - (contact.pinAngle / Math.PI) * ALARM_DRUM_SECONDS } as const;
+})();
+
 // ────────────────────────────────────────────────────────────────────────────
 // 5. 구동기
 // ────────────────────────────────────────────────────────────────────────────
@@ -171,6 +184,8 @@ export class AlarmTrainDriver {
   private slipped = false;
   /** 이번 바퀴에서 이미 알린 타격 수. */
   private announced = 0;
+  /** 차임 자리에 선 드럼의 돌기가 시 호출 레버를 끝까지 들었는데 아직 알리지 않았는지. */
+  private called = false;
 
   /** 막고 있는 턱까지 남은 시간(초). */
   private toStop({ lifted, enabled }: AlarmHold): number {
@@ -212,6 +227,13 @@ export class AlarmTrainDriver {
     return out;
   }
 
+  /** 드럼의 돌기가 소네리 훅을 열었는지 한 번만 알려 준다. */
+  takeCall(): boolean {
+    const { called } = this;
+    this.called = false;
+    return called;
+  }
+
   /** 알람 배럴의 힘을 내는 축이 돈 각에서 드럼의 자리를 읽는다. 턱에 걸린 드럼은 배럴이 어디에 있든 서 있다. */
   sample(releasedAngle: number, hold: AlarmHold, dt: number): AlarmDrive {
     const turned = Math.max(0, releasedAngle - (this.released ?? releasedAngle)) / ALARM_BARREL_RATE;
@@ -220,6 +242,7 @@ export class AlarmTrainDriver {
     let step = Math.min(left, turned);
     // 배럴의 각에서 되읽은 시간이 소수점 끝에서 모자라 턱에 덜 닿지 않게 한다.
     if (left - step < EPSILON) step = left;
+    if (this.sound === 'carillon' && this.seconds < ALARM_CALL.opens && this.seconds + step >= ALARM_CALL.opens) this.called = true;
     this.seconds += step;
     this.spin = governorSpin(this.spin, step, dt, ALARM_GOV_SPINUP);
     if (step > 0) this.slipped = false;

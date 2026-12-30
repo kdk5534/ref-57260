@@ -1,9 +1,10 @@
-// 랙 훅·드럼 캠·리피터 트리거 — 훅이 래칫을 잡고 놓는 자리, 캠이 여는 때, 90%에서만 풀리는 갈고리, 랙이 훅이 열린 뒤에만 떨어지는지 검증하는 테스트
+// 랙 훅·드럼 캠·리피터 트리거 — 훅이 래칫을 잡고 놓는 자리, 캠이 여는 때, 90%에서만 풀리는 갈고리, 소네리·리피터·차임 알람의 랙이 훅이 열린 뒤에만 떨어지는지 검증하는 테스트
 import { describe, it, expect } from 'vitest';
 import { createMaterials } from '../src/scene/materials';
 import { createMovement } from '../src/movement/assembly';
 import { StrikingEngine, type SonnerieMode } from '../src/core/striking';
 import { ALL_OR_NOTHING_MIN, FALL_SECONDS, RACKS, REPEATER_DROP, REP_IDS } from '../src/movement/modules/repeater';
+import { ALARM_CALL, ALARM_STOP_SECONDS } from '../src/movement/modules/alarmPlan';
 import { hookAngle, SLIDE_TRAVEL, triggerAngle, TRIGGER_TRAVEL } from '../src/movement/modules/repeaterTrigger';
 import { camLift, HOOK_FREE, HOOK_IDS, ratchetAngle, triggerLift } from '../src/movement/modules/strikeHooks';
 import {
@@ -128,5 +129,36 @@ describe('랙은 훅이 열린 동안에만 떨어진다', () => {
     // 쁘띠 소네리의 쿼터에는 둘째 훅이 끝까지 랙을 붙잡고 있다.
     const deepest = watch(rig, after, drumSecondsFor(quarter) + 0.3, hours === 0 ? { [HOOK_IDS.petite]: HOOK_FREE.hour * 0.5 } : {});
     expect(deepest).toEqual({ hour: expect.closeTo(hours, 6), quarter: 0, minute: 0 });
+  }, 60_000);
+
+  it.each([
+    ['그랑이면 시를 부른다', 'grande', 'carillon', 7], ['쁘띠면 둘째 훅이 랙을 붙잡는다', 'petite', 'carillon', 0], ['단일 공 알람은 그랑이어도 부르지 않는다', 'grande', 'plain', 0],
+  ] as const)('알람 %s', (_label, sonnerieMode, alarmSound, hours) => {
+    const rig = new PoseRig(movement);
+    const at = Date.parse('2026-12-14T22:00:00Z');
+    const input = { ...BASE, sonnerieMode, alarmSound, alarmEnabled: true, now: new Date(at - 60_000) };
+    rig.settle(input, 20);
+    const ring = { ...input, now: new Date(at + 1000) };
+    rig.settle(ring, 1, 0.01);
+    const deepest = watch(rig, ring, ALARM_STOP_SECONDS + 0.3, hours === 0 ? { [sonnerieMode === 'petite' ? HOOK_IDS.petite : HOOK_IDS.hour]: HOOK_FREE.hour * 0.5 } : {});
+    expect(deepest).toEqual({ hour: expect.closeTo(hours, 6), quarter: 0, minute: 0 });
+  }, 60_000);
+
+  it('정시 소네리와 겹친 알람은 멜로디가 끝나기 전에 랙을 먼저 떨어뜨리고, 시는 한 번만 친다', () => {
+    const rig = new PoseRig(movement);
+    const at = Date.parse('2026-12-14T22:00:00Z');
+    const input = { ...BASE, nightSilence: false, alarmSound: 'carillon' as const, alarmEnabled: true, now: new Date(at - 60_000) };
+    rig.kinematics.mountStrikingDrum(4);
+    rig.settle(input, 20);
+    const ring = { ...input, now: new Date(at + 300) };
+    rig.settle(ring, 1, 0.01);
+    const engine = new StrikingEngine();
+    engine.config = { mode: 'grande', nightSilence: false };
+    expect(rig.kinematics.triggerSonnerie(engine.update(new Date(at - 1000), new Date(at), 'Asia/Seoul'))).toBe(true);
+    expect(rig.kinematics.takeStrikes(1000, 1000).filter((s) => s.gong === 0)).toHaveLength(7);
+    // 드럼의 캠이 훅을 열기 전에 알람이 랙을 떨어뜨렸다.
+    expect(watch(rig, ring, ALARM_CALL.opens + 0.1).hour).toBeCloseTo(7, 6);
+    watch(rig, ring, 3);
+    expect(rig.kinematics.takeStrikes(1000, 1000)).toEqual([]);
   }, 60_000);
 });

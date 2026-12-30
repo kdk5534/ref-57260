@@ -37,6 +37,8 @@ import { buildStrikeSilence, StrikeSilenceHandle } from './modules/strikeSilence
 import { buildHammers, HammersHandle } from './modules/hammers';
 import { HAMMER_POS, STRIKE_POS } from './modules/strikePlan';
 import { buildAlarmDrum, AlarmDrumHandle } from './modules/alarmDrum';
+import { buildAlarmCall, AlarmCallHandle, ALARM_CALL_JEWEL_RADIUS } from './modules/alarmCall';
+import { ALARM_CALL } from './modules/alarmPlan';
 import { buildAlarmHammer, AlarmHammerHandle } from './modules/alarmHammer';
 import { buildAlarmSetting, AlarmSettingHandle, ALARM_PIPE_BORE } from './modules/alarmSetting';
 import { ALARM_DRUM } from './modules/alarmPlan';
@@ -158,6 +160,7 @@ export interface MovementHandle {
   alarm: AlarmHandle;
   alarmRelease: AlarmReleaseHandle;
   alarmDrum: AlarmDrumHandle;
+  alarmCall: AlarmCallHandle;
   alarmHammer: AlarmHammerHandle;
   /** 시각과 알람 설정의 차동, 크라운에서 차동까지의 이륜. */
   alarmSetting: AlarmSettingHandle;
@@ -430,6 +433,8 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   const journalBore = ({ x, y }: THREE.Vector2, outerRadius: number): [number, number, number] => [x, y, barrelJournalRadius(outerRadius) + 0.03];
   const shaftBore = ({ x, y }: { x: number; y: number }): [number, number, number] => [x, y, ARBOR_BODY_RATIO + 0.03];
   const RELEASE_BORE: [number, number, number] = [...ALARM_RELEASE_POST, RELEASE_JEWEL_RADIUS * ARBOR_BODY_RATIO + 0.03];
+  /** 시 호출 레버의 아버가 도는 구멍. 해머 브릿지와 리피터 플레이트가 위아래에서 잡는다. */
+  const CALL_BORE: [number, number, number] = [...ALARM_CALL.post, ALARM_CALL_JEWEL_RADIUS * ARBOR_BODY_RATIO + 0.03];
   const strikeBore = ([x, y]: readonly [number, number]): [number, number, number] => [x, y, STRIKE_SHAFT_BORE];
   interface BridgeDef {
     id: string; nameKo: string; description: string; z: number; thickness: number;
@@ -671,7 +676,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
       ...slab('repeaterPlate'), explode: [14, -16, 16], side: 1,
       bores: [
         shaftBore(SECONDS_ARBOR), shaftBore(HAND_SHAFTS.alarmReserve), shaftBore(HAND_SHAFTS.alarmOn),
-        ...[STRIKE_POS.drum, STRIKE_POS.hour, STRIKE_POS.quarter, STRIKE_POS.minute].map(strikeBore), RELEASE_BORE,
+        ...[STRIKE_POS.drum, STRIKE_POS.hour, STRIKE_POS.quarter, STRIKE_POS.minute].map(strikeBore), RELEASE_BORE, CALL_BORE,
         [KEYLESS_POS.alarmWindingWheel.x, KEYLESS_POS.alarmWindingWheel.y, ALARM_PIPE_BORE],
       ],
       holes: [
@@ -691,7 +696,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
       description: '해머 다섯의 세로 아버 위쪽을 한꺼번에 잡고, 시·쿼터·분 타격 축의 아래 끝을 보석으로 받치는 브릿지다. 알람 해머의 위쪽과 알람 공의 뿌리도 밑면에서 잡는다. 리피터 플레이트 밑면에 필러 셋으로 매달린다.',
       // 핸드 웍스의 관통축 둘((19.7, −19.4)·(21, −23.7))과 앞 플레이트 필러를 비켜 그린다.
       ...slab('hammerBridge'), explode: [12, -20, 4], side: -1,
-      bores: [HAMMER_POS[0], HAMMER_POS[1], HAMMER_POS[3]].map(strikeBore),
+      bores: [...[HAMMER_POS[0], HAMMER_POS[1], HAMMER_POS[3]].map(strikeBore), CALL_BORE],
       screws: [[8.7, -23.7], [25, -17.2], [23.1, -26.7]],
       standoff: BRIDGE_FACES.repeaterPlate[0],
       outline: [
@@ -1218,9 +1223,10 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   const alarm = buildAlarm(mats);
   const alarmRelease = buildAlarmRelease(mats);
   const alarmDrum = buildAlarmDrum(mats);
+  const alarmCall = buildAlarmCall(mats);
   const alarmHammer = buildAlarmHammer(mats, quality.gongSegments);
   const alarmSetting = buildAlarmSetting(mats);
-  for (const m of [alarm, alarmRelease, alarmDrum, alarmHammer, alarmSetting]) {
+  for (const m of [alarm, alarmRelease, alarmDrum, alarmCall, alarmHammer, alarmSetting]) {
     group.add(m.group);
     parts.push(...m.parts);
     hardware.add(...m.hardware);
@@ -1315,7 +1321,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     sonnerie,
     strikeWorks,
     strikeLocks, strikeHooks, repeaterTrigger, strikeSelectors, strikeSilence,
-    alarm, alarmRelease, alarmDrum, alarmHammer, alarmSetting,
+    alarm, alarmRelease, alarmDrum, alarmCall, alarmHammer, alarmSetting,
     powerReserve,
     strikingStop,
     handWorks,

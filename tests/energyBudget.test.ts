@@ -3,10 +3,12 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { createMaterials } from '../src/scene/materials';
 import { createMovement } from '../src/movement/assembly';
+import type { GongIndex } from '../src/core/striking';
 import { MOVEMENT_BARREL_TURNS, MOVEMENT_MAX_HOURS } from '../src/core/timeEngine';
-import { ALARM_PRESS_SPRING } from '../src/movement/modules/alarmDrum';
+import { ALARM_CALL_SPRING, alarmCallAngle, callLift } from '../src/movement/modules/alarmCall';
+import { ALARM_DRUM_SHIFT, ALARM_PRESS_SPRING } from '../src/movement/modules/alarmDrum';
 import {
-  ALARM_BARREL_RATE, ALARM_DRUM, ALARM_DRUM_SECONDS, ALARM_GONGS, ALARM_HAMMER_POS, ALARM_PINS, alarmHammerSwing, DRUM_TURNS_PER_BARREL, RESTING_ALARM,
+  ALARM_BARREL_RATE, ALARM_CALL, ALARM_DRUM, ALARM_DRUM_IDS, ALARM_DRUM_SECONDS, ALARM_GONGS, ALARM_HAMMER_POS, ALARM_PINS, alarmHammerSwing, DRUM_TURNS_PER_BARREL, RESTING_ALARM,
 } from '../src/movement/modules/alarmPlan';
 import {
   ALARM_LEVER_SPRING, ALARM_LEVER_TRAVEL, alarmLeverAngle, alarmPalletLoop, alarmStopPinOutline, ALARM_RELEASE_POST,
@@ -202,6 +204,27 @@ describe('랙 훅과 리피터 트리거', () => {
     expect(hour(0)).toBeGreaterThan(drag('hour') * 1.3);
     expect(petite(0)).toBeGreaterThan(drag('hour') * 1.3);
     expect(both(0)).toBeGreaterThan((drag('quarter') + drag('minute')) * 1.3);
+  });
+
+  it('거의 풀린 알람 태엽도 마지막 음의 해머를 들면서 시 호출 레버로 훅을 연다', () => {
+    const call = pushOf(`${ALARM_DRUM_IDS.call}Spring`, movement.alarmCall.spring);
+    // 배럴에서 드럼까지 다섯 번 물린다.
+    const torque = (springTorque(movement.alarmBarrel.mainspring, 0) * A.coil * A.mesh ** 5) / DRUM_TURNS_PER_BARREL;
+    const lever = (s: number): number => alarmCallAngle((-TWO_PI * s) / ALARM_DRUM_SECONDS, ALARM_DRUM_SHIFT);
+    const energy = (gong: number, s: number): number => {
+      const blade = movement.hammerWorks.drives[gong].geometry.userData.blade as Blade;
+      const swing = alarmHammerSwing(gong as GongIndex, 0.05, { ...RESTING_ALARM, sound: 'carillon', seconds: s });
+      return bladeEnergy(blade, A.preload + (Math.max(0, swing) * HAMMER_SPRING.contact) / blade.length);
+    };
+    const dt = 0.01;
+    for (let s = 12; s < ALARM_CALL.opens; s += dt) {
+      const [now, next] = [lever(s), lever(s + dt)];
+      const hook = (hour(callLift(next)) + drag('hour')) * (callLift(next) - callLift(now));
+      const hammers = [1, 2, 3, 4].reduce((sum, gong) => sum + Math.max(0, energy(gong, s + dt) - energy(gong, s)), 0);
+      const work = (call(next) * (next - now) + hook / A.sliding + hammers) / A.sliding;
+      expect((torque * TWO_PI * dt) / ALARM_DRUM_SECONDS, `${s.toFixed(2)}초`).toBeGreaterThan(work * 1.2);
+    }
+    expect(bladeStrain(movement.alarmCall.spring.geometry.userData.blade as Blade, A.preload + ALARM_CALL_SPRING.gain * ALARM_CALL.lift)).toBeLessThan(0.01);
   });
 });
 

@@ -55,15 +55,15 @@ export interface PinContact {
   lift: number;
 }
 
-/** longest는 꼬리의 길이를 정한 가장 긴 핀의 반지름이다. 그보다 짧은 핀은 꼬리를 덜 들고 먼저 놓는다. */
-export function pinContact({ center, pinRadius, pinHalf }: PinBarrel, hammer: Pt, longest = pinRadius): PinContact {
+/** longest는 꼬리의 길이를 정한 가장 긴 핀의 반지름이고, 그 핀이 꼬리를 full(rad)만큼 든다. 그보다 짧은 핀은 꼬리를 덜 들고 먼저 놓는다. */
+export function pinContact({ center, pinRadius, pinHalf }: PinBarrel, hammer: Pt, longest = pinRadius, full = HAMMER_LIFT): PinContact {
   const d = distance(center, hammer);
   const arm = d - longest + TAIL_OVERLAP;
   const radius = pinRadius + TAIL_CLEARANCE;
   const edge = Math.hypot(arm, TAIL_HALF);
   const tiltAt = (r: number): number => Math.atan2(TAIL_HALF, arm) + Math.acos((d ** 2 + edge ** 2 - r ** 2) / (2 * d * edge));
   const tilt = tiltAt(radius);
-  const restTilt = tiltAt(longest + TAIL_CLEARANCE) - HAMMER_LIFT;
+  const restTilt = tiltAt(longest + TAIL_CLEARANCE) - full;
   const tipAngle = Math.atan2(
     arm * Math.sin(tilt) - TAIL_HALF * Math.cos(tilt), d - arm * Math.cos(tilt) - TAIL_HALF * Math.sin(tilt),
   );

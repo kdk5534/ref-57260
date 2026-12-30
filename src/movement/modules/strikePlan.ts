@@ -209,7 +209,9 @@ export interface StrikeDrive {
   spin: number;
   /** 이번 발동의 운행이 나아간 시간(초). 드럼이 안쪽 턱까지 미리 나서는 동안은 세지 않는다. */
   struck: number;
-  /** 드럼이 치는 멜로디와, 드럼이 그 안에서 미리 돌아 둔 시간(초). 리피터로 발동했으면 null과 0이다. */
+  /** 차임 알람의 드럼이 소네리 훅을 열어 시 랙을 떨어뜨린 뒤 흐른 시간(초). 이번 운행에 알람이 부르지 않았으면 null이다. */
+  sinceCall: number | null;
+  /** 드럼이 치는 멜로디와, 드럼이 그 안에서 미리 돌아 둔 시간(초). 리피터나 알람으로 발동했으면 null과 0이다. */
   quarter: QuarterIndex | null;
   headStart: number;
   /** 발동부터 다 돌기까지 걸리는 시간(초). */
@@ -244,6 +246,7 @@ export class StrikeTrainDriver {
   private warned = 0;
   private headStart = 0;
   private triggeredAt = Number.NEGATIVE_INFINITY;
+  private calledAt: number | null = null;
   private lead = 0;
   /** 드럼이 다음에 칠 쿼터. */
   private waiting: QuarterIndex = 1;
@@ -326,6 +329,7 @@ export class StrikeTrainDriver {
     this.headStart = 0;
     this.announced = 0;
     this.triggeredAt = elapsedSeconds;
+    this.calledAt = null;
     this.lead = quarter === null ? REPEATER_LEAD : SONNERIE_LEAD;
     this.run = run;
     if (quarter !== null) {
@@ -336,6 +340,19 @@ export class StrikeTrainDriver {
       this.waiting = ((quarter % 4) + 1) as QuarterIndex;
     }
     return true;
+  }
+
+  /**
+   * 차임 알람의 드럼이 두 훅이 열린 시 랙을 떨어뜨린다. 멜로디가 아직 울리고 있으면 드럼의 캠이 떨어뜨릴 랙이 먼저 내려가 기다릴 뿐이고, 랙을 거두는
+   * 중이었으면 다시 떨어진 랙을 처음부터 거둔다.
+   */
+  call(hour: number, elapsedSeconds: number): void {
+    if (this.struck >= this.run.drum || this.run.hour === 0) {
+      this.finish();
+      this.trigger({ ...NONE, hour }, null, elapsedSeconds);
+      this.lead = SONNERIE_LEAD;
+    }
+    this.calledAt = elapsedSeconds;
   }
 
   /** 돌고 있는 운행을 끝까지 돈 것으로 친다. 빨리 감은 시간이 다음 쿼터에 먼저 닿았을 때 쓴다. */
@@ -379,7 +396,7 @@ export class StrikeTrainDriver {
     const total = sum(this.home, { ...gathered, drum: gathered.drum + this.stepped });
     return {
       turned: total, fallen: this.run, gathered,
-      sinceTrigger: elapsedSeconds - this.triggeredAt,
+      sinceTrigger: elapsedSeconds - this.triggeredAt, sinceCall: this.calledAt === null ? null : elapsedSeconds - this.calledAt,
       spin: this.spin, struck: this.struck, quarter: this.quarter, headStart: this.headStart,
       duration: this.lead + runSeconds(this.run),
       barrelAngle: runSeconds(total) * BARREL_RATE,

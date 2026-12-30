@@ -174,6 +174,32 @@ describe('차동 셋을 지나는 회전', () => {
     expect(played).toEqual([100, 200, 300, null, null, null, 404, 100]);
   });
 
+  it('차임 알람이 부르면 시만 치고, 멜로디가 도는 중이면 그 뒤의 시를 그대로 두고, 거두는 중이면 처음부터 다시 센다', () => {
+    const hours = (driver: StrikeTrainDriver): number => driver.takeStrikes(1000, 1000).filter((s) => s.gong === 0).length;
+    const idle = newDriver();
+    play(idle, 1, 0.1, () => undefined);
+    idle.call(7, clocks.get(idle)!.t);
+    expect(idle.takeStrikes(1000, 1000).map((s) => s.gong)).toEqual(Array(7).fill(0));
+    play(idle, SONNERIE_LEAD + 7 * STEP_SECONDS.hour - 0.1, 0.1, () => undefined);
+    expect(idle.busy).toBe(true);
+    play(idle, 0.2, 0.1, () => undefined);
+    expect(idle.busy).toBe(false);
+
+    const run = { drum: drumSecondsFor(1), hour: 5, quarter: 0, minute: 0 };
+    const melody = newDriver();
+    melody.trigger(run, 1, 0);
+    play(melody, 1, 0.1, () => undefined);
+    melody.call(5, clocks.get(melody)!.t);
+    expect(hours(melody)).toBe(5);
+    play(melody, 0.1, 0.1, (drive) => expect([drive.fallen.hour, drive.sinceCall]).toEqual([5, expect.closeTo(0.1, 6)]));
+
+    const gathering = newDriver();
+    gathering.trigger(run, 1, 0);
+    play(gathering, SONNERIE_LEAD + run.drum + 2 * STEP_SECONDS.hour, 0.1, () => undefined);
+    gathering.call(5, clocks.get(gathering)!.t);
+    expect(hours(gathering)).toBe(5);
+  });
+
   it('태엽이 떨어지면 그 자리에 섰다가 다시 감으면 이어서 돈다', () => {
     const driver = newDriver();
     const run = repeaterRun({ hour: 6, quarter: 1, minute: 3 });

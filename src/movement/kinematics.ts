@@ -26,7 +26,7 @@ import {
 import { registerSonnerie, sonnerieRun, strikeGraphState } from './modules/sonnerie';
 import { registerStrikeWorks } from './modules/strikeWorks';
 import { anchorReleases, readAnchor, registerStrikeLocks } from './modules/strikeLocks';
-import { registerStrikeHooks } from './modules/strikeHooks';
+import { HOOK_FREE, HOOK_IDS, registerStrikeHooks } from './modules/strikeHooks';
 import { registerRepeaterTrigger } from './modules/repeaterTrigger';
 import { selectorAngles, selectorGraphState, type SelectorAngles } from './modules/selectorLayout';
 import { readSonnerieMode, registerStrikeSelectors } from './modules/strikeSelectors';
@@ -38,6 +38,7 @@ import { alarmGraphState, AlarmTrainDriver, RESTING_ALARM, type AlarmHold } from
 import { alarmSoundAngle, registerAlarmDrum } from './modules/alarmDrum';
 import { registerAlarmHammer } from './modules/alarmHammer';
 import { alarmSwitchAngle, brakesGovernor } from './modules/alarmSwitch';
+import { registerAlarmCall } from './modules/alarmCall';
 import {
   ALARM_HOURS_KEY, ALARM_SETTING_IDS, AlarmSettingDriver, readAlarmSettingAngle, registerAlarmSetting,
 } from './modules/alarmSetting';
@@ -195,6 +196,7 @@ export class MovementKinematics {
     registerAlarmSetting(this.graph, movement.alarmSetting);
     registerAlarmRelease(this.graph, movement.alarmRelease);
     registerAlarmDrum(this.graph, movement.alarmDrum, movement.alarmRelease, movement.caseExterior.knobs.alarmSound);
+    registerAlarmCall(this.graph, movement.alarmCall);
     registerAlarmHammer(this.graph, movement.alarmHammer);
     registerPowerReserve(this.graph, movement.powerReserve);
     registerStrikingStop(this.graph, movement.strikingStop);
@@ -408,6 +410,10 @@ export class MovementKinematics {
       [CITY_TURN_KEY]: input.cityTurn,
     });
     this.lockDrum(input);
+    // 차임 알람의 드럼이 소네리 훅을 열었을 때, 쁘띠 훅까지 들려 있으면(그랑) 시 랙이 떨어진다.
+    if (this.alarmDriver.takeCall() && this.out.get(HOOK_IDS.petite)! >= HOOK_FREE.hour) {
+      this.strikeDriver.call(this.repeaterValues.hour, input.elapsedSeconds);
+    }
     this.alarmHold = { lifted: readAlarmLifted(this.out), enabled: !brakesGovernor(this.out.get(ALARM_IDS.onOff)!) };
     this.movement.moonDisc.rotation.z = this.pipeAngles.moonDisc + this.handMounts.moonDisc;
   }

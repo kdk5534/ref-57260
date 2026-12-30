@@ -6,6 +6,8 @@ import { mergeSolids } from '../../geometry/cageParts';
 import { capsuleLoop, discLoop, loopShape, pathLoops, unionShape } from '../../geometry/outlineUnion';
 import { GearNode, LeverSpringNode, requireInput, type EvalContext, type MechanismGraph, type MechanismNode } from '../graph';
 import type { PartEntry } from '../assembly';
+import { callClawLoops, callLift } from './alarmCall';
+import { ALARM_DRUM_IDS } from './alarmPlan';
 import { cliffCam, type CamLobe } from './cliffCam';
 import { arborBore, springPins, FRONT_PLATE_INNER_Z, SLEEVE_GAP, type HardwareSpec } from './hardware';
 import { circleMeet, direction, distance, loopDistance, polar, settle, turn, type Loop, type Pt } from './planarContact';
@@ -190,20 +192,20 @@ class RepeaterHookNode implements MechanismNode {
   }
 }
 
-/** 시 랙의 훅 하나. 드럼 캠, 래칫, 쿼터·분 훅의 핀, (쁘띠 훅이면) G·P 링의 핀 가운데 가장 높이 드는 쪽을 따른다. */
+/** 시 랙의 훅 하나. 드럼 캠, 래칫, 쿼터·분 훅의 핀, 그리고 소네리 훅이면 알람의 시 호출 레버, 쁘띠 훅이면 G·P 링의 핀 가운데 가장 높이 드는 쪽을 따른다. */
 class HourHookNode implements MechanismNode {
   readonly inputs: readonly string[];
   private readonly solve: (...inputs: number[]) => number;
-  constructor(readonly id: string, private readonly hook: HourHook, readonly object: THREE.Object3D) {
-    this.inputs = [STRIKE_IDS.drum, REP_IDS.hourRack, HOOK_IDS.repeater, ...(hook === 'petite' ? [SELECTOR_IDS.strikeRing] : [])];
-    this.solve = remember((drum, hour, lifted, ring) => Math.max(
-      camLift(hook, drum), ratchetAngle('hour', hour), lifted - LOST_MOTION, hook === 'petite' ? heldLift(ring) : 0,
+  constructor(readonly id: string, hook: HourHook, readonly object: THREE.Object3D) {
+    this.inputs = [STRIKE_IDS.drum, REP_IDS.hourRack, HOOK_IDS.repeater, hook === 'petite' ? SELECTOR_IDS.strikeRing : ALARM_DRUM_IDS.call];
+    this.solve = remember((drum, hour, lifted, other) => Math.max(
+      camLift(hook, drum), ratchetAngle('hour', hour), lifted - LOST_MOTION, hook === 'petite' ? heldLift(other) : callLift(other),
     ));
   }
   evaluate(ctx: EvalContext): number {
     return this.solve(
       requireInput(ctx, STRIKE_IDS.drum, this.id), teethOf(ctx, 'hour', REP_IDS.hourRack, this.id),
-      requireInput(ctx, HOOK_IDS.repeater, this.id), this.hook === 'petite' ? requireInput(ctx, SELECTOR_IDS.strikeRing, this.id) : 0,
+      requireInput(ctx, HOOK_IDS.repeater, this.id), requireInput(ctx, this.inputs[3], this.id),
     );
   }
 }
@@ -229,7 +231,7 @@ export function hourHookLoops(hook: HourHook): Pt[][] {
   return fromPost([
     discLoop(POST, HUB), ...pathLoops([...HOUR_ARM, at(TAIL_FOOT + 0.05, 0.45)], HOUR_ARM_WIDTH), beak, NOSES.hour,
     [ear(0.5, 0), ear(1.55, 0), ear(1.6, 0.35), ear(0.5, 0.9)],
-    ...(hook === 'petite' ? [capsuleLoop(HOUR_ELBOW, HOLD_EAR.tip, HOLD_EAR.width)] : []),
+    ...(hook === 'petite' ? [capsuleLoop(HOUR_ELBOW, HOLD_EAR.tip, HOLD_EAR.width)] : callClawLoops()),
   ]);
 }
 
@@ -317,7 +319,7 @@ export function buildStrikeHooks(mats: WatchMaterials): StrikeHooksHandle {
       '거둔 쿼터 랙과 분 랙을 톱니 하나씩 붙잡는 훅이다. 리피터 트리거가 꼬리를 밀면 랙을 놓고, 꼬리에 선 핀으로 시 랙의 두 훅까지 함께 든다.',
       [24, -16, 28]),
     hour: add('sonnerieRackHook', new THREE.Mesh(hookPlate(hourHookLoops('hour')), mats.leverSteel), POST, Z.hour, '소네리 랙 훅',
-      '시 랙을 붙잡는 훅이다. 멜로디가 끝날 때마다 드럼의 캠이 긴 꼬리를 들어 시 랙을 스네일로 떨어뜨리고, 거두는 동안 한 톱니씩 다시 잡는다.',
+      '시 랙을 붙잡는 훅이다. 멜로디가 끝날 때마다 드럼의 캠이 긴 꼬리를 들어 시 랙을 스네일로 떨어뜨리고, 거두는 동안 한 톱니씩 다시 잡는다. 옆으로 나온 갈고리는 차임 알람의 시 호출 레버가 민다.',
       [22, -18, 29]),
     petite: add('sonneriePetiteHook', new THREE.Mesh(hookPlate(hourHookLoops('petite')), mats.leverSteel), POST, Z.petite, '쁘띠 소네리 훅',
       '시 랙을 함께 붙잡는 둘째 훅이다. 정시에만 열려 쁘띠 소네리가 쿼터에 시를 치지 않게 하고, 그랑 소네리에서는 선택 링의 핀이 귀를 밀어 들어 둔다.',

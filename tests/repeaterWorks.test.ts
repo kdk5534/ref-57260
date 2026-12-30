@@ -21,7 +21,8 @@ import {
   HOUR_SNAIL, QUARTER_SNAIL, MINUTE_SNAIL, palletAngle, PALLET_TURN, rackSpring, RACK_CLEARANCE, RACK_TEETH,
 } from '../src/movement/modules/strikeRacks';
 import {
-  BARREL_RATE, PALLET_ARMS, REPEATER_LEAD, restingStrikeDrive, runSeconds, SECTIONS, STEP_SECONDS, STRIKE_IDS, strikeTimes, StrikeTrainDriver,
+  BARREL_RATE, drumSecondsFor, HOOK_OPEN, PALLET_ARMS, REPEATER_LEAD, restingStrikeDrive, runSeconds, SECTIONS, SONNERIE_LEAD, STEP_SECONDS, STRIKE_IDS, strikeTimes,
+  StrikeTrainDriver,
   type StrikeDrive, type StrikeSection,
 } from '../src/movement/modules/strikePlan';
 import { StrikeAngleNode, strikeGraphState } from '../src/movement/modules/sonnerie';
@@ -121,6 +122,20 @@ describe('랙의 낙하와 회수', () => {
       expect(rackSteps(section, driveAt(read, REPEATER_DROP + FALL_SECONDS)), section).toBeCloseTo(read[section], 9);
     }
     expect(REPEATER_LEAD).toBeGreaterThanOrEqual(REPEATER_DROP + FALL_SECONDS);
+  });
+
+  it('드럼의 캠이 떨어뜨린 랙은 바로 뒤에 알람이 다시 불러도 튀어 오르지 않는다', () => {
+    const run = { drum: drumSecondsFor(1), hour: 5, quarter: 0, minute: 0 };
+    const driver = new StrikeTrainDriver();
+    driver.sample(0, 0);
+    driver.trigger(run, 1, 0);
+    // 캠이 훅을 연 뒤, 드럼이 서기 전.
+    const struck = run.drum - HOOK_OPEN.from + 0.15;
+    const state = (): number => rackSteps('hour', driver.sample(struck * BARREL_RATE, SONNERIE_LEAD + struck));
+    const before = state();
+    expect(before).toBeGreaterThan(1);
+    driver.call(5, SONNERIE_LEAD + struck);
+    expect(state()).toBeCloseTo(before, 9);
   });
 
   it('섹션마다 k걸음 뒤에 남은 톱니가 총수 − k이고, 끝나면 모두 완전히 돌아온다', () => {

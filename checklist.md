@@ -300,7 +300,7 @@
 - [x] ③-2 뒷면: 별자리 차트의 태양(바늘의 홈과 디스크의 황도 홈이 만나는 자리, `tests/starChart.test.ts`)
 - [x] ④ 히브리 요일 이름(원본에 있는데 빠져 있던 표시)
 - [x] ⑤ 알람 전용 공과 해머, 점점 세지는 타격(`alarmHammer.ts`·`alarmPlan.ts`, 힘은 `tests/energyBudget.test.ts`)
-- [ ] ⑤-1 차임 알람의 그랑/쁘띠
+- [x] ⑤-1 차임 알람의 그랑/쁘띠(`alarmCall.ts`, 여는 때는 `tests/alarmCall.test.ts`, 랙은 `tests/strikeHooks.test.ts`, 힘은 `tests/energyBudget.test.ts`)
 - [x] ⑥ 가득 감긴 타격 배럴의 감기를 떼는 장치(`strikingStop.ts`, `tests/strikingStop.test.ts`, 작동 훑기는 `tests/motionSweepWinding.test.ts`)
 - [x] ⑦ 크라운 세 번째 자리(`settingLayout.ts`, `tests/settingLayout.test.ts`, 당기는 훑기는 `tests/keylessLayout.test.ts`)
 - [x] ⑦-1 그 자리에서 제2시간대 시침과 도시 디스크로 가는 열(`zoneLayout.ts`·`zoneWorks.ts`, 물림·힘·돌리는 훑기는 `tests/zoneWorks.test.ts`)

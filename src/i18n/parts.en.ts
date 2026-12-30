@@ -1553,7 +1553,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   sonnerieRackHook: {
     name: 'Sonnerie rack hook',
-    description: 'A hook that holds the hour rack. At the end of every melody the cam on the drum lifts its long tail and the rack drops onto the snail; while the rack is gathered the hook catches it again tooth by tooth.',
+    description: 'A hook that holds the hour rack. At the end of every melody the cam on the drum lifts its long tail and the rack drops onto the snail; while the rack is gathered the hook catches it again tooth by tooth. The claw on its side is pushed by the chime alarm\'s hour-strike lever.',
   },
   sonnerieRackHookSpring: {
     name: 'Sonnerie rack hook spring',
@@ -1709,7 +1709,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   alarmDrum: {
     name: 'Alarm pin drum',
-    description: 'A cylinder that turns exactly once when the alarm rings, lifting and dropping the hammer tails with its pins. Thirteen pins for the alarm gong and sixteen for the Westminster chime sit at different heights, so raising or lowering the drum selects the sound. The former grow slightly longer from strike to strike, so the alarm swells.',
+    description: 'A cylinder that turns exactly once when the alarm rings, lifting and dropping the hammer tails with its pins. Thirteen pins for the alarm gong and sixteen for the Westminster chime sit at different heights, so raising or lowering the drum selects the sound. The former grow slightly longer from strike to strike, so the alarm swells. A tooth on the upper rim pushes the hour-strike lever when the chime ends.',
   },
   alarmGong: {
     name: 'Alarm gong',
@@ -1738,6 +1738,14 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   alarmDrumSpring: {
     name: 'Alarm drum pressure spring',
     description: "A blade spring that presses the drum down so that it settles back to the single-gong position when the selector's wedge withdraws.",
+  },
+  alarmCallLever: {
+    name: 'Alarm hour-strike lever',
+    description: 'When the chime alarm finishes its melody, the tooth on the drum pushes the lower arm and the pin on the upper arm opens the sonnerie rack hook. In grande sonnerie the hour rack drops and the striking barrel strikes the hour; in petite sonnerie the second hook holds the rack and only the melody sounds.',
+  },
+  alarmCallSpring: {
+    name: 'Alarm hour-strike spring',
+    description: 'A blade spring that keeps the hour-strike lever resting against a pillar of the repeater plate and returns it once the tooth has passed.',
   },
   alarmOnOffLever: {
     name: 'Alarm on/off lever',

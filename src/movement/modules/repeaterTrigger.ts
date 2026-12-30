@@ -101,10 +101,10 @@ export function triggerAngle(slide: number, sinceFree: number): number {
 export const triggerNose = (trigger: number): Pt => turn(TRIGGER_NOSE, -trigger, TRIGGER_POST);
 
 const driveOf = (ctx: EvalContext): StrikeDrive => ctx.state.strike as StrikeDrive;
-/** 슬라이드를 누른 뒤 흐른 시간(초). 소네리로 발동했거나 누른 적이 없으면 null이다. */
+/** 슬라이드를 누른 뒤 흐른 시간(초). 소네리나 알람으로 발동했거나 누른 적이 없으면 null이다. */
 const pressed = (ctx: EvalContext): number | null => {
-  const { quarter, sinceTrigger } = driveOf(ctx);
-  return quarter === null && Number.isFinite(sinceTrigger) ? sinceTrigger : null;
+  const { quarter, sinceTrigger, sinceCall } = driveOf(ctx);
+  return quarter === null && sinceCall === null && Number.isFinite(sinceTrigger) ? sinceTrigger : null;
 };
 /** 슬라이드가 문턱을 넘는 때(초). */
 const FREE_AT = settle(0, 1, (t) => slideAt(t) < ALL_OR_NOTHING_MIN, 200);

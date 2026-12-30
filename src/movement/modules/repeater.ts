@@ -157,9 +157,9 @@ export class LobedSnailRackNode implements MechanismNode {
   }
 }
 
-/** 훅이 열린 뒤 흐른 시간(초). 소네리는 드럼이 서기 직전에 드럼의 캠이, 리피터는 트리거가 연다. */
-const sinceDrop = ({ quarter, sinceTrigger, struck, fallen }: StrikeDrive): number => (
-  quarter === null ? sinceTrigger - REPEATER_DROP : struck - fallen.drum + HOOK_OPEN.from
+/** 훅이 열린 뒤 흐른 시간(초). 소네리는 드럼이 서기 직전에 드럼의 캠이, 리피터는 트리거가, 차임 알람은 알람 드럼의 돌기가 연다. */
+const sinceDrop = ({ quarter, sinceTrigger, sinceCall, struck, fallen }: StrikeDrive): number => (
+  Math.max(sinceCall ?? 0, quarter === null ? sinceTrigger - REPEATER_DROP : struck - fallen.drum + HOOK_OPEN.from)
 );
 
 /**
