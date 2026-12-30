@@ -5,8 +5,10 @@ import { zonedParts } from './timezone';
 export type SonnerieMode = 'grande' | 'petite' | 'silence';
 export type AlarmSound = 'plain' | 'carillon';
 
-/** 공 번호. 0은 시각 타종용 최저음, 1~4는 웨스트민스터 멜로디 4음(1=G#, 2=F#, 3=E, 4=B). */
-export type GongIndex = 0 | 1 | 2 | 3 | 4;
+/** 차임 공 번호. 0은 시각 타종용 최저음, 1~4는 웨스트민스터 멜로디 4음(1=G#, 2=F#, 3=E, 4=B). */
+export type ChimeGong = 0 | 1 | 2 | 3 | 4;
+/** 모든 공 번호. 5는 단일 공 알람만 치는 전용 공이다. */
+export type GongIndex = ChimeGong | 5;
 
 export interface StrikeEvent {
   /** 시퀀스 시작으로부터의 오프셋(밀리초). */

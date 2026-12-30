@@ -37,6 +37,7 @@ import { buildStrikeSilence, StrikeSilenceHandle } from './modules/strikeSilence
 import { buildHammers, HammersHandle } from './modules/hammers';
 import { HAMMER_POS, STRIKE_POS } from './modules/strikePlan';
 import { buildAlarmDrum, AlarmDrumHandle } from './modules/alarmDrum';
+import { buildAlarmHammer, AlarmHammerHandle } from './modules/alarmHammer';
 import { buildAlarmSetting, AlarmSettingHandle, ALARM_PIPE_BORE } from './modules/alarmSetting';
 import { ALARM_DRUM } from './modules/alarmPlan';
 import { buildAlarmRelease, AlarmReleaseHandle, ALARM_DRUM_JEWEL_RADIUS, ALARM_RELEASE_POST, RELEASE_JEWEL_RADIUS } from './modules/alarmRelease';
@@ -154,6 +155,7 @@ export interface MovementHandle {
   alarm: AlarmHandle;
   alarmRelease: AlarmReleaseHandle;
   alarmDrum: AlarmDrumHandle;
+  alarmHammer: AlarmHammerHandle;
   /** 시각과 알람 설정의 차동, 크라운에서 차동까지의 이륜. */
   alarmSetting: AlarmSettingHandle;
   /** 파워리저브 유성 차동 3세트 + 인카블록 2개. */
@@ -600,7 +602,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
       outline: [
         [26.4, -7.2], [24.8, -5.6], [23.3, -4.4], [22.8, -2.7], [20.6, -2.6], [20.2, -4.6], [20.4, -7], [18.6, -9.6],
         [13.6, -12.4], [12.4, -14.6], [13.8, -16], [14, -18.4], [15.6, -19.4], [16.5, -21], [16.3, -23.2], [15.2, -24.6], [14.5, -25.7],
-        [13.7, -26.4], [13.6, -27.6], [13.9, -28.8], [13.4, -30], [12.6, -31.3], [11.2, -32.1], [9.4, -31.5], [8.1, -31.8], [7.9, -33],
+        [13.7, -26.4], [13.6, -27.6], [13.9, -28.8], [13.4, -30], [12.5, -30.5], [12.05, -31.2], [12, -31.9], [11.2, -32.1], [9.4, -31.5], [8.1, -31.8], [7.9, -33],
         [8.6, -34.6], [10.4, -34.5], [13, -33.6], [15.6, -32.5], [17.6, -31.4], [18.7, -30.2], [18.6, -28.6], [18.9, -27.2], [19.3, -25.7],
         [20.2, -24.9], [21.6, -24.4], [22.9, -23.8], [23.9, -23.3], [24.2, -22.4], [23.6, -21.8], [22.4, -21.6], [21.6, -20.2], [22.4, -18], [24.6, -16.8], [26.2, -16.5], [27.5, -15.8], [27.6, -12.2], [26.9, -10],
       ],
@@ -674,7 +676,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     },
     {
       id: 'hammerBridge', nameKo: '해머 브릿지',
-      description: '해머 다섯의 세로 아버 위쪽을 한꺼번에 잡고, 시·쿼터·분 타격 축의 아래 끝을 보석으로 받치는 브릿지다. 리피터 플레이트 밑면에 필러 셋으로 매달린다.',
+      description: '해머 다섯의 세로 아버 위쪽을 한꺼번에 잡고, 시·쿼터·분 타격 축의 아래 끝을 보석으로 받치는 브릿지다. 알람 해머의 위쪽과 알람 공의 뿌리도 밑면에서 잡는다. 리피터 플레이트 밑면에 필러 셋으로 매달린다.',
       // 핸드 웍스의 관통축 둘((19.7, −19.4)·(21, −23.7))과 앞 플레이트 필러를 비켜 그린다.
       ...slab('hammerBridge'), explode: [12, -20, 4], side: -1,
       bores: [HAMMER_POS[0], HAMMER_POS[1], HAMMER_POS[3]].map(strikeBore),
@@ -684,8 +686,8 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
         [7.3, -23.6], [8.2, -22.5], [10.6, -22], [12.6, -20.6], [13.4, -19.6], [15.4, -19.3], [16.7, -20], [18.2, -20.3], [20.2, -20.6],
         [21.4, -19.4], [22.8, -17.6], [23.8, -16.2], [25.2, -15.8], [26.3, -17], [25.9, -18.3], [24.4, -19], [22.8, -20.6], [21.4, -22],
         [20.1, -22.8], [19.7, -23.7], [20, -24.5], [21, -24.7], [22, -25.4], [23, -25.65], [24.2, -26.2], [24.4, -27.2], [23.3, -27.9], [21.6, -27.5], [19.9, -28.2],
-        [18.4, -29.4], [17.9, -30.8], [16.6, -31.5], [15.2, -31], [14.6, -29.6], [13.2, -28.6], [12.4, -27.2], [12.2, -25.9], [10.8, -25.2],
-        [8.6, -25], [7.4, -24.6],
+        [18.4, -29.4], [17.9, -30.8], [16.6, -31.5], [15.2, -31.2], [14.2, -31.4], [13.7, -32.1], [12.9, -32.35], [12.2, -32.05], [12.05, -31.3],
+        [12.1, -30.3], [11.5, -29.5], [9.1, -30.35], [7.9, -27.4], [7.3, -25.2],
       ],
     },
     {
@@ -1204,8 +1206,9 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   const alarm = buildAlarm(mats);
   const alarmRelease = buildAlarmRelease(mats);
   const alarmDrum = buildAlarmDrum(mats);
+  const alarmHammer = buildAlarmHammer(mats, quality.gongSegments);
   const alarmSetting = buildAlarmSetting(mats);
-  for (const m of [alarm, alarmRelease, alarmDrum, alarmSetting]) {
+  for (const m of [alarm, alarmRelease, alarmDrum, alarmHammer, alarmSetting]) {
     group.add(m.group);
     parts.push(...m.parts);
     hardware.add(...m.hardware);
@@ -1292,7 +1295,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     sonnerie,
     strikeWorks,
     strikeLocks, strikeHooks, repeaterTrigger, strikeSelectors, strikeSilence,
-    alarm, alarmRelease, alarmDrum, alarmSetting,
+    alarm, alarmRelease, alarmDrum, alarmHammer, alarmSetting,
     powerReserve,
     handWorks,
     yearWorks,

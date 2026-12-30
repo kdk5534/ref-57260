@@ -168,7 +168,8 @@ export function strikeProgress(run: StrikeCounts, seconds: number): StrikeCounts
   return out;
 }
 
-export interface TimedStrike { seconds: number; gong: GongIndex }
+/** strength는 타격의 세기 0~1이다. 비우면 온 힘(1)이다. */
+export interface TimedStrike { seconds: number; gong: GongIndex; strength?: number }
 
 /** 운행 한 번에 해머가 떨어지는 때(트레인이 돈 초). quarter는 드럼이 치는 멜로디, warned는 드럼이 그 안에서 미리 돌아 둔 시간이다. */
 export function strikeTimes(run: StrikeCounts, quarter: QuarterIndex | null, warned = 0): TimedStrike[] {

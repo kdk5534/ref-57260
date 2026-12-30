@@ -4,7 +4,7 @@ import { WatchMaterials } from '../../scene/materials';
 import { bladeGeometry, createFlatPartGeometry } from '../../geometry/flatPart';
 import { mergeSolids } from '../../geometry/cageParts';
 import { capsuleLoop, discLoop, pathLoops, unionShape } from '../../geometry/outlineUnion';
-import type { GongIndex } from '../../core/striking';
+import type { ChimeGong, GongIndex } from '../../core/striking';
 import { MechanismGraph, requireInput, type EvalContext, type MechanismNode } from '../graph';
 import type { PartEntry } from '../assembly';
 import { jewelSeatZ } from '../hardware';
@@ -17,7 +17,7 @@ import {
 import { HAMMER_POS, type StrikeDrive } from './strikePlan';
 
 const DEG = Math.PI / 180;
-const GONGS: readonly GongIndex[] = [0, 1, 2, 3, 4];
+const GONGS: readonly ChimeGong[] = [0, 1, 2, 3, 4];
 
 /** 해머 아버의 보석 반지름(mm). */
 export const HAMMER_JEWEL_RADIUS = 0.8;
@@ -39,7 +39,23 @@ const CAM_TAIL_CHAMFER = 0.015;
  */
 export const HAMMER_SPRING = { contact: 1.6, half: 0.4, width: 0.1, thickness: 0.4 } as const;
 const HEEL_LENGTH = 1.9;
-const SPRING_SITES: ReadonlyArray<{ heel: number; drive: number; check: number }> = [
+export interface HammerSpringSite { heel: number; drive: number; check: number }
+/** 스프링 두 장이 마주 문 뒤꿈치의 윤곽(아버가 원점). */
+export const heelLoop = (heel: number): Loop => capsuleLoop([0, 0], polar(HEEL_LENGTH - HAMMER_SPRING.half, heel), HAMMER_SPRING.half * 2);
+/** 아버 at에 선 해머의 뒤꿈치를 누르는 날 하나. side 1은 드는 쪽 옆을 미는 날, −1은 치는 쪽 옆에서 받는 날이다. 원점이 뿌리의 핀이다. */
+export function hammerBlade(mats: WatchMaterials, at: Pt, z: number, heel: number, length: number, side: 1 | -1): THREE.Mesh {
+  const { contact, half, width, thickness } = HAMMER_SPRING;
+  const offset = half + width * 0.3 + 0.01;
+  const geometry = bladeGeometry(length, width, thickness).clone();
+  // 두 날 모두 가운데가 뒤꿈치에서 먼 쪽으로 휜다.
+  if (side < 0) geometry.rotateX(Math.PI);
+  const mesh = new THREE.Mesh(geometry, mats.springSteel);
+  const root = polar(contact + length, heel);
+  mesh.position.set(at[0] + root[0] - side * offset * Math.sin(heel), at[1] + root[1] + side * offset * Math.cos(heel), z);
+  mesh.rotation.z = heel + Math.PI;
+  return mesh;
+}
+const SPRING_SITES: readonly HammerSpringSite[] = [
   { heel: -2.3714, drive: 5.442, check: 4.5109 },
   { heel: 2.171, drive: 5.1656, check: 4.4558 },
   { heel: -2.8776, drive: 5.4038, check: 4.744 },
@@ -51,7 +67,7 @@ const SPRING_SITES: ReadonlyArray<{ heel: number; drive: number; check: number }
 export interface GongWire { radius: number; z: number; wire: number }
 
 /** 해머 몸의 윤곽(아버가 원점, 쉬는 자세의 월드 방위)과 와이어에 닿는 각. */
-function bodyOutline(gong: GongIndex, radius: number, wire: number): { loops: Loop[]; touch: number } {
+function bodyOutline(gong: ChimeGong, radius: number, wire: number): { loops: Loop[]; touch: number } {
   const at = HAMMER_POS[gong];
   const local = ([x, y]: Pt): Pt => [x - at[0], y - at[1]];
   const start = direction([0, 0], at);
@@ -70,7 +86,6 @@ function bodyOutline(gong: GongIndex, radius: number, wire: number): { loops: Lo
   const arc = (r: number): Pt[] => Array.from({ length: 5 }, (_, i) => polar(r, from + ((to - from) * i) / 4));
   const head = [...arc(face), ...arc(face - BODY.headDepth).reverse()];
   const { heel } = SPRING_SITES[gong];
-  const { half } = HAMMER_SPRING;
   // 머리의 바깥 면이 와이어 안쪽 면에 닿을 때까지 돌린 각.
   const outer = (touch: number): number => Math.max(...head.map((p) => distance([0, 0], turn(p, -touch, at))));
   let lo = 0;
@@ -83,7 +98,7 @@ function bodyOutline(gong: GongIndex, radius: number, wire: number): { loops: Lo
   return {
     loops: [
       discLoop([0, 0], BODY.hub), ...pathLoops(spine, BODY.width), head.map(local),
-      capsuleLoop([0, 0], polar(HEEL_LENGTH - half, heel), half * 2),
+      heelLoop(heel),
     ],
     touch: lo,
   };
@@ -93,7 +108,7 @@ function bodyOutline(gong: GongIndex, radius: number, wire: number): { loops: Lo
  * 드럼 핀에 들리는 꼬리. 끝은 핀이 미끄러져 빠지는 모서리라 둥글리지 않는다. 곧게 가면 이웃 해머의 아버에 닿는 꼬리는 bend만큼 뒤로
  * 굽혔다가 끝에서만 핀 앞으로 나온다.
  */
-function drumTailLoops(contact: PinContact, bend = 0): Loop[] {
+export function drumTailLoops(contact: PinContact, bend = 0): Loop[] {
   const { arm } = contact;
   const from = bend > 0 ? arm - 1.05 : 0;
   const spine: Pt[] = [[0, 0], [0.9, bend], [arm - 1.7, bend], [arm - 0.95, -TAIL_HALF / 2 + TAIL.back / 2]];
@@ -103,8 +118,8 @@ function drumTailLoops(contact: PinContact, bend = 0): Loop[] {
       .map((l) => turnLoop(l, tailAngle(contact))),
   ];
 }
-/** 알람 드럼 꼬리의 굽힘(mm, 해머 0부터). 3과 4는 해머 2와 3의 아버를 비켜 간다. */
-const ALARM_TAIL_BEND = [0, 0, 0, 0.36, 0.42] as const;
+/** 알람 드럼 꼬리의 굽힘(mm, 해머 1부터). 3과 4는 해머 2와 3의 아버를 비켜 간다. */
+const ALARM_TAIL_BEND = { 1: 0, 2: 0, 3: 0.36, 4: 0.42 } as const;
 
 export interface HammersHandle {
   group: THREE.Group;
@@ -121,7 +136,7 @@ export interface HammersHandle {
 
 const NOTE_NAMES = ['최저음', '1번 음', '2번 음', '3번 음', '4번 음'] as const;
 const LIFTED_BY = [
-  '시 축의 캠과 알람 드럼', '핀 드럼과 알람 드럼, 쿼터·분 축의 캠', '핀 드럼과 알람 드럼', '핀 드럼과 알람 드럼, 쿼터 축의 캠', '핀 드럼과 알람 드럼',
+  '시 축의 캠', '핀 드럼과 알람 드럼, 쿼터·분 축의 캠', '핀 드럼과 알람 드럼', '핀 드럼과 알람 드럼, 쿼터 축의 캠', '핀 드럼과 알람 드럼',
 ] as const;
 
 export function buildHammers(mats: WatchMaterials, gongs: readonly GongWire[]): HammersHandle {
@@ -154,8 +169,10 @@ export function buildHammers(mats: WatchMaterials, gongs: readonly GongWire[]): 
       hammer.add(mesh);
     };
     mount(plate(loops, height), middle);
-    if (gong !== 0) mount(plate(drumTailLoops(PIN_CONTACTS[gong]), TAIL.thickness), DRUM_TRACK_Z[gong]);
-    mount(plate(drumTailLoops(ALARM_CONTACTS[gong], ALARM_TAIL_BEND[gong]), ALARM_TAIL_THICKNESS), ALARM_TRACK_Z[gong]);
+    if (gong !== 0) {
+      mount(plate(drumTailLoops(PIN_CONTACTS[gong]), TAIL.thickness), DRUM_TRACK_Z[gong]);
+      mount(plate(drumTailLoops(ALARM_CONTACTS[gong], ALARM_TAIL_BEND[gong]), ALARM_TAIL_THICKNESS), ALARM_TRACK_Z[gong]);
+    }
     const cams = HAMMER_CAMS.filter((c) => c.gong === gong);
     for (const c of cams) {
       const { spine, beak } = camTail(c);
@@ -177,20 +194,8 @@ export function buildHammers(mats: WatchMaterials, gongs: readonly GongWire[]): 
 
     // 스프링 한 쌍: 뒤꿈치의 드는 쪽 옆을 미는 날과, 치는 쪽 옆에서 받는 날. 뿌리는 저마다 뒤 플레이트에 선 핀이다.
     const site = SPRING_SITES[gong];
-    const { contact, half, width, thickness } = HAMMER_SPRING;
-    const offset = half + width * 0.3 + 0.01;
-    const blade = (length: number, side: 1 | -1): THREE.Mesh => {
-      const geometry = bladeGeometry(length, width, thickness).clone();
-      // 두 날 모두 가운데가 뒤꿈치에서 먼 쪽으로 휜다.
-      if (side < 0) geometry.rotateX(Math.PI);
-      const mesh = new THREE.Mesh(geometry, mats.springSteel);
-      const root = polar(contact + length, site.heel);
-      mesh.position.set(x + root[0] - side * offset * Math.sin(site.heel), y + root[1] + side * offset * Math.cos(site.heel), middle);
-      mesh.rotation.z = site.heel + Math.PI;
-      return mesh;
-    };
-    const drive = blade(site.drive, 1);
-    const check = blade(site.check, -1);
+    const drive = hammerBlade(mats, [x, y], middle, site.heel, site.drive, 1);
+    const check = hammerBlade(mats, [x, y], middle, site.heel, site.check, -1);
     add(`hammerSpring${gong}`, drive, `${NOTE_NAMES[gong]} 해머 스프링`,
       '들린 해머의 뒤꿈치를 밀어 머리를 공으로 던지는 판스프링이다. 캠과 핀이 이 스프링에 태엽의 힘을 모아 두었다가 한꺼번에 푼다.',
       [14 + gong * 2, -22, -26 - gong * 2]);
@@ -219,17 +224,16 @@ export function buildHammers(mats: WatchMaterials, gongs: readonly GongWire[]): 
 // 그래프 배선
 // ────────────────────────────────────────────────────────────────────────────
 
-/** 해머. 타격 트레인과 알람 드럼 가운데 더 든 쪽에 얹혀 있고, 둘 다 놓으면 와이어까지 떨어졌다 돌아온다. */
+/** 알람 드럼이 해머를 든 각. */
+export const alarmSwingOf = (gong: GongIndex, touch: number) => (ctx: EvalContext): number => (
+  alarmHammerSwing(gong, touch, ctx.state[ALARM_DRIVE_KEY] as AlarmDrive)
+);
+
+/** 해머. swing이 태엽의 힘으로 들린 각을 읽고, 놓이면 와이어까지 떨어졌다 돌아온다. */
 class HammerNode implements MechanismNode {
   readonly inputs: readonly string[] = [];
-
-  constructor(readonly id: string, private readonly gong: GongIndex, private readonly touch: number, readonly object: THREE.Object3D) {}
-
-  evaluate(ctx: EvalContext): number {
-    const strike = hammerSwing(this.gong, this.touch, ctx.state.strike as StrikeDrive);
-    const alarm = alarmHammerSwing(this.gong, this.touch, ctx.state[ALARM_DRIVE_KEY] as AlarmDrive);
-    return strike > 0 || alarm > 0 ? Math.max(strike, alarm) : Math.min(strike, alarm);
-  }
+  constructor(readonly id: string, private readonly swing: (ctx: EvalContext) => number, readonly object: THREE.Object3D) {}
+  evaluate(ctx: EvalContext): number { return this.swing(ctx); }
 }
 
 /** 해머의 뒤꿈치에 끝을 댄 스프링. 받침 스프링은 해머가 쉬는 자리를 지나 공 쪽으로 넘어올 때만 밀린다. */
@@ -251,13 +255,30 @@ class HammerSpringNode implements MechanismNode {
   }
 }
 
-/** 해머와 스프링을 타격 트레인의 상태에 잇는다. */
+/** 해머 하나와 그 스프링 한 쌍을 잇는다. */
+export function registerHammer(
+  graph: MechanismGraph, ids: { hammer: string; drive: string; check: string }, site: HammerSpringSite,
+  objects: { hammer: THREE.Object3D; drive: THREE.Object3D; check: THREE.Object3D }, swing: (ctx: EvalContext) => number,
+): void {
+  graph.add(new HammerNode(ids.hammer, swing, objects.hammer));
+  const gain = (length: number): number => -HAMMER_SPRING.contact / length;
+  graph.add(new HammerSpringNode(ids.drive, ids.hammer, gain(site.drive), false, objects.drive));
+  graph.add(new HammerSpringNode(ids.check, ids.hammer, gain(site.check), true, objects.check));
+}
+
+/** 차임 해머와 스프링을 타격 트레인과 알람 드럼의 상태에 잇는다. 둘 가운데 더 든 쪽에 얹혀 있다. */
 export function registerHammers(graph: MechanismGraph, handle: HammersHandle): void {
   for (const gong of GONGS) {
-    const id = `hammer${gong}`;
-    graph.add(new HammerNode(id, gong, handle.touches[gong], handle.hammers[gong]));
-    const gain = (length: number): number => -HAMMER_SPRING.contact / length;
-    graph.add(new HammerSpringNode(`hammerSpring${gong}`, id, gain(SPRING_SITES[gong].drive), false, handle.drives[gong]));
-    graph.add(new HammerSpringNode(`hammerCheck${gong}`, id, gain(SPRING_SITES[gong].check), true, handle.checks[gong]));
+    const touch = handle.touches[gong];
+    const alarmSwing = alarmSwingOf(gong, touch);
+    registerHammer(
+      graph, { hammer: `hammer${gong}`, drive: `hammerSpring${gong}`, check: `hammerCheck${gong}` }, SPRING_SITES[gong],
+      { hammer: handle.hammers[gong], drive: handle.drives[gong], check: handle.checks[gong] },
+      (ctx) => {
+        const strike = hammerSwing(gong, touch, ctx.state.strike as StrikeDrive);
+        const alarm = alarmSwing(ctx);
+        return strike > 0 || alarm > 0 ? Math.max(strike, alarm) : Math.min(strike, alarm);
+      },
+    );
   }
 }

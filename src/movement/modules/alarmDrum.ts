@@ -13,7 +13,7 @@ import { jewelSeatZ } from '../hardware';
 import { ALARM_IDS, ALARM_Z } from './alarm';
 import {
   ALARM_BARREL_SHAPE, ALARM_DRUM, ALARM_DRUM_IDS, ALARM_DRUM_TEETH, ALARM_IDLERS, ALARM_MODULE, ALARM_PINS, ALARM_SOUND_KEY, ALARM_TEETH, ALARM_TRACK_Z, ALARM_TRAIN,
-  alarmPinAngle,
+  alarmPinAngle, type AlarmGong,
 } from './alarmPlan';
 import { ALARM_DRUM_BORE, ALARM_DRUM_JEWEL_RADIUS, DRIVE_PIN, STOP_HUB, type AlarmReleaseHandle } from './alarmRelease';
 import { CASE_CONTROLS } from './caseExterior';
@@ -37,16 +37,16 @@ const PIN_HEIGHT = 0.13;
 const DRUM_SHAPE = { rim: 2.05, floor: STOP_HUB.top, floorTop: -0.05, top: 3.2, wall: 0.25, sleeve: 0.5 } as const;
 
 /** 소리마다 핀이 박힌 높이(드럼의 낮은 자리에서 잰 z). */
-const pinZ = (sound: AlarmSound, gong: number): number => ALARM_TRACK_Z[gong] - (sound === 'carillon' ? ALARM_DRUM_SHIFT : 0);
+const pinZ = (sound: AlarmSound, gong: AlarmGong): number => ALARM_TRACK_Z[gong] - (sound === 'carillon' ? ALARM_DRUM_SHIFT : 0);
 
 /** 핀 드럼: 두 소리의 핀이 층을 달리해 박힌 속 빈 통. 높이는 낮은 자리의 무브먼트 좌표 그대로다. */
 function drumGeometry(): THREE.BufferGeometry {
-  const { bodyRadius, pinRadius, pinHalf } = ALARM_BARREL_SHAPE;
+  const { bodyRadius, pinHalf } = ALARM_BARREL_SHAPE;
   const { rim, floor, floorTop, top, wall, sleeve } = DRUM_SHAPE;
-  const length = pinRadius - bodyRadius + 0.15;
   const pins = (['plain', 'carillon'] as const).flatMap((sound) => ALARM_PINS[sound].map((strike) => {
     const a = alarmPinAngle(strike);
-    const r = pinRadius - length / 2;
+    const length = strike.radius - bodyRadius + 0.15;
+    const r = strike.radius - length / 2;
     return new THREE.BoxGeometry(length, 2 * pinHalf, 2 * PIN_HEIGHT).rotateZ(a)
       .translate(r * Math.cos(a), r * Math.sin(a), pinZ(sound, strike.gong));
   }));
@@ -258,7 +258,7 @@ export function buildAlarmDrum(mats: WatchMaterials): AlarmDrumHandle {
   const wheel = add('alarmDrumWheel', gear(T.drum, ALARM_DRUM_BORE, mats.wheel), ALARM_DRUM, Z, '알람 드럼 휠',
     '드럼의 축 아래 끝에 끼운 28날 휠이다. 알람 배럴이 한 바퀴 풀리면 드럼을 한 바퀴 반 가까이 돌린다.', [16, -26, -12]);
   const drum = add('alarmDrum', new THREE.Mesh(drumGeometry(), mats.wheel), ALARM_DRUM, 0, '알람 핀 드럼',
-    '알람이 울리면 꼭 한 바퀴 돌며 핀으로 해머의 꼬리를 들었다 놓는 원통이다. 단일 공의 핀 13개와 웨스트민스터 차임의 핀 16개가 층을 달리해 박혀 있어, 드럼을 올리고 내려 소리를 고른다.',
+    '알람이 울리면 꼭 한 바퀴 돌며 핀으로 해머의 꼬리를 들었다 놓는 원통이다. 알람 전용 공의 핀 13개와 웨스트민스터 차임의 핀 16개가 층을 달리해 박혀 있어, 드럼을 올리고 내려 소리를 고른다. 전용 공의 핀은 한 대마다 조금씩 길어 소리가 점점 세진다.',
     [16, -28, 4]);
 
   const ring = add('alarmSoundRing', new THREE.Mesh(ringGeometry(), mats.leverSteel), [0, 0], RING.z, '알람음 선택 링',

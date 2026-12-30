@@ -441,11 +441,11 @@ describe('무브먼트에 조립된 배럴·타종부·컬럼 휠', () => {
   afterEach(() => setPartDetail(1));
 
   for (const detail of [1, 0.5]) {
-    it(`배럴 4개·해머 5개·공·컬럼 휠 3개의 메시가 전부 닫힌 솔리드다 (품질 배율 ${detail})`, () => {
+    it(`배럴 4개·해머 6개·공·컬럼 휠 3개의 메시가 전부 닫힌 솔리드다 (품질 배율 ${detail})`, () => {
       const movement = createMovement(createMaterials(), { partDetail: detail, gongSegments: detail === 1 ? 120 : 60 });
       const ids = [
         'barrelA', 'barrelB', 'strikingBarrel', 'alarmBarrel', 'gongs', ...[0, 1, 2, 3, 4].map((i) => `hammer${i}`),
-        'columnWheel0', 'columnWheel1', 'columnWheel2',
+        'alarmGong', 'alarmHammer', 'columnWheel0', 'columnWheel1', 'columnWheel2',
       ];
       const batchMeshes = new Set<THREE.Object3D>(movement.hardware.batches.map((b) => b.mesh));
       const offenders: string[] = [];
@@ -460,8 +460,8 @@ describe('무브먼트에 조립된 배럴·타종부·컬럼 휠', () => {
         });
       }
       expect(offenders).toEqual([]);
-      // 해머는 몸과, 핀 드럼·캠이 드는 꼬리들이다.
-      expect(checked).toBe(4 * 5 + (3 + 5 + 3 + 4 + 3) + 6 + 3);
+      // 해머는 몸과, 핀 드럼·캠이 드는 꼬리들이다. 알람 전용 공은 와이어와 블록, 그 해머는 몸·꼬리·뒤꿈치다.
+      expect(checked).toBe(4 * 5 + (2 + 5 + 3 + 4 + 3) + 6 + (2 + 3) + 3);
     });
   }
 

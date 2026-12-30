@@ -6,7 +6,7 @@ import { createMovement } from '../src/movement/assembly';
 import { MOVEMENT_BARREL_TURNS, MOVEMENT_MAX_HOURS } from '../src/core/timeEngine';
 import { ALARM_PRESS_SPRING } from '../src/movement/modules/alarmDrum';
 import {
-  ALARM_BARREL_RATE, ALARM_CONTACTS, ALARM_DRUM, ALARM_DRUM_SECONDS, ALARM_PINS, alarmHammerSwing, DRUM_TURNS_PER_BARREL, RESTING_ALARM,
+  ALARM_BARREL_RATE, ALARM_DRUM, ALARM_DRUM_SECONDS, ALARM_GONGS, ALARM_HAMMER_POS, ALARM_PINS, alarmHammerSwing, DRUM_TURNS_PER_BARREL, RESTING_ALARM,
 } from '../src/movement/modules/alarmPlan';
 import {
   ALARM_LEVER_SPRING, ALARM_LEVER_TRAVEL, alarmLeverAngle, alarmPalletLoop, alarmStopPinOutline, ALARM_RELEASE_POST,
@@ -405,15 +405,18 @@ describe('판스프링', () => {
 describe('타종과 알람', () => {
   /** 공이 제대로 울리는 해머 머리의 속도(mm/s). */
   const HEAD_SPEED = 1500;
-  const hammers = movement.hammerWorks.hammers.map((object, i) => {
+  const chime = movement.hammerWorks;
+  const { hammer: alarmHammer, drive: alarmDrive } = movement.alarmHammer;
+  /** 차임 해머 다섯과, 알람 전용 공(5)의 해머. */
+  const hammers = [...chime.hammers.map((object, i) => [object, chime.drives[i], HAMMER_POS[i]] as const), [alarmHammer, alarmDrive, ALARM_HAMMER_POS] as const].map(([object, drive, [x, y]]) => {
     const J = reducedInertia(object, rho, (q) => { object.rotation.z = q; }, 0, 1e-3) * 1e-6;
-    const blade = (movement.hammerWorks.drives[i] as THREE.Mesh).geometry.userData.blade as Blade;
+    const blade = drive.geometry.userData.blade as Blade;
     /** 해머가 q(rad) 들렸을 때 스프링에 든 에너지(mJ). */
     const energy = (q: number): number => bladeEnergy(blade, A.preload + (q * HAMMER_SPRING.contact) / blade.length);
     object.rotation.z = 0;
     const box = new THREE.Box3().setFromObject(object);
-    // 머리는 아버에서 공 쪽(+x)으로 가장 먼 끝이다.
-    const reach = Math.hypot(box.max.x - HAMMER_POS[i][0], box.max.y - HAMMER_POS[i][1]);
+    // 머리는 아버에서 공 쪽으로 가장 먼 끝이다. 차임의 해머는 +x로, 알람 해머는 −x로 뻗는다.
+    const reach = object === alarmHammer ? x - box.min.x : Math.hypot(box.max.x - x, box.max.y - y);
     return { J, blade, energy, reach, lift: energy(HAMMER_LIFT) - energy(0) };
   });
 
@@ -440,7 +443,7 @@ describe('타종과 알람', () => {
     const power = springTorque(movement.strikingBarrel.mainspring, 0) * A.coil * BARREL_RATE; // mJ/s
     // 배럴에서 그 축까지의 물림 수. 차동은 태양과 링 두 번으로 센다.
     const cases = [
-      ['멜로디', 7, 0.655, Math.max(...hammers.slice(1).map((h) => h.lift))],
+      ['멜로디', 7, 0.655, Math.max(...hammers.slice(1, 5).map((h) => h.lift))],
       ...(['hour', 'quarter', 'minute'] as const).map((s) => [
         s, { hour: 10, quarter: 14, minute: 15 }[s], STEP_SECONDS[s], STEP_STRIKES[s].reduce((sum, { gong }) => sum + hammers[gong].lift, 0),
       ] as const),
@@ -462,9 +465,8 @@ describe('타종과 알람', () => {
       });
     }
     // 핀이 꼬리를 놓기 직전, 스프링이 가장 센 자리에서도 드럼의 토크가 이긴다.
-    ALARM_CONTACTS.forEach((_, i) => {
-      const gong = i as 0 | 1 | 2 | 3 | 4;
-      const sound = gong === 0 ? 'plain' : 'carillon';
+    for (const gong of ALARM_GONGS) {
+      const sound = gong === 5 ? 'plain' : 'carillon';
       const pin = ALARM_PINS[sound].find((p) => p.gong === gong)!;
       const swing = (seconds: number): number => alarmHammerSwing(gong, 0.05, { ...RESTING_ALARM, sound, seconds });
       const { blade, energy } = hammers[gong];
@@ -476,7 +478,24 @@ describe('타종과 알람', () => {
       }
       expect(ratio, `해머 ${gong}`).toBeGreaterThan(0.5);
       expect((torque / DRUM_TURNS_PER_BARREL) * atPin, `해머 ${gong}`).toBeGreaterThan(pull * ratio * 1.2);
+    }
+  });
+
+  it('점점 세지는 알람은 가장 짧은 첫 핀도 해머를 와이어까지 보내고, 마지막 핀은 1.5배 넘는 빠르기로 친다', () => {
+    const { J, energy } = hammers[5];
+    const lifts = ALARM_PINS.plain.map((p) => p.contact.lift);
+    // 받침 스프링이 되미는 구간에서도 운동 에너지가 남는다.
+    const { check, touch } = movement.alarmHammer;
+    const brake = check.geometry.userData.blade as Blade;
+    const held = (q: number): number => bladeEnergy(brake, A.preload + (q * HAMMER_SPRING.contact) / brake.length);
+    const cost = held(touch) - held(0) - (energy(0) - energy(-touch));
+    const speeds = lifts.map((q) => Math.sqrt((2 * (energy(q) - energy(0) - cost)) / J));
+    speeds.forEach((v, i) => {
+      expect(v, `${i}번째 타`).toBeGreaterThan(speeds[i - 1] ?? 0);
+      // 소리의 세기는 들린 각의 비로 어림한다. 머리가 와이어에 닿는 속도의 비와 0.15 안에서 맞는다.
+      expect(Math.abs(ALARM_PINS.plain[i].strength - v / speeds[speeds.length - 1]), `${i}번째 타`).toBeLessThan(0.15);
     });
+    expect(speeds[speeds.length - 1] / speeds[0]).toBeGreaterThan(1.5);
   });
 });
 

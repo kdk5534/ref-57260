@@ -91,6 +91,26 @@ describe('해머와 공 와이어', () => {
     pose(() => 0);
   });
 
+  it('알람 해머는 와이어에 닿는 각에서만 전용 공에 닿고, 다 들린 자리까지 차임의 공과 해머를 비킨다', () => {
+    const { hammer: object, touch } = movement.alarmHammer;
+    const body = get('alarmHammer/0');
+    const own = get('alarmGong/0');
+    const swing = (q: number): void => {
+      object.rotation.z = q;
+      updateSolids([movement.group], solids);
+    };
+    for (let i = 0; i <= 8; i++) {
+      swing((HAMMER_LIFT * i) / 8);
+      expect(measure(body, own, 0), `들림 ${i}`).toBeNull();
+      for (let j = 0; j < 5; j++) for (const other of [wire(j), hammer(j)]) expect(measure(body, other, 0), `들림 ${i} - ${j}`).toBeNull();
+    }
+    swing(-touch - 5e-4);
+    const hit = measure(body, own, 0);
+    expect(hit).not.toBeNull();
+    expect(hit!.depth).toBeLessThanOrEqual(PENETRATION_TOLERANCE);
+    swing(0);
+  });
+
   it('해머마다 세로 아버가 뒤 플레이트의 보석에 서고, 해머 브릿지의 구멍이나 보석이 위를 잡는다', () => {
     const plateFace = get('backPlate').box[5];
     const bridge = get('hammerBridge');

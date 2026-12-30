@@ -2,7 +2,7 @@
 import { westminsterQuarter, type AlarmSound, type GongIndex } from '../../core/striking';
 import { ALARM_BARREL_TURNS, ALARM_RUN_SECONDS } from '../../core/timeEngine';
 import { circleMeet, polar, type Pt } from './planarContact';
-import { liftByPin, pinAzimuth, pinContact, strikeSwing, type PinBarrel, type PinContact } from './strikeContacts';
+import { HAMMER_LIFT, liftByPin, pinAzimuth, pinContact, strikeSwing, type PinContact } from './strikeContacts';
 import { HAMMER_POS, governorSpin, type TimedStrike } from './strikePlan';
 
 /** 그래프 노드 id. */
@@ -67,15 +67,6 @@ export const ALARM_LEAD = 1.1;
 export const ALARM_REST = 0.9;
 /** 정지 턱에 걸리는 자리(대기 턱에서 돈 초). */
 export const ALARM_STOP_SECONDS = ALARM_DRUM_SECONDS - ALARM_REST;
-/** 단일 공 알람의 타수와 간격(초). 놓인 해머가 와이어를 치고 돌아온 뒤에야 다음 핀이 꼬리에 닿는 간격이다. */
-const PLAIN = { strikes: 13, interval: 0.95 } as const;
-
-/** 소리마다 드럼에 박힌 핀: 대기 턱에서부터 그 음이 울릴 때까지 드럼이 도는 초가 자리를 정한다. */
-export const ALARM_PINS: Readonly<Record<AlarmSound, readonly TimedStrike[]>> = {
-  plain: Array.from({ length: PLAIN.strikes }, (_, i) => ({ seconds: ALARM_LEAD + i * PLAIN.interval, gong: 0 as GongIndex })),
-  carillon: westminsterQuarter(4).map((e) => ({ seconds: ALARM_LEAD + e.atMs / 1000, gong: e.gong })),
-};
-
 /** 드럼이 1초 도는 동안 알람 배럴이 도는 각(rad). */
 export const ALARM_BARREL_RATE = (TWO_PI * ALARM_BARREL_TURNS) / ALARM_RUN_SECONDS;
 
@@ -83,28 +74,60 @@ export const ALARM_BARREL_RATE = (TWO_PI * ALARM_BARREL_TURNS) / ALARM_RUN_SECON
 // 4. 핀이 해머 꼬리를 드는 접촉
 // ────────────────────────────────────────────────────────────────────────────
 
-/** 드럼(mm): 통의 반지름, 핀 끝이 그리는 원, 핀의 반두께(도는 방향). */
+/** 알람 드럼이 치는 공. 시각 타종 공(0)은 알람에 쓰지 않는다. */
+export type AlarmGong = Exclude<GongIndex, 0>;
+export const ALARM_GONGS: readonly AlarmGong[] = [1, 2, 3, 4, 5];
+/** 드럼(mm): 통의 반지름, 가장 긴 핀 끝이 그리는 원, 핀의 반두께(도는 방향). */
 export const ALARM_BARREL_SHAPE = { bodyRadius: 1.75, pinRadius: 2.55, pinHalf: 0.06 } as const;
-/** 해머 꼬리의 z(해머 0부터)와 두께(mm). */
-export const ALARM_TRACK_Z = [0.15, 0.94, 1.76, 2.58, 3.4] as const;
+/** 해머마다 꼬리가 지나는 z와, 꼬리의 두께(mm). */
+export const ALARM_TRACK_Z: Readonly<Record<AlarmGong, number>> = { 5: 0.15, 1: 0.94, 2: 1.76, 3: 2.58, 4: 3.4 };
 export const ALARM_TAIL_THICKNESS = 0.26;
-const PINS: PinBarrel = { center: ALARM_DRUM, pinRadius: ALARM_BARREL_SHAPE.pinRadius, pinHalf: ALARM_BARREL_SHAPE.pinHalf };
-/** 해머 0~4의 알람 꼬리와 드럼 핀의 접촉. */
-export const ALARM_CONTACTS: readonly PinContact[] = HAMMER_POS.map((p) => pinContact(PINS, p));
+/** 알람 전용 공을 치는 해머의 세로 아버. */
+export const ALARM_HAMMER_POS: Pt = [12.9, -31.4];
+/** 드럼에서 끝이 radius까지 나온 핀과 해머 꼬리의 접촉. */
+const contactAt = (gong: AlarmGong, radius: number): PinContact => pinContact(
+  { center: ALARM_DRUM, pinRadius: radius, pinHalf: ALARM_BARREL_SHAPE.pinHalf },
+  gong === 5 ? ALARM_HAMMER_POS : HAMMER_POS[gong], ALARM_BARREL_SHAPE.pinRadius,
+);
+/** 해머마다 가장 긴 핀과의 접촉. 꼬리의 모양이 여기서 나온다. */
+export const ALARM_CONTACTS: Readonly<Record<AlarmGong, PinContact>> = {
+  1: contactAt(1, ALARM_BARREL_SHAPE.pinRadius), 2: contactAt(2, ALARM_BARREL_SHAPE.pinRadius), 3: contactAt(3, ALARM_BARREL_SHAPE.pinRadius),
+  4: contactAt(4, ALARM_BARREL_SHAPE.pinRadius), 5: contactAt(5, ALARM_BARREL_SHAPE.pinRadius),
+};
+
+/** 드럼에 박힌 핀 하나: 대기 턱에서부터 그 음이 울릴 때까지 드럼이 도는 초가 자리를, 핀 끝의 반지름(mm)이 해머를 드는 높이를 정한다. */
+/** strength는 가장 긴 핀에 견준 들린 각의 비로 어림한 타격의 세기다. */
+export interface AlarmPin extends TimedStrike { gong: AlarmGong; radius: number; contact: PinContact; strength: number }
+const alarmPin = (gong: AlarmGong, seconds: number, radius: number = ALARM_BARREL_SHAPE.pinRadius): AlarmPin => {
+  const contact = contactAt(gong, radius);
+  return { gong, seconds, radius, contact, strength: contact.lift / HAMMER_LIFT };
+};
+/**
+ * 단일 공 알람의 타수와 간격(초), 첫 핀 끝의 반지름(mm). 놓인 해머가 와이어를 치고 돌아온 뒤에야 다음 핀이 꼬리에 닿는 간격이다.
+ * 핀이 한 대마다 조금씩 길어져 해머를 더 높이 드니, 약하게 시작한 알람이 점점 세진다.
+ */
+const PLAIN = { strikes: 13, interval: 0.95, firstRadius: 2.4 } as const;
+/** 소리마다 드럼에 박힌 핀. */
+export const ALARM_PINS: Readonly<Record<AlarmSound, readonly AlarmPin[]>> = {
+  plain: Array.from({ length: PLAIN.strikes }, (_, i) => alarmPin(
+    5, ALARM_LEAD + i * PLAIN.interval, PLAIN.firstRadius + ((ALARM_BARREL_SHAPE.pinRadius - PLAIN.firstRadius) * i) / (PLAIN.strikes - 1),
+  )),
+  carillon: westminsterQuarter(4).map((e) => alarmPin(e.gong as AlarmGong, ALARM_LEAD + e.atMs / 1000)),
+};
 
 /** 대기 턱에 선 드럼에서 핀이 박힌 방위(월드 각, rad). */
-export const alarmPinAngle = ({ gong, seconds }: TimedStrike): number => pinAzimuth(ALARM_CONTACTS[gong], seconds / ALARM_DRUM_SECONDS);
+export const alarmPinAngle = ({ contact, seconds }: AlarmPin): number => pinAzimuth(contact, seconds / ALARM_DRUM_SECONDS);
 
 /** 알람 드럼이 해머를 든 각(rad, 드는 쪽 +). 와이어에 닿는 순간은 −touch다. */
 export function alarmHammerSwing(gong: GongIndex, touch: number, { sound, seconds }: AlarmDrive): number {
   let lift = 0;
   for (const pin of ALARM_PINS[sound]) {
-    if (pin.gong === gong) lift = Math.max(lift, liftByPin(ALARM_CONTACTS[gong], ((seconds - pin.seconds) / ALARM_DRUM_SECONDS) * TWO_PI));
+    if (pin.gong === gong) lift = Math.max(lift, liftByPin(pin.contact, ((seconds - pin.seconds) / ALARM_DRUM_SECONDS) * TWO_PI));
   }
   if (lift > 0) return lift;
   for (const pin of ALARM_PINS[sound]) {
     if (pin.gong !== gong) continue;
-    const swing = strikeSwing(seconds - pin.seconds, touch);
+    const swing = strikeSwing(seconds - pin.seconds, touch, pin.contact.lift);
     if (swing !== null) return swing;
   }
   return 0;
@@ -180,10 +203,10 @@ export class AlarmTrainDriver {
     const reach = Math.min(horizon, available, this.toStop(hold));
     const out: TimedStrike[] = [];
     while (this.announced < pins.length && reach > 0) {
-      const { seconds, gong } = pins[this.announced];
+      const { seconds, gong, strength } = pins[this.announced];
       const wait = seconds - this.seconds;
       if (wait > reach) break;
-      if (wait > -horizon) out.push({ seconds: Math.max(0, wait), gong });
+      if (wait > -horizon) out.push({ seconds: Math.max(0, wait), gong, strength });
       this.announced += 1;
     }
     return out;

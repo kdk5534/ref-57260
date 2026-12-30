@@ -186,6 +186,13 @@ function pushArcWire(
   }
 }
 
+/** 반지름 r인 원호(a0 → a1, 반시계)를 따라가는 공 와이어 하나. */
+export function createArcWire(r: number, a0: number, a1: number, wireRadius: number, arcSegments: number): THREE.BufferGeometry {
+  const b = new SolidBuilder();
+  pushArcWire(b, r, a0, a1, wireRadius, arcSegments, Math.max(8, Math.round(arcSegments / 12)));
+  return b.build();
+}
+
 /**
  * 공 와이어가 시작하는 각도(rad). 공 블록(힐)이 이 방향에 놓이고, 그 시계 방향 쪽 열린 자리에 해머의 아버와 핀 드럼이 선다.
  */

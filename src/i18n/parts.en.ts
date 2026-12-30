@@ -121,7 +121,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   hammerBridge: {
     name: 'Hammer bridge',
-    description: 'A bridge that steadies the upper ends of all five upright hammer arbors at once and carries the lower ends of the hour, quarter and minute strike arbors in jewels. It hangs from the underside of the repeater plate on three pillars.',
+    description: 'A bridge that steadies the upper ends of all five upright hammer arbors at once and carries the lower ends of the hour, quarter and minute strike arbors in jewels. Its underside also holds the upper end of the alarm hammer and the root of the alarm gong. It hangs from the underside of the repeater plate on three pillars.',
   },
   sonnerieLeverBridge: {
     name: 'Governor bridge',
@@ -193,7 +193,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   hammer0: {
     name: 'Lowest-note hammer',
-    description: 'The hammer that strikes the lowest-note gong from the inside. Tails fixed on its upright arbor are raised slowly by the cam on the hour arbor and by the alarm drum; once they are let go, a spring throws the head at the wire.',
+    description: 'The hammer that strikes the lowest-note gong from the inside. A tail fixed on its upright arbor is raised slowly by the cam on the hour arbor; once it is let go, a spring throws the head at the wire.',
   },
   hammerSpring0: {
     name: 'Lowest-note hammer spring',
@@ -1649,7 +1649,23 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   alarmDrum: {
     name: 'Alarm pin drum',
-    description: 'A cylinder that turns exactly once when the alarm rings, lifting and dropping the hammer tails with its pins. Thirteen pins for the single gong and sixteen for the Westminster chime sit at different heights, so raising or lowering the drum selects the sound.',
+    description: 'A cylinder that turns exactly once when the alarm rings, lifting and dropping the hammer tails with its pins. Thirteen pins for the alarm gong and sixteen for the Westminster chime sit at different heights, so raising or lowering the drum selects the sound. The former grow slightly longer from strike to strike, so the alarm swells.',
+  },
+  alarmGong: {
+    name: 'Alarm gong',
+    description: 'A gong of its own, sounded only by the single-gong alarm. It runs halfway around the movement apart from the five chime gongs, its root held in a block hanging from the hammer bridge.',
+  },
+  alarmHammer: {
+    name: 'Alarm hammer',
+    description: 'The hammer that strikes the alarm gong from the outside in. A pin of the alarm drum slowly raises its tail and lets go, and a spring throws the head at the wire. The longer the pin, the higher the lift and the harder the blow.',
+  },
+  alarmHammerSpring: {
+    name: 'Alarm hammer spring',
+    description: 'A blade spring that pushes the heel of the raised hammer and throws its head at the gong.',
+  },
+  alarmHammerCheck: {
+    name: 'Alarm hammer check spring',
+    description: 'A blade spring that catches the heel at the instant of the blow and lifts the hammer off the wire.',
   },
   alarmSoundRing: {
     name: 'Alarm sound ring',

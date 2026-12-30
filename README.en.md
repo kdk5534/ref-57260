@@ -2,7 +2,7 @@
 
 # Ref. 57260 — 3D Interactive Watch
 
-A web-based 3D interactive pocket watch modeled after the Vacheron Constantin Ref. 57260 (2015, 57 complications, 2,826 parts). Its 1,897 physical parts are linked by gears, cams, levers and springs all the way from four mainsprings (two going, one striking, one alarm) to the hands. The hands and discs are not assigned angles; they turn at the end of gear trains, and the calendar and astronomy calculations in `src/core` serve to check the result. The inside can be inspected through X-ray transparency, an exploded view and a cross-section.
+A web-based 3D interactive pocket watch modeled after the Vacheron Constantin Ref. 57260 (2015, 57 complications, 2,826 parts). Its 1,910 physical parts are linked by gears, cams, levers and springs all the way from four mainsprings (two going, one striking, one alarm) to the hands. The hands and discs are not assigned angles; they turn at the end of gear trains, and the calendar and astronomy calculations in `src/core` serve to check the result. The inside can be inspected through X-ray transparency, an exploded view and a cross-section.
 
 ![Front](docs/front.png)
 
@@ -25,13 +25,13 @@ Visit `http://localhost:5173/?showcase=<name>` to see a per-mechanism showcase s
 - **Astronomy**: a two-stage sidereal train, a moon-phase reduction train, an annual wheel that turns once a tropical year (three stages), sunrise and sunset cams, the equation of time (kidney cam), a star chart (146 real stars), the zodiac and the seasons.
 - **Chronograph**: each press of the monopusher in the crown steps through start → stop → reset, and the pusher at 11 o'clock stops and releases the split-seconds hand. The pusher rod turns a lever whose hook and pawls advance three column wheels one step at a time. Horizontal clutch, three heart cams with a three-faced hammer, two retrograde seconds hands, 60-minute and 12-hour counters.
 - **Westminster chime**: a pin drum (4 quarters, 40 notes), five hammers and a centrifugal governor. Grande/petite sonnerie, night silence (22:00–08:00) and a minute repeater (3 snails, 3 racks, surprise piece, all-or-nothing). Three differentials pass the power of the striking barrel from melody to hours to quarters to minutes.
-- **Alarm**: the alarm crown at 4 o'clock winds the spring one way and sets the time the other way. A differential between the current and the set time drops the release lever, and a pin drum turns once, striking a single gong or the chime. The selector at 5 o'clock switches the alarm off by pressing a lever against the governor.
+- **Alarm**: the alarm crown at 4 o'clock winds the spring one way and sets the time the other way. A differential between the current and the set time drops the release lever, and a pin drum turns once, striking the alarm's own gong or the chime. The pins for the alarm gong grow slightly longer from strike to strike, so the alarm swells. The selector at 5 o'clock switches the alarm off by pressing a lever against the governor.
 - **Power reserve**: for each barrel (going 60 h, striking 30 h, alarm 24 h) a planetary differential subtracts the unwound angle from the wound angle and turns the hand. The mainsprings tighten and loosen as they wind, and when one runs down, the works it drives stop.
 - **Cross-section (cutaway) view**: stencil caps fill the cut faces with the material color (high quality). The low-quality preset draws both sides without caps.
 
 ![Cutaway](docs/cutaway.png)
 
-- **Korean/English language switch**: choose it in the Language section of the control panel; the page reloads, and the choice is saved to localStorage. Covers all 481 part descriptions and the dial printing.
+- **Korean/English language switch**: choose it in the Language section of the control panel; the page reloads, and the choice is saved to localStorage. Covers all 485 part descriptions and the dial printing.
 
 ## Does it run on its springs alone?
 
@@ -62,14 +62,14 @@ Physical part count (part meshes plus the actual number of screws, jewels, arbor
 | D | Astronomy | 212 |
 | E | Equation of time | 25 |
 | F | Chronograph | 294 |
-| G | Chiming (sonnerie/repeater) | 286 |
-| H | Alarm | 161 |
+| G | Chiming (sonnerie/repeater) | 285 |
+| H | Alarm | 175 |
 | I | Keyless works, power reserve | 135 |
 | case | Case exterior | 46 |
 | base | Plates, bridges, pillars | 173 |
-| **Total** | | **1,897** |
+| **Total** | | **1,910** |
 
-These include 92 jewels, 187 screws and 85 arbors. The real watch has 2,826 parts.
+These include 94 jewels, 189 screws and 86 arbors. The real watch has 2,826 parts.
 
 ## Controls
 

@@ -9,7 +9,7 @@ import {
   buildAlarm, registerAlarm, alarmGovernorLevel, ALARM_GOV_RATIO, ALARM_IDS, ALARM_POS,
 } from '../src/movement/modules/alarm';
 import {
-  ALARM_BARREL_RATE, ALARM_BARREL_SHAPE, ALARM_CONTACTS, ALARM_DRUM, ALARM_DRUM_IDS, ALARM_DRUM_SECONDS, ALARM_MODULE, ALARM_PINS, ALARM_STOP_SECONDS,
+  ALARM_BARREL_RATE, ALARM_BARREL_SHAPE, ALARM_CONTACTS, ALARM_DRUM, ALARM_DRUM_IDS, ALARM_DRUM_SECONDS, ALARM_GONGS, ALARM_MODULE, ALARM_PINS, ALARM_STOP_SECONDS,
   ALARM_SWITCH_KEY, ALARM_TEETH, alarmHammerSwing, AlarmTrainDriver, DRUM_TURNS_PER_BARREL, RESTING_ALARM, type AlarmDrive,
 } from '../src/movement/modules/alarmPlan';
 import { alarmSwitchAngle, ALARM_ONOFF_ANGLES, ONOFF_TEETH } from '../src/movement/modules/alarmSwitch';
@@ -76,24 +76,38 @@ describe('알람 드럼', () => {
         const next = pins.slice(i + 1).find((p) => p.gong === pin.gong);
         if (next) {
           const left = next.seconds - pin.seconds - HAMMER_FALL - HAMMER_BOUNCE;
-          expect(liftByPin(ALARM_CONTACTS[pin.gong], (-left / ALARM_DRUM_SECONDS) * TWO_PI), `${sound} ${i}`).toBe(0);
+          expect(liftByPin(pin.contact, (-left / ALARM_DRUM_SECONDS) * TWO_PI), `${sound} ${i}`).toBe(0);
         }
         const swing = (seconds: number): number => alarmHammerSwing(pin.gong, 0.05, { ...RESTING_ALARM, sound, seconds });
         const near = Array.from({ length: 400 }, (_, k) => swing(pin.seconds - 0.2 + k * 0.001));
-        expect(Math.max(...near), `${sound} ${i}`).toBeCloseTo(HAMMER_LIFT, 2);
+        expect(Math.max(...near), `${sound} ${i}`).toBeCloseTo(pin.contact.lift, 2);
         expect(Math.min(...near), `${sound} ${i}`).toBeCloseTo(-0.05, 3);
       });
       for (const seconds of [0, ALARM_STOP_SECONDS]) {
-        for (const gong of [0, 1, 2, 3, 4] as const) expect(alarmHammerSwing(gong, 0.05, { ...RESTING_ALARM, sound, seconds })).toBe(0);
+        for (const gong of [0, 1, 2, 3, 4, 5] as const) expect(alarmHammerSwing(gong, 0.05, { ...RESTING_ALARM, sound, seconds })).toBe(0);
       }
     }
   });
 
+  it('단일 공 알람은 전용 공만 치고, 핀이 길어지는 만큼 한 대마다 세진다', () => {
+    const { plain, carillon } = ALARM_PINS;
+    expect(new Set(plain.map((p) => p.gong))).toEqual(new Set([5]));
+    expect(new Set(carillon.map((p) => p.gong))).toEqual(new Set([1, 2, 3, 4]));
+    plain.slice(1).forEach((p, i) => {
+      expect(p.radius, `${i + 1}`).toBeGreaterThan(plain[i].radius);
+      expect(p.strength, `${i + 1}`).toBeGreaterThan(plain[i].strength);
+    });
+    expect(plain[0].strength).toBeLessThan(0.55);
+    expect(plain[plain.length - 1].strength).toBeCloseTo(1, 9);
+    for (const p of carillon) expect(p.contact.lift).toBeCloseTo(HAMMER_LIFT, 9);
+  });
+
   it('꼬리는 드럼의 통에 닿지 않고 핀에만 닿는다', () => {
-    ALARM_CONTACTS.forEach((c, gong) => {
+    for (const gong of ALARM_GONGS) {
+      const c = ALARM_CONTACTS[gong];
       expect(c.distance - c.arm, `해머 ${gong}`).toBeGreaterThan(ALARM_BARREL_SHAPE.bodyRadius + 0.05);
       expect(c.arm, `해머 ${gong}`).toBeGreaterThan(1.2);
-    });
+    }
   });
 
   it('배럴이 도는 만큼 이륜 열이 드럼을 시계 방향으로 돌린다', () => {
@@ -129,7 +143,7 @@ describe('AlarmTrainDriver', () => {
       strikes.push(...driver.takeStrikes(0.3, Infinity, { lifted: false, enabled: true }).map((s) => s.gong));
       step(driver, state, 0.1, { lifted: false, enabled: true });
     }
-    expect(strikes).toEqual(Array(13).fill(0));
+    expect(strikes).toEqual(Array(13).fill(5));
     expect(driver.sample(state.angle, { lifted: false, enabled: true }, 0).seconds).toBeCloseTo(ALARM_STOP_SECONDS, 6);
     for (let i = 0; i < 20; i += 1) step(driver, state, 0.1, { lifted: true, enabled: true });
     expect(state.angle / ALARM_BARREL_RATE).toBeCloseTo(ALARM_DRUM_SECONDS, 6);

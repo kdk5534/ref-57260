@@ -77,6 +77,6 @@ export class StrikingWiring {
 
   private playStrikes(strikes: readonly TimedStrike[]): void {
     if (this.isHighSpeed()) return;
-    this.chime.playSequence(strikes.map(({ seconds, gong }) => ({ atMs: seconds * 1000, gong, strength: 1 })));
+    this.chime.playSequence(strikes.map(({ seconds, gong, strength = 1 }) => ({ atMs: seconds * 1000, gong, strength })));
   }
 }

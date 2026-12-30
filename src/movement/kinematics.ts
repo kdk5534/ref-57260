@@ -36,6 +36,7 @@ import { registerHammers } from './modules/hammers';
 import { registerAlarm, ALARM_IDS } from './modules/alarm';
 import { alarmGraphState, AlarmTrainDriver, RESTING_ALARM, type AlarmHold } from './modules/alarmPlan';
 import { alarmSoundAngle, registerAlarmDrum } from './modules/alarmDrum';
+import { registerAlarmHammer } from './modules/alarmHammer';
 import { alarmSwitchAngle, brakesGovernor } from './modules/alarmSwitch';
 import {
   ALARM_HOURS_KEY, ALARM_SETTING_IDS, AlarmSettingDriver, readAlarmSettingAngle, registerAlarmSetting,
@@ -190,6 +191,7 @@ export class MovementKinematics {
     registerAlarmSetting(this.graph, movement.alarmSetting);
     registerAlarmRelease(this.graph, movement.alarmRelease);
     registerAlarmDrum(this.graph, movement.alarmDrum, movement.alarmRelease, movement.caseExterior.knobs.alarmSound);
+    registerAlarmHammer(this.graph, movement.alarmHammer);
     registerPowerReserve(this.graph, movement.powerReserve);
     registerHandWorks(this.graph, movement.handWorks);
     registerYearWorks(this.graph, movement.yearWorks);
