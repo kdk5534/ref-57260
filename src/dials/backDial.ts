@@ -1,7 +1,6 @@
 // 뒷면 다이얼 인쇄·구동 — 다이얼 구조에 정적 인쇄(월·황도·계절 링, 서브다이얼, 투르비용 60초 링)·값 글자 아틀라스·별자리 디스크 인쇄를 얹고 바늘 12개를 돌린다
 import { AppState } from '../appState';
 import { getLang, type Lang } from '../core/i18n';
-import type { AstroReadout } from '../movement/modules/astro';
 import { ZODIAC_BOUNDARY_PHASES } from '../movement/modules/astro';
 import { EQUATION_RANGE_DEG, EQUATION_RANGE_MIN } from '../movement/modules/equation';
 import { BRIGHT_STARS, CONSTELLATION_LINES } from '../core/stars';
@@ -10,12 +9,12 @@ import {
   polarMM, toPx, mmPx, fontMM, ringText, fitText, fillRegion, createLiveAtlasPainter, type DialCanvas,
 } from './dialTextures';
 import {
-  CANVAS_HALF, BACK_POCKETS, BACK_RINGS, BACK_LAYOUT, STAR_CHART, TOURBILLON_APERTURE, BACK_DATE_ARC,
+  CANVAS_HALF, BACK_POCKETS, BACK_RINGS, BACK_LAYOUT, HORIZON_DEC, STAR_CHART, STAR_SUN, TOURBILLON_APERTURE, eclipticRadius, BACK_DATE_ARC,
 } from './dialLayout';
 import type { DialStructure } from './dialStructure';
 import { createDiscPainter, strokeWindows } from './discPrints';
 import { starWindowLoop } from '../geometry/dialParts';
-import { applyBackHands, backLiveContent, starProject, HORIZON_DEC, type DrivenHands } from './dialBindings';
+import { applyBackHands, backLiveContent, starProject, type DrivenHands } from './dialBindings';
 import { DialHandle, DIAL_CANVAS_PX } from './frontDial';
 
 const STAR_PX = 2048;
@@ -206,6 +205,16 @@ function paintStarDisc(c: DialCanvas): void {
   for (let h = 0; h < 24; h += 1) {
     radial(c, 0, 0, STAR_CHART.radius - (h % 6 === 0 ? 0.45 : 0.25), STAR_CHART.radius, h * 15, '#c9a227', 0.05);
   }
+  // 황도 홈.
+  ctx.strokeStyle = '#8f7430';
+  ctx.lineWidth = mmPx(c, 2 * STAR_SUN.groove.half);
+  ctx.beginPath();
+  for (let a = 0; a <= 360; a += 2) {
+    const ra = (a * Math.PI) / 180;
+    const r = eclipticRadius(ra);
+    ctx.lineTo(...toPx(c, r * Math.sin(ra), r * Math.cos(ra)));
+  }
+  ctx.stroke();
   ctx.strokeStyle = 'rgba(120,150,220,0.6)';
   ctx.lineWidth = Math.max(1, mmPx(c, 0.035));
   for (const [a, b] of CONSTELLATION_LINES) {
@@ -256,8 +265,8 @@ export function createBackDial(dial: DialStructure, app: AppState, canvasScale =
   const content = (): Record<string, string[]> => backLiveContent({ app }, getLang());
   atlas.paint(content(), true);
 
-  function update(_app: AppState, _dt: number, driven: DrivenHands, astro: AstroReadout): void {
-    applyBackHands(dial, { driven, astro });
+  function update(_app: AppState, _dt: number, driven: DrivenHands): void {
+    applyBackHands(dial, { driven });
     atlas.paint(content());
   }
 

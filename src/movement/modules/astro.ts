@@ -1143,8 +1143,10 @@ export function setAstroOwnerCity(
 
 /** 기구 각도에서만 유도한 뒷면 천문 표시값. */
 export interface AstroReadout {
-  /** 별자리 원판·항성시 시침 회전각(rad). 그대로 rotation.z에 넣는다. */
+  /** 항성시 시침 회전각(rad). 별자리 원판은 하늘처럼 이와 반대로 돈다. */
   siderealDiscRad: number;
+  /** 오너 도시의 평균 태양이 자오선을 지나 서쪽으로 간 시간각(rad). 별자리 차트의 태양 바늘이 그대로 rotation.z로 쓴다. */
+  meanSunRad: number;
   /** 항성시 분침 회전각(rad). */
   siderealMinuteRad: number;
   /** 지방 항성시(시, [0,24)). */
@@ -1200,6 +1202,8 @@ export function readAstro(out: ReadonlyMap<string, number>, city: WorldCity): As
   // 분침은 항성일 휠의 24배 속도라 마운트 위상도 24배다(같은 시각에서 시·분이 함께 맞도록).
   const sidMinute = angle(ASTRO_IDS.siderealHour) - A0_SIDEREAL_HOUR + siderealMount(city) * 24;
   const siderealHours = wrap01(-sidDisc / TWO_PI) * 24;
+  // 평균태양일 휠은 앵커(UTC 0시)부터 하루 한 바퀴 돈다.
+  const meanSunRad = -(angle(ASTRO_IDS.solarDay) - A0_SOLARDAY) - Math.PI + THREE.MathUtils.degToRad(city.longitudeDeg);
 
   const moonRad = (angle(ASTRO_IDS.moonArbor) - A0_MOONARBOR) * MOON_DISC_RATIO + MOON_MOUNT;
   const moonAgeDays = wrap01(-moonRad / TWO_PI) * MOON_DISC_PERIOD_DAYS % SYNODIC_MONTH;
@@ -1216,6 +1220,7 @@ export function readAstro(out: ReadonlyMap<string, number>, city: WorldCity): As
 
   return {
     siderealDiscRad: sidDisc,
+    meanSunRad,
     siderealMinuteRad: sidMinute,
     siderealHours,
     moonDiscRad: moonRad,
@@ -1233,7 +1238,7 @@ export function readAstro(out: ReadonlyMap<string, number>, city: WorldCity): As
 /** 초기값(그래프가 아직 한 번도 평가되지 않았을 때). */
 export function initialAstroReadout(): AstroReadout {
   return {
-    siderealDiscRad: 0, siderealMinuteRad: 0, siderealHours: 0,
+    siderealDiscRad: 0, meanSunRad: 0, siderealMinuteRad: 0, siderealHours: 0,
     moonDiscRad: 0, moonAgeDays: 0,
     yearPhase: 0, solarLongitudeDeg: 280, zodiacIndex: 9, seasonIndex: 3,
     sunriseHours: 7, sunsetHours: 17, dayLengthHours: 10,

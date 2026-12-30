@@ -49,7 +49,7 @@ export class PoseRig {
   applyHands(): void {
     const k = this.kinematics;
     applyFrontHands(this.movement.dials.front, { driven: k.drivenHands });
-    applyBackHands(this.movement.dials.back, { driven: k.drivenHands, astro: k.astroReadout });
+    applyBackHands(this.movement.dials.back, { driven: k.drivenHands });
   }
 
   /** 캠이나 핀이 들지 않은 해머를 한 프레임 동안 angle(해머 번호)에 세운다. */

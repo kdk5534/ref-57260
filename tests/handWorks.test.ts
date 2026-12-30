@@ -99,10 +99,10 @@ describe('기어 열의 물림', () => {
     expect(seen).toBeGreaterThan(20);
   });
 
-  it('바늘·디스크 44개의 관이 모두 배럴이나 사람이 맞춘 부품(알람 세팅·온오프 레버·소네리와 알람음 셀렉터·크로노 랙과 컬럼 휠)까지 거슬러 올라간다', () => {
+  it('바늘·디스크 45개의 관이 모두 배럴이나 사람이 맞춘 부품(알람 세팅·온오프 레버·소네리와 알람음 셀렉터·크로노 랙과 컬럼 휠)까지 거슬러 올라간다', () => {
     const nodes = new Map(kinematics.graph.sorted().map((n) => [n.id, n]));
     const pipes = [...nodes.keys()].filter((id) => id.startsWith('handPipe:'));
-    expect(pipes).toHaveLength(44);
+    expect(pipes).toHaveLength(45);
     for (const id of pipes) {
       const chain: string[] = [];
       for (let at: string | undefined = id; at !== undefined; at = nodes.get(at)?.inputs[0]) chain.push(at);

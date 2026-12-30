@@ -49,11 +49,32 @@ export const WORLD_ROSE = {
 } as const;
 /** 뒷면 별자리 디스크: 판 밑면의 오목 자리(천장 z)에 들어앉고 위 반원 창으로 보인다. */
 export const STAR_CHART = {
-  radius: 10.7, hole: handPipe(3).bore, thickness: 0.16, z0: -0.27,
-  pocketRadius: 11.0, pocketCeiling: -0.03,
+  radius: 10.7, hole: handPipe(4).bore, thickness: 0.14, z0: -0.33,
+  pocketRadius: 11.0, pocketCeiling: 0,
   windowRadius: 10.2, windowChordY: 1.8,
   /** 지평선(적위 경계)까지를 디스크 반지름 안에 투영한다. */
   projectionRadius: 10.2,
+} as const;
+/** 서울 위도 기준 지평선(적위 경계). 이보다 낮은 적위의 별은 뜨지 않는다. */
+const OWNER_LAT_DEG = 37.5665;
+export const HORIZON_DEC = -(90 - OWNER_LAT_DEG);
+/** 별자리 디스크에서 적위 decDeg의 자리가 북극(가운데)에서 떨어진 거리(mm). */
+export const starRadius = (decDeg: number): number => (STAR_CHART.projectionRadius * (90 - decDeg)) / (90 - HORIZON_DEC);
+/** J2000 평균 황도경사각(deg). */
+const OBLIQUITY_DEG = 23.439;
+/** 적경 raRad(rad)의 황도가 북극에서 떨어진 거리(mm). 별자리 디스크에 판 황도 홈의 가운데 선이다. */
+export const eclipticRadius = (raRad: number): number => (
+  starRadius((Math.atan(Math.tan((OBLIQUITY_DEG * Math.PI) / 180) * Math.sin(raRad)) * 180) / Math.PI));
+/**
+ * 별자리 차트의 태양: 디스크 바로 앞에서 평균 태양일에 한 바퀴 도는 바늘의 긴 홈(slot)에 태양 구슬의 목(neck)이 끼워져 있고, 구슬 밑의
+ * 핀(pin)이 디스크에 판 황도 홈(groove)에 든다. 바늘이 적경을, 홈이 적위를 정한다. 반지름·반폭 mm, z는 다이얼 로컬이다.
+ */
+export const STAR_SUN = {
+  groove: { half: 0.1, floor: -0.27 },
+  hub: { radius: 1.0, bottom: -0.18, top: -0.03 },
+  arm: { bottom: -0.14, top: -0.08, slot: 0.07, rail: 0.1 },
+  pin: { radius: 0.09, bottom: -0.265 }, collar: { radius: 0.17, bottom: -0.18, top: -0.15 }, neck: 0.06,
+  head: { radius: 0.5, bottom: -0.07, thickness: 0.04 },
 } as const;
 /**
  * 뒷면 투르비용 개구부. 바깥 케이지(적도 브릿지 바깥 r 8.52, 그 위 나사 머리 r 8.64)가 통째로 보이는 크기이고, 위쪽 별자리 디스크
@@ -407,7 +428,7 @@ export const DISPLAY_INVENTORY: readonly DisplayEntry[] = [
   { no: 35, side: 'front', nameKo: '무브먼트 파워리저브', source: 'powerReserve.movement', form: 'hand', key: 'movementReserve' },
   { no: 36, side: 'front', nameKo: '크라운 위치(케이스 창)', source: 'engine.crownPosition', form: 'disc', key: 'crownPositionIndicator' },
   { no: 37, side: 'front', nameKo: '월령·문페이즈', source: 'astro.moonAgeDays + 문 원판', form: 'hand', key: 'moonAge' },
-  { no: 38, side: 'back', nameKo: '별자리 차트', source: 'astro.siderealDiscRad', form: 'disc', key: 'starChartDisc' },
+  { no: 38, side: 'back', nameKo: '별자리 차트', source: '-astro.siderealDiscRad', form: 'disc', key: 'starChartDisc' },
   { no: 39, side: 'back', nameKo: '항성시 시', source: 'astro.siderealDiscRad', form: 'hand', key: 'siderealHour' },
   { no: 40, side: 'back', nameKo: '항성시 분', source: 'astro.siderealMinuteRad', form: 'hand', key: 'siderealMinute' },
   { no: 41, side: 'back', nameKo: '시간방정식', source: 'equationMinutes', form: 'hand', key: 'equation' },
@@ -424,7 +445,7 @@ export const DISPLAY_INVENTORY: readonly DisplayEntry[] = [
   { no: 52, side: 'back', nameKo: '황도(연간 바늘)', source: 'astro.yearPhase', form: 'hand', key: 'annual' },
   { no: 53, side: 'back', nameKo: '계절', source: 'astro.yearPhase', form: 'hand', key: 'annual' },
   { no: 54, side: 'back', nameKo: '분점·지점 경계', source: 'ZODIAC_BOUNDARY_PHASES', form: 'print', key: 'zodiacRing' },
-  { no: 55, side: 'back', nameKo: '별자리 위 태양', source: 'astro.solarLongitudeDeg', form: 'disc', key: 'starChartSun' },
+  { no: 55, side: 'back', nameKo: '별자리 위 태양', source: 'astro.meanSunRad', form: 'disc', key: 'starChartSun' },
   { no: 56, side: 'back', nameKo: '연도', source: 'calendar.year', form: 'disc', key: 'year' },
   { no: 57, side: 'back', nameKo: '투르비용 60초 링', source: '고정 눈금', form: 'print', key: 'tourbillonRing' },
   { no: 58, side: 'front', nameKo: '히브리 요일 이름', source: 'calendar.dayOfWeek', form: 'disc', key: 'hebrewWeekday' },

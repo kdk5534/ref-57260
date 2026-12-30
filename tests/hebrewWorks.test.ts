@@ -298,7 +298,8 @@ describe('배치와 조립', () => {
     // Q12d에서 알람 전용 공, 그 해머와 스프링 둘이 늘어 485이다.
     // Q12e의 타격 감기 정지 스타·점퍼·지레와 스프링 둘로 490이다.
     // Q12f의 크로노 상태 전달 열과 디스크로 492이다.
-    expect(movement.parts).toHaveLength(492);
+    // Q12i에서 별자리 차트의 태양 바늘·태양 구슬과 그 전달 열이 더해져 495이다.
+    expect(movement.parts).toHaveLength(495);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
 

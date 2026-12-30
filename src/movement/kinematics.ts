@@ -47,7 +47,7 @@ import {
 } from './modules/powerReserve';
 import { registerStrikingStop, rockerLimit, StopStarDriver, STOP_IDS, STOP_SEAT_KEY } from './modules/strikingStop';
 import {
-  registerHandWorks, readHandPipes, WORLD_SLIP_KEY, SIDEREAL_SLIP_KEY, SIDEREAL_MINUTE_SLIP_KEY, SECOND_ZONE_SLIP_KEY, type PipeKey,
+  registerHandWorks, readHandPipes, WORLD_SLIP_KEY, SIDEREAL_SLIP_KEY, STAR_SLIP_KEY, SUN_SLIP_KEY, SIDEREAL_MINUTE_SLIP_KEY, SECOND_ZONE_SLIP_KEY, type PipeKey,
 } from './modules/handWorks';
 import { registerYearWorks } from './modules/yearWorks';
 import { handTargets, type DrivenHands } from '../dials/dialBindings';
@@ -463,6 +463,9 @@ export class MovementKinematics {
       [WORLD_SLIP_KEY]: (CENTER_RAD_PER_MS / 24) * zoneMs,
       [SIDEREAL_SLIP_KEY]: -mount,
       [SIDEREAL_MINUTE_SLIP_KEY]: -mount * 24,
+      // 별자리 디스크는 항성시 바늘과 반대쪽으로 돌고, 태양 바늘은 지방 평균 태양시로 돈다.
+      [STAR_SLIP_KEY]: mount,
+      [SUN_SLIP_KEY]: -THREE.MathUtils.degToRad(this.ownerCity.longitudeDeg),
       // 제2시간대 시침 관은 UTC로 도는 끝 휠에서 그 도시의 시차만큼 미끄러져 있다(뒷면 바늘이라 도는 방향이 반대다).
       [SECOND_ZONE_SLIP_KEY]: -(CENTER_RAD_PER_MS / 12) * secondZoneMs,
       ...state,

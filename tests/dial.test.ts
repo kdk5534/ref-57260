@@ -28,7 +28,7 @@ import {
 import { DEFAULT_OWNER_CITY } from '../src/core/cities';
 import { SYNODIC_MONTH } from '../src/core/astronomy';
 import {
-  applyFrontHands, applyBackHands, backLiveContent, alarmHours12, handTargets, solarRaDec, starProject,
+  applyFrontHands, applyBackHands, backLiveContent, alarmHours12, handTargets,
   SONNERIE_MODE_DEG, type DrivenHands,
 } from '../src/dials/dialBindings';
 
@@ -126,7 +126,7 @@ function baseInputs(): Inputs {
     app,
     hands: { hourRad: -1.1, minuteRad: -2.3, secondRad: -4.4 },
     chrono: { ...initialChronoReadout(), minuteRad: -0.4, hourRad: -0.9 },
-    astro: { ...initialAstroReadout(), moonAgeDays: 12.3, siderealDiscRad: -1.7, siderealMinuteRad: -4.1, sunriseHours: 7.6, sunsetHours: 17.3, dayLengthHours: 9.7 },
+    astro: { ...initialAstroReadout(), moonAgeDays: 12.3, siderealDiscRad: -1.7, meanSunRad: 0.4, siderealMinuteRad: -4.1, sunriseHours: 7.6, sunsetHours: 17.3, dayLengthHours: 9.7 },
     hebrew: { ...initialHebrewReadout(), day: 23, goldenNumber: 12, kippurDay: 41 },
     calendar: { ...initialCalendarReadout(), day: 14, daysInMonth: 31, month: 12, dayOfWeek: 1, isoWeek: 51, year: 2026, leapCycleYear: 3 },
     powerReserve: { movement: 0.8, striking: 0.6, alarm: 0.4 },
@@ -272,7 +272,7 @@ describe('표시 58개 전수', () => {
     51: (i) => { i.calendar.dayOfWeek += 1; },
     52: (i) => { i.astro.yearPhase += 0.1; },
     53: (i) => { i.astro.yearPhase += 0.25; },
-    55: (i) => { i.astro.solarLongitudeDeg += 30; },
+    55: (i) => { i.astro.meanSunRad += 0.5; },
     56: (i) => { i.calendar.year += 1; },
     58: (i) => { i.calendar.dayOfWeek += 1; },
   };
@@ -341,11 +341,8 @@ describe('바인딩 — 기존 각도식 불변', () => {
     expect(b.sunset.mesh.rotation.z).toBeCloseTo(rz(valueToAngleDeg(i.astro.sunsetHours, 0, 24, 0, 360)), 9);
     expect(b.gregorianDate.mesh.rotation.z).toBeCloseTo(rz(valueToAngleDeg(i.calendar.day, 1, 31, 270, 450)), 9);
     expect(b.annual.mesh.rotation.z).toBeCloseTo(rz(i.astro.yearPhase * 360), 9);
-    expect(d.back.starDisc!.rotation.z).toBe(i.astro.siderealDiscRad);
-    const { raHours, decDeg } = solarRaDec(i.astro.solarLongitudeDeg);
-    const [x, y] = starProject(raHours, decDeg);
-    expect(d.back.sunMarker!.position.x).toBeCloseTo(x, 9);
-    expect(d.back.sunMarker!.position.y).toBeCloseTo(y, 9);
+    expect(d.back.starDisc!.rotation.z).toBe(-i.astro.siderealDiscRad);
+    expect(d.back.sunArm!.rotation.z).toBe(i.astro.meanSunRad);
   });
 });
 

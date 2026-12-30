@@ -1171,7 +1171,11 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   handStarTrain: {
     name: 'Star disc train',
-    description: "A gear train from the arbor of the sidereal day wheel to the pipe of the central star disc on the back. The last wheel grips the pipe by friction, so only the disc slips when it is set to the owner city's longitude.",
+    description: "A gear train from the arbor of the sidereal day wheel through one idler to the pipe of the central star disc on the back. The disc turns counterclockwise, as the sky does. The last wheel grips the pipe by friction, so only the disc slips when it is set to the owner city's longitude.",
+  },
+  handSunTrain: {
+    name: 'Star chart Sun train',
+    description: 'A gear train that branches off the third idler of the second time zone train to the Sun hand of the star chart. The hand turns once per mean solar day, so it falls about four minutes a day behind the star disc and exactly one turn a year. The last wheel grips the pipe by friction.',
   },
   handSiderealMinuteTrain: {
     name: 'Sidereal minute train',
@@ -1941,7 +1945,15 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   starChartDisc: {
     name: 'Star chart disc',
-    description: 'A sky map sitting in the seat on the underside of the back dial, turning once per sidereal day. Seen through the upper half-moon window; the gold disc (the Sun) on it sits at the ecliptic longitude given by the annual wheel phase.',
+    description: "A sky map sitting in the seat on the underside of the back dial, turning counterclockwise once per sidereal day. Seen through the upper half-moon window. The ecliptic, the Sun's path, is cut into its face as a groove.",
+  },
+  starChartSunHand: {
+    name: 'Star chart Sun hand',
+    description: 'A thin hand just in front of the star chart disc, turning once per mean solar day. The long slot in its arm carries the Sun bead along.',
+  },
+  starChartSun: {
+    name: 'Star chart Sun',
+    description: "A gold disc held in the slot of the Sun hand. The pin beneath it slides along the ecliptic groove of the star chart disc, so the hand sets its right ascension and the groove its declination. It travels once around the ecliptic each year.",
   },
   backEquationHand: {
     name: 'Equation of time hand',

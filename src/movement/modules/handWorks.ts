@@ -7,7 +7,7 @@ import { mergeSolids } from '../../geometry/cageParts';
 import { ARBOR_BODY_RATIO } from '../../geometry/hardware';
 import { handWheelGeometry, midZ, tube, HAND_MODULE, HAND_WHEEL_THICKNESS, SLEEVE_RADIUS, STUD_BORE } from '../../geometry/handWheel';
 import {
-  BACK_LAYOUT, DISC_SEAT, FRONT_LAYOUT, DIAL_THICKNESS, DIAL_Z, HAND_PIN_RADIUS, MOON_DISC, STAR_CHART, WORLD_ROSE, computeHandStacks, handPipe,
+  BACK_LAYOUT, DISC_SEAT, FRONT_LAYOUT, DIAL_THICKNESS, DIAL_Z, HAND_PIN_RADIUS, MOON_DISC, STAR_CHART, STAR_SUN, WORLD_ROSE, computeHandStacks, handPipe,
 } from '../../dials/dialLayout';
 import { DISPLAY_DISCS } from '../../dials/displayDiscs';
 import { MechanismGraph, GearNode, SlipNode } from '../graph';
@@ -71,7 +71,7 @@ interface Axle {
 export type PipeKey =
   | 'hour' | 'minute' | 'seconds' | 'alarmHour' | 'alarmMinute' | 'moonAge' | 'goldenNumber' | 'hebrewDate' | 'yomKippur'
   | 'chronoHour' | 'chronoMinute' | 'chronoSeconds' | 'splitSeconds' | 'worldDisc' | 'moonDisc'
-  | 'annual' | 'starDisc' | 'siderealHour' | 'siderealMinute' | 'weekday' | 'month' | 'isoWeek'
+  | 'annual' | 'starDisc' | 'starSun' | 'siderealHour' | 'siderealMinute' | 'weekday' | 'month' | 'isoWeek'
   | 'equation' | 'sunrise' | 'sunset' | 'gregorianDate' | 'secondZoneHour' | 'secondZoneMinute'
   | 'movementReserve' | 'strikingReserve' | 'alarmReserve' | 'sonnerieMode' | 'alarmOn' | 'monthsInYear'
   | 'hebrewMonth' | 'hebrewWeekday' | 'hebrewLength' | 'alarmEmpty' | 'alarmSound' | 'nightSilence'
@@ -125,9 +125,11 @@ const onShaft = (key: string): string => `handShaft:${key}`;
 export const WORLD_SLIP_KEY = 'handWorldSlip';
 export const SIDEREAL_SLIP_KEY = 'handSiderealSlip';
 export const SIDEREAL_MINUTE_SLIP_KEY = 'handSiderealMinuteSlip';
+export const STAR_SLIP_KEY = 'handStarSlip';
+export const SUN_SLIP_KEY = 'handSunSlip';
 export const SECOND_ZONE_SLIP_KEY = 'handSecondZoneSlip';
 const SLIPS: Partial<Record<PipeKey, string>> = {
-  worldDisc: WORLD_SLIP_KEY, starDisc: SIDEREAL_SLIP_KEY, siderealHour: SIDEREAL_SLIP_KEY, siderealMinute: SIDEREAL_MINUTE_SLIP_KEY,
+  worldDisc: WORLD_SLIP_KEY, starDisc: STAR_SLIP_KEY, starSun: SUN_SLIP_KEY, siderealHour: SIDEREAL_SLIP_KEY, siderealMinute: SIDEREAL_MINUTE_SLIP_KEY,
   secondZoneHour: SECOND_ZONE_SLIP_KEY,
 };
 
@@ -510,14 +512,20 @@ export const TRAINS: readonly Train[] = [
   },
   {
     id: 'handStarTrain', nameKo: '별자리 디스크 전달 열', groupId: 'D', explode: [2, -4, -28],
-    description: '항성일 휠의 아버에서 뒷면 중앙 별자리 디스크의 관까지 이어지는 기어 열이다. 끝 휠과 관은 마찰로 물려, 오너 도시의 경도를 맞출 때 디스크만 미끄러진다.',
+    description: '항성일 휠의 아버에서 이륜 하나를 거쳐 뒷면 중앙 별자리 디스크의 관까지 가는 기어 열이다. 디스크는 하늘처럼 시계 반대 방향으로 돈다. 끝 휠과 관은 마찰로 물려, 오너 도시의 경도를 맞출 때 디스크만 미끄러진다.',
     runs: [{
-      key: 'star', driver: ASTRO_IDS.siderealDay, from: { x: 6.74, y: 1.33, wheel: [13, -17.3], bore: ASTRO_BORE },
-      idlers: [
-        axle(4.5803, 0.4825, 'astro', [16, -17.3]),
-        axle(2.2219, -0.2844, 'astro', [15, -17.3]),
-      ],
-      to: { x: 0, y: 0, wheel: [13, -17.3] }, pipe: 'starDisc',
+      key: 'star', driver: ASTRO_IDS.siderealDay, from: { x: 6.74, y: 1.33, wheel: [15, -17.5], bore: ASTRO_BORE },
+      idlers: [axle(3.4059, 0.4828, 'astro', [28, -17.5])],
+      to: { x: 0, y: 0, wheel: [15, -17.5] }, pipe: 'starDisc',
+    }],
+  },
+  {
+    id: 'handSunTrain', nameKo: '별자리 태양 전달 열', groupId: 'D', explode: [-6, -8, -29],
+    description: '제2시간대 열의 세 번째 이륜에서 갈라져 별자리 차트의 태양 바늘까지 가는 기어 열이다. 바늘은 평균 태양일에 한 바퀴 돌아, 별자리 디스크보다 하루에 4분쯤 늦고 한 해에 꼭 한 바퀴 뒤처진다. 끝 휠과 관은 마찰로 물린다.',
+    runs: [{
+      key: 'sun', driver: 'hand:secondZoneHour:3', from: { x: -5.0798, y: -6.5857, wheel: [14, -17.3], bore: SLEEVE_RADIUS + 0.005 },
+      idlers: [axle(-2.8697, -3.5438, 'astro', [33, -17.3])],
+      to: { x: 0, y: 0, wheel: [24, -17.3] }, pipe: 'starSun',
     }],
   },
   {
@@ -555,10 +563,10 @@ export const TRAINS: readonly Train[] = [
       {
         key: 'secondZoneHour', driver: ASTRO_IDS.dayRed1, from: { x: -5.5685, y: 5.5685, wheel: [15, -17.5], bore: ASTRO_BORE },
         idlers: [
-          axle(-4.8202, 3.1203, 'astro', [17, -17.5]),
-          axle(-8.7427, -0.1703, 'astro', [47, -17.5]),
-          axle(-2.6578, -4.4513, 'astro', [46, -17.5]),
-          axle(1.737, -6.3815, 'astro', [14, -17.5]),
+          axle(-6.1766, 2.9995, 'astro', [18, -17.5]),
+          axle(-8.8886, -1.3433, 'astro', [46, -17.5]),
+          axle(-5.0798, -6.5857, 'astro', [35, -17.5]),
+          axle(0.0791, -7.7103, 'astro', [31, -17.5]),
           axle(5.1175, -7.8357, 'astro', [32, -17.5]),
           axle(10.313, -3.963, 'astro', [49, -17.5]),
           axle(20.7853, -4.3635, 'astro', [82, -17.5], [82, -16.9]),
@@ -826,7 +834,8 @@ export const PIPES: Readonly<Record<PipeKey, Pipe>> = (() => {
   const worldTop = DIAL_THICKNESS / 2 - WORLD_ROSE.pocketDepth + 0.01 + WORLD_ROSE.discThickness;
   out.worldDisc = { x: 0, y: 0, dir: 1, level: 3, end: DIAL_Z + worldTop };
   out.moonDisc = { x: MOON_DISC.x, y: MOON_DISC.y, dir: 1, level: 4, end: DIAL_Z + MOON_DISC.z0 + MOON_DISC.thickness };
-  out.starDisc = { x: 0, y: 0, dir: -1, level: 3, end: -(DIAL_Z + STAR_CHART.z0 + STAR_CHART.thickness) };
+  out.starDisc = { x: 0, y: 0, dir: -1, level: 4, end: -(DIAL_Z + STAR_CHART.z0 + STAR_CHART.thickness) };
+  out.starSun = { x: 0, y: 0, dir: -1, level: 3, end: -(DIAL_Z + STAR_SUN.hub.top - PIPE_END_GAP) };
   // 바늘 없이 표시 디스크만 싣는 관은 디스크의 윗면에서 끝난다.
   for (const d of DISPLAY_DISCS) {
     const dir = d.side === 'front' ? 1 : -1;

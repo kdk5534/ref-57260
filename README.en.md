@@ -2,7 +2,7 @@
 
 # Ref. 57260 — 3D Interactive Watch
 
-A web-based 3D interactive pocket watch modeled after the Vacheron Constantin Ref. 57260 (2015, 57 complications, 2,826 parts). Its 1,936 physical parts are linked by gears, cams, levers and springs all the way from four mainsprings (two going, one striking, one alarm) to the hands. The hands and discs are not assigned angles; they turn at the end of gear trains, and the calendar and astronomy calculations in `src/core` serve to check the result. The inside can be inspected through X-ray transparency, an exploded view and a cross-section.
+A web-based 3D interactive pocket watch modeled after the Vacheron Constantin Ref. 57260 (2015, 57 complications, 2,826 parts). Its 1,940 physical parts are linked by gears, cams, levers and springs all the way from four mainsprings (two going, one striking, one alarm) to the hands. The hands and discs are not assigned angles; they turn at the end of gear trains, and the calendar and astronomy calculations in `src/core` serve to check the result. The inside can be inspected through X-ray transparency, an exploded view and a cross-section.
 
 ![Front](docs/front.png)
 
@@ -22,7 +22,7 @@ Visit `http://localhost:5173/?showcase=<name>` to see a per-mechanism showcase s
 - **Timekeeping**: regulator-style hours/minutes/seconds, a tri-axial armillary-cage tourbillon (spherical hairspring, 2.5 Hz Swiss lever escapement), a second time zone, 24-city world time, and a day/night indicator.
 - **Gregorian perpetual calendar**: a 24-hour wheel spends the day loading the spring of the midnight cam; at midnight the cam snaps and a finger advances the weekday and date stars. In short months the grande bascule reads the twelve-month cam and a month-end pawl pushes past the missing days. A satellite cam seated in the February step decides leap years. Shows weekday, month, retrograde date, leap-year cycle and ISO 8601 week.
 - **Hebrew calendar**: the same midnight cam snaps a second finger arbor. A program ring with 19 years (5777–5795) cut into 13 steps a year, 247 in all, makes it skip the 30th of short months and the empty month of common years. Shows the date, month name, year, month length, 12/13 months, golden number and the date of the next Yom Kippur.
-- **Astronomy**: a two-stage sidereal train, a moon-phase reduction train, an annual wheel that turns once a tropical year (three stages), sunrise and sunset cams, the equation of time (kidney cam), a star chart (146 real stars), the zodiac and the seasons.
+- **Astronomy**: a two-stage sidereal train, a moon-phase reduction train, an annual wheel that turns once a tropical year (three stages), sunrise and sunset cams, the equation of time (kidney cam), a star chart (146 real stars, with a Sun that follows a groove along the ecliptic), the zodiac and the seasons.
 - **Chronograph**: each press of the monopusher in the crown steps through start → stop → reset, and the pusher at 11 o'clock stops and releases the split-seconds hand. The pusher rod turns a lever whose hook and pawls advance three column wheels one step at a time. Horizontal clutch, three heart cams with a three-faced hammer, two retrograde seconds hands, 60-minute and 12-hour counters.
 - **Westminster chime**: a pin drum (4 quarters, 40 notes), five hammers and a centrifugal governor. Grande/petite sonnerie, night silence (22:00–08:00) and a minute repeater (3 snails, 3 racks, surprise piece, all-or-nothing). Three differentials pass the power of the striking barrel from melody to hours to quarters to minutes.
 - **Alarm**: the alarm crown at 4 o'clock winds the spring one way and sets the time the other way. A differential between the current and the set time drops the release lever, and a pin drum turns once, striking the alarm's own gong or the chime. The pins for the alarm gong grow slightly longer from strike to strike, so the alarm swells. The selector at 5 o'clock switches the alarm off by pressing a lever against the governor.
@@ -31,11 +31,11 @@ Visit `http://localhost:5173/?showcase=<name>` to see a per-mechanism showcase s
 
 ![Cutaway](docs/cutaway.png)
 
-- **Korean/English language switch**: choose it in the Language section of the control panel; the page reloads, and the choice is saved to localStorage. Covers all 492 part descriptions and the dial printing.
+- **Korean/English language switch**: choose it in the Language section of the control panel; the page reloads, and the choice is saved to localStorage. Covers all 495 part descriptions and the dial printing.
 
 ## Does it run on its springs alone?
 
-Power reaches 28 of the hands and 11 of the discs (world time, star chart, Hebrew year, month, weekday and month length, ISO weekday, year and leap year, day and night length, second-time-zone day/night, alarm stop) from a mainspring, through parts that actually touch. The other four hands (alarm hour and minute, alarm S/R, sonnerie mode) and four discs (sonnerie mode, night silence, alarm sound, chronograph state) are set by turning a crown, moving a selector or pushing the pusher, and that motion reaches them through parts in the same way. Tests hold all of this in place, down to where each display starts.
+Power reaches 29 of the hands and 11 of the discs (world time, star chart, Hebrew year, month, weekday and month length, ISO weekday, year and leap year, day and night length, second-time-zone day/night, alarm stop) from a mainspring, through parts that actually touch. The other four hands (alarm hour and minute, alarm S/R, sonnerie mode) and four discs (sonnerie mode, night silence, alarm sound, chronograph state) are set by turning a crown, moving a selector or pushing the pusher, and that motion reaches them through parts in the same way. Tests hold all of this in place, down to where each display starts.
 
 - **Origin**: each hand and disc is traced back through its train to a barrel or to a control on the case (`tests/singleDrive.test.ts`).
 - **Linkage**: every joint of the gear trains is checked for real contact (`tests/linkage.test.ts`), and every arbor is checked to be held at two places and every fixed part to hang on a plate (`tests/structureSupport.test.ts`).
@@ -47,7 +47,6 @@ The scene is not a physics simulation that integrates forces every instant. Part
 The remaining displays are not mechanical.
 
 - **One printed value**: the city name of the second time zone is printed from the chosen city instead of being carried by a disc.
-- **The Sun on the star chart** is placed at a position calculated from the angle of the annual wheel.
 - **3 fixed prints**: the alarm label, the zodiac boundary marks and the tourbillon 60-second ring.
 
 Two functions of the original are still missing: the third position of the crown, and a carillon alarm that sounds differently in grande and petite sonnerie.
@@ -61,7 +60,7 @@ Physical part count (part meshes plus the actual number of screws, jewels, arbor
 | A | Going train, tourbillon, motion works | 226 |
 | B | Perpetual calendar | 214 |
 | C | Hebrew calendar | 125 |
-| D | Astronomy | 212 |
+| D | Astronomy | 216 |
 | E | Equation of time | 25 |
 | F | Chronograph | 306 |
 | G | Chiming (sonnerie/repeater) | 285 |
@@ -69,7 +68,7 @@ Physical part count (part meshes plus the actual number of screws, jewels, arbor
 | I | Keyless works, power reserve | 149 |
 | case | Case exterior | 46 |
 | base | Plates, bridges, pillars | 173 |
-| **Total** | | **1,936** |
+| **Total** | | **1,940** |
 
 These include 94 jewels, 190 screws and 87 arbors. The real watch has 2,826 parts.
 
@@ -103,6 +102,7 @@ These come from the principles of a mechanical watch.
 - **Hebrew calendar range**: outside the 19-year window (2016-10-03 to 2035-10-02) the display is wrong, and the control panel shows a warning.
 - **Range of the year disc**: its 20 steps carry only 2016 to 2035, so any other year is shown wrong. The leap-year cycle stays right.
 - **Day/night of the second time zone** changes at 6 a.m. and 6 p.m., not at the sunrise and sunset of that city.
+- **The Sun on the star chart is the mean Sun**, so it stands off the true Sun by the equation of time (up to about 4° of right ascension).
 - **The moon phase uses the mean synodic month**, so it differs from the true lunar age by up to ±0.7 days. Sidereal time drifts about 0.02 seconds a day because of the tooth-count ratio.
 - **The chronograph is a monopusher**: it cannot resume after a stop or be reset while running. Reset does not release a stopped split hand. The monopusher does nothing while the crown is pulled out.
 - **The seconds hand keeps running with the crown pulled out** (there is no balance-stop lever).

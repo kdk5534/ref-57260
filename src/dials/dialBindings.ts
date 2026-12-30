@@ -20,7 +20,7 @@ import { SYNODIC_MONTH } from '../core/astronomy';
 import type { AlarmSound, SonnerieMode } from '../core/striking';
 import { ALARM_BARREL_TURNS, MOVEMENT_BARREL_TURNS, STRIKING_BARREL_TURNS } from '../core/timeEngine';
 import type { Lang } from '../core/i18n';
-import { BACK_DATE_ARC, STAR_CHART } from './dialLayout';
+import { BACK_DATE_ARC, eclipticRadius, starRadius } from './dialLayout';
 import type { DialStructure } from './dialStructure';
 
 // ── 바늘 각도식 ─────────────────────────────────────────────────────────
@@ -80,7 +80,6 @@ export interface FrontInputs {
 export interface BackInputs {
   app: AppState;
   driven: DrivenHands;
-  astro: AstroReadout;
 }
 
 /** 알람 설정의 12시간 각도 → 12시간 소수 시(이전 다이얼과 같은 식). */
@@ -115,10 +114,11 @@ export function handTargets(r: DrivenReadouts): Record<PipeKey, number> {
     yomKippur: deg(valueToAngleDeg(hebrew.kippurDay, YOM_KIPPUR_DEG.first, YOM_KIPPUR_DEG.last, YOM_KIPPUR_DEG.from, YOM_KIPPUR_DEG.to)),
     // [7] 세계시 디스크 — UTC로 하루 1회전.
     worldDisc: deg((11 - r.utcHours) * 15),
-    // [39][40] 항성시, [38] 별자리 디스크(1 항성일 1회전).
+    // [39][40] 항성시. [38][55] 별자리 디스크는 하늘처럼 시계 반대 방향으로 항성일에, 태양 바늘은 태양일에 한 바퀴 돈다.
     siderealHour: astro.siderealDiscRad,
     siderealMinute: astro.siderealMinuteRad,
-    starDisc: astro.siderealDiscRad,
+    starDisc: -astro.siderealDiscRad,
+    starSun: astro.meanSunRad,
     // [52] 연간(황도) 바늘 — 회귀년 1회전.
     annual: deg(astro.yearPhase * 360),
     // [47][48][50] 요일·월·ISO 주.
@@ -173,40 +173,22 @@ export function applyFrontHands(d: DialStructure, { driven }: FrontInputs): void
   if (d.worldDisc) d.worldDisc.rotation.z = driven.worldDisc;
 }
 
-/** J2000 평균 황도경사각(deg). 태양 적경/적위를 근사하는 용도로만 쓴다. */
-const OBLIQUITY_DEG = 23.439;
-/** 서울 위도 기준 지평선(적위 경계). 이보다 낮은 적위의 별은 뜨지 않는다. */
-export const OWNER_LAT_DEG = 37.5665;
-export const HORIZON_DEC = -(90 - OWNER_LAT_DEG);
-
-/** 태양 황경 → 근사 적경(시간)·적위(도). */
-export function solarRaDec(lambdaDeg: number): { raHours: number; decDeg: number } {
-  const eps = (OBLIQUITY_DEG * Math.PI) / 180;
-  const lam = (lambdaDeg * Math.PI) / 180;
-  const dec = Math.asin(Math.sin(eps) * Math.sin(lam));
-  const ra = Math.atan2(Math.cos(eps) * Math.sin(lam), Math.cos(lam));
-  let raHours = (ra * 180) / Math.PI / 15;
-  if (raHours < 0) raHours += 24;
-  return { raHours, decDeg: (dec * 180) / Math.PI };
-}
-
 /** 적경·적위 → 별자리 디스크 위 mm 좌표(북극이 중심, 지평선이 projectionRadius). */
 export function starProject(raHours: number, decDeg: number): [number, number] {
-  const r = (STAR_CHART.projectionRadius * (90 - decDeg)) / (90 - HORIZON_DEC);
+  const r = starRadius(decDeg);
   const a = (raHours * 15 * Math.PI) / 180;
   return [r * Math.sin(a), r * Math.cos(a)];
 }
 
-export function applyBackHands(d: DialStructure, { driven, astro }: Pick<BackInputs, 'driven' | 'astro'>): void {
+export function applyBackHands(d: DialStructure, { driven }: Pick<BackInputs, 'driven'>): void {
   applyDriven(d, driven);
 
-  // [38][55] 별자리 디스크(1 항성일 1회전)와 그 위 태양 자리(연간 휠 위상의 황경).
+  // [38][55] 별자리 디스크와 태양 바늘. 구슬은 바늘의 홈과 디스크의 황도 홈이 만나는 자리에 선다.
   if (d.starDisc) d.starDisc.rotation.z = driven.starDisc;
-  if (d.sunMarker) {
-    const { raHours, decDeg } = solarRaDec(astro.solarLongitudeDeg);
-    const [x, y] = starProject(raHours, decDeg);
-    d.sunMarker.position.x = x;
-    d.sunMarker.position.y = y;
+  if (d.sunArm && d.sunMarker) {
+    d.sunArm.rotation.z = driven.starSun;
+    const r = eclipticRadius(driven.starDisc - driven.starSun);
+    d.sunMarker.position.set(-r * Math.sin(driven.starSun), r * Math.cos(driven.starSun), 0);
   }
 }
 

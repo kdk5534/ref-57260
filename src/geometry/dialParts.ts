@@ -2,13 +2,16 @@
 import * as THREE from 'three';
 import {
   SolidBuilder, pushPlate, pushRevolved, offsetLoop, circlePoints, ringSteps, detailSteps,
-  CHAMFER_SLOPE, type PlateLoop,
+  slabGeometry, CHAMFER_SLOPE, type PlateLoop,
 } from './flatPart';
 import {
-  DIAL_RADIUS, DIAL_THICKNESS, DIAL_CHAMFER, WINDOW_DEPTH, CANVAS_HALF, CHAPTER_RING, ROMAN_APPLIQUE, WORLD_ROSE, STAR_CHART,
-  MOON_DISC, DISC_SEAT, handPipe, type DialLayout, type DialWindow,
+  DIAL_RADIUS, DIAL_THICKNESS, DIAL_CHAMFER, WINDOW_DEPTH, CANVAS_HALF, CHAPTER_RING, ROMAN_APPLIQUE, WORLD_ROSE, STAR_CHART, STAR_SUN,
+  MOON_DISC, DISC_SEAT, eclipticRadius, handPipe, type DialLayout, type DialWindow,
 } from '../dials/dialLayout';
 import { DISPLAY_DISCS } from '../dials/displayDiscs';
+import { mergeSolids } from './cageParts';
+import { tube } from './handWheel';
+import { capsuleLoop, discLoop, unionShape } from './outlineUnion';
 
 /** 꼭짓점이 이보다 작게 꺾이면 매끈하게 잇는다(원·둥근 모서리). */
 const SMOOTH_COS = Math.cos((40 * Math.PI) / 180);
@@ -318,13 +321,63 @@ export function createWorldDiscGeometry(): THREE.BufferGeometry {
   return createDisplayDiscGeometry(WORLD_ROSE.discOuter, WORLD_ROSE.discInner, floor + 0.01, floor + 0.01 + WORLD_ROSE.discThickness);
 }
 
-/** 별자리 디스크(뒷면 판 밑면 자리 안). */
+/** 별자리 디스크(뒷면 판 밑면 자리 안). 윗면에 태양 구슬의 핀이 드는 황도 홈을 판다. */
 export function createStarDiscGeometry(): THREE.BufferGeometry {
-  return createDisplayDiscGeometry(STAR_CHART.radius, STAR_CHART.hole, STAR_CHART.z0, STAR_CHART.z0 + STAR_CHART.thickness);
+  const { radius, hole, z0, thickness } = STAR_CHART;
+  const { half, floor } = STAR_SUN.groove;
+  const n = ringSteps(radius) * 2;
+  const line = Array.from({ length: n }, (_, i) => {
+    const a = -(i / n) * 2 * Math.PI;
+    const r = eclipticRadius(a);
+    return new THREE.Vector2(r * Math.sin(a), r * Math.cos(a));
+  });
+  /** 황도에서 바깥쪽으로 d만큼 떨어진 선. */
+  const beside = (d: number): THREE.Vector2[] => line.map((p, i) => {
+    const t = line[(i + 1) % n].clone().sub(line[(i + n - 1) % n]).normalize();
+    return new THREE.Vector2(p.x + t.y * d, p.y - t.x * d);
+  });
+  const outer: PlateLoop = { points: circlePoints(radius, ringSteps(radius)), chamfer: 0.03 };
+  const bore: PlateLoop = { points: circlePoints(hole, ringSteps(hole)), chamfer: 0.02 };
+  const slab = (rim: PlateLoop, holes: PlateLoop[], bottom: number, top: number): THREE.BufferGeometry => {
+    const b = new SolidBuilder();
+    pushPlate(b, rim, holes, bottom, top);
+    return b.build();
+  };
+  const top = z0 + thickness;
+  const geo = mergeSolids([
+    slab(outer, [bore], z0, floor),
+    slab({ points: beside(-half), chamfer: 0 }, [bore], floor - 0.02, top),
+    slab(outer, [{ points: beside(half), chamfer: 0 }], floor - 0.02, top),
+  ]);
+  remapPlanarUV(geo, radius);
+  return geo;
 }
 
-/** 별자리 디스크 위 태양 표지(얇은 금 원판). 원점이 디스크 윗면이다. */
-export function createSunMarkerGeometry(radius = 0.5, thickness = 0.04): THREE.BufferGeometry {
+/** 별자리 디스크 앞의 태양 바늘: 관에 끼우는 허브에서 +Y로 뻗은 팔에, 태양 구슬의 목이 오가는 긴 홈을 낸다. */
+export function createSunArmGeometry(bore: number): THREE.BufferGeometry {
+  const { hub, arm, neck } = STAR_SUN;
+  const reach = neck + 0.06;
+  const [near, far] = [eclipticRadius(Math.PI / 2) - reach, eclipticRadius(-Math.PI / 2) + reach];
+  const shape = unionShape([discLoop([0, 0], hub.radius * 0.8), capsuleLoop([0, 0], [0, far], 2 * (arm.slot + arm.rail))]);
+  shape.holes.push(new THREE.Path(capsuleLoop([0, near], [0, far], 2 * arm.slot).reverse().map(([x, y]) => new THREE.Vector2(x, y))));
+  const geo = mergeSolids([
+    slabGeometry(shape, arm.bottom, arm.top, { bore, chamfer: 0.01 }), tube(bore, hub.radius, hub.bottom, hub.top),
+  ]);
+  geo.userData.boreRadius = bore;
+  return geo;
+}
+
+/** 태양 구슬: 황도 홈에 드는 핀, 디스크 윗면에 얹혀 바늘 밑에서 빠지지 않게 막는 턱, 바늘의 홈을 지나는 목, 금 원판. 원점은 구슬의 축이다. */
+export function createSunBeadGeometry(): THREE.BufferGeometry {
+  const { pin, collar, neck, head } = STAR_SUN;
+  return mergeSolids([
+    tube(0, pin.radius, pin.bottom, collar.top - 0.01), tube(0, collar.radius, collar.bottom, collar.top),
+    tube(0, neck, collar.top - 0.01, head.bottom + 0.01), createThinDiscGeometry(head.radius, head.thickness).translate(0, 0, head.bottom),
+  ]);
+}
+
+/** 윗모서리를 다듬은 얇은 원판. 원점이 밑면이다. */
+function createThinDiscGeometry(radius: number, thickness: number): THREE.BufferGeometry {
   const b = new SolidBuilder();
   const c = 0.012;
   pushRevolved(b, [[0, 0], [radius, 0], [radius, thickness - c], [radius - c, thickness], [0, thickness]], ringSteps(radius));
@@ -345,7 +398,7 @@ export function createMoonDisc(
   const plate = new THREE.Mesh(plateGeo, discMaterial);
   plate.name = 'moonDiscPlate';
   disc.add(plate);
-  const moonGeo = createSunMarkerGeometry(MOON_DISC.moonRadius, MOON_DISC.moonThickness);
+  const moonGeo = createThinDiscGeometry(MOON_DISC.moonRadius, MOON_DISC.moonThickness);
   for (const sign of [1, -1]) {
     const moon = new THREE.Mesh(moonGeo, moonMaterial);
     moon.name = 'moonDiscMoon';

@@ -5,11 +5,11 @@ import type { PartEntry } from '../movement/assembly';
 import { createHandGeometry } from '../geometry/hands';
 import {
   createDialPlateGeometry, createChapterRingGeometry, createWorldDiscGeometry, createStarDiscGeometry, createDisplayDiscGeometry,
-  createSunMarkerGeometry, createRomanGlyphGeometry, remapPlanarUV, romanGlyphPlacements, windowLoop, type RomanGlyph,
+  createSunArmGeometry, createSunBeadGeometry, createRomanGlyphGeometry, remapPlanarUV, romanGlyphPlacements, windowLoop, type RomanGlyph,
 } from '../geometry/dialParts';
 import { DISPLAY_DISCS, packDiscAtlas, type DiscAtlas, type DisplayDisc } from './displayDiscs';
 import {
-  DIAL_LAYOUTS, DIAL_Z, DISC_SEAT, FRONT_POCKETS, STAR_CHART, SUBDIAL_DEPTH, DIAL_TOP, computeHandStacks, handPipe,
+  DIAL_LAYOUTS, DIAL_Z, DISC_SEAT, FRONT_POCKETS, SUBDIAL_DEPTH, DIAL_TOP, computeHandStacks, handPipe,
   type DialSide, type HandSpec, type HandStack, type LivePrintRegion,
 } from './dialLayout';
 
@@ -61,6 +61,8 @@ export interface DialStructure {
   worldDiscMaterial?: THREE.MeshStandardMaterial;
   starDisc?: THREE.Mesh;
   starDiscMaterial?: THREE.MeshStandardMaterial;
+  /** 별자리 디스크 앞의 태양 바늘과, 바늘의 홈과 황도 홈이 만나는 자리에 서는 태양 구슬. */
+  sunArm?: THREE.Mesh;
   sunMarker?: THREE.Mesh;
   /** 스텐실 캡·저품질 양면 폴백에 더해야 하는 다이얼 전용 재질(팔레트 밖 클론). */
   capMaterials: THREE.Material[];
@@ -193,6 +195,7 @@ function buildDial(side: DialSide, mats: WatchMaterials): DialStructure {
   let worldDiscMaterial: THREE.MeshStandardMaterial | undefined;
   let starDisc: THREE.Mesh | undefined;
   let starDiscMaterial: THREE.MeshStandardMaterial | undefined;
+  let sunArm: THREE.Mesh | undefined;
   let sunMarker: THREE.Mesh | undefined;
 
   if (side === 'front') {
@@ -235,11 +238,17 @@ function buildDial(side: DialSide, mats: WatchMaterials): DialStructure {
     capMaterials.push(starDiscMaterial);
     starDisc = new THREE.Mesh(createStarDiscGeometry(), starDiscMaterial);
     root.add(starDisc);
-    sunMarker = new THREE.Mesh(createSunMarkerGeometry(), mats.polishedGold);
-    sunMarker.name = 'starChartSun';
-    sunMarker.position.z = STAR_CHART.z0 + STAR_CHART.thickness;
-    starDisc.add(sunMarker);
-    add('starChartDisc', starDisc, '별자리 디스크', '뒷면 판 밑면 자리에 들어앉아 항성일 1회전하는 하늘 지도. 위 반원 창으로 보이고, 그 위 금 원판(태양)이 연간 휠 위상의 황경 자리에 놓인다.', 30, 'D');
+    add('starChartDisc', starDisc, '별자리 디스크', '뒷면 판 밑면 자리에 들어앉아 항성일마다 시계 반대 방향으로 한 바퀴 도는 하늘 지도. 위 반원 창으로 보이고, 윗면에 태양이 지나는 길인 황도가 홈으로 파여 있다.', 30, 'D');
+
+    const place = (mesh: THREE.Mesh): THREE.Group => {
+      const seat = new THREE.Group().add(mesh);
+      root.add(seat);
+      return seat;
+    };
+    sunArm = new THREE.Mesh(createSunArmGeometry(handPipe(3).bore), mats.bluedSteel);
+    add('starChartSunHand', place(sunArm), '별자리 태양 바늘', '별자리 디스크 바로 앞에서 평균 태양일에 한 바퀴 도는 가는 바늘. 팔에 난 긴 홈으로 태양 구슬을 끌고 간다.', 32, 'D');
+    sunMarker = new THREE.Mesh(createSunBeadGeometry(), mats.polishedGold);
+    add('starChartSun', place(sunMarker), '별자리 태양', '태양 바늘의 홈에 끼워진 금 원판. 밑의 핀이 별자리 디스크의 황도 홈을 따라 미끄러져, 바늘이 적경을 정하고 홈이 적위를 정한다. 한 해에 황도를 한 바퀴 돈다.', 34, 'D');
   }
 
   // ── 표시 디스크 ──
@@ -289,7 +298,7 @@ function buildDial(side: DialSide, mats: WatchMaterials): DialStructure {
 
   return {
     side, group, root, plate, printMaterial, live, hands, discs, discAtlas, discMaterial,
-    worldDisc, worldDiscMaterial, starDisc, starDiscMaterial, sunMarker, capMaterials, parts,
+    worldDisc, worldDiscMaterial, starDisc, starDiscMaterial, sunArm, sunMarker, capMaterials, parts,
   };
 }
 
