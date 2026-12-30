@@ -43,8 +43,9 @@ import {
 } from './modules/alarmSetting';
 import { readAlarmLifted, registerAlarmRelease } from './modules/alarmRelease';
 import {
-  registerPowerReserve, readCarriers, readPowerReserve, type BarrelAngles, type PowerReserveReadout,
+  registerPowerReserve, readCarriers, readPowerReserve, CARRIER_SPAN, type BarrelAngles, type PowerReserveReadout,
 } from './modules/powerReserve';
+import { registerStrikingStop, rockerLimit, StopStarDriver, STOP_IDS, STOP_SEAT_KEY } from './modules/strikingStop';
 import {
   registerHandWorks, readHandPipes, WORLD_SLIP_KEY, SIDEREAL_SLIP_KEY, SIDEREAL_MINUTE_SLIP_KEY, SECOND_ZONE_SLIP_KEY, type PipeKey,
 } from './modules/handWorks';
@@ -154,6 +155,7 @@ export class MovementKinematics {
   /** 세 배럴이 가득 감겼을 때의 파워리저브 캐리어 각(rad). 조립할 때(생성자) 한 번 정한다. */
   private readonly carriersAtFull: ReturnType<typeof readCarriers> | null = null;
   private powerReserveValues: PowerReserveReadout = { movement: 1, striking: 1, alarm: 1 };
+  private readonly stopStarDriver = new StopStarDriver();
   private alarmSettingAngleValue = 0;
   /** 관에 바늘을 끼운 각(rad). 생성할 때 한 번 눈금과 맞추고 바꾸지 않는다. */
   private readonly handMounts: DrivenHands;
@@ -193,6 +195,7 @@ export class MovementKinematics {
     registerAlarmDrum(this.graph, movement.alarmDrum, movement.alarmRelease, movement.caseExterior.knobs.alarmSound);
     registerAlarmHammer(this.graph, movement.alarmHammer);
     registerPowerReserve(this.graph, movement.powerReserve);
+    registerStrikingStop(this.graph, movement.strikingStop);
     registerHandWorks(this.graph, movement.handWorks);
     registerYearWorks(this.graph, movement.yearWorks);
 
@@ -494,6 +497,7 @@ export class MovementKinematics {
     this.movement.keyless.update({
       movementWound: input.wound.movement * Math.PI * 2,
       strikingWound: input.wound.striking * Math.PI * 2,
+      strikingLimit: rockerLimit(this.out.get(STOP_IDS.lever)!),
       alarmWound: input.wound.alarm * Math.PI * 2,
       alarmSetting: this.out.get(ALARM_SETTING_IDS.crown)!,
       minuteWheelAngle: this.movement.motionWorks.minuteWheel.rotation.z,
@@ -527,6 +531,7 @@ export class MovementKinematics {
     return {
       [ALARM_HOURS_KEY]: alarmHours,
       barrels,
+      [STOP_SEAT_KEY]: this.stopStarDriver.update((input.strikingWind - 1) * CARRIER_SPAN.striking),
     };
   }
 

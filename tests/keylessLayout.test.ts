@@ -70,7 +70,7 @@ describe('크라운을 돌리고 당기는 동안', () => {
     pipe.rotation.z += wind.setting ?? 0;
     movement.motionWorks.minuteWheel.rotation.z = minute0 + minuteTurn;
     movement.keyless.update({
-      movementWound: wound.movement, strikingWound: wound.striking, alarmWound: wound.alarm, alarmSetting: pipe.rotation.z, mode,
+      movementWound: wound.movement, strikingWound: wound.striking, strikingLimit: 1, alarmWound: wound.alarm, alarmSetting: pipe.rotation.z, mode,
       minuteWheelAngle: minute0 + minuteTurn, ratchetAngles: movement.clickBarrels.map((c) => c.wound.rotation.z), dtSeconds,
     });
     movement.crown.rotation.y = movement.keyless.stemAngle;

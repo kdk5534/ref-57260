@@ -311,7 +311,8 @@ describe('기구 배치·조립', () => {
     // 히브리 월·요일·달 길이, 야간 침묵, 알람음, 알람 정지 디스크 여섯과 그 기어 열 다섯을 더해 471이다.
     // Q12c에서 연도 이송 다섯(전달 열·핑거·스타·점퍼·스프링)과 낮 길이·제2시간대 낮밤 전달 열, 디스크 셋이 더해져 481이다.
     // Q12d에서 알람 전용 공, 그 해머와 스프링 둘이 늘어 485이다.
-    expect(movement.parts).toHaveLength(485);
+    // Q12e의 타격 감기 정지 스타·점퍼·지레와 스프링 둘로 490이다.
+    expect(movement.parts).toHaveLength(490);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
     for (const id of ['astroCenterPinion', 'astroSolarDayWheel', 'astroSiderealDayWheel',

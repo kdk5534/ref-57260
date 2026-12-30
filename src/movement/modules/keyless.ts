@@ -322,6 +322,21 @@ function rockerPhases(progress: number): { swing: number; seek: number } {
   };
 }
 
+/**
+ * 요크가 swing(0.5~1)까지만 갈 수 있을 때의 진행도. 가운데에서는 크라운 휠이 타격 쪽 이에 맞춰 선 채로 머문다. 0.55 아래에서는 이끝이
+ * 서로 닿지 않으므로 가운데에 선 것과 같다.
+ */
+function rockerReach(swing: number): number {
+  let [lo, hi] = [0.6, 1];
+  if (swing >= 1) return hi;
+  if (swing < 0.55) return lo;
+  for (let i = 0; i < 40; i += 1) {
+    const mid = (lo + hi) / 2;
+    if (rockerPhases(mid).swing > swing) hi = mid; else lo = mid;
+  }
+  return lo;
+}
+
 /** 클릭(폴)이 톱니 하나를 타 넘을 때의 최대 젖힘각(rad). */
 export const CLICK_LIFT = 0.22;
 
@@ -416,6 +431,8 @@ export interface KeylessInput {
   /** 배럴이 시작부터 감긴 각(rad). 감기 트레인은 이 각에서 크라운까지 거슬러 정해진다. */
   movementWound: number;
   strikingWound: number;
+  /** 전환 요크가 타격 쪽으로 갈 수 있는 끝(0.5 = 두 피니언이 다 빠진 가운데, 1 = 막지 않는다). 타격 감기 정지 지레가 정한다. */
+  strikingLimit: number;
   alarmWound: number;
   /** 알람 크라운이 돌려 놓은 설정 관의 각(rad). */
   alarmSetting: number;
@@ -449,6 +466,10 @@ export interface KeylessHandle {
    * 그때까지 크라운은 요크만 끌고 태엽은 감기지 않는다.
    */
   engage(job: 'movement' | 'striking' | 'setting'): boolean;
+  /** 타격 배럴이 가득 감겨 정지 지레가 타격 감기 피니언을 떼어 놓았는지. 이때 크라운을 더 돌리면 spinFree만큼 헛돈다. */
+  readonly strikingReleased: boolean;
+  /** 피니언이 빠진 채 크라운을 타격 쪽으로 turns바퀴 돌린다. 크라운 휠과 두 피니언만 돈다. */
+  spinFree(turns: number): void;
   /** 알람 크라운을 감는 쪽이나 맞추는 쪽으로 돌리기 시작한다. 감기 휠을 step(rad)까지 돌려 클릭이 제 래칫에 걸리면 true. */
   engageAlarm(which: CrownClick, step: number): boolean;
   update(input: KeylessInput): void;
@@ -510,6 +531,8 @@ const ROCKER = {
   tail: { angle: 0, length: 7.7, half: 0.35 },
   pin: { radius: 0.3, distance: 7.2 },
 } as const;
+/** 타격 감기 피니언의 기둥이 요크 위로 올라온 핀의 반지름과 위 끝의 z(mm). 배럴이 가득 감기면 정지 지레가 이 핀을 민다. */
+export const ROCKER_PIN = { radius: 0.35, top: -1.05 } as const;
 /** 보석 없이 끝나는 다이얼 쪽 축 끝의 z(motionWorks·hebrewCalendar와 같은 값). */
 const DIAL_PIVOT_Z = 16.57;
 
@@ -883,11 +906,12 @@ export function buildKeylessWorks(
     createFlatPartGeometry(rockerShape(), ROCKER.thickness, { bore: WINDING_STUD_RADIUS + ARBOR_FIT_CLEARANCE }),
     post(rockerArm[1], STRIKING_WINDING_Z, HALF_S),
     post(rockerArm[2], WINDING_Z, GOING_PINION_THICKNESS / 2),
+    tube(0, ROCKER_PIN.radius, 0, ROCKER_PIN.top - ROCKER_Z).translate(rockerArm[1].x, rockerArm[1].y, 0),
   ]), mats.leverSteel);
   rocker.position.set(P.crownWheel.x, P.crownWheel.y, ROCKER_Z);
   group.add(rocker);
   add('windingRocker', rocker, '감기 전환 요크',
-    '크라운 휠 축에서 흔들리는 요크다. 크라운을 돌리는 방향으로 끌려가, 한쪽에서는 무브먼트 배럴을, 반대쪽에서는 타격 배럴을 감는 피니언을 물린다.',
+    '크라운 휠 축에서 흔들리는 요크다. 크라운을 돌리는 방향으로 끌려가, 한쪽에서는 무브먼트 배럴을, 반대쪽에서는 타격 배럴을 감는 피니언을 물린다. 타격 배럴이 가득 감기면 정지 지레가 그 핀을 밀어 가운데로 돌려 놓는다.',
     [2, 14, 2]);
   const onRocker = (teeth: number, thickness: number, z: number): THREE.Mesh => {
     const pinion = makeGear(teeth, thickness, mats.pinion, { bore: ROCKER.post + ARBOR_FIT_CLEARANCE });
@@ -1099,6 +1123,9 @@ export function buildKeylessWorks(
   /** 전환 요크의 자리(0 = 무브먼트, 1 = 타격)와, 마지막으로 감은 쪽. */
   let rockerProgress = 0;
   let rockerTarget = 0;
+  /** 정지 지레가 막는 요크의 끝(진행도)과, 피니언이 빠진 동안 크라운 휠이 헛돈 각(rad). */
+  let rockerEnd = 1;
+  let freeSpin = 0;
   let prevGoing = Number.NaN;
   let prevStriking = Number.NaN;
   let stemAngle = 0;
@@ -1134,7 +1161,7 @@ export function buildKeylessWorks(
     };
     crownWheel.rotation.z = crownTeeth(
       throughPinion(intermediateWheel, t.intermediateWheel, goingPinion, t.goingWindingPinion, goingAt),
-      throughPinion(strikingWheel1, t.strikingWindingWheel1, strikingPinion, t.strikingWindingPinion, strikingAt),
+      throughPinion(strikingWheel1, t.strikingWindingWheel1, strikingPinion, t.strikingWindingPinion, strikingAt) + freeSpin,
       seek,
     );
     wp.rotation.z = windingPinionAngle(crownWheel.rotation.z);
@@ -1276,7 +1303,13 @@ export function buildKeylessWorks(
     engage(job): boolean {
       if (job === 'setting') return progress === 1;
       rockerTarget = job === 'striking' ? 1 : 0;
-      return progress === 0 && rockerProgress === rockerTarget;
+      return progress === 0 && rockerProgress === Math.min(rockerTarget, rockerEnd);
+    },
+    get strikingReleased(): boolean {
+      return rockerEnd === 0.6;
+    },
+    spinFree(turns): void {
+      freeSpin += turns * Math.PI * 2 * (t.windingPinion / t.crownWheel);
     },
     engageAlarm: (which, step) => alarmClickDriver.engage(which, step),
     update(input: KeylessInput): void {
@@ -1293,7 +1326,17 @@ export function buildKeylessWorks(
       prevGoing = movementWound;
       prevStriking = strikingWound;
       const swing = Math.max(input.dtSeconds, 0) / ROCKER_SWING_SECONDS;
-      rockerProgress = THREE.MathUtils.clamp(rockerTarget, rockerProgress - swing, rockerProgress + swing);
+      rockerEnd = rockerReach(input.strikingLimit);
+      let end = Math.min(rockerTarget, rockerEnd);
+      // 정지 지레가 내려가 다시 물리러 갈 때는 헛돈 크라운 휠이 가까운 이에 맞을 때까지 요크가 가운데에서 기다린다.
+      if (rockerProgress <= 0.4) freeSpin = 0;
+      else if (end > 0.6 && rockerProgress <= 0.6) {
+        const pitch = (Math.PI * 2) / t.crownWheel;
+        const seat = Math.round(freeSpin / pitch) * pitch;
+        freeSpin = THREE.MathUtils.clamp(seat, freeSpin - swing * pitch, freeSpin + swing * pitch);
+        if (freeSpin !== seat) end = rockerProgress;
+      }
+      rockerProgress = Math.min(THREE.MathUtils.clamp(end, rockerProgress - swing, rockerProgress + swing), rockerEnd);
       applyWinding(movementWound, strikingWound);
       applyAlarmWinding(input.alarmWound, input.alarmSetting);
       applySetting(input.minuteWheelAngle);

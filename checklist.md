@@ -300,6 +300,6 @@
 - [x] ④ 히브리 요일 이름(원본에 있는데 빠져 있던 표시)
 - [x] ⑤ 알람 전용 공과 해머, 점점 세지는 타격(`alarmHammer.ts`·`alarmPlan.ts`, 힘은 `tests/energyBudget.test.ts`)
 - [ ] ⑤-1 차임 알람의 그랑/쁘띠 — 작동 방식이 자료에 없어 판단 대기
-- [ ] ⑥ 가득 감긴 타격 배럴의 감기를 떼는 장치
+- [x] ⑥ 가득 감긴 타격 배럴의 감기를 떼는 장치(`strikingStop.ts`, `tests/strikingStop.test.ts`, 작동 훑기는 `tests/motionSweepWinding.test.ts`)
 - [ ] ⑦ 크라운 세 번째 자리
 - [ ] ⑧ README 한·영, 부품 설명, 스크린샷, 전체 검수

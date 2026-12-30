@@ -108,7 +108,10 @@ export class CrownController {
     this.pending[job] -= turns;
     if (job === 'setting') this.engine.adjustMinutes(turns * MINUTES_PER_CROWN_TURN);
     else if (job === 'movement') this.engine.windMovement(turns);
-    else if (job === 'striking') this.engine.windStriking(turns);
+    else if (job === 'striking') {
+      if (this.movement.keyless.strikingReleased) this.movement.keyless.spinFree(turns);
+      else this.engine.windStriking(turns);
+    }
     else this.engine.windAlarm(turns);
   }
 }

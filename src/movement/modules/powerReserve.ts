@@ -119,7 +119,7 @@ export const RESERVE_SETS: Readonly<Record<SetKey, ReserveSet>> = {
 const SET_KEYS: readonly SetKey[] = ['movement', 'striking', 'alarm'];
 
 /** 배럴을 비움에서 가득까지 감을 때 캐리어가 도는 각(rad, 부호 포함). */
-const CARRIER_SPAN: Readonly<Record<SetKey, number>> = (() => {
+export const CARRIER_SPAN: Readonly<Record<SetKey, number>> = (() => {
   const { movement: m, striking: s, alarm: a } = RESERVE_SETS;
   const turns = (barrel: number, ratio: number): number => barrel * ratio * SUN_WEIGHT * 2 * Math.PI;
   const t = KEYLESS_TEETH;

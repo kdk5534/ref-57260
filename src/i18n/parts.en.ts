@@ -413,7 +413,7 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   },
   windingRocker: {
     name: 'Winding rocker',
-    description: 'A yoke that swings about the crown wheel axis. It is dragged along with the direction the crown is turned, engaging the pinion that winds the movement barrels one way and the striking barrel the other.',
+    description: 'A yoke that swings about the crown wheel axis. It is dragged along with the direction the crown is turned, engaging the pinion that winds the movement barrels one way and the striking barrel the other. When the striking barrel is fully wound, the stop lever pushes its pin and returns it to the middle.',
   },
   goingWindingPinion: {
     name: 'Movement winding pinion',
@@ -1744,6 +1744,26 @@ export const PARTS_EN: Record<string, PartTranslation> = {
   prStrikingOutputPinion: {
     name: 'Striking PR release pinion',
     description: 'A pinion on the shaft rising from the striking barrel arbor. It turns the ring by as much as the striking mainspring has let down.',
+  },
+  strikingStopStar: {
+    name: 'Striking winding stop star',
+    description: 'A 5-point star that counts how far the striking mainspring is wound. A finger on the carrier of the power-reserve differential moves it one step per turn, and only on the last step, fully wound, does the cam in one piece with it raise the lever.',
+  },
+  strikingStopJumper: {
+    name: 'Striking winding stop jumper',
+    description: 'A jumper that holds the star at each step. Once the finger has pushed a point past it, it throws the star the rest of the way, so the pinion never stops balanced on the tips of the teeth.',
+  },
+  strikingStopJumperSpring: {
+    name: 'Striking winding stop jumper spring',
+    description: 'A blade spring that presses the jumper into the notches of the star.',
+  },
+  strikingStopLever: {
+    name: 'Striking winding stop lever',
+    description: 'When the striking barrel is fully wound, the cam of the star raises the tail of this lever and the tip of its long arm pushes the pin of the winding rocker. The rocker swings back to the middle, the striking winding pinion comes out of mesh, and the crown turns freely.',
+  },
+  strikingStopLeverSpring: {
+    name: 'Striking winding stop lever spring',
+    description: "A blade spring that keeps the lever's tail on the cam of the star.",
   },
   prAlarmSun: {
     name: 'Alarm PR sun wheel',

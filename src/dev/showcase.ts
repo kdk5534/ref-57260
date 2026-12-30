@@ -253,6 +253,7 @@ function buildKeylessShowcase(handle: SceneHandle): void {
     keyless.update({
       movementWound: elapsed * 1.2,
       strikingWound: 0,
+      strikingLimit: 1,
       alarmWound: 0,
       alarmSetting: 0,
       minuteWheelAngle: motion.minuteWheel.rotation.z,

@@ -159,7 +159,7 @@ describe('키리스 웍스 클러치 슬라이드 상태 매핑', () => {
   it('세팅으로 당기면 0.15초 안에 슬라이드가 끝난다', () => {
     const keyless = buildKeylessWorks(mats, specs);
     expect(keyless.clutchProgress).toBe(0);
-    const step = { movementWound: 0, strikingWound: 0, alarmWound: 0, alarmSetting: 0, minuteWheelAngle: 0, ratchetAngles: [0], dtSeconds: 0.05 };
+    const step = { movementWound: 0, strikingWound: 0, strikingLimit: 1, alarmWound: 0, alarmSetting: 0, minuteWheelAngle: 0, ratchetAngles: [0], dtSeconds: 0.05 };
     keyless.update({ ...step, mode: 'setting' });
     expect(keyless.clutchProgress).toBeGreaterThan(0);
     expect(keyless.clutchProgress).toBeLessThan(1);
@@ -177,7 +177,7 @@ describe('키리스 웍스 클러치 슬라이드 상태 매핑', () => {
       if (!part) throw new Error(`부품 없음: ${id}`);
       return part.object.rotation.z;
     };
-    const base = { movementWound: 0, strikingWound: 0, alarmWound: 0, alarmSetting: 0, minuteWheelAngle: 0, ratchetAngles: [0], dtSeconds: 0.016 };
+    const base = { movementWound: 0, strikingWound: 0, strikingLimit: 1, alarmWound: 0, alarmSetting: 0, minuteWheelAngle: 0, ratchetAngles: [0], dtSeconds: 0.016 };
     keyless.update({ ...base, mode: 'winding' });
     const before = { A: find('ratchetWheelA'), B: find('ratchetWheel'), sw2: find('settingWheel2'), stem: keyless.stemAngle };
 
@@ -202,7 +202,7 @@ describe('키리스 웍스 클러치 슬라이드 상태 매핑', () => {
 
   it('크라운을 거꾸로 돌리면 전환 요크가 건너가 타격 배럴이 감기고, 크라운의 각은 튀지 않는다', () => {
     const keyless = buildKeylessWorks(mats, specs);
-    const base = { alarmWound: 0, alarmSetting: 0, minuteWheelAngle: 0, ratchetAngles: [0], dtSeconds: 0.01, mode: 'winding' as const };
+    const base = { strikingLimit: 1, alarmWound: 0, alarmSetting: 0, minuteWheelAngle: 0, ratchetAngles: [0], dtSeconds: 0.01, mode: 'winding' as const };
     const rocker = keyless.parts.find((p) => p.id === 'windingRocker')!.object;
     let [movementWound, strikingWound] = [0, 0];
     const step = (going: number, striking: number): number => {
@@ -235,7 +235,7 @@ describe('키리스 웍스 클러치 슬라이드 상태 매핑', () => {
 
   it('세팅 위치에서는 크라운 한 바퀴에 바늘이 36분 돈다', () => {
     const keyless = buildKeylessWorks(mats, specs);
-    const base = { movementWound: 0, strikingWound: 0, alarmWound: 0, alarmSetting: 0, ratchetAngles: [0], dtSeconds: 1, mode: 'setting' as const };
+    const base = { movementWound: 0, strikingWound: 0, strikingLimit: 1, alarmWound: 0, alarmSetting: 0, ratchetAngles: [0], dtSeconds: 1, mode: 'setting' as const };
     keyless.update({ ...base, minuteWheelAngle: 0 });
     const from = keyless.stemAngle;
     const minuteWheelTurns = (MINUTES_PER_CROWN_TURN / 60) * (MOTION_WORKS_TEETH.cannonPinion / MOTION_WORKS_TEETH.minuteWheel);
@@ -327,7 +327,8 @@ describe('조립 통합', () => {
     // 히브리 월·요일·달 길이, 야간 침묵, 알람음, 알람 정지 디스크 여섯과 그 기어 열 다섯을 더해 471이다.
     // Q12c에서 연도 이송 다섯(전달 열·핑거·스타·점퍼·스프링)과 낮 길이·제2시간대 낮밤 전달 열, 디스크 셋이 더해져 481이다.
     // Q12d에서 알람 전용 공, 그 해머와 스프링 둘이 늘어 485이다.
-    expect(movement.parts).toHaveLength(485);
+    // Q12e의 타격 감기 정지 스타·점퍼·지레와 스프링 둘로 490이다.
+    expect(movement.parts).toHaveLength(490);
     const ids = new Set(movement.parts.map((p) => p.id));
     expect(ids.size).toBe(movement.parts.length);
     for (const id of ['cannonPinion', 'minuteWheel', 'minutePinion', 'hourWheel',

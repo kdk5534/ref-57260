@@ -43,6 +43,7 @@ import { ALARM_DRUM } from './modules/alarmPlan';
 import { buildAlarmRelease, AlarmReleaseHandle, ALARM_DRUM_JEWEL_RADIUS, ALARM_RELEASE_POST, RELEASE_JEWEL_RADIUS } from './modules/alarmRelease';
 import { buildAlarm, AlarmHandle, ALARM_JEWEL_RADIUS as ALARM_TRAIN_JEWEL_RADIUS, ALARM_POS } from './modules/alarm';
 import { buildPowerReserve, PowerReserveHandle } from './modules/powerReserve';
+import { buildStrikingStop, type StrikingStopHandle } from './modules/strikingStop';
 import {
   buildHandWorks, HandWorksHandle, HAND_SHAFTS, MOON_DISC_BORE, SECONDS_ARBOR,
 } from './modules/handWorks';
@@ -160,6 +161,7 @@ export interface MovementHandle {
   alarmSetting: AlarmSettingHandle;
   /** 파워리저브 유성 차동 3세트 + 인카블록 2개. */
   powerReserve: PowerReserveHandle;
+  strikingStop: StrikingStopHandle;
   /** 기구 축에서 바늘 관까지 가는 기어 열(핸드 웍스). */
   handWorks: HandWorksHandle;
   /** 연도 이송(월 바늘 열에서 갈라진 핑거, 20칸 스타와 점퍼). */
@@ -523,13 +525,14 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
       // 드럼(반지름 9) 밖 네 귀를 뒤 플레이트에 선 필러에 조인다(Q8h).
       screws: [[-22.7, 2.2], [-14.2, -2.9], [-14.4, -20.6], [-25.2, -23.2]],
       standoff: BACK_PLATE_INNER_Z,
-      // 타격 감기 휠 2의 아버와 타종 리저브 관통축의 발이 도는 구멍이다. 관통축 자리만큼 아래 변을 내렸다.
+      // 타격 감기 휠 2의 아버와 타종 리저브 관통축의 발이 도는 구멍이다. 관통축 자리만큼 아래 변을 내렸다. 왼쪽 위 귀에는 감기 정지
+      // 지레가 서고, 문페이즈로 가는 아버가 그 귀의 구멍을 지난다.
       bores: [
         [KEYLESS_POS.strikingWindingWheel2.x, KEYLESS_POS.strikingWindingWheel2.y, WINDING_STUD_RADIUS + 0.03], shaftBore(HAND_SHAFTS.strikingReserve),
-        journalBore(P_STRIKING_BARREL, STRIKING_BARREL_RADIUS),
+        journalBore(P_STRIKING_BARREL, STRIKING_BARREL_RADIUS), shaftBore(ASTRO_POS.moonArbor),
       ],
       outline: [
-        [-33, -3], [-26, -1], [-24.4, 3.6], [-21, 3.6], [-19.6, 0.4], [-17.4, 0.2], [-15.2, -1], [-12.7, -1.6], [-12.8, -4.4], [-15.6, -7],
+        [-33, -3], [-31.6, 1.2], [-30.4, 2.6], [-28.4, 4], [-24.4, 3.6], [-21, 3.6], [-19.6, 0.4], [-17.4, 0.2], [-15.2, -1], [-12.7, -1.6], [-12.8, -4.4], [-15.6, -7],
         [-14, -13], [-15.6, -17.6], [-12.8, -19.4], [-13.2, -22], [-16.2, -22], [-18.6, -22.3], [-20.4, -23.2], [-22, -23.2], [-23.6, -24.4], [-25.9, -24.6],
         [-27, -22], [-33, -13],
       ],
@@ -1219,6 +1222,10 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
   group.add(powerReserve.group);
   parts.push(...powerReserve.parts);
   hardware.add(...powerReserve.hardware);
+  const strikingStop = buildStrikingStop(mats, powerReserve.sets.striking.carrier);
+  group.add(strikingStop.group);
+  parts.push(...strikingStop.parts);
+  hardware.add(...strikingStop.hardware);
 
   // ── 8-m. 핸드 웍스 (기구 축에서 바늘 관까지 가는 기어 열) ──────────────
   const handWorks = buildHandWorks(mats);
@@ -1297,6 +1304,7 @@ export function createMovement(mats: WatchMaterials, quality: AssemblyQualityOpt
     strikeLocks, strikeHooks, repeaterTrigger, strikeSelectors, strikeSilence,
     alarm, alarmRelease, alarmDrum, alarmHammer, alarmSetting,
     powerReserve,
+    strikingStop,
     handWorks,
     yearWorks,
     keyless,
