@@ -2,6 +2,21 @@
 import { getLang } from '../core/i18n';
 
 export const UI_KO = {
+  modeLook: '감상',
+  modeExplain: '작동 원리',
+  modeOperate: '조작',
+  explainPlay: '차례로 보기',
+  explainPause: '멈추기',
+  explainRunNote: '보는 동안 태엽은 저절로 감깁니다. 끄면 원래 시각으로 돌아갑니다.',
+  explainEventNote: '잠시 뒤에 울립니다. 끄면 원래 시각으로 돌아갑니다.',
+  explainRunStop: '원래 시각으로',
+  explainOpen: '어떻게 움직이나요?',
+  depthLabel: '겉에서 속으로 들여다보기',
+  depthOutside: '겉모습',
+  depthDial: '다이얼 뒤',
+  depthPlate: '판 뒤',
+  depthPath: '힘의 길만',
+
   panelTitle: 'REF. 57260 제어반',
 
   sectionView: '뷰',
@@ -94,6 +109,21 @@ export const UI_KO = {
 } as const;
 
 export const UI_EN: Record<UIKey, string> = {
+  modeLook: 'Look',
+  modeExplain: 'How it works',
+  modeOperate: 'Operate',
+  explainPlay: 'Step by step',
+  explainPause: 'Pause',
+  explainRunNote: 'The springs rewind by themselves while this runs. Turn it off to return to the previous time.',
+  explainEventNote: 'It sounds in a moment. Turn it off to return to the previous time.',
+  explainRunStop: 'Back to the time',
+  explainOpen: 'How does it move?',
+  depthLabel: 'Look from the outside in',
+  depthOutside: 'Outside',
+  depthDial: 'Behind the dial',
+  depthPlate: 'Behind the plates',
+  depthPath: 'Power path only',
+
   panelTitle: 'REF. 57260 Control Panel',
 
   sectionView: 'View',

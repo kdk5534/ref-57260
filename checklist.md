@@ -306,3 +306,10 @@
 - [x] ⑦-1 그 자리에서 제2시간대 시침과 도시 디스크로 가는 열(`zoneLayout.ts`·`zoneWorks.ts`, 물림·힘·돌리는 훑기는 `tests/zoneWorks.test.ts`)
 - [x] ⑧ README 한·영, 부품 설명, 스크린샷, 전체 검수
 - [x] ⑨ 단면 사진과 성능 표 갱신, 마지막 전체 검수
+
+## U1: 화면 개편 1단계 — 작동 원리 모드
+- [x] 시각·달 모양·날짜·투르비용의 단계 설명(`explain/topics.ts`, 그래프의 힘의 길과 맞는지는 `tests/explainTopics.test.ts`)
+- [x] 고른 부품만 남기고 겉에서 속으로 걷어 내기(`focus.ts`, `tests/focus.test.ts`)
+- [x] 모드 막대와 작동 원리 화면(`modeBar.ts`, `explainPanel.ts`), 부품을 눌러 원리로 가기
+- [x] 솔로를 풀면 투명도 슬라이더와 어긋나던 버그 수정(`meshLook.ts`, `tests/groupSolo.test.ts`)
+- [x] 처음 흐려질 때 멈추던 것 줄이기(셰이더 미리 만들기)

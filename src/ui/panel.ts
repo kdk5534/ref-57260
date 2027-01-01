@@ -184,6 +184,7 @@ export class Panel {
   private readonly cutawayElevationValue: HTMLSpanElement;
   private readonly cutawayOffsetValue: HTMLSpanElement;
   private readonly cutawayGizmoCheckbox: HTMLInputElement;
+  private readonly groupSelect: HTMLSelectElement;
 
   /** 마지막 update() 실행 시각(ms). core/quality.ts의 panelThrottleMs로 스로틀한다. */
   private lastUpdateAt = 0;
@@ -403,7 +404,8 @@ export class Panel {
     groupSection.appendChild(h('div', 'rc-section-title', t('sectionGroups')));
     const groupRow = h('div', 'rc-row');
     groupRow.appendChild(h('span', 'rc-label', t('labelSolo')));
-    const groupSelect = document.createElement('select');
+    this.groupSelect = document.createElement('select');
+    const { groupSelect } = this;
     groupSelect.className = 'rc-select';
     const groupOptions: Array<{ v: SoloSelection; label: string }> = [
       { v: 'all', label: t('groupAll') },
@@ -733,6 +735,21 @@ export class Panel {
       if (city) onChange(city);
     });
     return select;
+  }
+
+  /** 투명도·분해·단면·솔로를 모두 처음으로 되돌린다. 다른 모드로 넘어갈 때 부른다. */
+  resetView(): void {
+    const { view, cutaway, cutawayGizmo, groupSolo } = this.deps;
+    view.setCaseOpacity(1);
+    view.setDialOpacity(1);
+    this.syncOpacitySliders();
+    view.setExplode(0);
+    this.explodeSlider.value = '0';
+    this.explodeValue.textContent = '0%';
+    cutaway.setEnabled(false);
+    cutawayGizmo.visible = false;
+    groupSolo.setSelection('all');
+    this.groupSelect.value = 'all';
   }
 
   private syncOpacitySliders(): void {

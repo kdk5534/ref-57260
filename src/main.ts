@@ -36,9 +36,14 @@ if (location.search.includes('showcase')) {
   const { CrownController } = await import('./interaction/crown');
   const { CutawayController } = await import('./interaction/cutaway');
   const { GroupSoloController } = await import('./interaction/groupSolo');
+  const { FocusController } = await import('./interaction/focus');
+  const { fadedSamples } = await import('./scene/meshLook');
   const { StencilCapController, collectStencilCapTargets } = await import('./interaction/stencilCap');
   const { MeshBatcher } = await import('./scene/meshBatch');
   const { Panel } = await import('./ui/panel');
+  const { ModeBar } = await import('./ui/modeBar');
+  const { ExplainPanel } = await import('./ui/explainPanel');
+  const { t } = await import('./i18n/ui');
   const { StrikingWiring } = await import('./striking/wiring');
   const { ChimePlayer } = await import('./audio/westminster');
   const { paintCaseEngraving } = await import('./scene/engravingTexture');
@@ -75,6 +80,7 @@ if (location.search.includes('showcase')) {
   const crown = new CrownController(handle, movement, engine, appState.secondZone, container);
   const wiring = new StrikingWiring(appState, chime, kinematics);
   const groupSolo = new GroupSoloController(movement.parts, movement.hardware);
+  const focus = new FocusController(movement);
 
   // 재질이 같은 부품을 묶어 그린다. 재질·층만 바꾸므로 위의 조작부는 원본 씬 그래프를 그대로 다룬다.
   const batcher = new MeshBatcher([movement.group, movement.caseGroup]);
@@ -145,6 +151,30 @@ if (location.search.includes('showcase')) {
     groupSolo,
     panelThrottleMs: quality.panelThrottleMs,
   });
+  panel.root.hidden = true;
+
+  const explain = new ExplainPanel({
+    app: appState, handle, movement, view, focus, chime, wiring,
+  });
+  const modes = new ModeBar((to, from) => {
+    if (from === 'explain') explain.leave();
+    if (from === 'operate') panel.resetView();
+    panel.root.hidden = to !== 'operate';
+    if (to === 'explain') explain.enter();
+    else if (from === 'explain') view.goTo('front');
+  });
+  picker.onPick = (id) => explain.pick(id);
+  picker.tooltipAction = (id) => {
+    const topic = ExplainPanel.topicOf(id);
+    if (!topic || modes.mode === 'explain') return null;
+    return {
+      label: t('explainOpen'),
+      run: () => {
+        modes.set('explain');
+        explain.enter(topic);
+      },
+    };
+  };
 
   handle.onFrame((dt, elapsed) => {
     const trainBefore = engine.trainMs;
@@ -179,6 +209,8 @@ if (location.search.includes('showcase')) {
     // 케이스 조작부는 기존 상태만 따른다(알람 해치). 나머지 손잡이는 기구의 그래프와 키리스 웍스가 옮긴다.
     movement.caseExterior.setPose({ alarmHatchOpen: engine.alarmHatchOpen }, dt);
     view.update(dt);
+    focus.update(dt);
+    explain.update(dt);
     crown.update(dt, kinematics.alarmSettingBusy);
     picker.update();
     panel.update();
@@ -189,10 +221,13 @@ if (location.search.includes('showcase')) {
     stencilCaps?.update();
   });
 
+  // 부품을 처음 흐릴 때 셰이더를 만드느라 화면이 멈추지 않게 미리 만들어 둔다.
+  void handle.precompile(fadedSamples([movement.group, movement.caseGroup]));
+
   // 콘솔에서 조작·검증할 수 있게 전역으로 노출한다.
   (window as unknown as Record<string, unknown>).__watch = {
     engine, chronograph, movement, kinematics, app: appState, frontDial, backDial,
-    view, picker, crown, chime, panel, quality, cutaway, groupSolo, stencilCaps, batcher,
+    view, picker, crown, chime, panel, quality, cutaway, groupSolo, focus, explain, modes, stencilCaps, batcher,
     // 성능 측정용(P10) — renderer.info.render로 드로우콜 확인.
     renderer: handle.renderer,
   };

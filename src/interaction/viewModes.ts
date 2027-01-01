@@ -85,8 +85,9 @@ export class ViewController {
   private readonly dialFaderBack: OpacityFader;
   private readonly explodeCtrl: ExplodeController;
 
-  private readonly animFromCam = new THREE.Vector3();
-  private readonly animToCam = new THREE.Vector3();
+  /** 보는 곳을 중심으로 한 카메라의 자리. */
+  private readonly animFromCam = new THREE.Spherical();
+  private readonly animToCam = new THREE.Spherical();
   private readonly animFromTarget = new THREE.Vector3();
   private readonly animToTarget = new THREE.Vector3();
   /** 1이면 애니메이션 유휴 상태. */
@@ -116,13 +117,21 @@ export class ViewController {
     return this.currentDialOpacity;
   }
 
+  /** 카메라를 그 자리로 부드럽게 옮긴다. 시계를 뚫고 지나가지 않게 보는 곳을 가운데 두고 가까운 쪽으로 돌아간다. */
+  flyTo(camera: THREE.Vector3, target: THREE.Vector3): void {
+    const from = this.handle.controls.target;
+    this.animFromCam.setFromVector3(new THREE.Vector3().subVectors(this.handle.camera.position, from));
+    this.animFromTarget.copy(from);
+    this.animToCam.setFromVector3(new THREE.Vector3().subVectors(camera, target));
+    this.animToTarget.copy(target);
+    const turn = this.animToCam.theta - this.animFromCam.theta;
+    this.animToCam.theta -= Math.PI * 2 * Math.round(turn / (Math.PI * 2));
+    this.animT = 0;
+  }
+
   goTo(preset: ViewPreset): void {
     const def = PRESETS[preset];
-    this.animFromCam.copy(this.handle.camera.position);
-    this.animFromTarget.copy(this.handle.controls.target);
-    this.animToCam.copy(def.camera);
-    this.animToTarget.copy(def.target);
-    this.animT = 0;
+    this.flyTo(def.camera, def.target);
     if (def.dialOpacity !== undefined) this.setDialOpacity(def.dialOpacity);
   }
 
@@ -146,7 +155,10 @@ export class ViewController {
     if (this.animT >= 1) return;
     this.animT = Math.min(1, this.animT + dt / TRANSITION_SECONDS);
     const e = easeInOutCubic(this.animT);
-    this.handle.camera.position.lerpVectors(this.animFromCam, this.animToCam, e);
+    const { animFromCam: a, animToCam: b } = this;
     this.handle.controls.target.lerpVectors(this.animFromTarget, this.animToTarget, e);
+    this.handle.camera.position
+      .setFromSphericalCoords(THREE.MathUtils.lerp(a.radius, b.radius, e), THREE.MathUtils.lerp(a.phi, b.phi, e), THREE.MathUtils.lerp(a.theta, b.theta, e))
+      .add(this.handle.controls.target);
   }
 }

@@ -8,11 +8,13 @@ import { hardwareName, hardwareDescription } from '../i18n/hardware';
 import type { FinishedMaterial } from '../scene/materials';
 import { BATCHED_LAYER } from '../scene/meshBatch';
 import { cloneMaterial, isDrawable, setLookTint, type Drawable } from '../scene/meshLook';
+import { el, injectModeStyleOnce } from '../ui/modeStyle';
 
+/** 누른 자리와 설명 창 사이, 설명 창과 화면 끝 사이의 거리(px). */
+const TIP_GAP = 14;
 /** pointermove 레이캐스트 스로틀 간격(ms). */
 const HOVER_THROTTLE_MS = 50;
 const HOVER_EMISSIVE = new THREE.Color(0x334455);
-const TOOLTIP_STYLE_ID = 'rc-tooltip-style';
 
 /** 피킹 대상: 부품 하나 또는 하드웨어 인스턴스 하나. */
 type PickTarget = PartEntry | HardwareItem;
@@ -58,32 +60,6 @@ function tintClone(m: THREE.Material): THREE.Material {
   return clone;
 }
 
-function injectTooltipStyleOnce(): void {
-  if (document.getElementById(TOOLTIP_STYLE_ID)) return;
-  const style = document.createElement('style');
-  style.id = TOOLTIP_STYLE_ID;
-  style.textContent = `
-    .rc-tooltip {
-      position: fixed;
-      background: #0e1018f0;
-      color: #e8e6df;
-      border: 1px solid #c9a227;
-      border-radius: 8px;
-      padding: 8px 10px;
-      max-width: 240px;
-      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-      font-size: 12px;
-      line-height: 1.4;
-      z-index: 2000;
-      box-shadow: 0 6px 20px rgba(0,0,0,0.5);
-      pointer-events: none;
-    }
-    .rc-tooltip-title { color: #c9a227; font-weight: 600; margin-bottom: 4px; font-size: 13px; }
-    .rc-tooltip-desc { color: #c7c9d4; }
-  `;
-  document.head.appendChild(style);
-}
-
 /**
  * 부품 피킹.
  * pointermove는 좌표만 기록하고, update()가 매 프레임 호출될 때 50ms 스로틀로 실제 레이캐스트를 수행한다.
@@ -91,6 +67,10 @@ function injectTooltipStyleOnce(): void {
  */
 export class PartPicker {
   enabled = true;
+  /** 부품을 눌렀을 때 먼저 묻는다. true를 돌려주면 설명 창을 띄우지 않는다. */
+  onPick?: (partId: string) => boolean;
+  /** 설명 창에 붙일 단추. 이 부품에 붙일 것이 없으면 null. */
+  tooltipAction?: (partId: string) => { label: string; run: () => void } | null;
 
   private readonly handle: SceneHandle;
   private readonly container: HTMLElement;
@@ -111,7 +91,7 @@ export class PartPicker {
   private hoverDirty = false;
   private lastRaycastAt = 0;
 
-  private readonly tooltip: HTMLDivElement;
+  private readonly tooltip = el('div', 'wx wx-glass wx-tip');
 
   constructor(handle: SceneHandle, movement: MovementHandle, container: HTMLElement) {
     this.handle = handle;
@@ -126,11 +106,9 @@ export class PartPicker {
       part.object.traverse((o) => this.objectToPart.set(o, part));
     }
 
-    injectTooltipStyleOnce();
-    this.tooltip = document.createElement('div');
-    this.tooltip.className = 'rc-tooltip';
-    this.tooltip.style.display = 'none';
-    document.body.appendChild(this.tooltip);
+    injectModeStyleOnce();
+    this.tooltip.hidden = true;
+    document.body.append(this.tooltip);
 
     this.raycaster.layers.enable(BATCHED_LAYER);
     container.addEventListener('pointermove', this.onPointerMove);
@@ -159,7 +137,8 @@ export class PartPicker {
   private onClick = (ev: MouseEvent): void => {
     if (!this.enabled) return;
     const target = this.raycastAt(ev.clientX, ev.clientY);
-    if (target) this.showTooltip(target, ev.clientX, ev.clientY);
+    if (target && !isHardware(target) && this.onPick?.(target.id)) this.hideTooltip();
+    else if (target) this.showTooltip(target, ev.clientX, ev.clientY);
     else this.hideTooltip();
   };
 
@@ -232,30 +211,32 @@ export class PartPicker {
   }
 
   private showTooltip(target: PickTarget, clientX: number, clientY: number): void {
-    this.tooltip.innerHTML = '';
-    const title = document.createElement('div');
-    title.className = 'rc-tooltip-title';
-    title.textContent = isHardware(target) ? hardwareName(target) : partName(target);
-    const desc = document.createElement('div');
-    desc.className = 'rc-tooltip-desc';
-    desc.textContent = isHardware(target) ? hardwareDescription(target) : partDescription(target);
-    this.tooltip.appendChild(title);
-    this.tooltip.appendChild(desc);
-    this.tooltip.style.display = 'block';
+    this.tooltip.replaceChildren(
+      el('h3', '', isHardware(target) ? hardwareName(target) : partName(target)),
+      el('p', '', isHardware(target) ? hardwareDescription(target) : partDescription(target)),
+    );
+    const action = isHardware(target) ? null : this.tooltipAction?.(target.id);
+    if (action) {
+      const button = el('button', '', action.label);
+      button.addEventListener('click', () => {
+        this.hideTooltip();
+        action.run();
+      });
+      this.tooltip.append(button);
+    }
+    this.tooltip.hidden = false;
 
-    const margin = 14;
-    const maxLeft = window.innerWidth - 260;
-    const maxTop = window.innerHeight - 90;
-    let left = clientX + margin;
-    let top = clientY + margin;
-    if (left > maxLeft) left = clientX - margin - 240;
-    if (top > maxTop) top = maxTop;
-    this.tooltip.style.left = `${Math.max(8, left)}px`;
-    this.tooltip.style.top = `${Math.max(8, top)}px`;
+    // 누른 자리의 오른쪽 아래에 두고, 넘치면 왼쪽이나 위로 옮긴다.
+    const { offsetWidth: w, offsetHeight: h } = this.tooltip;
+    const right = clientX + TIP_GAP;
+    const left = right + w + TIP_GAP > window.innerWidth ? clientX - TIP_GAP - w : right;
+    const top = Math.min(clientY + TIP_GAP, window.innerHeight - h - TIP_GAP);
+    this.tooltip.style.left = `${Math.max(TIP_GAP, left)}px`;
+    this.tooltip.style.top = `${Math.max(TIP_GAP, top)}px`;
   }
 
   private hideTooltip(): void {
-    this.tooltip.style.display = 'none';
+    this.tooltip.hidden = true;
   }
 
   update(): void {
