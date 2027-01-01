@@ -38,6 +38,8 @@ export interface ExplainDeps {
   focus: FocusController;
   chime: ChimePlayer;
   wiring: StrikingWiring;
+  /** 이 주제의 기구만 분해해 보인다. */
+  takeApart: (topic: Topic) => void;
 }
 
 const say = (text: Text): string => text[getLang()];
@@ -50,6 +52,7 @@ export class ExplainPanel {
   private readonly topicButtons = new Map<Topic, HTMLButtonElement>();
   private readonly playButton = el('button', '', t('explainPlay'));
   private readonly runNote = el('p', 'wx-note');
+  private readonly apartButton = el('button', '', t('explainTakeApart'));
   private readonly foot = el('div', 'wx-foot');
   private readonly depthRoot = el('div', 'wx wx-glass wx-depth');
   private readonly depthSlider = el('input');
@@ -83,6 +86,7 @@ export class ExplainPanel {
     const scroll = el('div', 'wx-scroll');
     scroll.append(this.title, this.summary, this.steps);
     this.playButton.addEventListener('click', () => this.togglePlay());
+    this.apartButton.addEventListener('click', () => this.deps.takeApart(this.topic));
     this.root.append(topics, scroll, this.foot);
 
     Object.assign(this.depthSlider, { type: 'range', min: '0', max: String(LAST_MARK), step: '0.01' });
@@ -201,9 +205,9 @@ export class ExplainPanel {
     });
     const buttons = this.actionButtons.map(({ button }) => button);
     const pair = buttons.length > 1;
-    this.playButton.classList.toggle('wx-wide', pair);
-    if (pair) this.foot.replaceChildren(...buttons, this.runNote, this.playButton);
-    else this.foot.replaceChildren(this.playButton, ...buttons, this.runNote);
+    this.apartButton.classList.toggle('wx-wide', !pair);
+    if (pair) this.foot.replaceChildren(...buttons, this.runNote, this.playButton, this.apartButton);
+    else this.foot.replaceChildren(this.playButton, ...buttons, this.runNote, this.apartButton);
   }
 
   private act(action: Action): void {

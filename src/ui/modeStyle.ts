@@ -63,6 +63,21 @@ export function injectModeStyleOnce(): void {
     .wx-step[aria-pressed="true"] .wx-num, .wx .wx-label.wx-on { background: var(--wx-gold); border-color: var(--wx-gold); color: #1b1406; }
     .wx-label.wx-on { z-index: 1; }
 
+    .wx-layers .wx-summary { margin-bottom: 14px; font-size: 14px; }
+    .wx-layers .wx-step { padding: 4px 0; }
+    .wx-layers .wx-num { width: 25px; height: 25px; font-size: 12px; }
+    .wx-layers .wx-step { grid-template-columns: 25px 1fr; }
+    .wx-layers .wx-steps::before { left: 12px; }
+    .wx-layers .wx-step-title { padding-top: 1px; font-size: 14px; }
+    .wx-foot button:disabled { opacity: 0.35; cursor: default; }
+    .wx-foot button:disabled:hover { background: var(--wx-fill); }
+    .wx-labels svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .wx-labels line { stroke: rgba(255,255,255,0.32); stroke-width: 1; }
+    .wx-labels.wx-hide { visibility: hidden; }
+    .wx .wx-tag { position: absolute; left: 0; top: -22px; padding: 0 6px; transform-origin: 0 100%; pointer-events: auto; color: var(--wx-dim); font-size: 13px; line-height: 22px; white-space: nowrap; text-shadow: 0 1px 4px #000; }
+    .wx-labels.wx-hide .wx-tag { pointer-events: none; }
+    .wx .wx-tag:hover, .wx .wx-tag.wx-on { color: var(--wx-gold); }
+
     .wx-tip { --wx-bg: rgba(20, 21, 24, 0.93); }
     .wx-tip { box-sizing: border-box; z-index: 2000; width: max-content; max-width: min(300px, calc(100vw - 24px)); padding: 16px 18px; border-radius: 16px; pointer-events: none; }
     .wx-tip h3 { margin: 0 0 4px; font-size: 16px; line-height: 1.35; font-weight: 650; }
@@ -72,6 +87,7 @@ export function injectModeStyleOnce(): void {
     @media (max-width: 760px) {
       .wx-modes { top: 10px; }
       .wx-modes button { padding: 7px 12px; }
+      .wx .wx-tag { font-size: 11px; }
       .wx-explain { top: auto; left: 0; right: 0; bottom: 0; width: auto; height: 46vh; border-radius: 20px 20px 0 0; }
       .wx-scroll { padding: 0 18px 4px; }
       .wx-topics { padding: 14px 18px 12px; }

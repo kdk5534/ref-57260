@@ -313,3 +313,10 @@
 - [x] 모드 막대와 작동 원리 화면(`modeBar.ts`, `explainPanel.ts`), 부품을 눌러 원리로 가기
 - [x] 솔로를 풀면 투명도 슬라이더와 어긋나던 버그 수정(`meshLook.ts`, `tests/groupSolo.test.ts`)
 - [x] 처음 흐려질 때 멈추던 것 줄이기(셰이더 미리 만들기)
+
+## U1b: 분해 모드
+- [x] 부품을 층 24개로 나누기와 층 설명(`explode/layers.ts`)
+- [x] 바깥에서 안쪽으로 한 겹씩, 축을 따라 펼치고 조립하기(`disassembly.ts`, `tests/disassembly.test.ts`)
+- [x] 분해 화면: 층 이름, 층 하나만 보기, 펼친 크기에 맞추는 카메라(`explodePanel.ts`, `stage.ts`)
+- [x] 멀리서 판의 무늬가 격자로 어른거리던 것 없애기(`materials.ts`)
+- [x] 기구 하나만 분해하기: 시각·달 모양·날짜·투르비용(`explode/mechanisms.ts`, `mechanismSpread.ts`, `tests/mechanismSpread.test.ts`)

@@ -69,9 +69,10 @@ These include 94 jewels, 190 screws and 87 arbors. The real watch has 2,826 part
 
 ## Controls
 
-Pick a mode in the bar at the top. **Look** shows only the watch, **How it works** looks inside, and **Operate** opens the control panel.
+Pick a mode in the bar at the top. **Look** shows only the watch, **How it works** looks inside, **Take apart** spreads the watch out in layers, and **Operate** opens the control panel.
 
 - **How it works**: choose the time, the moon phase, the date, the tourbillon, the chronograph, the chimes or the alarm. Only the parts that carry power from the springs to that display stay, with numbered steps in plain words. Click a step or a part to move in on it. "Step by step" walks through the steps; the run button turns the watch at a speed that suits the mechanism and returns to the previous time when switched off. The springs rewind by themselves while it runs. For the chronograph you can press start, stop, reset and split; the chimes and the alarm move the watch to just before they sound, let the real hammers strike, and return to your time and settings when switched off. The slider at the bottom peels away the case, the dials and the plates from the outside in. In Look mode, clicking a hand or the moon and then "How does it move?" opens the same view.
+- **Take apart**: 24 layers, from the crystals to the mainspring barrels, come off one by one from the outside in, along the axis of the watch. Move the slider back and it goes together again. Click a layer name or a part to keep only that layer, move in on it and read about it. The watch keeps running while spread out. Choose one of the seven mechanisms at the top to spread out only that mechanism; the numbers before the names follow the power. "Take this apart" in How it works opens the same view.
 - **Mouse drag/wheel**: orbit rotation and zoom. **Wheel over the crown**: up winds the going barrels, down winds the striking barrel. Each click pulls the crown out one step. At the first step, up moves the second time zone hour hand an hour at a time and down moves the city disc one city at a time; at the second step the wheel sets the time. One more click pushes the crown back in.
 - **View**: presets (front/back/side/movement/tourbillon), case/dial opacity (X-ray) sliders, an exploded-view slider, and parts that light up on hover and show their name and description on click.
 - **Cross-section**: "Cutaway ON/OFF" plus direction presets (±X/±Y/±Z) or free cutting via azimuth/elevation/offset sliders. At high quality, a stencil cap (cross-section fill) is drawn on the cut plane.
@@ -130,6 +131,7 @@ src/dials/              Front/back dial structure and printing, and the 59 displ
 src/scene/              Renderer, lighting, materials, post-processing, batching
 src/interaction/, src/ui/  View modes, picking, crown, cross-section, group solo, control panel
 src/explain/            Topics and steps of the How it works mode
+src/explode/            Layers, mechanism slices and spacing of the Take apart mode
 src/i18n/               Korean and English texts and part descriptions
 src/audio/, src/striking/  Gong synthesis and its link to the striking works
 tests/interference/, tests/energy/  Interference and support checker, force calculations

@@ -37,12 +37,15 @@ if (location.search.includes('showcase')) {
   const { CutawayController } = await import('./interaction/cutaway');
   const { GroupSoloController } = await import('./interaction/groupSolo');
   const { FocusController } = await import('./interaction/focus');
+  const { Disassembly } = await import('./interaction/disassembly');
+  const { MechanismSpread } = await import('./interaction/mechanismSpread');
   const { fadedSamples } = await import('./scene/meshLook');
   const { StencilCapController, collectStencilCapTargets } = await import('./interaction/stencilCap');
   const { MeshBatcher } = await import('./scene/meshBatch');
   const { Panel } = await import('./ui/panel');
   const { ModeBar } = await import('./ui/modeBar');
   const { ExplainPanel } = await import('./ui/explainPanel');
+  const { ExplodePanel } = await import('./ui/explodePanel');
   const { t } = await import('./i18n/ui');
   const { StrikingWiring } = await import('./striking/wiring');
   const { ChimePlayer } = await import('./audio/westminster');
@@ -81,6 +84,8 @@ if (location.search.includes('showcase')) {
   const wiring = new StrikingWiring(appState, chime, kinematics);
   const groupSolo = new GroupSoloController(movement.parts, movement.hardware);
   const focus = new FocusController(movement);
+  const disassembly = new Disassembly(movement);
+  const mechanisms = new MechanismSpread(movement);
 
   // 재질이 같은 부품을 묶어 그린다. 재질·층만 바꾸므로 위의 조작부는 원본 씬 그래프를 그대로 다룬다.
   const batcher = new MeshBatcher([movement.group, movement.caseGroup]);
@@ -153,17 +158,24 @@ if (location.search.includes('showcase')) {
   });
   panel.root.hidden = true;
 
+  const explode = new ExplodePanel({ handle, movement, view, disassembly, mechanisms });
   const explain = new ExplainPanel({
     app: appState, handle, movement, view, focus, chime, wiring,
+    takeApart: (topic) => {
+      modes.set('explode');
+      explode.enter(topic);
+    },
   });
   const modes = new ModeBar((to, from) => {
     if (from === 'explain') explain.leave();
+    if (from === 'explode') explode.leave();
     if (from === 'operate') panel.resetView();
     panel.root.hidden = to !== 'operate';
     if (to === 'explain') explain.enter();
-    else if (from === 'explain') view.goTo('front');
+    else if (to === 'explode') explode.enter();
+    else if (from !== 'look' && from !== 'operate') view.goTo('front');
   });
-  picker.onPick = (id) => explain.pick(id);
+  picker.onPick = (id) => explain.pick(id) || explode.pick(id);
   picker.tooltipAction = (id) => {
     const topic = ExplainPanel.topicOf(id);
     if (!topic || modes.mode === 'explain') return null;
@@ -211,6 +223,7 @@ if (location.search.includes('showcase')) {
     view.update(dt);
     focus.update(dt);
     explain.update(dt);
+    explode.update(dt);
     crown.update(dt, kinematics.alarmSettingBusy);
     picker.update();
     panel.update();
@@ -227,7 +240,7 @@ if (location.search.includes('showcase')) {
   // 콘솔에서 조작·검증할 수 있게 전역으로 노출한다.
   (window as unknown as Record<string, unknown>).__watch = {
     engine, chronograph, movement, kinematics, app: appState, frontDial, backDial,
-    view, picker, crown, chime, panel, quality, cutaway, groupSolo, focus, explain, modes, stencilCaps, batcher,
+    view, picker, crown, chime, panel, quality, cutaway, groupSolo, focus, explain, disassembly, mechanisms, explode, modes, stencilCaps, batcher,
     // 성능 측정용(P10) — renderer.info.render로 드로우콜 확인.
     renderer: handle.renderer,
   };

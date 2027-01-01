@@ -1,9 +1,9 @@
-// 화면 위 가운데의 모드 막대(감상 / 작동 원리 / 조작)
+// 화면 위 가운데의 모드 막대(감상 / 작동 원리 / 분해 / 조작)
 import { t, type UIKey } from '../i18n/ui';
 import { el, injectModeStyleOnce } from './modeStyle';
 
-export type Mode = 'look' | 'explain' | 'operate';
-const MODES: ReadonlyArray<readonly [Mode, UIKey]> = [['look', 'modeLook'], ['explain', 'modeExplain'], ['operate', 'modeOperate']];
+export type Mode = 'look' | 'explain' | 'explode' | 'operate';
+const MODES: ReadonlyArray<readonly [Mode, UIKey]> = [['look', 'modeLook'], ['explain', 'modeExplain'], ['explode', 'modeExplode'], ['operate', 'modeOperate']];
 
 export class ModeBar {
   private readonly buttons = new Map<Mode, HTMLButtonElement>();

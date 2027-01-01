@@ -405,12 +405,17 @@ export class HardwareSet {
   }
 }
 
+/** 감춘 인스턴스의 크기. 한 점으로 줄여 그려지지도 눌리지도 않게 한다. */
+const HIDDEN_SCALE = new THREE.Vector3(0, 0, 0);
+
 interface Placement {
   item: HardwareItem;
   /** 분해 0일 때의 인스턴스 행렬. */
   base: THREE.Matrix4;
   /** 분해 1일 때의 추가 이동(세트 좌표). */
   travel: THREE.Vector3;
+  /** 부품에서 빠지는 방향과 거리(나사만 0이 아니다). */
+  pull: THREE.Vector3;
 }
 
 /**
@@ -498,9 +503,10 @@ export class HardwareRegistry {
           };
           items.push(item);
           // 정적 세트는 박힌 부품의 분해 이동을 따라가고, 로컬 세트는 부모와 함께 움직이므로 나사 빠짐만 더한다.
-          const travel = r.axis.clone().multiplyScalar(r.pullOut);
+          const pull = r.axis.clone().multiplyScalar(r.pullOut);
+          const travel = pull.clone();
           if (!set.local) travel.add(r.mount.explodeOffset);
-          this.placements.push({ item, base, travel });
+          this.placements.push({ item, base, travel, pull });
         });
         mesh.instanceMatrix.needsUpdate = true;
         set.group.add(mesh);
@@ -538,6 +544,31 @@ export class HardwareRegistry {
       m.elements[14] += travel.z * e;
       item.mesh.setMatrixAt(item.index, m);
     }
+    this.touchBatches();
+  }
+
+  /**
+   * 층별 분해를 반영한다. 정적 세트의 하드웨어는 박힌 부품이 드는 층을 따라 시계의 축 방향으로만 움직인다.
+   * place는 부품마다 옮길 거리(mm)와 나사가 빠진 거리(mm)를 주고, 감출 부품이면 null을 준다.
+   */
+  setLayers(place: (mount: PartEntry) => { z: number; pull: number } | null): void {
+    const m = new THREE.Matrix4();
+    for (const { item, base, pull } of this.placements) {
+      if (item.mesh.parent !== this.staticSet.group) continue;
+      const at = place(item.mount);
+      m.copy(base);
+      if (at) {
+        const out = Math.min(1, at.pull / Math.max(pull.length(), 1e-6));
+        m.elements[12] += pull.x * out;
+        m.elements[13] += pull.y * out;
+        m.elements[14] += pull.z * out + at.z;
+      } else m.scale(HIDDEN_SCALE);
+      item.mesh.setMatrixAt(item.index, m);
+    }
+    this.touchBatches();
+  }
+
+  private touchBatches(): void {
     for (const { mesh } of this.batches) {
       mesh.instanceMatrix.needsUpdate = true;
       // 레이캐스트(피킹)가 옮겨진 인스턴스를 놓치지 않게 캐시된 경계를 버린다.
