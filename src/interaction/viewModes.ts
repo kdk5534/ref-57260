@@ -4,6 +4,7 @@ import { SceneHandle } from '../scene/scene';
 import { MovementHandle, PartEntry } from '../movement/assembly';
 import type { HardwareRegistry } from '../movement/hardware';
 import { DialHandle } from '../dials/frontDial';
+import { isDrawable, registerLook, setLookOpacity, type Drawable } from '../scene/meshLook';
 
 export type ViewPreset = 'front' | 'back' | 'side' | 'movement' | 'tourbillon';
 
@@ -32,65 +33,22 @@ function easeInOutCubic(t: number): number {
   return t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
 }
 
-type Drawable = THREE.Mesh | THREE.Points | THREE.Line;
-
-function isDrawable(obj: THREE.Object3D): obj is Drawable {
-  const a = obj as unknown as { isMesh?: boolean; isPoints?: boolean; isLine?: boolean };
-  return !!(a.isMesh || a.isPoints || a.isLine);
-}
-
-/**
- * 대상 그룹 하나의 투명도 상태를 관리한다.
- * 원본 재질은 보존하고, opacity<1일 때만 클론 재질로 교체한다(원본 공유 재질 오염 방지).
- * 클론은 재사용 캐시하고 opacity 값만 갱신한다.
- */
+/** 대상 그룹 하나의 투명도 상태를 관리한다. 같은 메시를 여러 페이더가 맡으면 투명도가 곱해진다(meshLook.ts). */
 export class OpacityFader {
   private readonly meshes: Drawable[] = [];
-  private readonly originals = new Map<Drawable, THREE.Material | THREE.Material[]>();
-  private readonly clones = new Map<Drawable, THREE.Material | THREE.Material[]>();
 
   /** @param skip 지정하면 이 집합에 든 오브젝트는 건드리지 않는다(다른 페이더가 맡는 메시). */
   constructor(root: THREE.Object3D, skip?: ReadonlySet<THREE.Object3D>) {
     root.traverse((o) => {
       if (!isDrawable(o) || skip?.has(o)) return;
       this.meshes.push(o);
-      // 흐리는 순간이 아니라 처음에 기억한다 — 부품 안에 든 부품은 바깥 부품의 페이더가 먼저 흐려 놓기 때문이다.
-      this.originals.set(o, o.material);
+      registerLook(o);
     });
   }
 
   apply(opacity: number): void {
     const clamped = THREE.MathUtils.clamp(opacity, 0, 1);
-    for (const obj of this.meshes) {
-      const orig = this.originals.get(obj)!;
-
-      if (clamped >= 0.999) {
-        obj.material = orig;
-        continue;
-      }
-
-      let clone = this.clones.get(obj);
-      if (!clone) {
-        const created = Array.isArray(orig) ? orig.map((m) => m.clone()) : orig.clone();
-        // Material.clone()은 clippingPlanes 배열(과 그 안의 Plane들)을 깊은 복사한다.
-        // 클론 시점에 단면 뷰가 꺼져 있었더라도 나중에 켜지거나 평면이 움직이면 따라오도록,
-        // 원본이 물고 있는 배열 참조로 다시 이어붙인다(scene/materials.ts의 CUTAWAY_PLANES 참고).
-        if (Array.isArray(orig) && Array.isArray(created)) {
-          orig.forEach((o, i) => { created[i].clippingPlanes = o.clippingPlanes; });
-        } else if (!Array.isArray(orig) && !Array.isArray(created)) {
-          created.clippingPlanes = orig.clippingPlanes;
-        }
-        clone = created;
-        this.clones.set(obj, clone);
-      }
-      const arr = Array.isArray(clone) ? clone : [clone];
-      for (const m of arr) {
-        m.transparent = true;
-        m.opacity = clamped;
-        m.depthWrite = false;
-      }
-      obj.material = clone;
-    }
+    for (const obj of this.meshes) setLookOpacity(obj, this, clamped);
   }
 }
 

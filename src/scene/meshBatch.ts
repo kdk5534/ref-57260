@@ -1,6 +1,7 @@
 // 재질이 같은 메시들을 드로우콜 하나로 묶어 그리는 배치. 원본 씬 그래프는 그대로 두고 매 프레임 행렬만 옮겨 온다
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { shadeOnly } from './meshLook';
 
 /** 배치가 대신 그리는 원본 메시의 층. 카메라는 이 층을 보지 않고, 레이캐스터(피커·크라운)만 켜서 본다. */
 export const BATCHED_LAYER = 1;
@@ -12,9 +13,12 @@ interface Slot {
   source: BatchSource;
   geometryId: number;
   ids: number[];
+  /** 재질의 색에 곱해 그리는 밝기. */
+  shade: number;
 }
 
 const world = new THREE.Matrix4();
+const grey = new THREE.Color();
 
 /** 배치에 넣을 형상: 쓰는 속성만 남기고, 색인이 없으면(하드웨어) 겹친 정점을 합쳐 색인을 만든다. */
 function batchable(source: THREE.BufferGeometry, withUv: boolean): THREE.BufferGeometry {
@@ -57,6 +61,7 @@ export class MeshBatch extends THREE.BatchedMesh {
       this.slots.push({
         source, geometryId,
         ids: Array.from({ length: count }, () => this.addInstance(geometryId)),
+        shade: 1,
       });
     }
     if (twin) this.geometry = twin.geometry;
@@ -79,6 +84,11 @@ export class MeshBatch extends THREE.BatchedMesh {
   show(slot: Slot, visible: boolean): void {
     for (const id of slot.ids) this.setVisibleAt(id, visible);
   }
+
+  setShade(slot: Slot, shade: number): void {
+    slot.shade = shade;
+    for (const id of slot.ids) this.setColorAt(id, grey.setScalar(shade));
+  }
 }
 
 /** 배치로 그릴 수 있는 메시인가: 불투명한 재질 하나로 그리고, 형상이 바뀌지 않는다(태엽과 도시별 캠은 DynamicDrawUsage로 표시한다). */
@@ -89,7 +99,8 @@ function isBatchable(mesh: BatchSource): boolean {
 }
 
 /**
- * 씬의 메시를 재질마다 배치 하나로 대신 그린다. 호버·X-ray·솔로가 재질을 갈아 끼운 메시는 그동안 낱개로 그린다.
+ * 씬의 메시를 재질마다 배치 하나로 대신 그린다. 호버·X-ray·솔로가 재질을 갈아 끼운 메시는 그동안 낱개로 그리고,
+ * 어두워지기만 한 메시는 배치에 둔 채 색만 낮춘다.
  */
 export class MeshBatcher {
   /** 배치들이 든 그룹. 부품 그룹 밖에 두어 부품 집계·피킹·단면 캡 수집에 걸리지 않는다. */
@@ -110,6 +121,8 @@ export class MeshBatcher {
     for (const [material, sources] of byMaterial) {
       if (sources.length < 2) continue;
       const batch = new MeshBatch(sources, material);
+      // 색을 쓰는 셰이더를 처음부터 만들어, 나중에 어둡게 할 때 다시 컴파일하지 않게 한다.
+      batch.setShade(batch.slots[0], 1);
       this.batches.push(batch);
       this.group.add(batch);
     }
@@ -121,7 +134,9 @@ export class MeshBatcher {
       const warmed = new Set<boolean>();
       for (const slot of batch.slots) {
         const { source } = slot;
-        let batched = source.material === batch.material;
+        const shade = source.material === batch.material ? 1 : shadeOnly(source);
+        let batched = shade !== null;
+        if (shade !== null && shade !== slot.shade) batch.setShade(slot, shade);
         // 첫 프레임에는 재질마다 일반 메시와 인스턴스 메시를 하나씩 낱개로 그려, 처음 호버할 때 셰이더를 컴파일하느라 멈추지 않게 한다.
         const instanced = !!(source as THREE.InstancedMesh).isInstancedMesh;
         if (!this.started && !warmed.has(instanced)) {

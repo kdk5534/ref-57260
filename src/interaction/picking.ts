@@ -7,13 +7,12 @@ import { partName, partDescription } from '../i18n/parts';
 import { hardwareName, hardwareDescription } from '../i18n/hardware';
 import type { FinishedMaterial } from '../scene/materials';
 import { BATCHED_LAYER } from '../scene/meshBatch';
+import { cloneMaterial, isDrawable, setLookTint, type Drawable } from '../scene/meshLook';
 
 /** pointermove 레이캐스트 스로틀 간격(ms). */
 const HOVER_THROTTLE_MS = 50;
 const HOVER_EMISSIVE = new THREE.Color(0x334455);
 const TOOLTIP_STYLE_ID = 'rc-tooltip-style';
-
-type Drawable = THREE.Mesh | THREE.Points | THREE.Line;
 
 /** 피킹 대상: 부품 하나 또는 하드웨어 인스턴스 하나. */
 type PickTarget = PartEntry | HardwareItem;
@@ -48,23 +47,13 @@ export function resolvePick<T extends Pick<THREE.Intersection, 'object' | 'point
   return glass;
 }
 
-function isDrawable(obj: THREE.Object3D): obj is Drawable {
-  const a = obj as unknown as { isMesh?: boolean; isPoints?: boolean; isLine?: boolean };
-  return !!(a.isMesh || a.isPoints || a.isLine);
-}
-
 function hasEmissive(m: THREE.Material): m is THREE.MeshStandardMaterial {
   return 'emissive' in m;
 }
 
-/**
- * 호버 하이라이트용 재질 클론. Material.clone()은 clippingPlanes 배열을 깊은 복사하므로
- * 원본이 물고 있는 배열 참조로 다시 이어붙여야 단면 토글·이동을 따라온다
- * (scene/materials.ts의 CUTAWAY_PLANES, interaction/viewModes.ts의 OpacityFader와 같은 패턴).
- */
-export function tintClone(m: THREE.Material): THREE.Material {
-  const clone = m.clone();
-  clone.clippingPlanes = m.clippingPlanes;
+/** 겹쳐 그리는 하드웨어 하이라이트용 재질 클론. */
+function tintClone(m: THREE.Material): THREE.Material {
+  const clone = cloneMaterial(m);
   if (hasEmissive(clone)) clone.emissive = HOVER_EMISSIVE.clone();
   return clone;
 }
@@ -113,7 +102,6 @@ export class PartPicker {
   private readonly hardware: HardwareRegistry;
 
   private hovered: PickTarget | null = null;
-  private readonly hoverOriginal = new Map<Drawable, THREE.Material | THREE.Material[]>();
   /** 호버 중인 하드웨어 인스턴스 위에 겹쳐 그리는 인스턴스 1개짜리 하이라이트 메시와 그 원본. */
   private overlay: { mesh: THREE.InstancedMesh; item: HardwareItem } | null = null;
   private readonly overlayMatrix = new THREE.Matrix4();
@@ -199,12 +187,7 @@ export class PartPicker {
       this.overlay = null;
     }
     if (this.hovered && !isHardware(this.hovered)) {
-      this.hovered.object.traverse((o) => {
-        if (!isDrawable(o)) return;
-        const orig = this.hoverOriginal.get(o);
-        if (orig) o.material = orig;
-      });
-      this.hoverOriginal.clear();
+      this.tint(this.hovered, null);
     }
 
     this.hovered = target;
@@ -232,11 +215,11 @@ export class PartPicker {
       return;
     }
 
-    target.object.traverse((o) => {
-      if (!isDrawable(o) || !o.material) return;
-      this.hoverOriginal.set(o, o.material);
-      o.material = Array.isArray(o.material) ? o.material.map(tintClone) : tintClone(o.material);
-    });
+    this.tint(target, HOVER_EMISSIVE);
+  }
+
+  private tint(part: PartEntry, color: THREE.Color | null): void {
+    part.object.traverse((o) => { if (isDrawable(o)) setLookTint(o, this, color); });
   }
 
   /** 하이라이트 오버레이를 원본 인스턴스의 현재 행렬에 맞춘다(분해 뷰로 인스턴스가 움직일 수 있다). */

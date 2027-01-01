@@ -2,8 +2,10 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { GroupSoloController, isGhosted, MechGroupId, SoloOptions } from '../src/interaction/groupSolo';
+import { OpacityFader } from '../src/interaction/viewModes';
 import { createMaterials } from '../src/scene/materials';
-import { createMovement } from '../src/movement/assembly';
+import { createMovement, type PartEntry } from '../src/movement/assembly';
+import type { HardwareRegistry } from '../src/movement/hardware';
 
 const ALL_GROUP_IDS: MechGroupId[] = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'case', 'base'];
 
@@ -67,5 +69,35 @@ describe('GroupSoloController', () => {
     expect([...originals].filter(([mesh, material]) => mesh.material !== material).length).toBeGreaterThan(500);
     solo.setSelection('all');
     expect([...originals].filter(([mesh, material]) => mesh.material !== material)).toHaveLength(0);
+  });
+});
+
+describe('투명도 조작이 겹칠 때', () => {
+  it('솔로를 켰다 꺼도 투명도 슬라이더로 흐려 둔 다이얼은 흐린 채로 남는다', () => {
+    const movement = createMovement(createMaterials());
+    const dial = new OpacityFader(movement.dials.front.group);
+    const solo = new GroupSoloController(movement.parts, movement.hardware);
+    dial.apply(0.15);
+    solo.setSelection('G');
+    solo.setSelection('all');
+    const plate = movement.parts.find((p) => p.id === 'frontDialPlate')!.object;
+    const opacities = new Set<number>();
+    plate.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh) for (const m of [mesh.material].flat()) opacities.add(m.opacity);
+    });
+    expect([...opacities]).toEqual([0.15]);
+  });
+
+  it('흐린 부품 안에 든 다른 그룹의 부품은 함께 흐려지지 않는다', () => {
+    const outer = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+    const inner = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+    outer.add(inner);
+    const part = (id: string, object: THREE.Object3D, groupId: MechGroupId): PartEntry =>
+      ({ id, object, groupId, nameKo: id, description: id, explodeOffset: new THREE.Vector3() });
+    const solo = new GroupSoloController([part('outer', outer, 'A'), part('inner', inner, 'B')], { batches: [] } as unknown as HardwareRegistry);
+    solo.setSelection('B');
+    expect((outer.material as THREE.Material).opacity).toBe(0.05);
+    expect((inner.material as THREE.Material).opacity).toBe(1);
   });
 });
