@@ -65,6 +65,8 @@ float finLines( float x, float pitch, float px ) {
   float v2 = 1.0 - smoothstep( 0.35, 0.9, px / ( pitch * 0.37 ) );
   return ( finNoise1( x / pitch ) - 0.5 ) * 1.3 * v1 + ( finNoise1( x / ( pitch * 0.37 ) + 7.13 ) - 0.5 ) * 0.7 * v2;
 }
+// 무늬 한 칸이 한두 픽셀보다 작아지는 먼 거리에서 그레인을 없앤다. 남겨 두면 칸마다 다른 반사가 격자로 어른거린다.
+float finFar( float cell ) { return 1.0 - smoothstep( 0.15, 0.4, cell ); }
 `;
 
 /** 종류별 무늬 계산. finQ(로컬 XY mm)·finPx(픽셀당 mm)를 읽고 finGroove·finAniso·finRough·finTone을 쓴다. */
@@ -125,7 +127,7 @@ function patternGlsl(f: FinishSpec): string {
   float rl = length( rel );
   vec2 g = rl > 1e-5 ? vec2( - rel.y, rel.x ) / rl : vec2( 0.0, 1.0 );
   finGroove = ax * g.x + lat * g.y;
-  finAniso = ${A} * ( 1.0 - 0.6 * smoothstep( 0.08 * pitch, 0.3 * pitch, finPx ) );
+  finAniso = ${A} * ( 1.0 - 0.6 * smoothstep( 0.08 * pitch, 0.3 * pitch, finPx ) ) * finFar( finPx / pitch );
   float ln = finLines( rl + k * 0.731, ${L}, finPx );
   finRough = 1.0 + ln * 0.35;
   finTone = 1.0 + ln * 0.05 + ( finHash11( band + 0.5 ) - 0.5 ) * 0.03;`;
@@ -151,7 +153,7 @@ function patternGlsl(f: FinishSpec): string {
   }
   float rr = length( rel );
   finGroove = rr > 1e-5 ? vec2( - rel.y, rel.x ) / rr : vec2( 1.0, 0.0 );
-  finAniso = ${A} * smoothstep( 0.02, 0.2, rr ) * ( 1.0 - 0.7 * smoothstep( 0.06 * ${P}, 0.25 * ${P}, finPx ) );
+  finAniso = ${A} * smoothstep( 0.02, 0.2, rr ) * ( 1.0 - 0.7 * smoothstep( 0.06 * ${P}, 0.25 * ${P}, finPx ) ) * finFar( finPx / ${P} );
   float ln = finLines( rr * ${P} + sid * 3.0, ${L}, finPx );
   finRough = 1.0 + ln * 0.35;
   finTone = 1.0 + ln * 0.05 + ( sid - 0.5 ) * 0.04;`;

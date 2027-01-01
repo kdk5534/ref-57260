@@ -27,8 +27,26 @@ export class StrikingWiring {
     this.chime = chime;
     this.kinematics = kinematics;
     this.prevNow = app.engine.now;
-    const { minute } = zonedParts(this.prevNow, app.ownerCity.timeZone);
-    kinematics.mountStrikingDrum((Math.floor(minute / 15) + 1) as QuarterIndex);
+    kinematics.mountStrikingDrum(this.nextQuarter());
+  }
+
+  /**
+   * 보여 주려고 시각을 옮겼거나 되돌렸다. 그 사이의 종은 울리지 않고, 울리던 종도 그친다. 알람 드럼은 alarmDrum 자리에 세운다.
+   */
+  settle(alarmDrum: number): void {
+    this.prevNow = this.app.engine.now;
+    this.kinematics.settleStriking(this.nextQuarter());
+    this.kinematics.settleAlarm(alarmDrum);
+  }
+
+  /** 알람 드럼이 지금 선 자리. settle로 되돌릴 때 준다. */
+  get alarmDrum(): number {
+    return this.kinematics.alarmDrumPosition;
+  }
+
+  private nextQuarter(): QuarterIndex {
+    const { minute } = zonedParts(this.prevNow, this.app.ownerCity.timeZone);
+    return (Math.floor(minute / 15) + 1) as QuarterIndex;
   }
 
   poll(dtSeconds: number, elapsedSeconds: number): void {

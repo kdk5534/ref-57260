@@ -190,6 +190,23 @@ describe('AlarmTrainDriver', () => {
     expect(state.angle / ALARM_BARREL_RATE).toBeCloseTo(ALARM_DRUM_SECONDS, 6);
   });
 
+  it('울리다가 시계를 옮기면 남은 타를 울리지 않고 준 자리에 서고, 배럴은 그만큼 더 풀린다', () => {
+    const driver = new AlarmTrainDriver();
+    const state = { angle: 0 };
+    const up = { lifted: true, enabled: true };
+    driver.sample(0, up, 0);
+    for (let i = 0; i < 40; i += 1) step(driver, state, 0.1, { lifted: false, enabled: true });
+    expect(driver.position).toBeCloseTo(4, 6);
+    driver.settle(0);
+    expect(driver.takeStrikes(1000, Infinity, up)).toEqual([]);
+    expect(step(driver, state, 0.1, up)).toMatchObject({ turned: ALARM_DRUM_SECONDS, seconds: 0 });
+    expect(state.angle / ALARM_BARREL_RATE).toBeCloseTo(ALARM_DRUM_SECONDS, 6);
+    expect(driver.demand(1, up)).toBeCloseTo(0, 9);
+    // 이미 울린 뒤의 자리로 되돌리면 레버가 내려와 있어도 다시 울리지 않는다.
+    driver.settle(ALARM_STOP_SECONDS);
+    expect(driver.takeStrikes(1000, Infinity, { lifted: false, enabled: true })).toEqual([]);
+  });
+
   it('드럼이 두 턱 사이에 있는 동안 셀렉터는 움직이지 않는다', () => {
     const driver = new AlarmTrainDriver();
     const state = { angle: 0 };

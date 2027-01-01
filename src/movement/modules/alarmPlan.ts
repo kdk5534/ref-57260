@@ -186,6 +186,22 @@ export class AlarmTrainDriver {
   private announced = 0;
   /** 차임 자리에 선 드럼의 돌기가 시 호출 레버를 끝까지 들었는데 아직 알리지 않았는지. */
   private called = false;
+  /** 울리지 않고 건너뛴 만큼 배럴이 더 풀어야 할 시간(초). */
+  private owed = 0;
+
+  /** 대기 턱을 떠난 뒤로 드럼이 돈 초. */
+  get position(): number { return this.seconds; }
+
+  /** 시계를 다른 시각으로 옮겼을 때, 울리던 드럼을 더 울리지 않은 채 position 자리까지 돌려 세운다. */
+  settle(position: number): void {
+    const ahead = position - this.seconds;
+    if (ahead < 0) this.rounds += 1;
+    this.owed += ahead < 0 ? ahead + ALARM_DRUM_SECONDS : ahead;
+    this.seconds = position;
+    this.announced = ALARM_PINS[this.sound].filter((pin) => pin.seconds <= position).length;
+    this.slipped = false;
+    this.called = false;
+  }
 
   /** 막고 있는 턱까지 남은 시간(초). */
   private toStop({ lifted, enabled }: AlarmHold): number {
@@ -209,7 +225,7 @@ export class AlarmTrainDriver {
 
   /** 렌더 시간 dt초 동안 드럼이 돌 시간(초). 엔진이 이만큼 알람 태엽을 푼다. */
   demand(dt: number, hold: AlarmHold): number {
-    return Math.max(0, Math.min(dt, this.toStop(hold)));
+    return this.owed + Math.max(0, Math.min(dt, this.toStop(hold)));
   }
 
   /** 앞으로 horizon초 안에 떨어질 해머를 한 번씩만 알려 준다. 태엽이 available초치밖에 없으면 그 뒤의 타격은 울리지 않는다. */
@@ -239,7 +255,9 @@ export class AlarmTrainDriver {
     const turned = Math.max(0, releasedAngle - (this.released ?? releasedAngle)) / ALARM_BARREL_RATE;
     this.released = releasedAngle;
     const left = this.toStop(hold);
-    let step = Math.min(left, turned);
+    const paid = Math.min(this.owed, turned);
+    this.owed -= paid;
+    let step = Math.min(left, turned - paid);
     // 배럴의 각에서 되읽은 시간이 소수점 끝에서 모자라 턱에 덜 닿지 않게 한다.
     if (left - step < EPSILON) step = left;
     if (this.sound === 'carillon' && this.seconds < ALARM_CALL.opens && this.seconds + step >= ALARM_CALL.opens) this.called = true;

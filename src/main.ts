@@ -36,9 +36,18 @@ if (location.search.includes('showcase')) {
   const { CrownController } = await import('./interaction/crown');
   const { CutawayController } = await import('./interaction/cutaway');
   const { GroupSoloController } = await import('./interaction/groupSolo');
+  const { FocusController } = await import('./interaction/focus');
+  const { Disassembly } = await import('./interaction/disassembly');
+  const { MechanismSpread } = await import('./interaction/mechanismSpread');
+  const { fadedSamples } = await import('./scene/meshLook');
   const { StencilCapController, collectStencilCapTargets } = await import('./interaction/stencilCap');
   const { MeshBatcher } = await import('./scene/meshBatch');
   const { Panel } = await import('./ui/panel');
+  const { ModeBar } = await import('./ui/modeBar');
+  const { SettingsMenu } = await import('./ui/settings');
+  const { ExplainPanel } = await import('./ui/explainPanel');
+  const { ExplodePanel } = await import('./ui/explodePanel');
+  const { t } = await import('./i18n/ui');
   const { StrikingWiring } = await import('./striking/wiring');
   const { ChimePlayer } = await import('./audio/westminster');
   const { paintCaseEngraving } = await import('./scene/engravingTexture');
@@ -75,6 +84,9 @@ if (location.search.includes('showcase')) {
   const crown = new CrownController(handle, movement, engine, appState.secondZone, container);
   const wiring = new StrikingWiring(appState, chime, kinematics);
   const groupSolo = new GroupSoloController(movement.parts, movement.hardware);
+  const focus = new FocusController(movement);
+  const disassembly = new Disassembly(movement);
+  const mechanisms = new MechanismSpread(movement);
 
   // 재질이 같은 부품을 묶어 그린다. 재질·층만 바꾸므로 위의 조작부는 원본 씬 그래프를 그대로 다룬다.
   const batcher = new MeshBatcher([movement.group, movement.caseGroup]);
@@ -125,12 +137,12 @@ if (location.search.includes('showcase')) {
   };
   const panel = new Panel({
     app: appState,
+    handle,
     kinematics,
     // 오너 도시가 바뀌면 실물처럼 도시별 일출·일몰 캠을 새로 깎아 끼운다.
     onOwnerCityChange: (city) => kinematics.setOwnerCity(city),
     view,
     picker,
-    chime,
     wind: (job, turns) => crown.wind(job, turns),
     pullCrown: () => crown.pull(),
     setSecondCity: (city) => crown.setSecondCity(city),
@@ -138,13 +150,42 @@ if (location.search.includes('showcase')) {
     forceDialRedraw,
     // 프로그램 휠 19년 창 밖으로 시간을 점프하면 패널에 재조정 경고를 띄운다.
     hebrewOutOfWindow: () => kinematics.hebrewReadout.outOfWindow,
-    qualityLevel,
-    onQualityChange,
     cutaway,
     cutawayGizmo,
     groupSolo,
     panelThrottleMs: quality.panelThrottleMs,
   });
+
+  const explode = new ExplodePanel({ handle, movement, view, disassembly, mechanisms });
+  const explain = new ExplainPanel({
+    app: appState, handle, movement, view, focus, chime, wiring,
+    takeApart: (topic) => {
+      modes.set('explode');
+      explode.enter(topic);
+    },
+  });
+  const modes = new ModeBar((to, from) => {
+    if (from === 'explain') explain.leave();
+    if (from === 'explode') explode.leave();
+    if (from === 'operate') panel.leave();
+    if (to === 'explain') explain.enter();
+    else if (to === 'explode') explode.enter();
+    else if (to === 'operate') panel.enter();
+    else view.goTo('front');
+  });
+  new SettingsMenu(modes.root, { chime, qualityLevel, onQualityChange });
+  picker.onPick = (id) => explain.pick(id) || explode.pick(id);
+  picker.tooltipAction = (id) => {
+    const topic = ExplainPanel.topicOf(id);
+    if (!topic || modes.mode === 'explain') return null;
+    return {
+      label: t('explainOpen'),
+      run: () => {
+        modes.set('explain');
+        explain.enter(topic);
+      },
+    };
+  };
 
   handle.onFrame((dt, elapsed) => {
     const trainBefore = engine.trainMs;
@@ -179,6 +220,9 @@ if (location.search.includes('showcase')) {
     // 케이스 조작부는 기존 상태만 따른다(알람 해치). 나머지 손잡이는 기구의 그래프와 키리스 웍스가 옮긴다.
     movement.caseExterior.setPose({ alarmHatchOpen: engine.alarmHatchOpen }, dt);
     view.update(dt);
+    focus.update(dt);
+    explain.update(dt);
+    explode.update(dt);
     crown.update(dt, kinematics.alarmSettingBusy);
     picker.update();
     panel.update();
@@ -189,10 +233,13 @@ if (location.search.includes('showcase')) {
     stencilCaps?.update();
   });
 
+  // 부품을 처음 흐릴 때 셰이더를 만드느라 화면이 멈추지 않게 미리 만들어 둔다.
+  void handle.precompile(fadedSamples([movement.group, movement.caseGroup]));
+
   // 콘솔에서 조작·검증할 수 있게 전역으로 노출한다.
   (window as unknown as Record<string, unknown>).__watch = {
     engine, chronograph, movement, kinematics, app: appState, frontDial, backDial,
-    view, picker, crown, chime, panel, quality, cutaway, groupSolo, stencilCaps, batcher,
+    view, picker, crown, chime, panel, quality, cutaway, groupSolo, focus, explain, disassembly, mechanisms, explode, modes, stencilCaps, batcher,
     // 성능 측정용(P10) — renderer.info.render로 드로우콜 확인.
     renderer: handle.renderer,
   };

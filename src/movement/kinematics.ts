@@ -339,6 +339,23 @@ export class MovementKinematics {
     if (plan) this.strikeDriver.skipTo(plan.quarter);
   }
 
+  /** 시계를 다른 시각으로 옮겼을 때, 울리던 종을 그치고 핀 드럼을 다음에 칠 쿼터 앞에 세운다. */
+  settleStriking(quarter: QuarterIndex): void {
+    this.strikeDriver.settle(quarter);
+  }
+
+  /** 알람 드럼이 대기 턱을 떠난 뒤로 돈 초. */
+  get alarmDrumPosition(): number {
+    return this.alarmDriver.position;
+  }
+
+  /** 시계를 다른 시각으로 옮겼을 때, 울리던 알람을 그치고 드럼을 position 자리에 세운다. */
+  settleAlarm(position: number): void {
+    this.alarmDriver.settle(position);
+    // 레버가 옮긴 시각에 맞춰 서는 것은 다음 프레임이다. 그때까지 드럼을 붙잡아 둔다.
+    this.alarmHold = { lifted: true, enabled: false };
+  }
+
   /** 핀 드럼을 다음에 칠 쿼터 앞에 맞춰 끼운다. 시계를 처음 맞출 때 한 번 부른다. */
   mountStrikingDrum(quarter: QuarterIndex): void {
     this.strikeDriver.mountDrum(quarter);

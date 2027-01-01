@@ -8,6 +8,7 @@ import { WORLD_CITIES } from '../src/core/cities';
 import { BATCHED_LAYER, MeshBatch, MeshBatcher } from '../src/scene/meshBatch';
 import { collectStencilCapTargets, StencilCapController } from '../src/interaction/stencilCap';
 import { OpacityFader } from '../src/interaction/viewModes';
+import { setLookOpacity, setLookShade } from '../src/scene/meshLook';
 
 const mats = createMaterials();
 const movement = createMovement(mats);
@@ -70,6 +71,30 @@ describe('MeshBatcher', () => {
     for (const batch of batcher.batches) {
       for (const { source } of batch.slots) expect(source.matrixWorld.determinant()).toBeGreaterThan(0);
     }
+  });
+
+  it('어두워지기만 한 메시는 배치에 남아 그 밝기로 그리고, 흐려지면 낱개로 그린다', () => {
+    const [batch] = batcher.batches;
+    const slot = batch.slots.at(-1)!;
+    const key = {};
+    const shade = (): number => batch.getColorAt(slot.ids[0], new THREE.Color()).r;
+
+    setLookShade(slot.source, key, 0.3);
+    frame();
+    expect(batch.getVisibleAt(slot.ids[0])).toBe(true);
+    expect(shade()).toBeCloseTo(0.3, 6);
+    expect((slot.source.material as THREE.MeshStandardMaterial).color.r).toBeCloseTo((batch.material as THREE.MeshStandardMaterial).color.r * 0.3, 9);
+
+    setLookOpacity(slot.source, key, 0.5);
+    frame();
+    expect(batch.getVisibleAt(slot.ids[0])).toBe(false);
+    expect(slot.source.layers.isEnabled(0)).toBe(true);
+
+    setLookOpacity(slot.source, key, 1);
+    setLookShade(slot.source, key, 1);
+    frame();
+    expect(batch.getVisibleAt(slot.ids[0])).toBe(true);
+    expect(shade()).toBe(1);
   });
 
   it('부품이 움직이면 배치도 같은 자리에 같은 형상을 그린다', () => {

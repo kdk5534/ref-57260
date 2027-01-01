@@ -15,8 +15,8 @@ import { hardwareName, hardwareDescription } from '../src/i18n/hardware';
 
 type GroupId = PartEntry['groupId'];
 
-function fakePart(id: string, groupId: GroupId = 'A', explode: [number, number, number] = [0, 0, 0]): PartEntry {
-  return { id, object: new THREE.Group(), nameKo: id, description: '', explodeOffset: new THREE.Vector3(...explode), groupId };
+function fakePart(id: string, groupId: GroupId = 'A'): PartEntry {
+  return { id, object: new THREE.Group(), nameKo: id, description: '', explodeOffset: new THREE.Vector3(), groupId };
 }
 
 function resolve(specs: HardwareSpec[], ...parts: PartEntry[]): ResolvedHardware[] {
@@ -420,8 +420,8 @@ describe('HardwareRegistry — 배치와 분해', () => {
     expect(reg.itemAt(new THREE.Mesh(), 0)).toBeUndefined();
   });
 
-  it('정적 세트의 하드웨어는 owner 부품의 분해 이동을 따라가고, 나사는 자기 축으로 더 빠진다', () => {
-    const owner = fakePart('bridge', 'base', [2, -3, 10]);
+  it('정적 세트의 하드웨어는 owner 부품의 층을 따라가고, 나사는 자기 축으로 더 빠진다', () => {
+    const owner = fakePart('bridge', 'base');
     const reg = new HardwareRegistry(mats);
     reg.add(
       { kind: 'screw', owner: 'bridge', size: 'bridge', x: 1, y: 1, z: 5, back: true },
@@ -432,34 +432,34 @@ describe('HardwareRegistry — 배치와 분해', () => {
     const pin = reg.items.find((i) => i.kind === 'steadyPin')!;
     const pull = 1.5 * (SCREW_SIZES.bridge.headHeight + SCREW_SIZES.bridge.length);
 
-    reg.setExplode(0.5);
-    expect(instancePosition(pin).toArray()).toEqual([4 + 1, 1 - 1.5, 5 + 5]);
+    reg.setLayers(() => ({ z: 10, pull: pull * 0.5 }));
+    expect(instancePosition(pin).toArray()).toEqual([4, 1, 5 + 10]);
     const s = instancePosition(screw);
     // 인스턴스 행렬은 Float32라 소수 다섯 자리까지만 본다.
-    expect(s.x).toBeCloseTo(1 + 1, 5);
-    expect(s.y).toBeCloseTo(1 - 1.5, 5);
-    expect(s.z).toBeCloseTo(5 + 5 - pull * 0.5, 5);
+    expect(s.x).toBeCloseTo(1, 5);
+    expect(s.y).toBeCloseTo(1, 5);
+    expect(s.z).toBeCloseTo(5 + 10 - pull * 0.5, 5);
 
-    reg.setExplode(0);
+    reg.setLayers(() => ({ z: 0, pull: 0 }));
     expect(instancePosition(pin).toArray()).toEqual([4, 1, 5]);
     expect(instancePosition(screw).toArray()).toEqual([1, 1, 5]);
   });
 
-  it('다른 부품에 박힌 보석(mount)은 분해 뷰에서 owner가 아니라 박힌 부품을 따라간다', () => {
-    const wheel = fakePart('wheel', 'A', [0, 0, 8]);
-    const bridge = fakePart('bridge', 'base', [5, 0, -20]);
+  it('다른 부품에 박힌 보석(mount)은 층별 분해에서 owner가 아니라 박힌 부품을 따라간다', () => {
+    const wheel = fakePart('wheel', 'A');
+    const bridge = fakePart('bridge', 'base');
     const reg = new HardwareRegistry(mats);
     reg.add({ kind: 'jewel', owner: 'wheel', x: 1, y: 2, z: 3, r: 0.8, mount: 'bridge' });
     reg.build([wheel, bridge]);
     const [jewel] = reg.items;
     expect(jewel.owner).toBe(wheel);
     expect(jewel.mount).toBe(bridge);
-    reg.setExplode(1);
-    expect(instancePosition(jewel).toArray()).toEqual([1 + 5, 2, 3 - 20]);
+    reg.setLayers((mount) => ({ z: mount === bridge ? -20 : 8, pull: 0 }));
+    expect(instancePosition(jewel).toArray()).toEqual([1, 2, 3 - 20]);
   });
 
-  it('로컬 세트는 움직이는 부모에 붙어 부모를 따라가고, 분해 시에는 나사 빠짐만 더한다', () => {
-    const cage = fakePart('cage', 'A', [0, 0, 20]);
+  it('로컬 세트는 움직이는 부모에 붙어 부모를 따라가고, 층별 분해는 더하지 않는다', () => {
+    const cage = fakePart('cage', 'A');
     const reg = new HardwareRegistry(mats);
     const local = reg.localSet(cage.object);
     local.add(
@@ -484,12 +484,10 @@ describe('HardwareRegistry — 배치와 분해', () => {
     expect(world.y).toBeCloseTo(3, 9);
     expect(world.z).toBeCloseTo(1, 9);
 
-    // 부모(부품)가 분해 이동을 이미 하므로 owner 이동은 더하지 않는다.
-    reg.setExplode(1);
+    // 부모(부품)가 층과 함께 이미 움직인다.
+    reg.setLayers(() => ({ z: 20, pull: 5 }));
     expect(instancePosition(jewel).toArray()).toEqual([0, 0, 1]);
-    const pull = 1.5 * (SCREW_SIZES.pivot.headHeight + SCREW_SIZES.pivot.length);
-    expect(instancePosition(screw).z).toBeCloseTo(1 + pull, 5);
-    expect(instancePosition(screw).x).toBeCloseTo(3, 5);
+    expect(instancePosition(screw).toArray()).toEqual([3, 0, 1]);
   });
 
   it('그룹 솔로는 하드웨어를 부품이 아니라 배치의 그룹으로 고스트 처리한다(로컬 세트 포함)', () => {
@@ -870,23 +868,23 @@ describe('무브먼트의 하드웨어 배치', () => {
     expect(mountOf('centerWheel', (z) => z > 0)).toEqual([]);
   });
 
-  it('분해 뷰에서 인스턴스가 박힌 부품을 따라 움직이고 0으로 돌아오면 제자리로 온다', () => {
+  it('층별 분해에서 인스턴스가 박힌 부품을 따라 움직이고 0으로 돌아오면 제자리로 온다', () => {
     const jewel = hardware.items.find((i) => i.kind === 'jewel' && i.owner.id === 'barrelA' && i.mount.id === 'barrelBridge')!;
     const screw = hardware.items.find((i) => i.screwSize === 'thickBridge' && i.owner.id === 'trainBridge')!;
     const jewelHome = instancePosition(jewel);
     const screwHome = instancePosition(screw);
 
-    hardware.setExplode(1);
+    hardware.setLayers((mount) => ({ z: mount.id === 'barrelBridge' ? 20 : -14, pull: 1.5 * screw.length }));
     // 배럴 보석은 배럴이 아니라 자기가 박힌 배럴 브릿지와 함께 움직인다.
     expect(jewel.mount.id).toBe('barrelBridge');
-    expect(instancePosition(jewel).sub(jewelHome).distanceTo(jewel.mount.explodeOffset)).toBeLessThan(1e-5);
-    // 트레인 브릿지 나사는 뒤 플레이트에 선 필러에 앞(+Z)에서 조이므로(Q8h) 브릿지 이동에 더해 +Z로 더 빠진다.
-    const extra = instancePosition(screw).sub(screwHome).sub(screw.owner.explodeOffset);
+    expect(instancePosition(jewel).sub(jewelHome).distanceTo(new THREE.Vector3(0, 0, 20))).toBeLessThan(1e-5);
+    // 트레인 브릿지 나사는 뒤 플레이트에 선 필러에 앞(+Z)에서 조이므로(Q8h) 브릿지의 층에 더해 +Z로 더 빠진다.
+    const extra = instancePosition(screw).sub(screwHome).sub(new THREE.Vector3(0, 0, -14));
     expect(extra.x).toBeCloseTo(0, 5);
     expect(extra.y).toBeCloseTo(0, 5);
     expect(extra.z).toBeCloseTo(1.5 * screw.length, 5);
 
-    hardware.setExplode(0);
+    hardware.setLayers(() => ({ z: 0, pull: 0 }));
     expect(instancePosition(jewel).distanceTo(jewelHome)).toBe(0);
     expect(instancePosition(screw).distanceTo(screwHome)).toBe(0);
   });

@@ -14,6 +14,8 @@ export interface SceneHandle {
   onFrame(cb: (dt: number, elapsed: number) => void): void;
   /** 그 프레임의 월드 행렬이 모두 갱신된 뒤, 그리기 직전에 부르는 콜백 등록 */
   onBeforeRender(cb: () => void): void;
+  /** 이 물체들의 셰이더를 화면을 멈추지 않고 미리 만든다. */
+  precompile(objects: THREE.Object3D): Promise<unknown>;
   start(): void;
 }
 
@@ -160,6 +162,15 @@ export function createScene(container: HTMLElement, quality: QualityConfig): Sce
     },
     onBeforeRender(cb) {
       renderCallbacks.push(cb);
+    },
+    async precompile(objects) {
+      // 후처리를 켜면 씬을 렌더 타깃에 그려 셰이더의 출력 단계가 달라지므로, 같은 조건으로 만든다.
+      const target = post ? new THREE.WebGLRenderTarget(1, 1) : null;
+      renderer.setRenderTarget(target);
+      const ready = renderer.compileAsync(objects, camera, scene);
+      renderer.setRenderTarget(null);
+      await ready;
+      target?.dispose();
     },
     start() {
       renderer.setAnimationLoop(() => {
