@@ -295,11 +295,16 @@ export class StrikeTrainDriver {
    * 한 쿼터씩 흐르는 동안에는 부르지 않는다. 어긋난 드럼은 정시의 높은 단에서 저절로 맞는다.
    */
   skipTo(quarter: QuarterIndex): void {
-    if (quarter === this.waiting) return;
+    if (quarter !== this.waiting) this.settle(quarter);
+  }
+
+  /** 시계를 다른 시각으로 옮겼을 때, 남은 운행은 울리지 않은 채 다 돈 것으로 치고 드럼을 quarter 앞에 세운다. */
+  settle(quarter: QuarterIndex): void {
     this.finish();
     this.commit();
-    const turn = DRUM_SECONDS * 1000;
-    const missed = ((drumMsBefore(quarter) - drumMsBefore(this.waiting) + turn) % turn) / 1000 - this.warned;
+    this.quarter = null;
+    const ahead = (drumMsBefore(quarter) - drumMsBefore(this.waiting)) / 1000 - this.warned;
+    const missed = ahead < 0 ? ahead + DRUM_SECONDS : ahead;
     this.warned = 0;
     this.home = { ...this.home, drum: this.home.drum + missed };
     this.owed += missed;

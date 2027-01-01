@@ -126,6 +126,26 @@ describe('차동 셋을 지나는 회전', () => {
     expect(driver.trigger(repeaterRun({ hour: 1, quarter: 0, minute: 0 }), null, 0)).toBe(false);
   });
 
+  it('멜로디를 치다가 시계를 옮기면 남은 음을 울리지 않고 그 시각의 쿼터 앞에 선다', () => {
+    const driver = newDriver();
+    for (const target of [1, 2, 4] as const) {
+      driver.anchor(true);
+      play(driver, DRUM_WARNING + 0.1, 0.05, () => {});
+      const { run, quarter } = sonnerieRun(oracle(7, 15), driver.waitingQuarter)!;
+      expect(driver.trigger(run, quarter, clocks.get(driver)!.t)).toBe(true);
+      play(driver, 3, 0.05, () => {});
+      driver.settle(target);
+      expect(driver.waitingQuarter).toBe(target);
+      expect(driver.takeStrikes(1000, Infinity)).toEqual([]);
+      play(driver, 0.05, 0.05, () => {});
+      expect(driver.busy).toBe(false);
+      play(driver, 0.05, 0.05, ({ turned }) => {
+        const away = turned.drum % DRUM_SECONDS - drumSecondsBefore(target);
+        expect(Math.abs(away - DRUM_SECONDS * Math.round(away / DRUM_SECONDS))).toBeLessThan(1e-6);
+      });
+    }
+  });
+
   it('앵커가 들리면 드럼만 미리 나서고, 그만큼 멜로디가 덜 돌아도 음은 같은 자리에서 울린다', () => {
     const driver = newDriver();
     const { run, quarter } = sonnerieRun(oracle(9, 15))!;
