@@ -320,3 +320,8 @@
 - [x] 분해 화면: 층 이름, 층 하나만 보기, 펼친 크기에 맞추는 카메라(`explodePanel.ts`, `stage.ts`)
 - [x] 멀리서 판의 무늬가 격자로 어른거리던 것 없애기(`materials.ts`)
 - [x] 기구 하나만 분해하기: 시각·달 모양·날짜·투르비용(`explode/mechanisms.ts`, `mechanismSpread.ts`, `tests/mechanismSpread.test.ts`)
+
+## U2: 화면 개편 2단계 — 1단계를 사용자가 보고 난 뒤
+- [x] 크로노·타종·알람의 작동 원리와 기구별 분해 조각(`mechanisms.ts`의 `SLICES`), 실제로 울리고 눌러 보는 단추
+- [x] 조작 모드의 옛 분해 뷰 슬라이더와 그 코드(`setExplode`) 정리. 부품 표의 `explodeOffset` 값은 남아 있다
+- [x] 조작 모드와 부품 설명 창의 디자인, 품질·언어·음량을 톱니바퀴 안으로

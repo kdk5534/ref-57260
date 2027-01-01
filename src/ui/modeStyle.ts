@@ -78,7 +78,51 @@ export function injectModeStyleOnce(): void {
     .wx-labels.wx-hide .wx-tag { pointer-events: none; }
     .wx .wx-tag:hover, .wx .wx-tag.wx-on { color: var(--wx-gold); }
 
-    .wx-tip { --wx-bg: rgba(20, 21, 24, 0.93); }
+    .wx-settings, .wx-tip { --wx-bg: rgba(20, 21, 24, 0.93); }
+    .wx-gear { display: grid; place-items: center; }
+    .wx-gear[aria-expanded="true"] { color: var(--wx-text); }
+    .wx-settings { top: 72px; left: 50%; transform: translateX(-50%); z-index: 1200; box-sizing: border-box; width: min(320px, calc(100vw - 24px)); padding: 16px 22px; border-radius: 18px; }
+
+    .wx-operate .wx-scroll { padding-bottom: 22px; }
+    .wx-operate .wx-summary { font-size: 14px; }
+    .wx-big { margin: -6px 0 12px; font-size: 40px; line-height: 1.2; font-weight: 300; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+    .wx-cap { margin: 24px 0 8px; font-size: 13px; font-weight: 600; color: var(--wx-dim); }
+    .wx-seg { display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--wx-fill); }
+    .wx-seg button { flex: 1; padding: 7px 4px; border-radius: 9px; text-align: center; color: var(--wx-dim); }
+    .wx-seg button:hover { color: var(--wx-text); }
+    .wx-seg button[aria-pressed="true"] { background: var(--wx-text); color: #17181b; font-weight: 600; }
+    .wx .wx-btn { display: block; width: 100%; margin: 10px 0 0; padding: 10px 8px; border-radius: 12px; background: var(--wx-fill); text-align: center; font-weight: 550; }
+    .wx .wx-btn:hover { background: rgba(255,255,255,0.14); }
+    .wx .wx-btn[aria-pressed="true"] { background: var(--wx-text); color: #17181b; }
+    .wx .wx-btn:disabled { opacity: 0.35; cursor: default; }
+    .wx-buttons { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+    .wx-buttons.wx-wrap { grid-auto-flow: row; grid-template-columns: repeat(3, 1fr); }
+    .wx .wx-buttons .wx-btn { margin: 0; }
+    .wx-operate .wx-note { margin-top: 8px; }
+    .wx-warn { margin: 0 0 12px; color: #f0a08c; font-size: 13px; }
+    .wx-line { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; min-height: 44px; }
+    .wx .wx-switch { padding: 0; }
+    .wx-note + .wx-switch { margin-top: 10px; }
+    .wx-line select, .wx-line input { box-sizing: border-box; max-width: 170px; padding: 7px 10px; border: 0; border-radius: 10px; background: #2f3035; color: var(--wx-text); font: inherit; color-scheme: dark; }
+    .wx select:focus-visible { outline: 2px solid var(--wx-gold); outline-offset: 2px; }
+    .wx-track { flex: none; position: relative; width: 42px; height: 25px; border-radius: 999px; background: rgba(255,255,255,0.18); transition: background 0.15s; }
+    .wx-track::after { content: ""; position: absolute; left: 3px; top: 3px; width: 19px; height: 19px; border-radius: 50%; background: var(--wx-text); transition: transform 0.15s, background 0.15s; }
+    .wx-switch[aria-checked="true"] .wx-track { background: var(--wx-text); }
+    .wx-switch[aria-checked="true"] .wx-track::after { transform: translateX(17px); background: #17181b; }
+    .wx-range { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 8px 0; }
+    .wx-range input { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: var(--wx-text); cursor: pointer; }
+    .wx-reading { color: var(--wx-dim); font-variant-numeric: tabular-nums; }
+    .wx-spring + .wx-spring { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--wx-line); }
+    .wx-spring strong { font-size: 15px; font-weight: 600; }
+    .wx-gauge { height: 6px; border-radius: 3px; background: rgba(255,255,255,0.12); overflow: hidden; }
+    .wx-gauge div { height: 100%; border-radius: 3px; background: var(--wx-gold); }
+    .wx fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+    .wx fieldset:disabled { opacity: 0.35; }
+    .wx fieldset:disabled button { cursor: default; }
+    .wx details { margin-top: 12px; }
+    .wx summary { padding: 8px 0; color: var(--wx-dim); cursor: pointer; }
+    .wx summary:hover { color: var(--wx-text); }
+
     .wx-tip { box-sizing: border-box; z-index: 2000; width: max-content; max-width: min(300px, calc(100vw - 24px)); padding: 16px 18px; border-radius: 16px; pointer-events: none; }
     .wx-tip h3 { margin: 0 0 4px; font-size: 16px; line-height: 1.35; font-weight: 650; }
     .wx-tip p { margin: 0; color: var(--wx-dim); }
@@ -86,7 +130,8 @@ export function injectModeStyleOnce(): void {
 
     @media (max-width: 760px) {
       .wx-modes { top: 10px; }
-      .wx-modes button { padding: 7px 12px; }
+      .wx-modes button { padding: 7px 9px; }
+      .wx-settings { top: 62px; }
       .wx .wx-tag { font-size: 11px; }
       .wx-explain { top: auto; left: 0; right: 0; bottom: 0; width: auto; height: 46vh; border-radius: 20px 20px 0 0; }
       .wx-scroll { padding: 0 18px 4px; }

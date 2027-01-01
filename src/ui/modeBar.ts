@@ -8,18 +8,18 @@ const MODES: ReadonlyArray<readonly [Mode, UIKey]> = [['look', 'modeLook'], ['ex
 export class ModeBar {
   private readonly buttons = new Map<Mode, HTMLButtonElement>();
   private current: Mode = 'look';
+  readonly root = el('nav', 'wx wx-glass wx-modes');
 
   /** @param onChange 모드가 바뀌면 떠나는 모드와 새 모드로 부른다. */
   constructor(private readonly onChange: (to: Mode, from: Mode) => void) {
     injectModeStyleOnce();
-    const root = el('nav', 'wx wx-glass wx-modes');
     for (const [mode, label] of MODES) {
       const button = el('button', '', t(label));
       button.addEventListener('click', () => this.set(mode));
       this.buttons.set(mode, button);
-      root.append(button);
+      this.root.append(button);
     }
-    document.body.append(root);
+    document.body.append(this.root);
     this.sync();
   }
 

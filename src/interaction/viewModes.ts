@@ -1,8 +1,7 @@
-// 카메라 프리셋 이동, 케이스/다이얼 투명도(X-ray), 분해 뷰를 담당하는 뷰 컨트롤러 모듈
+// 카메라 프리셋 이동과 케이스/다이얼 투명도(X-ray)를 담당하는 뷰 컨트롤러 모듈
 import * as THREE from 'three';
 import { SceneHandle } from '../scene/scene';
-import { MovementHandle, PartEntry } from '../movement/assembly';
-import type { HardwareRegistry } from '../movement/hardware';
+import { MovementHandle } from '../movement/assembly';
 import { DialHandle } from '../dials/frontDial';
 import { isDrawable, registerLook, setLookOpacity, type Drawable } from '../scene/meshLook';
 
@@ -52,38 +51,11 @@ export class OpacityFader {
   }
 }
 
-/**
- * 무브먼트 부품 분해 뷰. 시작 시 원래 위치를 저장하고 explodeOffset 방향으로 lerp한다.
- * 인스턴스 하드웨어는 레지스트리가 같은 진행도로 owner 부품을 따라 옮긴다.
- */
-class ExplodeController {
-  private readonly originalPositions = new Map<THREE.Object3D, THREE.Vector3>();
-
-  constructor(private readonly parts: PartEntry[], private readonly hardware: HardwareRegistry) {
-    for (const p of parts) this.originalPositions.set(p.object, p.object.position.clone());
-  }
-
-  apply(t: number): void {
-    const e = easeInOutCubic(THREE.MathUtils.clamp(t, 0, 1));
-    for (const p of this.parts) {
-      const orig = this.originalPositions.get(p.object);
-      if (!orig) continue;
-      p.object.position.set(
-        orig.x + p.explodeOffset.x * e,
-        orig.y + p.explodeOffset.y * e,
-        orig.z + p.explodeOffset.z * e,
-      );
-    }
-    this.hardware.setExplode(e);
-  }
-}
-
 export class ViewController {
   private readonly handle: SceneHandle;
   private readonly caseFader: OpacityFader;
   private readonly dialFaderFront: OpacityFader;
   private readonly dialFaderBack: OpacityFader;
-  private readonly explodeCtrl: ExplodeController;
 
   /** 보는 곳을 중심으로 한 카메라의 자리. */
   private readonly animFromCam = new THREE.Spherical();
@@ -104,7 +76,6 @@ export class ViewController {
     this.caseFader = new OpacityFader(movement.caseGroup);
     this.dialFaderFront = new OpacityFader(dials.front.group);
     this.dialFaderBack = new OpacityFader(dials.back.group);
-    this.explodeCtrl = new ExplodeController(movement.parts, movement.hardware);
   }
 
   /** 마지막으로 지정한 케이스 투명도(0~1). UI 슬라이더 동기화용. */
@@ -129,9 +100,10 @@ export class ViewController {
     this.animT = 0;
   }
 
-  goTo(preset: ViewPreset): void {
+  /** @param back 프리셋의 거리에 곱하는 배율. 패널에 가려 화면이 좁을 때 물러선다. */
+  goTo(preset: ViewPreset, back = 1): void {
     const def = PRESETS[preset];
-    this.flyTo(def.camera, def.target);
+    this.flyTo(new THREE.Vector3().subVectors(def.camera, def.target).multiplyScalar(back).add(def.target), def.target);
     if (def.dialOpacity !== undefined) this.setDialOpacity(def.dialOpacity);
   }
 
@@ -145,10 +117,6 @@ export class ViewController {
     this.currentDialOpacity = THREE.MathUtils.clamp(v, 0, 1);
     this.dialFaderFront.apply(this.currentDialOpacity);
     this.dialFaderBack.apply(this.currentDialOpacity);
-  }
-
-  setExplode(t: number): void {
-    this.explodeCtrl.apply(t);
   }
 
   update(dt: number): void {

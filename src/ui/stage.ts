@@ -1,4 +1,4 @@
-// 패널에 가리지 않는 화면 자리에 시계를 맞추는 계산(작동 원리와 분해 모드가 함께 쓴다)
+// 패널에 가리지 않는 화면 자리에 시계를 맞추는 계산(작동 원리·분해·조작 모드가 함께 쓴다)
 import * as THREE from 'three';
 
 /** 화면 위의 모드 막대가 차지하는 높이(px). */
@@ -11,12 +11,16 @@ export interface FreeArea {
   height: number;
 }
 
-/** @param room 위쪽에 더 비워 둘 높이(px). */
-export function freeArea(panel: HTMLElement, slider: HTMLElement, room = 0): FreeArea {
+/**
+ * @param slider 아래쪽 슬라이더. 없으면 패널이나 화면 끝까지 쓴다.
+ * @param room 위쪽에 더 비워 둘 높이(px).
+ */
+export function freeArea(panel: HTMLElement, slider: HTMLElement | null, room = 0): FreeArea {
   const side = panel.getBoundingClientRect();
   const sheet = side.width > window.innerWidth * 0.9;
   const top = TOP_BAR + room;
-  return { top, width: sheet ? window.innerWidth : side.left, height: slider.getBoundingClientRect().top - top };
+  const bottom = slider?.getBoundingClientRect().top ?? (sheet ? side.top : window.innerHeight);
+  return { top, width: sheet ? window.innerWidth : side.left, height: bottom - top };
 }
 
 /** 시계가 가리지 않는 자리의 가운데에 오도록 화면을 민다. */

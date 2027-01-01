@@ -31,7 +31,7 @@ Visit `http://localhost:5173/?showcase=<name>` to see a per-mechanism showcase s
 
 ![Cutaway](docs/cutaway.png)
 
-- **Korean/English language switch**: choose it in the Language section of the control panel; the page reloads, and the choice is saved to localStorage. Covers all 511 part descriptions and the dial printing.
+- **Korean/English language switch**: choose it in the settings behind the gear; the page reloads, and the choice is saved to localStorage. Covers all 511 part descriptions and the dial printing.
 
 ## Does it run on its springs alone?
 
@@ -74,11 +74,11 @@ Pick a mode in the bar at the top. **Look** shows only the watch, **How it works
 - **How it works**: choose the time, the moon phase, the date, the tourbillon, the chronograph, the chimes or the alarm. Only the parts that carry power from the springs to that display stay, with numbered steps in plain words. Click a step or a part to move in on it. "Step by step" walks through the steps; the run button turns the watch at a speed that suits the mechanism and returns to the previous time when switched off. The springs rewind by themselves while it runs. For the chronograph you can press start, stop, reset and split; the chimes and the alarm move the watch to just before they sound, let the real hammers strike, and return to your time and settings when switched off. The slider at the bottom peels away the case, the dials and the plates from the outside in. In Look mode, clicking a hand or the moon and then "How does it move?" opens the same view.
 - **Take apart**: 24 layers, from the crystals to the mainspring barrels, come off one by one from the outside in, along the axis of the watch. Move the slider back and it goes together again. Click a layer name or a part to keep only that layer, move in on it and read about it. The watch keeps running while spread out. Choose one of the seven mechanisms at the top to spread out only that mechanism; the numbers before the names follow the power. "Take this apart" in How it works opens the same view.
 - **Mouse drag/wheel**: orbit rotation and zoom. **Wheel over the crown**: up winds the going barrels, down winds the striking barrel. Each click pulls the crown out one step. At the first step, up moves the second time zone hour hand an hour at a time and down moves the city disc one city at a time; at the second step the wheel sets the time. One more click pushes the crown back in.
-- **View**: presets (front/back/side/movement/tourbillon), case/dial opacity (X-ray) sliders, an exploded-view slider, and parts that light up on hover and show their name and description on click.
-- **Cross-section**: "Cutaway ON/OFF" plus direction presets (±X/±Y/±Z) or free cutting via azimuth/elevation/offset sliders. At high quality, a stencil cap (cross-section fill) is drawn on the cut plane.
-- **Mechanism group solo**: pick one group (A–I) to render in full detail while ghosting the rest. A "show plates/bridges" checkbox controls whether the base structure is shown alongside it.
-- **Quality**: low/high presets (switched via page reload). Low uses pixel ratio 1 without post-processing, shadows or surface finishing; high uses a pixel ratio of up to 2 with post-processing (MSAA, GTAO, bloom), shadows and stencil caps.
-- **Time/sound**: speed multiplier (1×/60×/3600×) with real-time sync, and controls for the chronograph, sonnerie, alarm, owner/second-time-zone city, and volume.
+- **View in Operate**: turn to the front, back, side, movement or tourbillon, and see through the case and the dials. Parts light up on hover and show their name and description on click.
+- **Cross-section**: switch on "Cut the watch open" under View, then pick left–right, up–down or front–back and the place of the cut. "Fine angles" cuts at a slant. With sharp graphics the cut faces are filled in.
+- **Bring out one mechanism**: pick one of nine mechanisms under View and the rest turns translucent. You can also choose whether the plates and bridges stay.
+- **Settings (gear)**: in any mode, the gear at the end of the bar changes the volume, the language and the graphics. Light graphics use pixel ratio 1 without post-processing, shadows or surface finishing; sharp graphics use a pixel ratio of up to 2 with post-processing (MSAA, GTAO, bloom), shadows and stencil caps.
+- **The rest of Operate**: the buttons at the top switch between the time (speed 1×/60×/3600×, turning the hands, crown position, cities), winding the springs, the chronograph, the chimes and the alarm. The alarm can be set only after opening the secret hatch.
 
 ## Performance (measured 2026-12-31)
 

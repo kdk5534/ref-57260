@@ -412,8 +412,6 @@ interface Placement {
   item: HardwareItem;
   /** 분해 0일 때의 인스턴스 행렬. */
   base: THREE.Matrix4;
-  /** 분해 1일 때의 추가 이동(세트 좌표). */
-  travel: THREE.Vector3;
   /** 부품에서 빠지는 방향과 거리(나사만 0이 아니다). */
   pull: THREE.Vector3;
 }
@@ -502,11 +500,7 @@ export class HardwareRegistry {
             groupId: r.groupId, owner: r.owner, mount: r.mount, coOwners: r.coOwners, mesh, index,
           };
           items.push(item);
-          // 정적 세트는 박힌 부품의 분해 이동을 따라가고, 로컬 세트는 부모와 함께 움직이므로 나사 빠짐만 더한다.
-          const pull = r.axis.clone().multiplyScalar(r.pullOut);
-          const travel = pull.clone();
-          if (!set.local) travel.add(r.mount.explodeOffset);
-          this.placements.push({ item, base, travel, pull });
+          this.placements.push({ item, base, pull: r.axis.clone().multiplyScalar(r.pullOut) });
         });
         mesh.instanceMatrix.needsUpdate = true;
         set.group.add(mesh);
@@ -529,22 +523,6 @@ export class HardwareRegistry {
   itemAt(object: THREE.Object3D, instanceId: number | undefined): HardwareItem | undefined {
     if (instanceId === undefined) return undefined;
     return this.itemsByMesh.get(object)?.[instanceId];
-  }
-
-  /**
-   * 분해 뷰 진행도(0~1, 이징 적용된 값)를 반영한다. 정적 세트의 하드웨어는 자기가 박힌 부품(대개 owner)의
-   * 분해 이동을 따라가고, 나사는 자기 축 방향으로 조금 더 빠진다.
-   */
-  setExplode(e: number): void {
-    const m = new THREE.Matrix4();
-    for (const { item, base, travel } of this.placements) {
-      m.copy(base);
-      m.elements[12] += travel.x * e;
-      m.elements[13] += travel.y * e;
-      m.elements[14] += travel.z * e;
-      item.mesh.setMatrixAt(item.index, m);
-    }
-    this.touchBatches();
   }
 
   /**

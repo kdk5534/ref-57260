@@ -256,7 +256,7 @@ export class ExplainPanel {
     striking.config = before.striking;
     Object.assign(alarm, before.alarm);
     wiring.settle(before.alarmDrum);
-    chime.muted = before.muted;
+    if (before.action.kind === 'pace') chime.muted = before.muted;
     this.sync();
   }
 

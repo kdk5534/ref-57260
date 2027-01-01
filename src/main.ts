@@ -44,6 +44,7 @@ if (location.search.includes('showcase')) {
   const { MeshBatcher } = await import('./scene/meshBatch');
   const { Panel } = await import('./ui/panel');
   const { ModeBar } = await import('./ui/modeBar');
+  const { SettingsMenu } = await import('./ui/settings');
   const { ExplainPanel } = await import('./ui/explainPanel');
   const { ExplodePanel } = await import('./ui/explodePanel');
   const { t } = await import('./i18n/ui');
@@ -136,12 +137,12 @@ if (location.search.includes('showcase')) {
   };
   const panel = new Panel({
     app: appState,
+    handle,
     kinematics,
     // 오너 도시가 바뀌면 실물처럼 도시별 일출·일몰 캠을 새로 깎아 끼운다.
     onOwnerCityChange: (city) => kinematics.setOwnerCity(city),
     view,
     picker,
-    chime,
     wind: (job, turns) => crown.wind(job, turns),
     pullCrown: () => crown.pull(),
     setSecondCity: (city) => crown.setSecondCity(city),
@@ -149,14 +150,11 @@ if (location.search.includes('showcase')) {
     forceDialRedraw,
     // 프로그램 휠 19년 창 밖으로 시간을 점프하면 패널에 재조정 경고를 띄운다.
     hebrewOutOfWindow: () => kinematics.hebrewReadout.outOfWindow,
-    qualityLevel,
-    onQualityChange,
     cutaway,
     cutawayGizmo,
     groupSolo,
     panelThrottleMs: quality.panelThrottleMs,
   });
-  panel.root.hidden = true;
 
   const explode = new ExplodePanel({ handle, movement, view, disassembly, mechanisms });
   const explain = new ExplainPanel({
@@ -169,12 +167,13 @@ if (location.search.includes('showcase')) {
   const modes = new ModeBar((to, from) => {
     if (from === 'explain') explain.leave();
     if (from === 'explode') explode.leave();
-    if (from === 'operate') panel.resetView();
-    panel.root.hidden = to !== 'operate';
+    if (from === 'operate') panel.leave();
     if (to === 'explain') explain.enter();
     else if (to === 'explode') explode.enter();
-    else if (from !== 'look' && from !== 'operate') view.goTo('front');
+    else if (to === 'operate') panel.enter();
+    else view.goTo('front');
   });
+  new SettingsMenu(modes.root, { chime, qualityLevel, onQualityChange });
   picker.onPick = (id) => explain.pick(id) || explode.pick(id);
   picker.tooltipAction = (id) => {
     const topic = ExplainPanel.topicOf(id);
